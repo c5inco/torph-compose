@@ -127,7 +127,7 @@ class DesktopTextMorphTest {
         return IcuSegmenter().graphemes(text, Locale.US).map { cluster ->
             val r = layout.getPathForRange(cluster.first, cluster.last + 1).getBounds()
             val hasBox = r.width > 0f || r.height > 0f
-            val isBreak = text[cluster.first] == '\n' || text[cluster.first] == '\r'
+            val isBreak = text[cluster.first] in "\n\r\u2028\u2029"
             cluster to if (hasBox && !isBreak) r.left to r.right else null
         }
     }
@@ -143,6 +143,7 @@ class DesktopTextMorphTest {
             "heart \u2665\uFE0F end",
             "flags 🇺🇸🇯🇵 ok",
             "wrapping words e\u0301e\u0301e\u0301 across\nlines 👍🏾 here",
+            "line\u2028separator and paragraph\u2029separator",
         )
         rule.runOnIdle {
             for (text in texts) {

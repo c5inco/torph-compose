@@ -29,6 +29,23 @@ internal actual fun fillCharacterBoundingBoxes(
     if (start >= end) return
     val clusters = graphemeIterator.get()
     clusters.setText(text)
+    try {
+        fillClusterBoxes(full, text, start, end, clusters, array, arrayStart)
+    } finally {
+        // Don't keep the last paragraph's text reachable from this (often the UI) thread.
+        clusters.setText("")
+    }
+}
+
+private fun fillClusterBoxes(
+    full: TextLayoutResult,
+    text: String,
+    start: Int,
+    end: Int,
+    clusters: BreakIterator,
+    array: FloatArray,
+    arrayStart: Int,
+) {
     // Last cluster boundary at or before `start`, then walk boundaries alongside the offsets.
     var clusterStart = if (clusters.isBoundary(start)) start else clusters.preceding(start)
     var clusterEnd = clusters.following(clusterStart)
@@ -39,7 +56,7 @@ internal actual fun fillCharacterBoundingBoxes(
             clusterEnd = clusters.next()
         }
         val ch = text[offset]
-        if (offset != clusterStart || ch == '\n' || ch == '\r') {
+        if (offset != clusterStart || ch == '\n' || ch == '\r' || ch == '\u2028' || ch == '\u2029') {
             setEmpty(array, out)
         } else if (mayHaveNoInk(text, offset)) {
             val box = full.getPathForRange(clusterStart, clusterEnd).getBounds()
@@ -83,6 +100,8 @@ private fun mayHaveNoInk(text: String, offset: Int): Boolean =
         Character.ENCLOSING_MARK,
         Character.FORMAT,
         Character.CONTROL,
+        Character.SURROGATE, // unpaired
+        Character.UNASSIGNED,
         -> true
         else -> false
     }

@@ -1,11 +1,7 @@
 package des.c5inco.torph.compose
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import java.awt.AWTError
 import java.awt.GraphicsEnvironment
 import java.awt.Toolkit
@@ -33,33 +29,38 @@ internal fun isDesktopReducedMotion(
 }
 
 /**
+ * Process-wide reduced-motion state: one toolkit listener for every [TextMorph], registered on first
+ * use and never removed, so the value follows changes made while the app is running.
+ */
+private object DesktopReducedMotion {
+    val reduced = mutableStateOf(false)
+
+    init {
+        guardedToolkit { toolkit ->
+            val listener = PropertyChangeListener { reduced.value = isDesktopReducedMotion() }
+            toolkit.addPropertyChangeListener(GTK_ENABLE_ANIMATIONS, listener)
+            toolkit.addPropertyChangeListener(NET_ENABLE_ANIMATIONS, listener)
+        }
+        // Read after attaching so a change between the two is not lost.
+        reduced.value = isDesktopReducedMotion()
+    }
+}
+
+/**
  * Reads the desktop reduced-motion setting where the toolkit exposes it (currently
  * `gnome.Gtk/EnableAnimations` via XSETTINGS on Linux; macOS and Windows report `false`), and
  * follows changes made while the app is running. Call [TextMorph] with
  * `respectReducedMotion = false` or `disabled = true` to override it explicitly.
  */
 @Composable
-public actual fun rememberReducedMotion(): Boolean {
-    var reduced by remember { mutableStateOf(isDesktopReducedMotion()) }
-    DisposableEffect(Unit) {
-        val toolkit = desktopToolkitOrNull()
-        val listener = PropertyChangeListener { reduced = isDesktopReducedMotion() }
-        toolkit?.addPropertyChangeListener(GTK_ENABLE_ANIMATIONS, listener)
-        toolkit?.addPropertyChangeListener(NET_ENABLE_ANIMATIONS, listener)
-        onDispose {
-            toolkit?.removePropertyChangeListener(GTK_ENABLE_ANIMATIONS, listener)
-            toolkit?.removePropertyChangeListener(NET_ENABLE_ANIMATIONS, listener)
-        }
-    }
-    return reduced
-}
+public actual fun rememberReducedMotion(): Boolean = DesktopReducedMotion.reduced.value
 
-private fun desktopToolkitOrNull(): Toolkit? = try {
-    if (GraphicsEnvironment.isHeadless()) null else Toolkit.getDefaultToolkit()
-} catch (_: Exception) {
-    null
-} catch (_: AWTError) {
-    null
-} catch (_: LinkageError) {
-    null
+/** Runs [block] with the AWT toolkit unless headless or the toolkit cannot start; reduced motion is only a hint. */
+private inline fun guardedToolkit(block: (Toolkit) -> Unit) {
+    try {
+        if (!GraphicsEnvironment.isHeadless()) block(Toolkit.getDefaultToolkit())
+    } catch (_: Exception) {
+    } catch (_: AWTError) {
+    } catch (_: LinkageError) {
+    }
 }

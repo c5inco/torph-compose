@@ -36,9 +36,12 @@ jobs:
       - name: Check Android AAR contents
         run: |
           aar=torph-compose/build/outputs/aar/torph-compose.aar
-          unzip -l "$aar" | grep -q 'baseline-prof.txt' || { echo "baseline-prof.txt missing from $aar"; exit 1; }
+          # Capture listings first: `unzip | grep -q` can fail with SIGPIPE under pipefail.
+          aar_listing=$(unzip -l "$aar")
+          grep 'baseline-prof.txt' <<<"$aar_listing" >/dev/null || { echo "baseline-prof.txt missing from $aar"; exit 1; }
           unzip -p "$aar" classes.jar > "$RUNNER_TEMP/classes.jar"
-          unzip -l "$RUNNER_TEMP/classes.jar" | grep -q 'des/c5inco/torph/compose/ReducedMotionKt.class' || { echo "ReducedMotionKt facade missing"; exit 1; }
+          jar_listing=$(unzip -l "$RUNNER_TEMP/classes.jar")
+          grep 'des/c5inco/torph/compose/ReducedMotionKt.class' <<<"$jar_listing" >/dev/null || { echo "ReducedMotionKt facade missing"; exit 1; }
       # Publishing for real also validates the POMs, and keeps the source-build path
       # people are told to use in the README working.
       - name: Validate publishing

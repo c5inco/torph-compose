@@ -120,7 +120,7 @@ tasks.named<Test>("desktopTest") {
 publishing {
     publications.withType<MavenPublication>().configureEach {
         pom {
-            name.set("Torph for Jetpack Compose")
+            name.set("Torph for Compose")
             description.set("Morphing text for Jetpack Compose and Compose Multiplatform. An unofficial port of lochie/torph.")
         }
     }
