@@ -122,7 +122,7 @@ As in torph 0.2, plugins decide how segments move. Leave `plugins` unset for thi
 ```kotlin
 import des.c5inco.torph.plugins.*
 
-TextMorph(text, plugins = listOf(classic(), scale()))   // torph's fade, digit roll, and a 0.95 scale
+TextMorph(text, plugins = listOf(classic(), scale()))   // torph's fade, this library's digit roll, and a 0.95 scale
 TextMorph(text, plugins = listOf(wave()))               // from torph-plugins
 
 // Your own, on top of classic(): hooks declare tracks, and the engine runs and interrupts them.
@@ -134,7 +134,9 @@ val pop = morphPlugin("pop", extends = classic()) {
 }
 ```
 
-For each segment, the first plugin in the list with a hook for its kind moves it, and `pass()` hands it on. `decorate` hooks run alongside. A hook sets where properties start (`from`), end (`to`) or pass through (`keyframes`): offsets, alpha, scale, per-axis scale with an `origin`, rotation, and a caret. Built-in and catalogue plugins compare equal when their options do, so a new list on every recomposition changes nothing; remember a plugin you build with `morphPlugin`.
+For each segment, the first plugin in the list with a hook for its kind moves it, and `pass()` hands it on. `decorate` hooks run alongside. A hook sets where properties start (`from`), end (`to`) or pass through (`keyframes`): offsets, alpha, scale, per-axis scale with an `origin`, rotation, and a caret. Built-in and catalogue plugins compare equal when their options do, so a new list on every recomposition changes nothing; give a plugin you build with `morphPlugin` a `key`, or remember it.
+
+`classic()` and `numbers()` fade text as torph 0.2 does, but roll digits like an odometer rather than through upstream's masked slots, which are not ported yet, so the catalogue plugins built on `classic()` move digits this way too. A leaving segment no plugin handles disappears at once, before decorations run.
 
 ### Clipping rolling digits
 

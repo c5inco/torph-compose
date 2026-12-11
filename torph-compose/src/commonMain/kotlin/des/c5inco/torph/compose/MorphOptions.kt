@@ -70,10 +70,47 @@ public data class MorphOptions(
      * How segments move; see [MorphPlugin]. Null draws this library's default look, tuned by [numbers]
      * and [scale]. Set, it replaces that look and those two flags: digits are matched by place value
      * only when a plugin owns [MorphKinds.DIGIT], and text is cut per letter when a plugin sets
-     * [MorphPlugin.letters].
+     * [MorphPlugin.letters]. Pass a new list to change it: what the plugins declare is read once per
+     * options instance.
      */
     val plugins: List<MorphPlugin>? = null,
 ) {
+    /** The constructor as it was before plugins, kept so code compiled against it still links. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        ease: MorphEase = MorphEase.Curve(),
+        duration: Duration = 400.milliseconds,
+        scale: Boolean = true,
+        numbers: Boolean = true,
+        locale: Locale = Locale.getDefault(),
+        cursorIndex: Int? = null,
+        segmentation: Segmentation = Segmentation.AUTO,
+        sizeMode: MorphSizeMode = MorphSizeMode.Animate,
+        snap: Boolean = false,
+        clip: MorphClip = MorphClip.Default,
+        debug: Boolean = false,
+        maxSegments: Int = 300,
+    ) : this(ease, duration, scale, numbers, locale, cursorIndex, segmentation, sizeMode, snap, clip, debug, maxSegments, null)
+
+    /** `copy` as it was before plugins, kept so code compiled against it still links. It keeps [plugins]. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    public fun copy(
+        ease: MorphEase = this.ease,
+        duration: Duration = this.duration,
+        scale: Boolean = this.scale,
+        numbers: Boolean = this.numbers,
+        locale: Locale = this.locale,
+        cursorIndex: Int? = this.cursorIndex,
+        segmentation: Segmentation = this.segmentation,
+        sizeMode: MorphSizeMode = this.sizeMode,
+        snap: Boolean = this.snap,
+        clip: MorphClip = this.clip,
+        debug: Boolean = this.debug,
+        maxSegments: Int = this.maxSegments,
+    ): MorphOptions = MorphOptions(
+        ease, duration, scale, numbers, locale, cursorIndex, segmentation, sizeMode, snap, clip, debug, maxSegments, plugins,
+    )
+
     // Derived once per options instance: layout reads them on every pass.
     private var derived = false
     private var derivedNumbers = false

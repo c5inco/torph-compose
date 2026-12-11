@@ -52,10 +52,12 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(project(":torph-core"))
+            // The public API uses Compose types (Modifier, TextStyle, TextUnit, Offset, Rect, TransformOrigin,
+            // Easing), so their libraries are on the consumer's compile classpath too.
+            api(libs.jetbrains.compose.animation)
+            api(libs.jetbrains.compose.ui)
+            api(libs.jetbrains.compose.ui.text)
             implementation(libs.jetbrains.compose.foundation)
-            implementation(libs.jetbrains.compose.animation)
-            implementation(libs.jetbrains.compose.ui)
-            implementation(libs.jetbrains.compose.ui.text)
             implementation(libs.kotlinx.coroutines.core)
         }
         named("desktopMain") {
@@ -66,6 +68,12 @@ kotlin {
         commonTest.dependencies {
             implementation(libs.kotlin.test)
             implementation(libs.junit)
+        }
+        named("androidHostTest") {
+            dependencies {
+                // The catalogue's timing tests drive this module's pipeline, so they live here too.
+                implementation(project(":torph-plugins"))
+            }
         }
         named("desktopTest") {
             dependencies {

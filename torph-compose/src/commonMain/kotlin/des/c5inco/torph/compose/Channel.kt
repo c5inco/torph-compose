@@ -22,7 +22,9 @@ internal class Channel(initial: Float) {
 
     private var from = initial
     private var v0 = 0f
-    private var start = UNSET
+    /** Frame time the current animation started at, or [UNSET] until its first tick. */
+    var start: Long = UNSET
+        private set
     private var delay = 0L
     private var duration = 0L
     private var spec: FloatAnimationSpec? = null
@@ -49,11 +51,12 @@ internal class Channel(initial: Float) {
     }
 
     /**
-     * Moves the channel by [delta] into new coordinates. A channel still waiting out its delay
-     * keeps its pending animation; any other stops and carries its velocity to the next [animateTo].
+     * Moves the channel by [delta] into new coordinates. A channel still waiting out its delay or
+     * running keyframes keeps its animation, shifted; any other stops and carries its velocity to
+     * the next [animateTo].
      */
     fun rebase(delta: Float, now: Long) {
-        if (isDelayed) {
+        if (isDelayed || isKeyframed) {
             value += delta; from += delta; target += delta
             kfValues?.let { for (i in it.indices) it[i] += delta }
         } else {

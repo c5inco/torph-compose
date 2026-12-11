@@ -3,7 +3,14 @@ package des.c5inco.torph.compose
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
 /** How segments travel. Mirrors torph's `ease` option: a timing curve or a physical spring. */
 public sealed interface MorphEase {
@@ -24,7 +31,47 @@ public sealed interface MorphEase {
     ) : MorphEase {
         /** Damping ratio from torph's damping coefficient: c / (2√(km)). 1 = critically damped. */
         internal val dampingRatio: Float get() = damping / (2f * sqrt(stiffness * mass))
+
+        /**
+         * How long torph says this spring takes: until it stays within 0.001 of rest for 100 ms,
+         * as upstream's `computeDuration` finds it. Hooks see it as the morph's duration.
+         */
+        internal val settleDuration: Duration by lazy(LazyThreadSafetyMode.NONE) {
+            springSettleMillis(stiffness.toDouble(), damping.toDouble(), mass.toDouble()).milliseconds
+        }
     }
+}
+
+/** Upstream torph's `computeDuration` at precision 0.001, step for step. */
+private fun springSettleMillis(stiffness: Double, damping: Double, mass: Double): Long {
+    val omega0 = sqrt(stiffness / mass)
+    val zeta = damping / (2 * sqrt(stiffness * mass))
+    val step = 0.001
+    var settledSince = 0.0
+    var t = 0.0
+    while (t < 10.0) {
+        if (abs(springPosition(t, omega0, zeta) - 1) > 0.001) {
+            settledSince = 0.0
+        } else {
+            settledSince += step
+            if (settledSince > 0.1) return ceil((t - settledSince + step) * 1000).toLong()
+        }
+        t += step
+    }
+    return 10_000L
+}
+
+private fun springPosition(t: Double, omega0: Double, zeta: Double): Double {
+    if (zeta < 1) {
+        val omegaD = omega0 * sqrt(1 - zeta * zeta)
+        return 1 - exp(-zeta * omega0 * t) * (cos(omegaD * t) + (zeta * omega0 / omegaD) * sin(omegaD * t))
+    }
+    val s = sqrt(zeta * zeta - 1)
+    val r1 = -omega0 * (zeta + s)
+    val r2 = -omega0 * (zeta - s)
+    val b = -r1 / (r2 - r1)
+    val a = 1 - b
+    return 1 - a * exp(r1 * t) - b * exp(r2 * t)
 }
 
 /** Curves that ship with torph's site and easing.dev, expressed as Compose [Easing]s. */

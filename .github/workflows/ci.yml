@@ -29,7 +29,7 @@ jobs:
       # Device tests need an emulator; compiling them here still catches source-set and
       # dependency-wiring breaks. Host tests run on the JVM.
       - name: Android host tests and device-test build
-        run: ./gradlew :torph-compose:testAndroidHostTest :torph-compose:assembleAndroidDeviceTest
+        run: ./gradlew :torph-compose:testAndroidHostTest :torph-plugins:testDebugUnitTest :torph-compose:assembleAndroidDeviceTest
       - name: Build libraries, demo and benchmark
         run: ./gradlew :torph-compose:assembleRelease :torph-compose:desktopJar :torph-plugins:assembleRelease :demo:assembleDebug :benchmark:assembleBenchmark
       # The Baseline Profile and the 0.2.0 ReducedMotionKt facade must ship in the Android AAR.

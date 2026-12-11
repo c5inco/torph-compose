@@ -37,6 +37,20 @@ internal object Prop {
     fun rest(p: Int): Float = if (additive(p)) 0f else 1f
     fun isPosition(p: Int): Boolean = p == OFFSET_X || p == OFFSET_Y
 
+    fun name(p: Int): String = when (p) {
+        OFFSET_X -> "offsetX"
+        OFFSET_Y -> "offsetY"
+        ALPHA -> "alpha"
+        SCALE -> "scale"
+        SCALE_X -> "scaleX"
+        SCALE_Y -> "scaleY"
+        ROTATION -> "rotation"
+        else -> "caret"
+    }
+
+    /** Properties the default look animates: [LiveSegment.motion] stays null without a plugin. */
+    const val LEGACY_COUNT: Int = SCALE + 1
+
     /** Bits of the properties only [LiveSegment.motion] holds. */
     const val EXTENDED_MASK: Int = (1 shl SCALE_X) or (1 shl SCALE_Y) or (1 shl ROTATION) or (1 shl CARET)
 }
@@ -133,48 +147,63 @@ internal class PropTrack(private val unsetDelay: Duration, private val restValue
 
 /**
  * How far each staying segment moved in this morph, its old resting place minus its new one, for
- * [MotionTrackScope.delta] on enter and exit. Filled by the engine and searched only when a hook
- * reads `delta`.
+ * [MotionTrackScope.delta] on enter and exit. Filled by the engine on the plugin path only; sorted by
+ * text offset on the first `delta` read, then searched by bisection.
  */
 internal class AnchorDeltas {
     private var size = 0
-    private var oldIndex = IntArray(0)
-    private var newIndex = IntArray(0)
     private var dx = FloatArray(0)
     private var dy = FloatArray(0)
+    /** Per side, `textIndex shl 32 or entry`, sorted once a hook reads `delta`. */
+    private var byOld = LongArray(0)
+    private var byNew = LongArray(0)
+    private var sorted = true
 
-    fun clear() { size = 0 }
+    fun clear() { size = 0; sorted = true }
 
     fun add(oldTextIndex: Int, newTextIndex: Int, deltaX: Float, deltaY: Float) {
-        if (size == oldIndex.size) {
+        if (size == dx.size) {
             val n = maxOf(8, size * 2)
-            oldIndex = oldIndex.copyOf(n); newIndex = newIndex.copyOf(n); dx = dx.copyOf(n); dy = dy.copyOf(n)
+            byOld = byOld.copyOf(n); byNew = byNew.copyOf(n); dx = dx.copyOf(n); dy = dy.copyOf(n)
         }
-        oldIndex[size] = oldTextIndex; newIndex[size] = newTextIndex; dx[size] = deltaX; dy[size] = deltaY
+        byOld[size] = (oldTextIndex.toLong() shl 32) or size.toLong()
+        byNew[size] = (newTextIndex.toLong() shl 32) or size.toLong()
+        dx[size] = deltaX; dy[size] = deltaY
         size++
+        sorted = false
     }
 
     /** The nearest staying segment before [textIndex] in the new text, else after it. */
     fun forEnter(textIndex: Int): Offset {
-        val i = nearest(newIndex, textIndex, preferBefore = true)
+        val i = nearest(byNew, textIndex, preferBefore = true)
         return if (i < 0) Offset.Zero else Offset(dx[i], dy[i])
     }
 
     /** The nearest staying segment after [textIndex] in the old text, else before it, as new minus old. */
     fun forExit(textIndex: Int): Offset {
-        val i = nearest(oldIndex, textIndex, preferBefore = false)
+        val i = nearest(byOld, textIndex, preferBefore = false)
         return if (i < 0) Offset.Zero else Offset(-dx[i], -dy[i])
     }
 
-    private fun nearest(indices: IntArray, t: Int, preferBefore: Boolean): Int {
-        var before = -1
-        var after = -1
-        for (i in 0 until size) {
-            val v = indices[i]
-            if (v < t) { if (before < 0 || v > indices[before]) before = i }
-            else if (v > t) { if (after < 0 || v < indices[after]) after = i }
+    private fun nearest(keys: LongArray, t: Int, preferBefore: Boolean): Int {
+        if (size == 0) return -1
+        if (!sorted) {
+            java.util.Arrays.sort(byOld, 0, size)
+            java.util.Arrays.sort(byNew, 0, size)
+            sorted = true
         }
-        return if (preferBefore) (if (before >= 0) before else after) else (if (after >= 0) after else before)
+        // First key at or past t; a staying segment never shares an arriving or leaving one's offset.
+        var lo = 0
+        var hi = size
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if ((keys[mid] shr 32) < t) lo = mid + 1 else hi = mid
+        }
+        val before = lo - 1
+        var after = lo
+        if (after < size && (keys[after] shr 32).toInt() == t) after++
+        val pick = if (preferBefore) (if (before >= 0) before else after) else (if (after < size) after else before)
+        return if (pick in 0 until size) (keys[pick] and 0xFFFFFFFFL).toInt() else -1
     }
 }
 
@@ -259,19 +288,29 @@ internal class TrackDeclaration(val context: MotionContext) : MotionTrackScope {
     /** Bit per property in [props] this hook touched, so resetting and merging skip the rest. */
     var mask: Int = 0
 
-    override var delay: Duration = Duration.ZERO
-    override var trackEase: MorphEase? = null
+    // The public setters check the hook still runs; the engine resets the backing fields.
+    private var delayValue: Duration = Duration.ZERO
+    override var delay: Duration
+        get() = delayValue
+        set(value) { checkRunning(); delayValue = value }
+    private var trackEaseValue: MorphEase? = null
+    override var trackEase: MorphEase?
+        get() = trackEaseValue
+        set(value) { checkRunning(); trackEaseValue = value }
     internal var rawTrackDuration: Duration = UNSET_DURATION
     override var trackDuration: Duration?
         get() = if (rawTrackDuration == UNSET_DURATION) null else rawTrackDuration
-        set(value) { rawTrackDuration = value ?: UNSET_DURATION }
-    override var clip: Boolean = false
+        set(value) { checkRunning(); rawTrackDuration = value ?: UNSET_DURATION }
+    private var clipValue: Boolean = false
+    override var clip: Boolean
+        get() = clipValue
+        set(value) { checkRunning(); clipValue = value }
 
     var originSet: Boolean = false
     private var originValue: TransformOrigin = TransformOrigin.Center
     override var origin: TransformOrigin
         get() = originValue
-        set(value) { originValue = value; originSet = true }
+        set(value) { checkRunning(); originValue = value; originSet = true }
 
     var strip: StripTrack? = null
     var stripDelay: Duration = UNSET_DURATION
@@ -331,6 +370,7 @@ internal class TrackDeclaration(val context: MotionContext) : MotionTrackScope {
     override fun TextUnit.toPx(): Float = context.toPx(this)
 
     override fun stagger(step: Float, cap: Float): Duration {
+        checkRunning()
         val count = when (context.phase) {
             MorphPhase.ENTER -> context.arriving
             MorphPhase.EXIT -> context.leaving
@@ -352,10 +392,10 @@ internal class TrackDeclaration(val context: MotionContext) : MotionTrackScope {
         running = false
         passed = false
         discarded = false
-        delay = Duration.ZERO
-        trackEase = null
+        delayValue = Duration.ZERO
+        trackEaseValue = null
         rawTrackDuration = UNSET_DURATION
-        clip = false
+        clipValue = false
         originSet = false
         originValue = TransformOrigin.Center
         forEachProp(mask) { props[it].reset() }
@@ -452,6 +492,13 @@ internal class TrackDeclaration(val context: MotionContext) : MotionTrackScope {
         forEachProp(mask) { p ->
             val t = props[p]
             if (t.stamp != call || t.frameCount == 0) return@forEachProp
+            // Enter and persist end at rest: a segment left away from it would rest elsewhere in one
+            // renderer than the other, and mislead the next morph's deltas.
+            val last = t.frameCount - 1
+            require(context.phase == MorphPhase.EXIT || t.offsets[last] < 1f || t.values[last] == Prop.rest(p)) {
+                "On ${context.phase.name.lowercase()}, a keyframed ${Prop.name(p)} must end at rest " +
+                    "(${Prop.rest(p)}), was ${t.values[last]}: leave the last frame out, or end it at rest"
+            }
             t.has = true
             t.delay = delay ?: UNSET_DURATION
             t.ease = ease
@@ -789,13 +836,21 @@ internal class MotionPipeline {
         return plan
     }
 
-    /** A line break never reaches a hook: it fades in or out over the morph, as the default look's do. */
-    fun lineBreakPlan(): MotionTrackPlan {
+    /**
+     * A line break never reaches a hook: it fades in or out over the morph, as the default look's do.
+     * It also scales from [scale] when that is not 1, as the default look's scale has always moved it.
+     */
+    fun lineBreakPlan(scale: Float): MotionTrackPlan {
         plan.reset()
         plan.handled = true
         val alpha = plan.track(Prop.ALPHA)
         alpha.has = true
         alpha.value = 0f
+        if (scale != 1f) {
+            val track = plan.track(Prop.SCALE)
+            track.has = true
+            track.value = scale
+        }
         return plan
     }
 
@@ -949,16 +1004,32 @@ internal class MotionPipeline {
     }
 }
 
-/** Resolves a channel's [FloatAnimationSpec], reusing [defaultSpec] when no override is set. */
+/**
+ * Resolves a channel's [FloatAnimationSpec], reusing [defaultSpec] when no override is set. A track
+ * with an ease but no duration runs over [morphDuration], the duration hooks see.
+ */
 internal fun resolveChannelSpec(
     easeOverride: MorphEase?,
     durationOverride: Duration,
     defaultSpec: FloatAnimationSpec,
     opts: MorphOptions,
+    morphDuration: Duration,
     threshold: Float,
 ): FloatAnimationSpec {
     if (easeOverride == null && durationOverride == UNSET_DURATION) return defaultSpec
     val ease = easeOverride ?: opts.ease
-    val duration = if (durationOverride == UNSET_DURATION) opts.duration else durationOverride
+    val duration = if (durationOverride == UNSET_DURATION) morphDuration else durationOverride
     return ease.toFloatSpec(duration, threshold)
+}
+
+/** Runs [hook] on this scope with [state] as its [MotionTrackScope.state], then restores it. */
+internal fun MotionTrackScope.withState(state: Any?, hook: MotionHook) {
+    val context = (this as TrackDeclaration).context
+    val previous = context.state
+    context.state = state
+    try {
+        hook()
+    } finally {
+        context.state = previous
+    }
 }

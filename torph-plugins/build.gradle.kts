@@ -1,6 +1,5 @@
 plugins {
     alias(libs.plugins.android.library)
-    alias(libs.plugins.compose.compiler)
     `maven-publish`
 }
 
@@ -20,7 +19,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    buildFeatures { compose = true }
     publishing { singleVariant("release") { withSourcesJar() } }
 }
 
@@ -30,10 +28,8 @@ kotlin {
 }
 
 dependencies {
+    // Every Compose type in this module's API (TextUnit, TransformOrigin, Easing) comes through it.
     api(project(":torph-compose"))
-    implementation(platform(libs.compose.bom))
-    implementation(libs.compose.animation)
-    implementation(libs.compose.ui)
 
     testImplementation(libs.kotlin.test)
     testImplementation(libs.junit)

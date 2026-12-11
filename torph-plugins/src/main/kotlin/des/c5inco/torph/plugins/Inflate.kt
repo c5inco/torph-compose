@@ -14,7 +14,10 @@ import des.c5inco.torph.compose.morphPlugin
 public fun inflate(overshoot: Float = 0.2f, stagger: Float = 0.1f): MorphPlugin = InflatePlugin(overshoot, stagger)
 
 @OptIn(InternalTorphApi::class)
-private data class InflatePlugin(val overshoot: Float, val stagger: Float) : MorphPlugin by buildInflate(overshoot, stagger)
+private data class InflatePlugin(val overshoot: Float, val stagger: Float) : MorphPlugin by buildInflate(overshoot, stagger) {
+    // Its own hooks read no pre-morph state: only classic()'s rolling digits do.
+    override fun needsSnapshots(state: Any?): Boolean = classic().needsSnapshots(state)
+}
 
 private val Inflating = MorphEase.Curve(CubicBezierEasing(0.3f, 0.7f, 0.4f, 1f))
 

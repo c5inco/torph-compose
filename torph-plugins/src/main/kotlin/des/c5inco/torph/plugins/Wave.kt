@@ -16,7 +16,10 @@ import des.c5inco.torph.compose.morphPlugin
 public fun wave(height: TextUnit = 0.6.em, stagger: Float = 0.12f): MorphPlugin = WavePlugin(height, stagger)
 
 @OptIn(InternalTorphApi::class)
-private data class WavePlugin(val height: TextUnit, val stagger: Float) : MorphPlugin by buildWave(height, stagger)
+private data class WavePlugin(val height: TextUnit, val stagger: Float) : MorphPlugin by buildWave(height, stagger) {
+    // Its own hooks read no pre-morph state: only classic()'s rolling digits do.
+    override fun needsSnapshots(state: Any?): Boolean = classic().needsSnapshots(state)
+}
 
 // Speeds up like a drop.
 private val Fall = MorphEase.Curve(CubicBezierEasing(0.4f, 0f, 1f, 1f))

@@ -15,7 +15,10 @@ import des.c5inco.torph.compose.morphPlugin
 public fun squash(stretch: Float = 0.5f, hop: TextUnit = 0.6.em): MorphPlugin = SquashPlugin(stretch, hop)
 
 @OptIn(InternalTorphApi::class)
-private data class SquashPlugin(val stretch: Float, val hop: TextUnit) : MorphPlugin by buildSquash(stretch, hop)
+private data class SquashPlugin(val stretch: Float, val hop: TextUnit) : MorphPlugin by buildSquash(stretch, hop) {
+    // Its own hooks read no pre-morph state: only classic()'s rolling digits do.
+    override fun needsSnapshots(state: Any?): Boolean = classic().needsSnapshots(state)
+}
 
 // Squashes pivot on the baseline, so letters land on the line rather than shrinking into the air.
 private val Baseline = TransformOrigin(0.5f, 1f)

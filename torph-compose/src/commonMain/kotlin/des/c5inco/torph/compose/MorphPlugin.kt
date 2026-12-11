@@ -18,7 +18,7 @@ import kotlin.time.Duration
     level = RequiresOptIn.Level.ERROR,
 )
 @Retention(AnnotationRetention.BINARY)
-@Target(AnnotationTarget.FUNCTION, AnnotationTarget.PROPERTY)
+@Target(AnnotationTarget.FUNCTION, AnnotationTarget.PROPERTY, AnnotationTarget.CLASS)
 public annotation class InternalTorphApi
 
 /** Which side of a morph a segment is on. */
@@ -61,7 +61,7 @@ public class MorphPrepareContext internal constructor(
     /** The text this morph goes to. */
     public val toText: String,
     internal val diff: DiffResult,
-    /** The morph's duration. */
+    /** The morph's duration. Under a [MorphEase.Spring], how long torph says the spring takes to settle. */
     public val duration: Duration,
     /** The morph's ease, after a plugin's own [MorphPlugin.ease] was applied. */
     public val ease: MorphEase,
@@ -95,12 +95,18 @@ public class MotionHooks(
  * hook left, an arriving segment appears, a staying one slides, and a leaving one disappears. Then
  * every plugin's [decorate] hooks for the kind, and for [MorphKinds.ANY], run alongside.
  *
+ * A leaving segment no plugin handles disappears at once, before any decoration runs: `listOf(scale())`
+ * scales arriving text but not leaving text.
+ *
  * Hooks declare property tracks and the engine runs them, so a later morph picks each one up from
- * where it is. Line breaks never reach a hook: the engine fades them itself.
+ * where it is. Hooks run synchronously during layout, on the main thread. Line breaks never reach a
+ * hook: the engine fades them itself. A delay is capped at 10 seconds.
  *
  * The plugins `classic()`, `fade()`, `numbers()` and `scale()` compare equal when their options are,
  * so a list built on every recomposition does not restart a morph. A plugin made with [morphPlugin]
- * is equal only to itself: remember it, or build it once outside composition.
+ * is equal only to itself unless it has a `key`: remember it, build it once outside composition, or
+ * give it a key. Treat a plugin list and a plugin's hook maps as immutable: to change them, pass a new
+ * list, as the engine reads them again only when the list changes.
  */
 public interface MorphPlugin {
     /** A name for messages and debugging. */
@@ -146,8 +152,11 @@ public interface MorphPlugin {
 }
 
 /**
- * What a hook sees and declares, for one segment. Valid only while its hook runs: declaring a track
- * after the hook returned throws, and the read-only values then describe another segment.
+ * What a hook sees and declares, for one segment. Valid only while its hook runs: declaring or
+ * setting anything after the hook returned throws, and the read-only values then describe another
+ * segment. The engine reuses one scope for every hook, so a scope kept and used inside a later hook
+ * cannot be caught, and writes into that hook's segment: never keep it. Implemented only by the
+ * engine.
  *
  * Positions are in pixels in the composable's own coordinates, with y down. Offsets are from the
  * segment's resting place on [MorphPhase.ENTER] and [MorphPhase.PERSIST], and from where it is on
@@ -161,6 +170,7 @@ public interface MorphPlugin {
  * - [slide] on persist: the timing of the slide to the new place.
  * - [discard] on exit: remove the segment at once.
  */
+@SubclassOptInRequired(InternalTorphApi::class)
 public interface MotionTrackScope {
     /** Which side of the morph this segment is on. */
     public val phase: MorphPhase
@@ -196,7 +206,8 @@ public interface MotionTrackScope {
     /**
      * The segment's place in reading order among the segments on its side that run hooks: arriving,
      * staying and moved, or leaving. Digits that roll into a paired strip are not counted, and their
-     * enter hooks run first, with index -1.
+     * enter hooks run first, with index -1. A leaving segment not yet visible, such as a letter still
+     * waiting to arrive when a morph is interrupted, is not counted either: its hooks see index -1.
      */
     public val index: Int
 
@@ -206,7 +217,7 @@ public interface MotionTrackScope {
     /** How many segments leave, counted as for [index]. */
     public val leaving: Int
 
-    /** The morph's duration. */
+    /** The morph's duration. Under a [MorphEase.Spring], how long torph says the spring takes to settle. */
     public val duration: Duration
 
     /** The morph's ease. */
@@ -280,9 +291,11 @@ public interface MotionTrackScope {
     /**
      * Properties through several values, like CSS keyframes: [ease] runs over the whole animation and
      * values interpolate linearly between frames. A property with no frame at 0 starts where it is;
-     * one with no frame at 1 ends at rest. On enter, the first frame holds during the delay; on persist
-     * and exit, a property still moving starts from where it is, and an idle one jumps to its first
-     * frame when the delay ends.
+     * one with no frame at 1 ends at rest. On enter and persist, a frame at 1 must be at rest (offsets
+     * and rotation 0, scales and alpha 1, the caret 0), or this throws [IllegalArgumentException]; an
+     * exit may end anywhere. On enter, the first frame holds during the delay; on persist and exit, a
+     * property still moving starts from where it is, and an idle one jumps to its first frame when the
+     * delay ends.
      */
     public fun keyframes(
         delay: Duration? = null,
@@ -301,7 +314,8 @@ public interface MotionTrackScope {
     public fun pass()
 }
 
-/** The frames of [MotionTrackScope.keyframes]. */
+/** The frames of [MotionTrackScope.keyframes]. Valid only while its block runs; implemented only by the engine. */
+@SubclassOptInRequired(InternalTorphApi::class)
 public interface MorphKeyframes {
     /**
      * A frame at [offset], from 0 to 1 and not before the previous frame. Only the properties given
@@ -324,6 +338,10 @@ public interface MorphKeyframes {
  * Builds a plugin. With [extends], it starts from that plugin's hooks, ease, letters and state, and
  * each hook set here replaces only the one it names: upstream's `{ ...classic(), ... }`.
  *
+ * With a [key], plugins built with the same [name] and an equal key compare equal, as upstream's
+ * `key` tells its plugins apart, so a list built on every recomposition does not restart a morph. Make
+ * the key cover every option the hooks read. Without one, a plugin is equal only to itself.
+ *
  * ```
  * val pop = morphPlugin("pop", extends = classic()) {
  *     text {
@@ -336,9 +354,10 @@ public interface MorphKeyframes {
 public fun morphPlugin(
     name: String,
     extends: MorphPlugin? = null,
+    key: Any? = null,
     block: MorphPluginBuilder.() -> Unit,
 ): MorphPlugin {
-    val builder = MorphPluginBuilder(name, extends)
+    val builder = MorphPluginBuilder(name, extends, key)
     builder.block()
     return builder.build()
 }
@@ -348,6 +367,7 @@ public fun morphPlugin(
 public class MorphPluginBuilder internal constructor(
     private val name: String,
     private val base: MorphPlugin?,
+    private val key: Any?,
 ) {
     /** See [MorphPlugin.ease]. */
     public var ease: MorphEase? = base?.ease
@@ -355,8 +375,8 @@ public class MorphPluginBuilder internal constructor(
     /** See [MorphPlugin.letters]. */
     public var letters: Boolean = base?.letters ?: false
 
-    private var prepareFn: ((MorphPrepareContext) -> Any?)? = base?.let { b -> { ctx -> b.prepare(ctx) } }
-    private var pairedFn: ((Any?) -> Map<Long, Long>)? = base?.let { b -> { s -> b.pairedEntries(s) } }
+    /** This plugin's own [prepare], when set. */
+    private var ownPrepare: ((MorphPrepareContext) -> Any?)? = null
     private val kinds = LinkedHashMap<String, MotionHooks>().apply { base?.kinds?.let(::putAll) }
     private val animate = LinkedHashMap<String, MotionHooks>().apply { base?.animate?.let(::putAll) }
     private val decorate = LinkedHashMap<String, MotionHooks>().apply { base?.decorate?.let(::putAll) }
@@ -364,10 +384,13 @@ public class MorphPluginBuilder internal constructor(
     /** Set once this builder adds hooks or state of its own, which may read snapshots. */
     private var customized = false
 
-    /** See [MorphPlugin.prepare]. Replaces the base plugin's state. */
+    /**
+     * See [MorphPlugin.prepare]. Hooks set here read the result as their state. With `extends`, the
+     * hooks kept from the base plugin still read the base's own state, so `classic()`'s digits still
+     * roll.
+     */
     public fun prepare(block: (MorphPrepareContext) -> Any?) {
-        prepareFn = block
-        pairedFn = null
+        ownPrepare = block
         customized = true
     }
 
@@ -396,17 +419,63 @@ public class MorphPluginBuilder internal constructor(
         return builder.build()
     }
 
-    internal fun build(): MorphPlugin = BuiltMorphPlugin(
-        name = name,
-        ease = ease,
-        letters = letters,
-        kinds = kinds.toMap(),
-        animate = animate.toMap(),
-        decorate = decorate.toMap(),
-        prepareFn = prepareFn,
-        pairedFn = pairedFn,
-        snapshotsFn = if (customized) null else base?.let { b -> { s -> b.needsSnapshots(s) } },
-    )
+    internal fun build(): MorphPlugin {
+        val own = ownPrepare
+        val b = base
+        if (own != null && b != null) {
+            // Both states, each hook reading its own half: the base's hooks the base's.
+            return BuiltMorphPlugin(
+                name = name,
+                key = key,
+                ease = ease,
+                letters = letters,
+                kinds = splitState(kinds, b.kinds),
+                animate = splitState(animate, b.animate),
+                decorate = splitState(decorate, b.decorate),
+                prepareFn = { ctx -> SplitState(b.prepare(ctx), own(ctx)) },
+                pairedFn = { s -> b.pairedEntries((s as SplitState).base) },
+                snapshotsFn = null,
+            )
+        }
+        return BuiltMorphPlugin(
+            name = name,
+            key = key,
+            ease = ease,
+            letters = letters,
+            kinds = kinds.toMap(),
+            animate = animate.toMap(),
+            decorate = decorate.toMap(),
+            prepareFn = own ?: b?.let { { ctx -> it.prepare(ctx) } },
+            pairedFn = if (own == null) b?.let { { s -> it.pairedEntries(s) } } else null,
+            snapshotsFn = if (customized) null else b?.let { { s -> it.needsSnapshots(s) } },
+        )
+    }
+}
+
+/** A plugin's state when it has its own [MorphPluginBuilder.prepare] on top of a base plugin's. */
+private class SplitState(val base: Any?, val own: Any?)
+
+/** [hooks] wrapped so each reads its half of a [SplitState]: a hook kept from [baseHooks] the base's. */
+private fun splitState(hooks: Map<String, MotionHooks>, baseHooks: Map<String, MotionHooks>): Map<String, MotionHooks> {
+    val out = LinkedHashMap<String, MotionHooks>(hooks.size)
+    for ((kind, h) in hooks) {
+        val inherited = baseHooks[kind]
+        out[kind] = MotionHooks(
+            readingHalf(h.enter, inherited?.enter),
+            readingHalf(h.persist, inherited?.persist),
+            readingHalf(h.exit, inherited?.exit),
+        )
+    }
+    return out
+}
+
+private fun readingHalf(hook: MotionHook?, baseHook: MotionHook?): MotionHook? {
+    if (hook == null) return null
+    val fromBase = hook === baseHook
+    return {
+        val split = state as SplitState
+        withState(if (fromBase) split.base else split.own, hook)
+    }
 }
 
 /** Receiver of a kind's block in [MorphPluginBuilder]: sets that kind's hooks. */
@@ -430,6 +499,8 @@ public class MotionHooksBuilder internal constructor(existing: MotionHooks? = nu
 @OptIn(InternalTorphApi::class)
 private class BuiltMorphPlugin(
     override val name: String,
+    /** With a key, equal to a plugin built with the same name and an equal key; else only to itself. */
+    private val key: Any?,
     override val ease: MorphEase?,
     override val letters: Boolean,
     override val kinds: Map<String, MotionHooks>,
@@ -443,4 +514,14 @@ private class BuiltMorphPlugin(
     override fun prepare(context: MorphPrepareContext): Any? = prepareFn?.invoke(context)
     override fun pairedEntries(state: Any?): Map<Long, Long> = pairedFn?.invoke(state) ?: emptyMap()
     override fun needsSnapshots(state: Any?): Boolean = snapshotsFn?.invoke(state) ?: true
+
+    override fun equals(other: Any?): Boolean = when {
+        this === other -> true
+        key == null || other !is BuiltMorphPlugin -> false
+        else -> name == other.name && key == other.key
+    }
+
+    override fun hashCode(): Int = if (key == null) System.identityHashCode(this) else 31 * name.hashCode() + key.hashCode()
+
+    override fun toString(): String = "MorphPlugin($name)"
 }

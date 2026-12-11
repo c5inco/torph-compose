@@ -62,7 +62,6 @@ internal fun TextMorphState.drawLiveSegments(scope: DrawScope) = with(scope) {
     val list = live
     val debug = options.debug
     val clipSpec = options.clip
-    val caretColor = style.color.takeOrElse { Color.Black }
     var i = 0
     val n = list.size
     while (i < n) {
@@ -92,25 +91,26 @@ internal fun TextMorphState.drawLiveSegments(scope: DrawScope) = with(scope) {
                     padY + clip.height * clipSpec.inset,
                 )
                 drawWithSoftClip(softClip) {
-                    drawSegment(ls, x, y, ls.scale.value, alpha, caretColor)
+                    drawSegment(ls, x, y, ls.scale.value, alpha, this@drawLiveSegments)
                 }
             } else {
-                drawSegment(ls, x, y, ls.scale.value, alpha, caretColor)
+                drawSegment(ls, x, y, ls.scale.value, alpha, this@drawLiveSegments)
             }
         }
         if (debug) drawDebug(textMeasurer, ls, x, y)
     }
 }
 
-private fun DrawScope.drawSegment(ls: LiveSegment, x: Float, y: Float, sc: Float, alpha: Float, caretColor: Color) {
+private fun DrawScope.drawSegment(ls: LiveSegment, x: Float, y: Float, sc: Float, alpha: Float, state: TextMorphState) {
     withSegmentTransform(ls, x, y, sc) {
         drawSegmentContent(ls, x, y, alpha)
         val m = ls.motion
         if (m != null) {
             val caret = m.caret.value
             if (caret > 0.001f) {
+                // Read only while a caret shows, so the default look's draw reads no more state than before.
                 drawRect(
-                    caretColor,
+                    state.style.color.takeOrElse { Color.Black },
                     topLeft = Offset(x + ls.width, y),
                     size = Size(m.caretWidth, ls.height),
                     alpha = (alpha * caret).coerceIn(0f, 1f),

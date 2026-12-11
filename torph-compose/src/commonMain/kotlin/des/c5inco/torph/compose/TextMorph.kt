@@ -161,6 +161,73 @@ public fun TextMorph(
     )
 }
 
+/** The text overload as it was before plugins, kept so code compiled against it still links. */
+@Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun TextMorph(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = TextStyle.Default,
+    color: Color = Color.Unspecified,
+    ease: MorphEase = MorphEase.Curve(),
+    duration: Duration = 400.milliseconds,
+    scale: Boolean = true,
+    numbers: Boolean = true,
+    locale: Locale = Locale.current,
+    cursorIndex: Int? = null,
+    segmentation: Segmentation = Segmentation.AUTO,
+    sizeMode: MorphSizeMode = MorphSizeMode.Animate,
+    clip: MorphClip = MorphClip.Default,
+    disabled: Boolean = false,
+    respectReducedMotion: Boolean = true,
+    debug: Boolean = false,
+    onAnimationStart: (() -> Unit)? = null,
+    onAnimationComplete: (() -> Unit)? = null,
+    onAnimationCancel: (() -> Unit)? = null,
+    state: TextMorphState = rememberTextMorphState(),
+) {
+    TextMorph(
+        text = text, modifier = modifier, style = style, color = color, ease = ease, duration = duration,
+        scale = scale, numbers = numbers, locale = locale, cursorIndex = cursorIndex, segmentation = segmentation,
+        sizeMode = sizeMode, clip = clip, disabled = disabled, respectReducedMotion = respectReducedMotion,
+        debug = debug, onAnimationStart = onAnimationStart, onAnimationComplete = onAnimationComplete,
+        onAnimationCancel = onAnimationCancel, state = state, plugins = null,
+    )
+}
+
+/** The numeric overload as it was before plugins, kept so code compiled against it still links. */
+@Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun TextMorph(
+    value: Number,
+    modifier: Modifier = Modifier,
+    decimals: Int? = null,
+    style: TextStyle = TextStyle.Default,
+    color: Color = Color.Unspecified,
+    ease: MorphEase = MorphEase.Curve(),
+    duration: Duration = 400.milliseconds,
+    scale: Boolean = true,
+    locale: Locale = Locale.current,
+    segmentation: Segmentation = Segmentation.AUTO,
+    sizeMode: MorphSizeMode = MorphSizeMode.Animate,
+    clip: MorphClip = MorphClip.Default,
+    disabled: Boolean = false,
+    respectReducedMotion: Boolean = true,
+    debug: Boolean = false,
+    onAnimationStart: (() -> Unit)? = null,
+    onAnimationComplete: (() -> Unit)? = null,
+    onAnimationCancel: (() -> Unit)? = null,
+    state: TextMorphState = rememberTextMorphState(),
+) {
+    TextMorph(
+        value = value, modifier = modifier, decimals = decimals, style = style, color = color, ease = ease,
+        duration = duration, scale = scale, locale = locale, segmentation = segmentation, sizeMode = sizeMode,
+        clip = clip, disabled = disabled, respectReducedMotion = respectReducedMotion, debug = debug,
+        onAnimationStart = onAnimationStart, onAnimationComplete = onAnimationComplete,
+        onAnimationCancel = onAnimationCancel, state = state, plugins = null,
+    )
+}
+
 /** The first plugin's own ease, as upstream picks it when the caller sets none. */
 private fun pluginEase(plugins: List<MorphPlugin>?): MorphEase? {
     if (plugins == null) return null
