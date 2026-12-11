@@ -1,3 +1,6 @@
+// Keep the 0.2.0 JVM facade so compiled callers and the Baseline Profile still resolve.
+@file:JvmName("ReducedMotionKt")
+
 package des.c5inco.torph.compose
 
 import android.animation.ValueAnimator

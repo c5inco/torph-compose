@@ -62,7 +62,9 @@ Note:
 ### Requirements
 
 - Android (`minSdk` 24+, `compileSdk` 37+, AGP 9.1+) or Compose for Desktop (JVM 17+).
-- Built against Compose 1.12 (Compose BOM `2026.09.00` on Android, Compose Multiplatform `1.12.2` on Desktop); depends only on `foundation`, `animation`, `ui`, and `ui-text` (not Material).
+- Built against Compose Multiplatform `1.12.2` (Compose 1.12) on both targets; on Android its artifacts resolve to the matching `androidx.compose` 1.12 libraries. Depends only on `foundation`, `animation`, `ui`, and `ui-text` (not Material).
+- Desktop also depends on ICU4J (about 13 MB) for grapheme and dictionary word breaks; Android uses the platform's `android.icu`.
+- Published as a Kotlin Multiplatform module: `torph-compose` carries Gradle module metadata and resolves to `torph-compose-android` (AAR) or `torph-compose-desktop` (JAR). Build tools that ignore Gradle module metadata must depend on the platform artifact directly.
 - `:torph-core` (`des.c5inco.torph:torph-core`) is pure Kotlin/JVM if you only want segmentation and diffing.
 
 ## Modules

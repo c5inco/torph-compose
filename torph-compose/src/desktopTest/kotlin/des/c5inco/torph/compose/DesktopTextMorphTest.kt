@@ -77,6 +77,105 @@ class DesktopTextMorphTest {
                 desktopProperty = { key -> if (key == "gnome.Gtk/EnableAnimations") 1 else null },
             ),
         )
+        // The GTK key wins over the Net fallback when both are present.
+        assertEquals(
+            false,
+            isDesktopReducedMotion(
+                isHeadless = false,
+                desktopProperty = { key -> if (key == "gnome.Gtk/EnableAnimations") 1 else 0 },
+            ),
+        )
+        assertTrue(isDesktopReducedMotion(isHeadless = false, desktopProperty = { 0L }))
+        assertEquals(false, isDesktopReducedMotion(isHeadless = true, desktopProperty = { 0 }))
+        assertEquals(false, isDesktopReducedMotion(isHeadless = false, desktopProperty = { null }))
+        assertEquals(
+            false,
+            isDesktopReducedMotion(isHeadless = false, desktopProperty = { throw java.awt.AWTError("no display") }),
+        )
+        assertEquals(
+            false,
+            isDesktopReducedMotion(isHeadless = false, desktopProperty = { throw IllegalStateException() }),
+        )
+    }
+
+    /**
+     * Horizontal extent of each grapheme cluster from the union of [boxes], using the same
+     * non-empty rule as `placeImpl`; `null` when every box in the cluster is empty.
+     */
+    private fun clusterExtents(text: String, boxes: FloatArray): List<Pair<IntRange, Pair<Float, Float>?>> =
+        IcuSegmenter().graphemes(text, Locale.US).map { cluster ->
+            var left = Float.POSITIVE_INFINITY
+            var right = Float.NEGATIVE_INFINITY
+            for (i in cluster) {
+                val l = boxes[4 * i]
+                val r = boxes[4 * i + 2]
+                if (r - l > 0f || l != 0f) {
+                    left = minOf(left, l)
+                    right = maxOf(right, r)
+                }
+            }
+            cluster to if (left == Float.POSITIVE_INFINITY) null else left to right
+        }
+
+    /**
+     * Independent oracle: the selection rect of each whole grapheme cluster, which never scans
+     * forward onto a neighbour the way `getBoundingBox` does. Returns per-cluster horizontal extents
+     * (`null` for a cluster with no ink, such as a lone ZWSP or a line break).
+     */
+    private fun selectionClusterExtents(layout: androidx.compose.ui.text.TextLayoutResult): List<Pair<IntRange, Pair<Float, Float>?>> {
+        val text = layout.layoutInput.text.text
+        return IcuSegmenter().graphemes(text, Locale.US).map { cluster ->
+            val r = layout.getPathForRange(cluster.first, cluster.last + 1).getBounds()
+            val hasBox = r.width > 0f || r.height > 0f
+            val isBreak = text[cluster.first] == '\n' || text[cluster.first] == '\r'
+            cluster to if (hasBox && !isBreak) r.left to r.right else null
+        }
+    }
+
+    @Test
+    fun characterBoxesDoNotBorrowNeighbouringGlyphsOnDesktop() {
+        lateinit var measurer: TextMeasurer
+        rule.setContent { measurer = rememberTextMeasurer(cacheSize = 0) }
+        val texts = listOf(
+            "Cafe\u0301 x",
+            "a 👩🏽‍💻 b",
+            "zero\u200Bwidth a\u200Db c\u200Cd",
+            "heart \u2665\uFE0F end",
+            "flags 🇺🇸🇯🇵 ok",
+            "wrapping words e\u0301e\u0301e\u0301 across\nlines 👍🏾 here",
+        )
+        rule.runOnIdle {
+            for (text in texts) {
+                val layout = measurer.measure(
+                    AnnotatedString(text),
+                    TextStyle(fontSize = 20.sp),
+                    constraints = Constraints(maxWidth = 160),
+                )
+                val actual = FloatArray(text.length * 4)
+                fillCharacterBoundingBoxes(layout, TextRange(0, text.length), actual, 0)
+                val expected = selectionClusterExtents(layout)
+                for ((index, pair) in clusterExtents(text, actual).withIndex()) {
+                    val (cluster, extent) = pair
+                    val want = expected[index].second
+                    val label = "text=$text cluster=${text.substring(cluster.first, cluster.last + 1)} at ${cluster.first}"
+                    if (want == null) {
+                        assertEquals("$label should have no box", null, extent)
+                    } else {
+                        assertTrue("$label missing box", extent != null)
+                        assertEquals("$label left", want.first, extent!!.first, 0.01f)
+                        assertEquals("$label right", want.second, extent.second, 0.01f)
+                    }
+                }
+                // Same result when filling a sub-range into an offset slot.
+                val tail = text.length / 2
+                val partial = FloatArray((text.length - tail) * 4 + 8)
+                fillCharacterBoundingBoxes(layout, TextRange(tail, text.length), partial, 8)
+                for (i in tail until text.length) {
+                    assertEquals("partial text=$text offset=$i", actual[4 * i], partial[8 + 4 * (i - tail)], 0f)
+                    assertEquals("partial text=$text offset=$i", actual[4 * i + 2], partial[8 + 4 * (i - tail) + 2], 0f)
+                }
+            }
+        }
     }
 
     @Test
@@ -185,25 +284,22 @@ class DesktopTextMorphTest {
                 "ASCII words that wrap with numbers 12345 and punctuation!\nnext line edited",
                 "مرحبا بالعالم mixed English 123 שלום 👩‍👩‍👧",
                 "Back to ASCII 9876 with a verylongwordthatwrapsovermorethanoneline",
+                "Cafe\u0301 a 👩🏽‍💻 b zero\u200Bwidth \u2665\uFE0F e\u0301e\u0301",
             )) {
                 rule.runOnIdle { target = text; targetStyle = style }
                 rule.waitForIdle()
                 rule.runOnIdle {
                     val layout = state.layoutResult!!
-                    val boxes = FloatArray(text.length * 4)
-                    fillCharacterBoundingBoxes(layout, TextRange(0, text.length), boxes, 0)
+                    val clusters = selectionClusterExtents(layout)
                     for (live in state.live) {
                         val segment = live.segment
                         if (segment.kind == SegmentKind.NEWLINE) continue
                         var left = Float.POSITIVE_INFINITY
                         var right = Float.NEGATIVE_INFINITY
-                        for (i in segment.index until segment.end) {
-                            val l = boxes[4 * i]
-                            val r = boxes[4 * i + 2]
-                            if (r - l > 0f || l != 0f) {
-                                left = minOf(left, l)
-                                right = maxOf(right, r)
-                            }
+                        for ((cluster, extent) in clusters) {
+                            if (cluster.first < segment.index || cluster.first >= segment.end || extent == null) continue
+                            left = minOf(left, extent.first)
+                            right = maxOf(right, extent.second)
                         }
                         if (left == Float.POSITIVE_INFINITY) {
                             left = layout.getCursorRect(segment.index).left
@@ -368,6 +464,7 @@ class DesktopTextMorphTest {
                     }
                 }
             }
+            assertTrue("rolling digits should draw ink", inkBottom >= 0)
             return max(top - inkTop, inkBottom + 1 - bottom) / lineHeight
         }
 
