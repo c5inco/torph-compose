@@ -12,6 +12,8 @@ import des.c5inco.torph.core.SegmentKind
 internal data object FadePlugin : MorphPlugin {
     override val name: String = "fade"
 
+    override fun needsSnapshots(state: Any?): Boolean = false
+
     private val hooks = MotionHooks(
         enter = { from(alpha = 0f) },
         exit = { to(alpha = 0f) },
@@ -38,6 +40,8 @@ internal data class ScalePlugin(
     internal val skipRollingDigits: Boolean = false,
 ) : MorphPlugin {
     override val name: String = "scale"
+
+    override fun needsSnapshots(state: Any?): Boolean = false
 
     private val hooks = MotionHooks(
         enter = { if (from != 1f) from(scale = from) else pass() },
@@ -106,6 +110,9 @@ internal data object NumbersPlugin : MorphPlugin {
 
     override fun pairedEntries(state: Any?): Map<Long, Long> =
         (state as? NumbersMorphState)?.pairedIds ?: emptyMap()
+
+    override fun needsSnapshots(state: Any?): Boolean =
+        (state as? NumbersMorphState)?.enterPairs?.isNotEmpty() == true
 
     override val kinds: Map<String, MotionHooks> = mapOf(
         MorphKinds.DIGIT to MotionHooks(

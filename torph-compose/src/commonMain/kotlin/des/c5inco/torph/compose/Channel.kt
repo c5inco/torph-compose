@@ -28,12 +28,19 @@ internal class Channel(initial: Float) {
     private var spec: FloatAnimationSpec? = null
     /** Velocity handed over by [snapTo] for the next [animateTo] to start with. */
     private var carried = 0f
+    private var inDelay = false
 
-    /** True when the channel is actively running with a positive delay. */
-    val isDelayed: Boolean get() = active && delay > 0L
+    /** True while the channel is waiting out a positive delay before its animation begins. */
+    val isDelayed: Boolean get() = active && inDelay
 
     fun snapTo(v: Float, velocity: Float = 0f) {
-        value = v; target = v; active = false; v0 = 0f; delay = 0L; carried = velocity
+        value = v; target = v; active = false; v0 = 0f; delay = 0L; inDelay = false; carried = velocity
+    }
+
+    /** Shifts [value] and [target] on an idle channel while preserving any carried velocity. */
+    fun offsetBy(delta: Float) {
+        value += delta
+        target += delta
     }
 
     /** Retarget to [t]. [now] is the last frame time, or [UNSET] when no frame loop is running. */
@@ -47,9 +54,10 @@ internal class Channel(initial: Float) {
         target = t
         spec = s
         start = now
-        if (from == target && v0 == 0f) { active = false; delay = 0L; return }
+        if (from == target && v0 == 0f) { active = false; delay = 0L; inDelay = false; return }
         duration = s.getDurationNanos(from, target, v0)
         active = duration > 0L || delay > 0L
+        inDelay = active && delay > 0L
         if (!active) value = target
     }
 
@@ -69,11 +77,14 @@ internal class Channel(initial: Float) {
         val elapsed = now - start - delay
         if (elapsed < 0L) {
             value = from
+            inDelay = true
         } else if (elapsed >= duration) {
             value = target
             active = false
+            inDelay = false
         } else {
             value = s.getValueFromNanos(elapsed, from, target, v0)
+            inDelay = false
         }
         return active
     }

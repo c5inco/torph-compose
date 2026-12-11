@@ -1,8 +1,11 @@
 package des.c5inco.torph.compose
 
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Constraints
@@ -15,6 +18,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -130,12 +134,15 @@ class MotionBehaviorParityTest {
     fun zeroDurationHandledExitRemainsUntilNextTick() {
         var text by mutableStateOf("Hello")
         lateinit var state: TextMorphState
+        val fixedMaxWidthPx = 500
         rule.mainClock.autoAdvance = false
         rule.setContent {
+            val density = LocalDensity.current
             state = rememberTextMorphState()
             TextMorph(
                 text = text,
                 state = state,
+                modifier = Modifier.widthIn(max = with(density) { fixedMaxWidthPx.toDp() }),
                 style = TextStyle(fontSize = 24.sp),
                 segmentation = Segmentation.WORD,
                 duration = 0.milliseconds,
@@ -145,11 +152,14 @@ class MotionBehaviorParityTest {
         rule.mainClock.advanceTimeByFrame()
         rule.waitForIdle()
 
-        // Drive measure directly before the next frame tick to observe immediate post-startMorph state.
+        // Drive measure directly with the exact same maxWidth constraint before the next frame tick
+        // so the subsequent frame does not re-apply or snapToLayout; only tick() can remove the exit.
+        var layoutBeforeTick: androidx.compose.ui.text.TextLayoutResult? = null
         rule.runOnIdle {
             text = "World"
             state.text = "World"
-            state.measure(Constraints(maxWidth = 1000), LayoutDirection.Ltr)
+            state.measure(Constraints(maxWidth = fixedMaxWidthPx), LayoutDirection.Ltr)
+            layoutBeforeTick = state.layoutResult
             assertTrue("handled exit should remain in live until tick", state.live.any { it.exiting && it.segment.text == "Hello" })
             assertTrue("liveCount should include exiting segment before tick", state.liveCount > state.segments.size)
         }
@@ -157,6 +167,7 @@ class MotionBehaviorParityTest {
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         rule.waitForIdle()
         rule.runOnIdle {
+            assertSame("layout must not have been re-applied or snapped", layoutBeforeTick, state.layoutResult)
             assertFalse("exiting segment should be removed on tick", state.live.any { it.exiting })
             assertEquals(state.segments.size, state.liveCount)
         }
@@ -393,5 +404,139 @@ class MotionBehaviorParityTest {
             listOf("start", "complete", "start", "cancel", "start", "complete", "start", "complete"),
             events,
         )
+    }
+
+    @Test
+    fun interruptedSameDestinationSlideRestartsWithoutFragments() {
+        var text by mutableStateOf("keep\nA")
+        var duration by mutableStateOf(400.milliseconds)
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(
+                text = text,
+                state = state,
+                style = TextStyle(fontSize = 24.sp),
+                segmentation = Segmentation.WORD,
+                ease = MorphEase.Curve(MorphEasings.Linear),
+                duration = duration,
+                respectReducedMotion = false,
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+
+        // Multi-line text takes the non-fragment path.
+        text = "prefix keep\nA"
+        repeat(10) { rule.mainClock.advanceTimeByFrame() } // ~160 ms into the 400 ms slide
+        rule.runOnIdle {
+            assertFalse("multi-line must take non-fragment path", state.useParagraphFragments)
+            val keep = state.live.single { !it.exiting && it.segment.text == "keep" }
+            assertTrue("keep must be mid-slide", keep.x.active)
+        }
+
+        // Interrupt with an unchanged destination for "keep": its 400 ms slide must restart.
+        text = "prefix keep\nB"
+        // Advance 280 ms (past the original 400 ms end, still inside the restarted 400 ms slide).
+        rule.mainClock.advanceTimeBy(280)
+        rule.runOnIdle {
+            val keep = state.live.single { !it.exiting && it.segment.text == "keep" }
+            assertTrue("restarted slide must still be active past original duration", keep.x.active)
+        }
+
+        // Now interrupt with duration = 0 ms and the same destination: "keep" must snap immediately.
+        duration = 0.milliseconds
+        text = "prefix keep\nC"
+        repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        rule.runOnIdle {
+            val keep = state.live.single { !it.exiting && it.segment.text == "keep" }
+            assertFalse("zero-duration retarget must snap same-destination slide", keep.x.active)
+            assertEquals(keep.x.target, keep.x.value, 0.001f)
+        }
+    }
+
+    @Test
+    fun interruptedSameDestinationSlideRestartsWithParagraphFragments() {
+        var text by mutableStateOf("keep A")
+        var duration by mutableStateOf(400.milliseconds)
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(
+                text = text,
+                state = state,
+                style = TextStyle(fontSize = 24.sp),
+                segmentation = Segmentation.WORD,
+                ease = MorphEase.Curve(MorphEasings.Linear),
+                duration = duration,
+                respectReducedMotion = false,
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+
+        // Short single-line text takes the paragraph-fragment path.
+        text = "prefix keep A"
+        repeat(10) { rule.mainClock.advanceTimeByFrame() } // ~160 ms into the 400 ms slide
+        rule.runOnIdle {
+            assertTrue("short single-line must use paragraph fragments", state.useParagraphFragments)
+            val keep = state.live.single { !it.exiting && it.segment.text == "keep" }
+            assertTrue("keep must be mid-slide", keep.x.active)
+        }
+
+        // Interrupt with an unchanged destination for "keep": its 400 ms slide must restart.
+        text = "prefix keep B"
+        rule.mainClock.advanceTimeBy(280)
+        rule.runOnIdle {
+            val keep = state.live.single { !it.exiting && it.segment.text == "keep" }
+            assertTrue("restarted fragment slide must still be active past original duration", keep.x.active)
+        }
+
+        // Interrupt with duration = 0 ms and the same destination: "keep" must snap immediately.
+        duration = 0.milliseconds
+        text = "prefix keep C"
+        repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        rule.runOnIdle {
+            val keep = state.live.single { !it.exiting && it.segment.text == "keep" }
+            assertFalse("zero-duration retarget must snap same-destination fragment slide", keep.x.active)
+            assertEquals(keep.x.target, keep.x.value, 0.001f)
+        }
+    }
+
+    @Test
+    fun enteringPaintOrderKeepsDigitsBeforePlainText() {
+        var text by mutableStateOf("1")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(
+                text = text,
+                state = state,
+                style = TextStyle(fontSize = 24.sp),
+                ease = MorphEase.Curve(MorphEasings.Linear),
+                duration = 600.milliseconds,
+                respectReducedMotion = false,
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+
+        text = "8"
+        repeat(8) { rule.mainClock.advanceTimeByFrame() }
+
+        // Mid-roll interruption adding a plain-text prefix ahead of the number:
+        // diff.enter appends digits before plain text so the prefix paints over the sliding strip.
+        text = "wide prefix 19"
+        repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        rule.runOnIdle {
+            val stripIdx = state.live.indexOfFirst { it.strip != null && it.segment.text == "9" }
+            val wideIdx = state.live.indexOfFirst { !it.exiting && it.segment.text == "wide" }
+            val prefixIdx = state.live.indexOfFirst { !it.exiting && it.segment.text == "prefix" }
+            assertTrue("strip must be present: $stripIdx", stripIdx >= 0)
+            assertTrue("wide must be present: $wideIdx", wideIdx >= 0)
+            assertTrue("prefix must be present: $prefixIdx", prefixIdx >= 0)
+            assertTrue("digit strip must be appended before plain text (strip=$stripIdx, wide=$wideIdx)", stripIdx < wideIdx)
+            assertTrue("digit strip must be appended before plain text (strip=$stripIdx, prefix=$prefixIdx)", stripIdx < prefixIdx)
+        }
     }
 }

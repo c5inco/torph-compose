@@ -38,7 +38,63 @@ internal class LiveSegment(
     var stripRoll: Int = 0
     val width: Float get() = paragraphSlice?.bounds?.width ?: layout.size.width.toFloat()
     val height: Float get() = paragraphSlice?.bounds?.height ?: layout.size.height.toFloat()
-    val isActive: Boolean get() = x.active || y.active || alpha.active || scale.active || stripProgress.active
+
+    // Frozen pre-morph snapshot fields stored inline so snapshot capture allocates no maps or boxed ids.
+    var hasFrozenSnapshot: Boolean = false
+        private set
+    private var frozenSegment: Segment? = null
+    private var frozenX: Float = 0f
+    private var frozenY: Float = 0f
+    private var frozenAlpha: Float = 1f
+    private var frozenScale: Float = 1f
+    private var frozenStripGlyph: String? = null
+    private var frozenStripFraction: Float = 0f
+    private var frozenStripVelocity: Float = 0f
+    private var frozenStripDirection: Int = 0
+
+    fun captureFrozenSnapshot(now: Long) {
+        hasFrozenSnapshot = true
+        frozenSegment = segment
+        frozenX = x.value
+        frozenY = y.value
+        frozenAlpha = alpha.value
+        frozenScale = scale.value
+        val activeStrip = strip
+        if (activeStrip != null && activeStrip.isNotEmpty()) {
+            val pos = stripProgress.value.coerceIn(0f, (activeStrip.size - 1).toFloat())
+            val cur = pos.toInt()
+            frozenStripGlyph = activeStrip[cur].layoutInput.text.text
+            frozenStripFraction = pos - cur
+            frozenStripVelocity = stripProgress.velocityAt(now)
+            frozenStripDirection = stripRoll
+        } else {
+            frozenStripGlyph = null
+            frozenStripFraction = 0f
+            frozenStripVelocity = 0f
+            frozenStripDirection = 0
+        }
+    }
+
+    fun clearFrozenSnapshot() {
+        hasFrozenSnapshot = false
+        frozenSegment = null
+        frozenStripGlyph = null
+    }
+
+    fun toSegmentSnapshot(): SegmentSnapshot? {
+        val seg = frozenSegment ?: return null
+        val glyph = frozenStripGlyph
+        return SegmentSnapshot(
+            segment = seg,
+            x = frozenX,
+            y = frozenY,
+            alpha = frozenAlpha,
+            scale = frozenScale,
+            activeStrip = if (glyph != null) {
+                StripSnapshot(glyph, frozenStripFraction, frozenStripVelocity, frozenStripDirection)
+            } else null,
+        )
+    }
 
     fun tick(now: Long): Boolean {
         var active = x.tick(now)

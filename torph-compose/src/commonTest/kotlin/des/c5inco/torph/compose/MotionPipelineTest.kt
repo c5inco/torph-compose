@@ -38,9 +38,10 @@ class MotionPipelineTest {
         assertTrue(ch.tick(99.milliseconds.inWholeNanoseconds))
         assertEquals(0f, ch.value)
 
-        // Halfway through the 200 ms curve (at 100 + 100 = 200 ms).
+        // Halfway through the 200 ms curve (at 100 + 100 = 200 ms); the delay has elapsed.
         assertTrue(ch.tick(200.milliseconds.inWholeNanoseconds))
         assertEquals(0.5f, ch.value, 0.01f)
+        assertFalse(ch.isDelayed)
 
         assertFalse(ch.tick(300.milliseconds.inWholeNanoseconds))
         assertEquals(1f, ch.value)
@@ -528,6 +529,197 @@ class MotionPipelineTest {
     }
 
     @Test
+    fun passInAnimateDefersToNextPluginNotKindsOnSamePlugin() {
+        val samePluginFallback = morphPlugin("dual-pass") {
+            kind(MorphKinds.DIGIT) {
+                enter { from(offsetY = 99f) }
+            }
+            animate(MorphKinds.DIGIT) {
+                enter { pass() }
+            }
+        }
+        val nextPlugin = morphPlugin("next") {
+            animate(MorphKinds.DIGIT) {
+                enter { from(alpha = 0.3f) }
+            }
+        }
+        val pipeline = MotionPipeline()
+        val digit = Segment(1L, "5", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
+
+        val plan = resolveSingle(pipeline, listOf(samePluginFallback, nextPlugin), MorphPhase.ENTER, digit)
+        assertTrue(plan.handled)
+        assertFalse(plan.hasOffsetY, "pass() in animate must not fall back to kinds on same plugin")
+        assertTrue(plan.hasAlpha, "pass() in animate must defer to the next plugin")
+        assertEquals(0.3f, plan.alpha)
+    }
+
+    @Test
+    fun decorationPositionalFromInheritsWinningSlideTiming() {
+        val slideEase = MorphEase.Curve(MorphEasings.EaseOutQuint)
+        val decEase = MorphEase.Curve(MorphEasings.EaseOutBack)
+        val axisEase = MorphEase.Curve(MorphEasings.Linear)
+
+        val primarySlideOnly = morphPlugin("primary-slide") {
+            text {
+                persist {
+                    slide(delay = 100.milliseconds, ease = slideEase, duration = 200.milliseconds)
+                }
+            }
+        }
+        val primarySlideAndAxis = morphPlugin("primary-slide-and-axis") {
+            text {
+                persist {
+                    slide(delay = 100.milliseconds, ease = slideEase, duration = 200.milliseconds)
+                    from(offsetX = 4f, delay = 20.milliseconds, ease = axisEase, duration = 120.milliseconds)
+                }
+            }
+        }
+        val dec = morphPlugin("dec-offset") {
+            decorate(MorphKinds.TEXT) {
+                persist {
+                    from(offsetX = 12f, offsetY = 8f)
+                    delay = 50.milliseconds
+                    trackEase = decEase
+                    trackDuration = 500.milliseconds
+                }
+            }
+        }
+        val pipeline = MotionPipeline()
+        val seg = Segment(1L, "word", 0, SegmentKind.TEXT)
+
+        val planFromSlide = resolveSingle(pipeline, listOf(primarySlideOnly, dec), MorphPhase.PERSIST, seg)
+        assertEquals(12f, planFromSlide.offsetX)
+        assertEquals(100.milliseconds, planFromSlide.offsetXDelay)
+        assertEquals(slideEase, planFromSlide.offsetXEase)
+        assertEquals(200.milliseconds, planFromSlide.offsetXDuration)
+        assertEquals(8f, planFromSlide.offsetY)
+        assertEquals(100.milliseconds, planFromSlide.offsetYDelay)
+        assertEquals(slideEase, planFromSlide.offsetYEase)
+        assertEquals(200.milliseconds, planFromSlide.offsetYDuration)
+
+        // Primary hook's own per-axis timing takes precedence over its slide timing.
+        val planWithAxis = resolveSingle(pipeline, listOf(primarySlideAndAxis, dec), MorphPhase.PERSIST, seg)
+        assertEquals(16f, planWithAxis.offsetX)
+        assertEquals(20.milliseconds, planWithAxis.offsetXDelay)
+        assertEquals(axisEase, planWithAxis.offsetXEase)
+        assertEquals(120.milliseconds, planWithAxis.offsetXDuration)
+        assertEquals(8f, planWithAxis.offsetY)
+        assertEquals(100.milliseconds, planWithAxis.offsetYDelay)
+        assertEquals(slideEase, planWithAxis.offsetYEase)
+        assertEquals(200.milliseconds, planWithAxis.offsetYDuration)
+    }
+
+    @Test
+    fun stripIsEnterOnlyIgnoresEmptyGlyphsAndIgnoresDecorations() {
+        val persistStrip = morphPlugin("persist-strip") {
+            text {
+                persist {
+                    strip(listOf("a", "b"), direction = 1)
+                }
+            }
+        }
+        val emptyStrip = morphPlugin("empty-strip") {
+            text {
+                enter {
+                    strip(emptyList(), direction = 1, claimedExitId = 99L)
+                }
+            }
+        }
+        val decorationStrip = morphPlugin("dec-strip") {
+            decorate(MorphKinds.TEXT) {
+                enter {
+                    strip(listOf("a", "b"), direction = 1, claimedExitId = 99L)
+                }
+            }
+        }
+        val pipeline = MotionPipeline()
+        val seg = Segment(1L, "a", 0, SegmentKind.TEXT)
+
+        val persistPlan = resolveSingle(pipeline, listOf(persistStrip), MorphPhase.PERSIST, seg)
+        assertNull(persistPlan.strip, "strip() must be enter-only")
+
+        val emptyPlan = resolveSingle(pipeline, listOf(emptyStrip), MorphPhase.ENTER, seg)
+        assertNull(emptyPlan.strip, "empty strip glyphs must be ignored")
+
+        val decPlan = resolveSingle(pipeline, listOf(FadePlugin, decorationStrip), MorphPhase.ENTER, seg)
+        assertNull(decPlan.strip, "decoration strip() must be ignored")
+        assertFalse(decPlan.decorated, "decoration with only strip() has no effect")
+    }
+
+    @Test
+    fun equalPluginListWithFreshInstanceRunsPrepareAndDispatchOnSameInstanceAndCachesTables() {
+        class CountingPlugin(val tag: String) : MorphPlugin {
+            override val name: String = tag
+            var prepareCalls = 0
+            var enterCalls = 0
+            var animateGetterCalls = 0
+            var kindsGetterCalls = 0
+            var decorateGetterCalls = 0
+
+            override fun prepare(context: MorphPrepareContext): Any {
+                prepareCalls++
+                return this
+            }
+
+            override val kinds: Map<String, MotionHooks>
+                get() {
+                    kindsGetterCalls++
+                    return emptyMap()
+                }
+
+            override val animate: Map<String, MotionHooks>
+                get() {
+                    animateGetterCalls++
+                    return mapOf(
+                        MorphKinds.TEXT to MotionHooks(
+                            enter = {
+                                enterCalls++
+                                assertTrue(state === this@CountingPlugin, "prepare and enter must run on the same instance")
+                                from(alpha = 0f)
+                            },
+                        ),
+                    )
+                }
+
+            override val decorate: Map<String, MotionHooks>
+                get() {
+                    decorateGetterCalls++
+                    return emptyMap()
+                }
+
+            override fun equals(other: Any?): Boolean = other is CountingPlugin && other.tag == tag
+            override fun hashCode(): Int = tag.hashCode()
+        }
+
+        val pipeline = MotionPipeline()
+        val seg = Segment(1L, "hi", 0, SegmentKind.TEXT)
+        val diff = DiffResult(emptyList(), listOf(seg), emptyList(), listOf(seg), 2L)
+        val prep = MorphPrepareContext("", "hi", diff, defaultDuration, linearEase)
+
+        val first = CountingPlugin("same")
+        pipeline.beginMorph(listOf(first), prep, snapshotLookup = { null })
+        repeat(5) {
+            pipeline.resolve(MorphPhase.ENTER, seg, sampleCell.topLeft, sampleCell, sampleCell.topLeft, it, 5, 0)
+        }
+        pipeline.endMorph()
+        assertEquals(1, first.prepareCalls)
+        assertEquals(5, first.enterCalls)
+        assertEquals(1, first.animateGetterCalls, "hook tables must be resolved once per plugin list, not per segment")
+        assertEquals(1, first.kindsGetterCalls)
+        assertEquals(1, first.decorateGetterCalls)
+
+        // New list with a fresh instance that is structurally equal to `first`:
+        // prepare AND dispatch must both run on `second`.
+        val second = CountingPlugin("same")
+        pipeline.beginMorph(listOf(second), prep, snapshotLookup = { null })
+        pipeline.resolve(MorphPhase.ENTER, seg, sampleCell.topLeft, sampleCell, sampleCell.topLeft, 0, 1, 0)
+        pipeline.endMorph()
+        assertEquals(1, second.prepareCalls)
+        assertEquals(1, second.enterCalls)
+        assertEquals(5, first.enterCalls, "stale equal plugin instance must not be dispatched")
+    }
+
+    @Test
     fun builtInPluginsSupportStructuralEquality() {
         assertEquals(ScalePlugin(from = 0.5f), ScalePlugin(from = 0.5f))
         assertNotEquals(ScalePlugin(from = 0.5f), ScalePlugin(from = 0.95f))
@@ -564,7 +756,7 @@ class MotionPipelineTest {
             MorphPrepareContext("", segment.text, diff, defaultDuration, linearEase),
             snapshotLookup = { null },
         )
-        return pipeline.resolve(
+        val plan = pipeline.resolve(
             phase = phase,
             segment = segment,
             target = sampleCell.topLeft,
@@ -573,6 +765,10 @@ class MotionPipelineTest {
             index = index,
             arriving = arriving,
             leaving = leaving,
-        ).also { pipeline.endMorph() }
+        )
+        // endMorph() clears the pipeline's reused plan, so keep a copy.
+        val copy = MotionTrackPlan().apply { copyFrom(plan) }
+        pipeline.endMorph()
+        return copy
     }
 }

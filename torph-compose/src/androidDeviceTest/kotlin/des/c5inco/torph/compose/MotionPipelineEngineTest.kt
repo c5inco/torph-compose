@@ -298,7 +298,7 @@ class MotionPipelineEngineTest {
         val entered = ArrayList<Entry>()
         val exited = ArrayList<Entry>()
         val recorder = morphPlugin("order-recorder") {
-            text {
+            val hooks: MotionHooksBuilder.() -> Unit = {
                 enter {
                     entered += Entry(segment.text, index, arriving, leaving)
                     from(alpha = 0f)
@@ -308,8 +308,10 @@ class MotionPipelineEngineTest {
                     to(alpha = 0f)
                 }
             }
+            text(hooks)
+            animate(MorphKinds.SYMBOL, hooks)
         }
-        var text by mutableStateOf("Hello 1 world")
+        var text by mutableStateOf("Hello $1 world")
         lateinit var state: TextMorphState
         rule.mainClock.autoAdvance = false
         rule.setContent {
@@ -326,18 +328,225 @@ class MotionPipelineEngineTest {
         }
         rule.mainClock.advanceTimeByFrame()
 
+        text = "Goodbye €4 earth"
+        repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        rule.runOnIdle {
+            // Diff emits the numeric group ("€", "4" / "$", "1") before text runs ("Goodbye"/"Hello",
+            // "earth"/"world"). Reading order must place "€"/"$" at index 1 between the words,
+            // while excluding paired strip digit "4"/"1" from arriving/leaving counts (both = 3).
+            val enteredByIndex = entered.sortedBy { it.index }
+            val exitedByIndex = exited.sortedBy { it.index }
+            assertEquals(
+                listOf(
+                    Entry("Goodbye", 0, 3, 3),
+                    Entry("€", 1, 3, 3),
+                    Entry("earth", 2, 3, 3),
+                ),
+                enteredByIndex,
+            )
+            assertEquals(
+                listOf(
+                    Entry("Hello", 0, 3, 3),
+                    Entry("$", 1, 3, 3),
+                    Entry("world", 2, 3, 3),
+                ),
+                exitedByIndex,
+            )
+        }
+    }
+
+    @Test
+    fun passingPluginAheadOfNumbersKeepsEnterAndExitCountsEqualAndClaimsExit() {
+        data class Counts(val arriving: Int, val leaving: Int)
+        val enterCounts = ArrayList<Counts>()
+        val exitCounts = ArrayList<Counts>()
+        val passingDigit = morphPlugin("passing-digit") {
+            animate(MorphKinds.DIGIT) {
+                enter { pass() }
+            }
+        }
+        val recorder = morphPlugin("count-recorder") {
+            text {
+                enter {
+                    enterCounts += Counts(arriving, leaving)
+                    from(alpha = 0f)
+                }
+                exit {
+                    exitCounts += Counts(arriving, leaving)
+                    to(alpha = 0f)
+                }
+            }
+        }
+        var text by mutableStateOf("Hello 1 world")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            state.pluginsOverride = listOf(passingDigit, NumbersPlugin, recorder)
+            TextMorph(
+                text = text,
+                state = state,
+                style = TextStyle(fontSize = 24.sp),
+                segmentation = Segmentation.WORD,
+                duration = 400.milliseconds,
+                respectReducedMotion = false,
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+
         text = "Goodbye 4 earth"
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
-            // Diff puts paired digit "4"/"1" first; reading order must put Goodbye(0) before earth(1),
-            // and exclude the paired strip digit from arriving/leaving counts (both = 2).
-            assertEquals(
-                listOf(Entry("Goodbye", 0, 2, 2), Entry("earth", 1, 2, 2)),
-                entered,
+            assertTrue("NumbersPlugin must install strip after pass()", state.live.any { it.strip != null && it.segment.text == "4" })
+            assertFalse("claimed exit must be discarded", state.live.any { it.exiting && it.segment.text == "1" })
+            assertEquals(listOf(Counts(2, 2), Counts(2, 2)), enterCounts)
+            assertEquals(listOf(Counts(2, 2), Counts(2, 2)), exitCounts)
+        }
+    }
+
+    @Test
+    fun emptyStripDoesNotClaimExit() {
+        var exitIdToClaim = -1L
+        val emptyStripper = morphPlugin("empty-stripper") {
+            text {
+                enter {
+                    strip(emptyList(), direction = 1, claimedExitId = exitIdToClaim)
+                    from(alpha = 0f)
+                }
+                exit { to(alpha = 0f) }
+            }
+        }
+        var text by mutableStateOf("Hello")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            state.pluginsOverride = listOf(emptyStripper)
+            TextMorph(
+                text = text,
+                state = state,
+                style = TextStyle(fontSize = 24.sp),
+                segmentation = Segmentation.WORD,
+                duration = 400.milliseconds,
+                respectReducedMotion = false,
             )
-            assertEquals(
-                listOf(Entry("Hello", 0, 2, 2), Entry("world", 1, 2, 2)),
-                exited,
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle {
+            exitIdToClaim = state.live.single { it.segment.text == "Hello" }.id
+        }
+
+        text = "World"
+        repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        rule.runOnIdle {
+            val entering = state.live.single { !it.exiting && it.segment.text == "World" }
+            assertNull("empty strip must not be installed", entering.strip)
+            assertTrue("exiting segment must not be claimed by an empty strip", state.live.any { it.exiting && it.segment.text == "Hello" })
+        }
+    }
+
+    @Test
+    fun unhandledExitWithDecorationIsRemovedImmediately() {
+        var text by mutableStateOf("Hello world")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            state.pluginsOverride = listOf(ScalePlugin(from = 0.5f))
+            TextMorph(
+                text = text,
+                state = state,
+                style = TextStyle(fontSize = 24.sp),
+                segmentation = Segmentation.WORD,
+                duration = 400.milliseconds,
+                respectReducedMotion = false,
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+
+        text = "Hello there"
+        repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        rule.runOnIdle {
+            assertFalse("unhandled exit must be removed immediately even when decorated", state.live.any { it.exiting })
+            assertEquals(state.segments.size, state.live.size)
+        }
+    }
+
+    @Test
+    fun persistHookSkippedForSameDestinationFragmentSlideAndActiveAxisKeepsVelocity() {
+        val persistedTexts = ArrayList<String>()
+        val plugin = morphPlugin("persist-offset") {
+            text {
+                enter { from(alpha = 0f) }
+                persist {
+                    persistedTexts += segment.text
+                    from(offsetX = -50f)
+                }
+                exit { to(alpha = 0f) }
+            }
+        }
+        var text by mutableStateOf("keep A")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            state.pluginsOverride = listOf(plugin)
+            TextMorph(
+                text = text,
+                state = state,
+                style = TextStyle(fontSize = 24.sp),
+                segmentation = Segmentation.WORD,
+                ease = MorphEase.Spring(stiffness = 200f, damping = 20f),
+                duration = 400.milliseconds,
+                respectReducedMotion = false,
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+
+        // First move: "keep" was idle -> persist applies from(offsetX = -50f) and starts spring right.
+        var initialKeepX = 0f
+        rule.runOnIdle {
+            initialKeepX = state.live.single { it.segment.text == "keep" }.x.value
+        }
+        text = "prefix keep A"
+        repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        rule.runOnIdle {
+            assertTrue("short single-line must use paragraph fragments", state.useParagraphFragments)
+            assertTrue("idle moved segment must invoke persist", "keep" in persistedTexts)
+            val keep = state.live.single { !it.exiting && it.segment.text == "keep" }
+            assertTrue("idle axis from(offsetX = -50f) must start left of initialX", keep.x.value < initialKeepX)
+            assertTrue("keep must be actively sliding", keep.x.active)
+        }
+
+        // Advance a few frames so "keep" is mid-slide with positive velocity, then interrupt WITHOUT moving "keep".
+        repeat(4) { rule.mainClock.advanceTimeByFrame() }
+        persistedTexts.clear()
+        text = "prefix keep B"
+        repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        rule.runOnIdle {
+            assertFalse(
+                "persist hook must be skipped in fragment mode when resting target did not move",
+                "keep" in persistedTexts,
+            )
+        }
+
+        // Now move "keep" further right while it is STILL actively sliding right:
+        // active axis must NOT snap by -50f and must carry its positive velocity forward.
+        var xBeforeSecondMove = 0f
+        rule.runOnIdle {
+            val keep = state.live.single { !it.exiting && it.segment.text == "keep" }
+            assertTrue("keep must still be active before second move", keep.x.active)
+            xBeforeSecondMove = keep.x.value
+        }
+        persistedTexts.clear()
+        text = "much wider prefix keep B"
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle {
+            assertTrue("moved segment must invoke persist", "keep" in persistedTexts)
+            val keep = state.live.single { !it.exiting && it.segment.text == "keep" }
+            assertTrue(
+                "active axis must not snap backwards by -50f (before=$xBeforeSecondMove, now=${keep.x.value})",
+                keep.x.value >= xBeforeSecondMove - 1f,
             )
         }
     }
@@ -347,6 +556,7 @@ class MotionPipelineEngineTest {
         val throwingPlugin = morphPlugin("boom") {
             prepare { throw IllegalStateException("prepare failed") }
         }
+        val events = ArrayList<String>()
         var text by mutableStateOf("one")
         lateinit var state: TextMorphState
         rule.mainClock.autoAdvance = false
@@ -358,6 +568,8 @@ class MotionPipelineEngineTest {
                 style = TextStyle(fontSize = 24.sp),
                 duration = 400.milliseconds,
                 respectReducedMotion = false,
+                onAnimationStart = { events += "start" },
+                onAnimationComplete = { events += "complete" },
             )
         }
         rule.mainClock.advanceTimeByFrame()
@@ -373,11 +585,73 @@ class MotionPipelineEngineTest {
             }
             assertTrue("prepare exception should propagate", threw)
             assertFalse("snapshot lookup must be cleared even if prepare throws", state.hasActiveMotionSnapshot)
+            assertEquals(
+                "live texts must match committed segments after prepare exception",
+                state.segments.map { it.text },
+                state.live.map { it.segment.text },
+            )
+            assertTrue("no start/complete callbacks should fire on failed morph", events.isEmpty())
 
             // Switching back to normal plugins must work cleanly with no stale snapshot/state retained.
             state.pluginsOverride = null
             text = "three"
             state.text = "three"
+            state.measure(Constraints(maxWidth = 1000), LayoutDirection.Ltr)
+            assertTrue(state.isAnimating)
+        }
+    }
+
+    @Test
+    fun hookExceptionAfterPersistMutationSnapsLiveToCommittedSegmentsWithoutCallbacks() {
+        val throwingAfterPersist = morphPlugin("boom-enter") {
+            text {
+                persist { from(offsetX = 40f, alpha = 0.2f) }
+                enter { throw IllegalStateException("enter failed") }
+            }
+        }
+        val events = ArrayList<String>()
+        var text by mutableStateOf("keep old")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(
+                text = text,
+                state = state,
+                style = TextStyle(fontSize = 24.sp),
+                segmentation = Segmentation.WORD,
+                duration = 400.milliseconds,
+                respectReducedMotion = false,
+                onAnimationStart = { events += "start" },
+                onAnimationComplete = { events += "complete" },
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+
+        rule.runOnIdle {
+            state.pluginsOverride = listOf(throwingAfterPersist)
+            var threw = false
+            try {
+                // "keep" persists and moves (mutated in persist), then "fresh" enters and throws.
+                state.text = "prefix keep fresh"
+                state.measure(Constraints(maxWidth = 1000), LayoutDirection.Ltr)
+            } catch (_: IllegalStateException) {
+                threw = true
+            }
+            assertTrue("enter hook exception should propagate", threw)
+            assertFalse("snapshot lookup must be cleared", state.hasActiveMotionSnapshot)
+            assertEquals(
+                "live texts must equal committed segments after hook exception",
+                state.segments.map { it.text },
+                state.live.map { it.segment.text },
+            )
+            assertFalse("no exiting segments may remain after snap recovery", state.live.any { it.exiting })
+            assertTrue("failed morph must not fire start/complete callbacks", events.isEmpty())
+
+            // Subsequent normal morph recovers cleanly.
+            state.pluginsOverride = null
+            text = "done"
+            state.text = "done"
             state.measure(Constraints(maxWidth = 1000), LayoutDirection.Ltr)
             assertTrue(state.isAnimating)
         }

@@ -83,8 +83,10 @@ internal class MorphPrepareContext(
 internal class MotionContext {
     var phase: MorphPhase = MorphPhase.ENTER
         internal set
-    lateinit var segment: Segment
-        internal set
+    private var _segment: Segment? = null
+    var segment: Segment
+        get() = checkNotNull(_segment) { "MotionContext.segment is only valid during a hook call" }
+        internal set(value) { _segment = value }
     var kind: String = MorphKinds.TEXT
         internal set
     var target: Offset = Offset.Zero
@@ -102,6 +104,8 @@ internal class MotionContext {
     /**
      * Reading-order index (by text offset) among segments on this side (`enter` / `persist` /
      * `exit`), excluding newlines and digits paired into an odometer strip (`-1` when excluded).
+     * Enter hooks of segments a plugin advertises in [MorphPlugin.pairedEntries] run in the pairing
+     * step, before indices are final, and see `-1`.
      */
     var index: Int = 0
         internal set
@@ -111,6 +115,7 @@ internal class MotionContext {
     /** Count of leaving segments (excluding newlines and paired strip digits). */
     var leaving: Int = 0
         internal set
+
     /** The morph's configured duration. */
     var duration: Duration = Duration.ZERO
         internal set
@@ -140,6 +145,22 @@ internal class MotionContext {
         val effectiveStep = minOf(step, cap / (count - 1).coerceAtLeast(1))
         return duration * (index * effectiveStep).toDouble()
     }
+
+    /** Drops every per-morph reference so nothing outlives the morph. */
+    internal fun clear() {
+        _segment = null
+        kind = MorphKinds.TEXT
+        target = Offset.Zero
+        cell = Rect.Zero
+        currentPosition = Offset.Zero
+        delta = Offset.Zero
+        was = null
+        index = 0
+        arriving = 0
+        leaving = 0
+        state = null
+        snapshotLookup = null
+    }
 }
 
 /**
@@ -152,12 +173,14 @@ internal class MotionContext {
  *
  * Phase rules (ignored calls are no-ops):
  * - **`enter`:** [from], [strip], and [clip] apply. [to], [slide], and [discard] are ignored.
- * - **`persist`:** [from], [slide], [strip], and [clip] apply; active tracks retarget from their
- *   current value and velocity rather than snapping. [to] and [discard] are ignored.
+ * - **`persist`:** [from], [slide], and [clip] apply; positional [from] offsets apply only to idle
+ *   axes while active axes retarget from their current value and velocity. [to], [strip], and
+ *   [discard] are ignored.
  * - **`exit`:** [to], [clip], and [discard] apply. [from], [strip], and [slide] are ignored.
- * - **Decorations:** [discard] is always ignored in decorations. When a decoration and the winning
- *   hook animate the same property, values compose (offsets add; alpha and scale multiply) and the
- *   winning hook's timing applies.
+ * - **Decorations:** [discard] and [strip] are always ignored in decorations. When a decoration and
+ *   the winning hook animate the same property (or a decoration adds positional offsets on top of a
+ *   winning `slide`), values compose (offsets add; alpha and scale multiply) and the winning hook's
+ *   timing applies.
  */
 internal interface MotionTrackScope {
     val context: MotionContext
@@ -224,7 +247,8 @@ internal interface MotionTrackScope {
 
     /**
      * Declare a glyph strip track that scrolls through [glyphs] in [direction] (`+1` or `-1`).
-     * Applies on `enter` and `persist`; ignored on `exit`.
+     * Applies on primary `enter` hooks only; ignored on `persist`, `exit`, decorations, and when
+     * [glyphs] is empty.
      */
     fun strip(
         glyphs: List<String>,
@@ -306,11 +330,18 @@ internal interface MorphPlugin {
 
     /**
      * Optional map of `enterSegmentId -> exitSegmentId` for segments this plugin plans to pair
-     * into a single strip, so reading-order `arriving`/`leaving` counts exclude them when this
-     * plugin's `enter` hook is not shadowed. Actual exit removal still requires the winning
-     * `enter` plan to install a [StripTrack] with [StripTrack.claimedExitId].
+     * into a single strip, so the engine pre-selects those enter hooks before computing reading-order
+     * `arriving`/`leaving` counts. Actual exit removal requires the winning `enter` plan to install
+     * a non-empty [StripTrack] with [StripTrack.claimedExitId].
      */
     fun pairedEntries(state: Any?): Map<Long, Long> = emptyMap()
+
+    /**
+     * Whether this plugin may query [MotionContext.snapshot] during the current morph.
+     * Defaults to `true` so custom plugins always receive frozen pre-morph snapshots; built-ins
+     * that do not read snapshots override this to avoid per-morph snapshot work.
+     */
+    fun needsSnapshots(state: Any?): Boolean = true
 }
 
 /** Reusable per-hook accumulator so hook calls allocate nothing. */
@@ -360,8 +391,8 @@ internal class TrackDeclaration(override val context: MotionContext) : MotionTra
     var slideEase: MorphEase? = null
     var slideDuration: Duration = UNSET_DURATION
 
-    val hasAnyEffect: Boolean
-        get() = clip || hasOffsetX || hasOffsetY || hasAlpha || hasScale || strip != null || hasSlide
+    fun hasEffectFor(isDecoration: Boolean): Boolean =
+        clip || hasOffsetX || hasOffsetY || hasAlpha || hasScale || hasSlide || (!isDecoration && strip != null)
 
     fun reset() {
         passed = false
@@ -455,7 +486,7 @@ internal class TrackDeclaration(override val context: MotionContext) : MotionTra
         ease: MorphEase?,
         duration: Duration,
     ) {
-        if (context.phase == MorphPhase.EXIT) return
+        if (context.phase != MorphPhase.ENTER || glyphs.isEmpty()) return
         strip = StripTrack(glyphs, direction, fromProgress, initialVelocity, fromX, fromY, claimedExitId)
         stripDelay = delay
         stripEase = ease
@@ -542,10 +573,23 @@ internal class MotionTrackPlan {
         hasSlide = false; slideDelay = Duration.ZERO; slideEase = null; slideDuration = UNSET_DURATION
     }
 
+    fun copyFrom(other: MotionTrackPlan) {
+        handled = other.handled
+        decorated = other.decorated
+        discarded = other.discarded
+        clip = other.clip
+        hasOffsetX = other.hasOffsetX; offsetX = other.offsetX; offsetXDelay = other.offsetXDelay; offsetXEase = other.offsetXEase; offsetXDuration = other.offsetXDuration
+        hasOffsetY = other.hasOffsetY; offsetY = other.offsetY; offsetYDelay = other.offsetYDelay; offsetYEase = other.offsetYEase; offsetYDuration = other.offsetYDuration
+        hasAlpha = other.hasAlpha; alpha = other.alpha; alphaDelay = other.alphaDelay; alphaEase = other.alphaEase; alphaDuration = other.alphaDuration
+        hasScale = other.hasScale; scale = other.scale; scaleDelay = other.scaleDelay; scaleEase = other.scaleEase; scaleDuration = other.scaleDuration
+        strip = other.strip; stripDelay = other.stripDelay; stripEase = other.stripEase; stripDuration = other.stripDuration
+        hasSlide = other.hasSlide; slideDelay = other.slideDelay; slideEase = other.slideEase; slideDuration = other.slideDuration
+    }
+
     fun merge(decl: TrackDeclaration, isDecoration: Boolean) {
         if (decl.passed) return
         if (isDecoration) {
-            if (!decl.hasAnyEffect) return
+            if (!decl.hasEffectFor(isDecoration = true)) return
             decorated = true
         } else {
             handled = true
@@ -556,14 +600,27 @@ internal class MotionTrackPlan {
         }
         if (decl.clip) clip = true
 
+        if (decl.hasSlide && !hasSlide) {
+            hasSlide = true
+            slideDelay = resolveDelay(decl.slideDelay, decl.delay)
+            slideEase = decl.slideEase ?: decl.trackEase
+            slideDuration = resolveDuration(decl.slideDuration, decl.rawTrackDuration)
+        }
+
         if (decl.hasOffsetX) {
             val fresh = !hasOffsetX
             offsetX = if (fresh) decl.offsetX else offsetX + decl.offsetX
             hasOffsetX = true
             if (fresh) {
-                offsetXDelay = resolveDelay(decl.offsetXDelay, decl.delay)
-                offsetXEase = decl.offsetXEase ?: decl.trackEase
-                offsetXDuration = resolveDuration(decl.offsetXDuration, decl.rawTrackDuration)
+                if (isDecoration && hasSlide) {
+                    offsetXDelay = slideDelay
+                    offsetXEase = slideEase
+                    offsetXDuration = slideDuration
+                } else {
+                    offsetXDelay = resolveDelay(decl.offsetXDelay, decl.delay)
+                    offsetXEase = decl.offsetXEase ?: decl.trackEase
+                    offsetXDuration = resolveDuration(decl.offsetXDuration, decl.rawTrackDuration)
+                }
             }
         }
         if (decl.hasOffsetY) {
@@ -571,9 +628,15 @@ internal class MotionTrackPlan {
             offsetY = if (fresh) decl.offsetY else offsetY + decl.offsetY
             hasOffsetY = true
             if (fresh) {
-                offsetYDelay = resolveDelay(decl.offsetYDelay, decl.delay)
-                offsetYEase = decl.offsetYEase ?: decl.trackEase
-                offsetYDuration = resolveDuration(decl.offsetYDuration, decl.rawTrackDuration)
+                if (isDecoration && hasSlide) {
+                    offsetYDelay = slideDelay
+                    offsetYEase = slideEase
+                    offsetYDuration = slideDuration
+                } else {
+                    offsetYDelay = resolveDelay(decl.offsetYDelay, decl.delay)
+                    offsetYEase = decl.offsetYEase ?: decl.trackEase
+                    offsetYDuration = resolveDuration(decl.offsetYDuration, decl.rawTrackDuration)
+                }
             }
         }
         if (decl.hasAlpha) {
@@ -597,17 +660,11 @@ internal class MotionTrackPlan {
             }
         }
         val declStrip = decl.strip
-        if (declStrip != null && strip == null) {
+        if (!isDecoration && declStrip != null && declStrip.glyphs.isNotEmpty() && strip == null) {
             strip = declStrip
             stripDelay = resolveDelay(decl.stripDelay, decl.delay)
             stripEase = decl.stripEase ?: decl.trackEase
             stripDuration = resolveDuration(decl.stripDuration, decl.rawTrackDuration)
-        }
-        if (decl.hasSlide && !hasSlide) {
-            hasSlide = true
-            slideDelay = resolveDelay(decl.slideDelay, decl.delay)
-            slideEase = decl.slideEase ?: decl.trackEase
-            slideDuration = resolveDuration(decl.slideDuration, decl.rawTrackDuration)
         }
     }
 
@@ -633,8 +690,12 @@ internal class MotionPipeline {
     private val declaration = TrackDeclaration(context)
     private val plan = MotionTrackPlan()
 
-    private var activePlugins: List<MorphPlugin> = emptyList()
-    private var kindOwners: Map<String, MorphPlugin> = emptyMap()
+    private var activePluginsRef: List<MorphPlugin>? = null
+    private var resolvedPlugins: Array<MorphPlugin> = emptyArray()
+    private var kindTables: Array<Map<String, MotionHooks>> = emptyArray()
+    private var animateTables: Array<Map<String, MotionHooks>> = emptyArray()
+    private var decorateTables: Array<Map<String, MotionHooks>> = emptyArray()
+    private var kindOwnerIndices: Map<String, Int> = emptyMap()
     private var pluginStates: Array<Any?> = emptyArray()
 
     internal val hasActiveSnapshotLookup: Boolean get() = context.snapshotLookup != null
@@ -642,66 +703,58 @@ internal class MotionPipeline {
     fun beginMorph(
         plugins: List<MorphPlugin>,
         prepareContext: MorphPrepareContext,
-        snapshotLookup: (Long) -> SegmentSnapshot?,
+        snapshotLookup: ((Long) -> SegmentSnapshot?)? = null,
     ) {
-        if (activePlugins !== plugins && activePlugins != plugins) {
-            activePlugins = plugins
-            kindOwners = buildKindOwners(plugins)
+        if (activePluginsRef !== plugins) {
+            rebuildResolvedPlugins(plugins)
         }
-        if (pluginStates.size < plugins.size) {
-            pluginStates = arrayOfNulls(plugins.size)
+        val count = resolvedPlugins.size
+        if (pluginStates.size < count) {
+            pluginStates = arrayOfNulls(count)
         }
         context.duration = prepareContext.duration
         context.ease = prepareContext.ease
         context.snapshotLookup = snapshotLookup
-        for (i in plugins.indices) {
-            pluginStates[i] = plugins[i].prepare(prepareContext)
+        for (i in 0 until count) {
+            pluginStates[i] = resolvedPlugins[i].prepare(prepareContext)
         }
     }
 
+    fun setSnapshotLookup(snapshotLookup: ((Long) -> SegmentSnapshot?)?) {
+        context.snapshotLookup = snapshotLookup
+    }
+
+    fun needsSnapshots(): Boolean {
+        val count = resolvedPlugins.size
+        for (i in 0 until count) {
+            if (resolvedPlugins[i].needsSnapshots(pluginStates[i])) return true
+        }
+        return false
+    }
+
     fun endMorph() {
-        context.snapshotLookup = null
-        for (i in activePlugins.indices) {
+        context.clear()
+        declaration.reset()
+        plan.reset()
+        for (i in resolvedPlugins.indices) {
             pluginStates[i] = null
         }
     }
 
     /**
-     * Collects enter/exit segment IDs that unshadowed plugins plan to pair into strips, so
-     * reading-order `arriving`/`leaving` counts exclude paired strip digits.
+     * Collects the enter and exit segment IDs every plugin's [MorphPlugin.pairedEntries] advertises,
+     * so the engine can resolve those enter hooks (honouring `pass()`) before computing `arriving`
+     * and `leaving` counts.
      */
-    fun collectPlannedPairs(
-        enters: List<Segment>,
-        outEnterIds: MutableSet<Long>,
-        outExitIds: MutableSet<Long>,
-    ) {
+    fun collectCandidatePairs(outEnterIds: MutableSet<Long>, outExitIds: MutableSet<Long>) {
         outEnterIds.clear()
         outExitIds.clear()
-        val plugins = activePlugins
-        for (pIdx in plugins.indices) {
-            val pairs = plugins[pIdx].pairedEntries(pluginStates[pIdx])
+        for (i in resolvedPlugins.indices) {
+            val pairs = resolvedPlugins[i].pairedEntries(pluginStates[i])
             if (pairs.isEmpty()) continue
-            val provider = plugins[pIdx]
-            for (i in enters.indices) {
-                val seg = enters[i]
-                val exitId = pairs[seg.id] ?: continue
-                if (firstEnterHookPlugin(seg.kind.toKindKey()) === provider) {
-                    outEnterIds.add(seg.id)
-                    outExitIds.add(exitId)
-                }
-            }
+            outEnterIds.addAll(pairs.keys)
+            outExitIds.addAll(pairs.values)
         }
-    }
-
-    private fun firstEnterHookPlugin(kind: String): MorphPlugin? {
-        val owner = kindOwners[kind]
-        val plugins = activePlugins
-        for (i in plugins.indices) {
-            val plugin = plugins[i]
-            if (plugin.animate[kind]?.enter != null) return plugin
-            if (owner === plugin && plugin.kinds[kind]?.enter != null) return plugin
-        }
-        return null
     }
 
     fun resolve(
@@ -715,10 +768,65 @@ internal class MotionPipeline {
         leaving: Int,
         was: String? = null,
     ): MotionTrackPlan {
-        val kind = segment.kind.toKindKey()
+        setContext(phase, segment, target, cell, currentPosition, index, arriving, leaving, was)
+        plan.reset()
+        runPrimary()
+        runDecorations()
+        return plan
+    }
+
+    /**
+     * Runs only the primary hook for [segment] (no decorations), for the engine's pairing step.
+     * Indices are not final yet, so the hook sees index `-1` and provisional counts that assume
+     * every advertised pair pairs.
+     */
+    fun resolvePrimary(
+        phase: MorphPhase,
+        segment: Segment,
+        target: Offset,
+        cell: Rect,
+        currentPosition: Offset,
+        arriving: Int,
+        leaving: Int,
+    ): MotionTrackPlan {
+        setContext(phase, segment, target, cell, currentPosition, index = -1, arriving, leaving, was = null)
+        plan.reset()
+        runPrimary()
+        return plan
+    }
+
+    /** Runs decorations on top of a primary plan from [resolvePrimary], with final indices. */
+    fun decorate(
+        primary: MotionTrackPlan,
+        phase: MorphPhase,
+        segment: Segment,
+        target: Offset,
+        cell: Rect,
+        currentPosition: Offset,
+        index: Int,
+        arriving: Int,
+        leaving: Int,
+    ): MotionTrackPlan {
+        setContext(phase, segment, target, cell, currentPosition, index, arriving, leaving, was = null)
+        plan.copyFrom(primary)
+        runDecorations()
+        return plan
+    }
+
+    private fun setContext(
+        phase: MorphPhase,
+        segment: Segment,
+        target: Offset,
+        cell: Rect,
+        currentPosition: Offset,
+        index: Int,
+        arriving: Int,
+        leaving: Int,
+        was: String?,
+    ) {
         context.phase = phase
         context.segment = segment
-        context.kind = kind
+        context.kind = segment.kind.toKindKey()
         context.target = target
         context.cell = cell
         context.currentPosition = currentPosition
@@ -727,42 +835,39 @@ internal class MotionPipeline {
         context.index = index
         context.arriving = arriving
         context.leaving = leaving
-        plan.reset()
+    }
 
-        val plugins = activePlugins
-        val owner = kindOwners[kind]
-        // 1. Primary motion hook: first plugin with a hook for this kind handles it unless it calls pass().
-        // `animate` takes priority over `kinds`, hook by hook, as in upstream torph.
-        for (i in plugins.indices) {
-            val plugin = plugins[i]
-            val animateHook = plugin.animate[kind]?.forPhase(phase)
-            if (animateHook != null && runHook(animateHook, pluginStates[i], isDecoration = false)) {
-                break
-            }
-            if (owner === plugin) {
-                val kindHook = plugin.kinds[kind]?.forPhase(phase)
-                if (kindHook != null && runHook(kindHook, pluginStates[i], isDecoration = false)) {
-                    break
-                }
-            }
+    /**
+     * Primary motion hook: per plugin, select at most one hook (`animate` over owned `kinds`), so
+     * pass() always defers to the next plugin (never to `kinds` on the same plugin).
+     */
+    private fun runPrimary() {
+        val phase = context.phase
+        val kind = context.kind
+        val ownerIndex = kindOwnerIndices[kind] ?: -1
+        for (i in resolvedPlugins.indices) {
+            val hook = animateTables[i][kind]?.forPhase(phase)
+                ?: if (ownerIndex == i) kindTables[i][kind]?.forPhase(phase) else null
+            if (hook != null && runHook(hook, pluginStates[i], isDecoration = false)) return
         }
+    }
 
-        // 2. Decorations run alongside whichever hook moved the segment, unless discarded.
-        if (!plan.discarded) {
-            for (i in plugins.indices) {
-                val plugin = plugins[i]
-                val kindDec = plugin.decorate[kind]?.forPhase(phase)
-                if (kindDec != null) {
-                    runHook(kindDec, pluginStates[i], isDecoration = true)
-                }
-                val anyDec = plugin.decorate[MorphKinds.ANY]?.forPhase(phase)
-                if (anyDec != null) {
-                    runHook(anyDec, pluginStates[i], isDecoration = true)
-                }
-            }
+    /**
+     * Decorations run alongside whichever hook moved the segment, unless it was discarded or is an
+     * unhandled exit (which the bare engine removes immediately).
+     */
+    private fun runDecorations() {
+        val phase = context.phase
+        if (plan.discarded || (phase == MorphPhase.EXIT && !plan.handled)) return
+        val kind = context.kind
+        for (i in resolvedPlugins.indices) {
+            val decTable = decorateTables[i]
+            if (decTable.isEmpty()) continue
+            val kindDec = decTable[kind]?.forPhase(phase)
+            if (kindDec != null) runHook(kindDec, pluginStates[i], isDecoration = true)
+            val anyDec = decTable[MorphKinds.ANY]?.forPhase(phase)
+            if (anyDec != null) runHook(anyDec, pluginStates[i], isDecoration = true)
         }
-
-        return plan
     }
 
     private fun runHook(hook: MotionHook, pluginState: Any?, isDecoration: Boolean): Boolean {
@@ -774,16 +879,27 @@ internal class MotionPipeline {
         return true
     }
 
-    private fun buildKindOwners(plugins: List<MorphPlugin>): Map<String, MorphPlugin> {
-        var owners: HashMap<String, MorphPlugin>? = null
-        for (plugin in plugins) {
-            if (plugin.kinds.isEmpty()) continue
-            val map = owners ?: HashMap<String, MorphPlugin>().also { owners = it }
-            for (kind in plugin.kinds.keys) {
-                map[kind] = plugin
+    private fun rebuildResolvedPlugins(plugins: List<MorphPlugin>) {
+        activePluginsRef = plugins
+        val count = plugins.size
+        val copied = Array(count) { plugins[it] }
+        val kindsArr = Array(count) { copied[it].kinds }
+        val animateArr = Array(count) { copied[it].animate }
+        val decorateArr = Array(count) { copied[it].decorate }
+        var owners: HashMap<String, Int>? = null
+        for (i in 0 until count) {
+            val table = kindsArr[i]
+            if (table.isEmpty()) continue
+            val map = owners ?: HashMap<String, Int>().also { owners = it }
+            for (kind in table.keys) {
+                map[kind] = i
             }
         }
-        return owners ?: emptyMap()
+        resolvedPlugins = copied
+        kindTables = kindsArr
+        animateTables = animateArr
+        decorateTables = decorateArr
+        kindOwnerIndices = owners ?: emptyMap()
     }
 }
 
