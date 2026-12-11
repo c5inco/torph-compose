@@ -205,9 +205,12 @@ public interface MotionTrackScope {
 
     /**
      * The segment's place in reading order among the segments on its side that run hooks: arriving,
-     * staying and moved, or leaving. Digits that roll into a paired strip are not counted, and their
-     * enter hooks run first, with index -1. A leaving segment not yet visible, such as a letter still
-     * waiting to arrive when a morph is interrupted, is not counted either: its hooks see index -1.
+     * staying and moved, or leaving. Digits that roll into a paired strip are not counted. A leaving
+     * segment not yet visible, such as a letter still waiting to arrive when a morph is interrupted, is
+     * not counted either: its hooks see index -1. An arriving segment's enter hook runs once, with its
+     * final index. One exception: when a digit hook defers with [pass] to `numbers()`, which then rolls
+     * that digit into a paired strip, the other digit hooks `numbers()` could have paired in that morph
+     * still count it in [arriving], and the digit it rolls from in [leaving].
      */
     public val index: Int
 
@@ -292,10 +295,12 @@ public interface MotionTrackScope {
      * Properties through several values, like CSS keyframes: [ease] runs over the whole animation and
      * values interpolate linearly between frames. A property with no frame at 0 starts where it is;
      * one with no frame at 1 ends at rest. On enter and persist, a frame at 1 must be at rest (offsets
-     * and rotation 0, scales and alpha 1, the caret 0), or this throws [IllegalArgumentException]; an
-     * exit may end anywhere. On enter, the first frame holds during the delay; on persist and exit, a
-     * property still moving starts from where it is, and an idle one jumps to its first frame when the
-     * delay ends.
+     * and rotation 0, scales and alpha 1, the caret 0) to within 1e-4, or this throws
+     * [IllegalArgumentException]; an exit may end anywhere. On enter, the first frame holds during the
+     * delay; on persist and exit, a property still moving starts from where it is, and an idle one
+     * jumps to its first frame when the delay ends. Replacing a moving property with keyframes keeps
+     * where it is but not its velocity, as Web Animations does in upstream torph. The [frames] receiver
+     * is valid only while [frames] runs, and keyframes calls do not nest.
      */
     public fun keyframes(
         delay: Duration? = null,
@@ -338,9 +343,10 @@ public interface MorphKeyframes {
  * Builds a plugin. With [extends], it starts from that plugin's hooks, ease, letters and state, and
  * each hook set here replaces only the one it names: upstream's `{ ...classic(), ... }`.
  *
- * With a [key], plugins built with the same [name] and an equal key compare equal, as upstream's
- * `key` tells its plugins apart, so a list built on every recomposition does not restart a morph. Make
- * the key cover every option the hooks read. Without one, a plugin is equal only to itself.
+ * With a [key], plugins built with the same [name], an equal [extends] and an equal key compare equal,
+ * as upstream's `key` tells its plugins apart, so a list built on every recomposition does not restart
+ * a morph. Make the key cover every option the hooks read. Without one, a plugin is equal only to
+ * itself.
  *
  * ```
  * val pop = morphPlugin("pop", extends = classic()) {
@@ -427,27 +433,46 @@ public class MorphPluginBuilder internal constructor(
             return BuiltMorphPlugin(
                 name = name,
                 key = key,
+                base = b,
                 ease = ease,
                 letters = letters,
-                kinds = splitState(kinds, b.kinds),
-                animate = splitState(animate, b.animate),
-                decorate = splitState(decorate, b.decorate),
+                kinds = readingState(kinds, b.kinds, StateHalf.Split),
+                animate = readingState(animate, b.animate, StateHalf.Split),
+                decorate = readingState(decorate, b.decorate, StateHalf.Split),
                 prepareFn = { ctx -> SplitState(b.prepare(ctx), own(ctx)) },
-                pairedFn = { s -> b.pairedEntries((s as SplitState).base) },
+                pairedFn = { s -> b.pairedEntries(baseHalf(s)) },
                 snapshotsFn = null,
+            )
+        }
+        if (b != null) {
+            // The base's state, whole: its own hooks read it as they always have, and this plugin's new
+            // hooks read what the base's own hooks do, as upstream's spread hands them the base's `read`.
+            return BuiltMorphPlugin(
+                name = name,
+                key = key,
+                base = b,
+                ease = ease,
+                letters = letters,
+                kinds = readingState(kinds, b.kinds, StateHalf.Inherited),
+                animate = readingState(animate, b.animate, StateHalf.Inherited),
+                decorate = readingState(decorate, b.decorate, StateHalf.Inherited),
+                prepareFn = { ctx -> b.prepare(ctx) },
+                pairedFn = { s -> b.pairedEntries(s) },
+                snapshotsFn = if (customized) null else { s -> b.needsSnapshots(s) },
             )
         }
         return BuiltMorphPlugin(
             name = name,
             key = key,
+            base = null,
             ease = ease,
             letters = letters,
             kinds = kinds.toMap(),
             animate = animate.toMap(),
             decorate = decorate.toMap(),
-            prepareFn = own ?: b?.let { { ctx -> it.prepare(ctx) } },
-            pairedFn = if (own == null) b?.let { { s -> it.pairedEntries(s) } } else null,
-            snapshotsFn = if (customized) null else b?.let { { s -> it.needsSnapshots(s) } },
+            prepareFn = own,
+            pairedFn = null,
+            snapshotsFn = null,
         )
     }
 }
@@ -455,27 +480,51 @@ public class MorphPluginBuilder internal constructor(
 /** A plugin's state when it has its own [MorphPluginBuilder.prepare] on top of a base plugin's. */
 private class SplitState(val base: Any?, val own: Any?)
 
-/** [hooks] wrapped so each reads its half of a [SplitState]: a hook kept from [baseHooks] the base's. */
-private fun splitState(hooks: Map<String, MotionHooks>, baseHooks: Map<String, MotionHooks>): Map<String, MotionHooks> {
+/** The base plugin's state within [state], or [state] itself when it was not split. */
+private fun baseHalf(state: Any?): Any? = if (state is SplitState) state.base else state
+
+/** The state a plugin's own hooks read within [state], or [state] itself when it was not split. */
+private fun ownHalf(state: Any?): Any? = if (state is SplitState) state.own else state
+
+/** How a builder's hooks read a plugin's state. */
+private enum class StateHalf {
+    /** The plugin prepares its own state on top of the base's: kept hooks read the base's, new ones its own. */
+    Split,
+
+    /** The plugin has no state of its own: kept hooks read the base's whole, new ones what its own hooks read. */
+    Inherited,
+}
+
+/** [hooks] wrapped so each reads its part of the plugin's state; a hook kept from [baseHooks] reads the base's. */
+private fun readingState(
+    hooks: Map<String, MotionHooks>,
+    baseHooks: Map<String, MotionHooks>,
+    half: StateHalf,
+): Map<String, MotionHooks> {
     val out = LinkedHashMap<String, MotionHooks>(hooks.size)
     for ((kind, h) in hooks) {
         val inherited = baseHooks[kind]
         out[kind] = MotionHooks(
-            readingHalf(h.enter, inherited?.enter),
-            readingHalf(h.persist, inherited?.persist),
-            readingHalf(h.exit, inherited?.exit),
+            reading(h.enter, inherited?.enter, half),
+            reading(h.persist, inherited?.persist, half),
+            reading(h.exit, inherited?.exit, half),
         )
     }
     return out
 }
 
-private fun readingHalf(hook: MotionHook?, baseHook: MotionHook?): MotionHook? {
+private fun reading(hook: MotionHook?, baseHook: MotionHook?, half: StateHalf): MotionHook? {
     if (hook == null) return null
     val fromBase = hook === baseHook
-    return {
-        val split = state as SplitState
-        withState(if (fromBase) split.base else split.own, hook)
+    // A kept hook of a plugin without state of its own reads the base's state as given.
+    if (fromBase && half == StateHalf.Inherited) return hook
+    val wrapped: MotionHook = if (fromBase) {
+        { withState(baseHalf(state), hook) }
+    } else {
+        { withState(ownHalf(state), hook) }
     }
+    // A wrapped strip hook is still one, so the pairing step still probes it.
+    return if (hook is StripHook) StripHook(wrapped) else wrapped
 }
 
 /** Receiver of a kind's block in [MorphPluginBuilder]: sets that kind's hooks. */
@@ -499,8 +548,9 @@ public class MotionHooksBuilder internal constructor(existing: MotionHooks? = nu
 @OptIn(InternalTorphApi::class)
 private class BuiltMorphPlugin(
     override val name: String,
-    /** With a key, equal to a plugin built with the same name and an equal key; else only to itself. */
+    /** With a key, equal to a plugin built with the same name, base and an equal key; else only to itself. */
     private val key: Any?,
+    private val base: MorphPlugin?,
     override val ease: MorphEase?,
     override val letters: Boolean,
     override val kinds: Map<String, MotionHooks>,
@@ -518,10 +568,11 @@ private class BuiltMorphPlugin(
     override fun equals(other: Any?): Boolean = when {
         this === other -> true
         key == null || other !is BuiltMorphPlugin -> false
-        else -> name == other.name && key == other.key
+        else -> name == other.name && key == other.key && base == other.base
     }
 
-    override fun hashCode(): Int = if (key == null) System.identityHashCode(this) else 31 * name.hashCode() + key.hashCode()
+    override fun hashCode(): Int =
+        if (key == null) System.identityHashCode(this) else (31 * name.hashCode() + key.hashCode()) * 31 + base.hashCode()
 
     override fun toString(): String = "MorphPlugin($name)"
 }

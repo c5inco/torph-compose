@@ -117,7 +117,7 @@ internal data object NumbersPlugin : MorphPlugin {
 
     override val kinds: Map<String, MotionHooks> = mapOf(
         MorphKinds.DIGIT to MotionHooks(
-            enter = { if (!rollDigitEnter()) pass() },
+            enter = StripHook { if (!rollDigitEnter()) pass() },
             exit = { if (!rollDigitExit()) pass() },
         ),
     )
@@ -250,7 +250,7 @@ internal data object NumbersOwnerPlugin : MorphPlugin {
 
     override val kinds: Map<String, MotionHooks> = mapOf(
         MorphKinds.DIGIT to MotionHooks(
-            enter = { if (!with(NumbersPlugin) { rollDigitEnter() }) fadeIn() },
+            enter = StripHook { if (!with(NumbersPlugin) { rollDigitEnter() }) fadeIn() },
             exit = { if (!with(NumbersPlugin) { rollDigitExit() }) fadeOut() },
         ),
         MorphKinds.SYMBOL to UpstreamFadeHooks,

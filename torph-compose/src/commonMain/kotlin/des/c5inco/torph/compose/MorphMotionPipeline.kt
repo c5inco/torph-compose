@@ -8,7 +8,11 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
 import des.c5inco.torph.core.Segment
 import des.c5inco.torph.core.SegmentKind
+import kotlin.math.abs
 import kotlin.time.Duration
+
+/** How far a final keyframe on enter or persist may be from rest, as rounding, before it is rejected. */
+private const val REST_TOLERANCE = 1e-4f
 
 /** Sentinel for an unset [Duration] without boxing. */
 internal val UNSET_DURATION: Duration = -Duration.INFINITE
@@ -324,6 +328,8 @@ internal class TrackDeclaration(val context: MotionContext) : MotionTrackScope {
 
     private var stamp = 0
     private var lastFrameOffset = 0f
+    /** True only while a [keyframes] block runs: the reused collector is valid only then. */
+    private var collecting = false
     private val collector = object : MorphKeyframes {
         override fun at(
             offset: Float,
@@ -336,7 +342,7 @@ internal class TrackDeclaration(val context: MotionContext) : MotionTrackScope {
             rotation: Float,
             caret: Float,
         ) {
-            checkRunning()
+            check(running && collecting) { "A MorphKeyframes is valid only while its keyframes block runs" }
             require(offset in 0f..1f) { "A keyframe's offset must be from 0 to 1, was $offset" }
             require(offset >= lastFrameOffset) { "Keyframes must be in order: $offset came after $lastFrameOffset" }
             lastFrameOffset = offset
@@ -390,6 +396,7 @@ internal class TrackDeclaration(val context: MotionContext) : MotionTrackScope {
 
     fun reset() {
         running = false
+        collecting = false
         passed = false
         discarded = false
         delayValue = Duration.ZERO
@@ -486,18 +493,28 @@ internal class TrackDeclaration(val context: MotionContext) : MotionTrackScope {
         frames: MorphKeyframes.() -> Unit,
     ) {
         checkRunning()
+        check(!collecting) { "keyframes cannot be nested" }
         val call = ++stamp
         lastFrameOffset = 0f
-        collector.frames()
+        collecting = true
+        try {
+            collector.frames()
+        } finally {
+            collecting = false
+        }
         forEachProp(mask) { p ->
             val t = props[p]
             if (t.stamp != call || t.frameCount == 0) return@forEachProp
             // Enter and persist end at rest: a segment left away from it would rest elsewhere in one
-            // renderer than the other, and mislead the next morph's deltas.
+            // renderer than the other, and mislead the next morph's deltas. Rounding is forgiven.
             val last = t.frameCount - 1
-            require(context.phase == MorphPhase.EXIT || t.offsets[last] < 1f || t.values[last] == Prop.rest(p)) {
-                "On ${context.phase.name.lowercase()}, a keyframed ${Prop.name(p)} must end at rest " +
-                    "(${Prop.rest(p)}), was ${t.values[last]}: leave the last frame out, or end it at rest"
+            if (context.phase != MorphPhase.EXIT && t.offsets[last] >= 1f) {
+                val rest = Prop.rest(p)
+                require(abs(t.values[last] - rest) <= REST_TOLERANCE) {
+                    "On ${context.phase.name.lowercase()}, a keyframed ${Prop.name(p)} must end at rest " +
+                        "(${rest}), was ${t.values[last]}: leave the last frame out, or end it at rest"
+                }
+                t.values[last] = rest
             }
             t.has = true
             t.delay = delay ?: UNSET_DURATION
@@ -873,26 +890,38 @@ internal class MotionPipeline {
     }
 
     /**
-     * Runs only the primary hook for [segment] (no decorations), for the engine's pairing step.
-     * Indices are not final yet, so the hook sees index `-1` and provisional counts that assume
-     * every advertised pair pairs.
+     * The pairing step's probe for an arriving [segment] a plugin advertised a pair for: runs its
+     * primary hooks in list order only while they are [StripHook]s, which read no index or count, so
+     * no public hook sees a provisional one. Returns -1 when a strip hook moved the segment or no hook
+     * did, with the plan in [probedPlan]; else the list position of the first public hook, for
+     * [resolvePrimaryFrom] to run once the indices are final.
      */
-    fun resolvePrimary(
-        phase: MorphPhase,
+    fun probeEnter(segment: Segment, target: Offset, cell: Rect, currentPosition: Offset, arriving: Int, leaving: Int): Int {
+        setContext(MorphPhase.ENTER, segment, target, cell, currentPosition, index = -1, arriving, leaving, was = null)
+        plan.reset()
+        return runPrimary(from = 0, probe = true)
+    }
+
+    /** The plan [probeEnter] left, until the next call. */
+    fun probedPlan(): MotionTrackPlan = plan
+
+    /** Runs an arriving [segment]'s primary hooks from list position [from] on, without decorations. */
+    fun resolvePrimaryFrom(
+        from: Int,
         segment: Segment,
         target: Offset,
         cell: Rect,
-        currentPosition: Offset,
+        index: Int,
         arriving: Int,
         leaving: Int,
     ): MotionTrackPlan {
-        setContext(phase, segment, target, cell, currentPosition, index = -1, arriving, leaving, was = null)
+        setContext(MorphPhase.ENTER, segment, target, cell, target, index, arriving, leaving, was = null)
         plan.reset()
-        runPrimary()
+        runPrimary(from)
         return plan
     }
 
-    /** Runs decorations on top of a primary plan from [resolvePrimary], with final indices. */
+    /** Runs decorations on top of a primary plan from the pairing step, with final indices. */
     fun decorate(
         primary: MotionTrackPlan,
         phase: MorphPhase,
@@ -938,15 +967,19 @@ internal class MotionPipeline {
      * Primary motion hook: per plugin, select at most one hook (`animate` over owned `kinds`), so
      * pass() always defers to the next plugin (never to `kinds` on the same plugin).
      */
-    private fun runPrimary() {
+    private fun runPrimary(from: Int = 0, probe: Boolean = false): Int {
         val phase = context.phase
         val kind = context.kind
         val ownerIndex = kindOwnerIndices[kind] ?: -1
-        for (i in resolvedPlugins.indices) {
+        for (i in from until resolvedPlugins.size) {
             val hook = animateTables[i][kind]?.forPhase(phase)
-                ?: if (ownerIndex == i) kindTables[i][kind]?.forPhase(phase) else null
-            if (hook != null && runHook(hook, pluginStates[i], isDecoration = false)) return
+                ?: (if (ownerIndex == i) kindTables[i][kind]?.forPhase(phase) else null)
+                ?: continue
+            // A probe stops at a public hook: it runs later, once, with its final index.
+            if (probe && hook !is StripHook) return i
+            if (runHook(hook, pluginStates[i], isDecoration = false)) return -1
         }
+        return -1
     }
 
     /**
@@ -1020,6 +1053,14 @@ internal fun resolveChannelSpec(
     val ease = easeOverride ?: opts.ease
     val duration = if (durationOverride == UNSET_DURATION) morphDuration else durationOverride
     return ease.toFloatSpec(duration, threshold)
+}
+
+/**
+ * A hook that may install a strip, as the built-in digit roll does. The pairing step runs it before
+ * indices are final (it reads neither index nor counts); every other hook runs once, after.
+ */
+internal class StripHook(private val hook: MotionHook) : (MotionTrackScope) -> Unit {
+    override fun invoke(scope: MotionTrackScope): Unit = scope.hook()
 }
 
 /** Runs [hook] on this scope with [state] as its [MotionTrackScope.state], then restores it. */

@@ -1,5 +1,6 @@
 package des.c5inco.torph.compose
 
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -116,11 +117,12 @@ class PluginEngineContractTest {
     }
 
     @Test
-    fun aDigitHookThatDoesNotPairSeesItsFinalIndexAndCounts() {
+    fun aDigitHookThatDoesNotPairRunsOnceWithItsFinalIndexAndCounts() {
         data class Seen(val text: String, val index: Int, val arriving: Int)
         val seen = ArrayList<Seen>()
+        val palette = floatArrayOf(0f, 0.3f, 0.6f)
         val fader = morphPlugin("digit-fader", extends = classic()) {
-            kind(MorphKinds.DIGIT) { enter { seen += Seen(segment.text, index, arriving); from(alpha = 0f) } }
+            kind(MorphKinds.DIGIT) { enter { seen += Seen(segment.text, index, arriving); from(alpha = palette[index]) } }
         }
         var text by mutableStateOf("1 a")
         rule.mainClock.autoAdvance = false
@@ -131,7 +133,7 @@ class PluginEngineContractTest {
         text = "2 b"
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
-            assertEquals("its last run is the one that moves it: $seen", Seen("2", 0, 2), seen.last { it.text == "2" })
+            assertEquals("one run, with the final index and counts", listOf(Seen("2", 0, 2)), seen)
         }
     }
 
@@ -164,6 +166,161 @@ class PluginEngineContractTest {
         }
         rule.mainClock.advanceTimeBy(2000)
         rule.runOnIdle { assertEquals(state.segments.size, state.liveCount) }
+    }
+
+    @Test
+    fun aLeavingSegmentNotYetShownTakesNoStaggerSlotInAnyPlugin() {
+        data class Seen(val text: String, val index: Int, val leaving: Int)
+        val seen = ArrayList<Seen>()
+        val staggered = morphPlugin("staggered") {
+            letters = true
+            text {
+                enter { delay = stagger(0.3f, cap = 1f); from(alpha = 0f) }
+                exit { seen += Seen(segment.text, index, leaving); delay = stagger(0.1f); to(alpha = 0f) }
+            }
+        }
+        var text by mutableStateOf("a")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(text = text, state = state, style = style, respectReducedMotion = false, plugins = listOf(staggered))
+        }
+        rule.mainClock.advanceTimeByFrame()
+        text = "abcd"
+        repeat(4) { rule.mainClock.advanceTimeByFrame() }
+        rule.runOnIdle {
+            // "b" arrives at once; "c" and "d" wait 120 and 240 ms.
+            val alpha = state.live.associate { it.segment.text to it.alpha.value }
+            assertTrue("b shows, c and d not yet: $alpha", alpha.getValue("b") > 0.001f && alpha.getValue("c") == 0f && alpha.getValue("d") == 0f)
+        }
+        text = "a"
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle {
+            assertEquals(listOf(Seen("b", 0, 1), Seen("c", -1, 1), Seen("d", -1, 1)), seen.sortedBy { it.text })
+        }
+    }
+
+    @Test
+    fun squashMovesLettersOnUpstreamsFramesThroughTheEngine() {
+        // "ab" to "xab": a and b hop right (persist, index 0 and 1), x drops in (enter, index 0).
+        var text by mutableStateOf("ab")
+        lateinit var state: TextMorphState
+        var em = 0f
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            em = with(androidx.compose.ui.platform.LocalDensity.current) { style.fontSize.toPx() }
+            TextMorph(
+                text = text, state = state, style = style, duration = 700.milliseconds,
+                sizeMode = MorphSizeMode.Snap, respectReducedMotion = false, plugins = listOf(squash()),
+            )
+        }
+        rule.mainClock.advanceTimeBy(1000)
+        val oldX = HashMap<String, Float>()
+        rule.runOnIdle { for (ls in state.live) oldX[ls.segment.text] = ls.x.value }
+        text = "xab"
+        rule.mainClock.advanceTimeByFrame()
+        val h = 0.6f * em
+        val easeInOut = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
+        val easeOut = CubicBezierEasing(0f, 0f, 0.58f, 1f)
+        val hop = floatArrayOf(0f, 0.12f, 0.3f, 0.48f, 0.64f, 0.76f, 0.87f, 1f)
+        val drop = floatArrayOf(0f, 0.4f, 0.58f, 0.74f, 0.86f, 1f)
+        var checked = 0
+        repeat(70) { frame ->
+            rule.mainClock.advanceTimeByFrame()
+            rule.runOnIdle {
+                val start = state.live.filter { !it.exiting }.minOf { it.x.start.takeIf { s -> s != Channel.UNSET } ?: Long.MAX_VALUE }
+                val elapsed = (state.lastFrameNanos - start) / 1_000_000f
+                val a = state.live.single { it.segment.text == "a" }
+                val x = state.live.single { it.segment.text == "x" }
+                for ((ls, index) in listOf(a to 0, state.live.single { it.segment.text == "b" } to 1)) {
+                    // Persist: 1.4 durations, delayed 0.03 of a duration per index, ease-in-out.
+                    val local = elapsed - 21f * index
+                    val dx = oldX.getValue(ls.segment.text) - ls.x.target
+                    val p = if (local <= 0f) 0f else easeInOut.transform((local / 980f).coerceAtMost(1f))
+                    val name = "'${ls.segment.text}' at ${elapsed}ms (frame $frame)"
+                    assertEquals("$name x", ls.x.target + frames(hop, floatArrayOf(dx, dx, .75f * dx, .5f * dx, .15f * dx, 0f, 0f, 0f), p), ls.x.value, 0.05f)
+                    assertEquals("$name y", ls.y.target + frames(hop, floatArrayOf(0f, 0f, -.7f * h, -h, -.5f * h, 0f, 0f, 0f), p), ls.y.value, 0.05f)
+                    assertEquals("$name scaleX", frames(hop, floatArrayOf(1f, 1.5f, .75f, 1f, .75f, 1.5f, .9f, 1f), p), ls.motion?.scaleX?.value ?: 1f, 0.002f)
+                }
+                // Enter: 1.5 durations, ease-out, from 1.2 em above, starting tall and thin.
+                val q = easeOut.transform((elapsed / 1050f).coerceAtMost(1f))
+                val dxEnter = oldX.getValue("a") - a.x.target
+                val name = "'x' at ${elapsed}ms (frame $frame)"
+                assertEquals("$name x", x.x.target + frames(floatArrayOf(0f, 0.4f, 1f), floatArrayOf(dxEnter, 0f, 0f), q), x.x.value, 0.05f)
+                assertEquals("$name y", x.y.target + frames(drop, floatArrayOf(-1.2f * em, 0f, -.4f * h, 0f, -.1f * h, 0f), q), x.y.value, 0.05f)
+                assertEquals("$name scaleX", frames(drop, floatArrayOf(.75f, 1.5f, .92f, 1.12f, 1f, 1f), q), x.motion?.scaleX?.value ?: 1f, 0.002f)
+                assertEquals("$name alpha", frames(floatArrayOf(0f, 0.15f, 1f), floatArrayOf(0f, 1f, 1f), q), x.alpha.value, 0.002f)
+                checked++
+            }
+        }
+        assertEquals(70, checked)
+    }
+
+    @Test
+    fun typewriterTypesAndBackspacesOnUpstreamsKeystrokesThroughTheEngine() {
+        var text by mutableStateOf("Hi")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(text = text, state = state, style = style, respectReducedMotion = false, plugins = listOf(typewriter()))
+        }
+        rule.mainClock.advanceTimeBy(1000)
+        // Typing: letter k of " there" waits k keystrokes of 45 ms, then shows with the caret for one.
+        text = "Hi there"
+        rule.mainClock.advanceTimeByFrame()
+        sampleKeystrokes(state, frames = 25) { ls, local ->
+            val alpha = if (local < 0f) 0f else frames(floatArrayOf(0f, 0.001f, 1f), floatArrayOf(0f, 1f, 1f), local / 45f)
+            val caret = if (local < 0f) 0f else frames(floatArrayOf(0f, 0.001f, 0.999f, 1f), floatArrayOf(0f, 1f, 1f, 0f), local / 45f)
+            alpha to caret
+        }
+        rule.mainClock.advanceTimeBy(1000)
+        // Backspacing: the last letter first, each holding the caret for its keystroke.
+        text = "Hi"
+        rule.mainClock.advanceTimeByFrame()
+        sampleKeystrokes(state, frames = 25, leaving = true) { _, local ->
+            if (local < 0f) 1f to 0f
+            else frames(floatArrayOf(0f, 0.999f, 1f), floatArrayOf(1f, 1f, 0f), local / 45f) to
+                frames(floatArrayOf(0f, 0.999f, 1f), floatArrayOf(1f, 1f, 0f), local / 45f)
+        }
+    }
+
+    /**
+     * Samples the letters of " there" (index k in reading order) each frame against [expected] alpha and
+     * caret at their own time, `elapsed - 45k` ms when typing, `elapsed - 45(5 - k)` when backspacing.
+     */
+    private fun sampleKeystrokes(state: TextMorphState, frames: Int, leaving: Boolean = false, expected: (LiveSegment, Float) -> Pair<Float, Float>) {
+        var checked = 0
+        repeat(frames) { frame ->
+            rule.mainClock.advanceTimeByFrame()
+            rule.runOnIdle {
+                val letters = state.live.filter { it.segment.index >= 2 && it.exiting == leaving }.sortedBy { it.segment.index }
+                if (letters.isEmpty()) return@runOnIdle
+                val start = letters.minOf { it.alpha.start.takeIf { s -> s != Channel.UNSET } ?: Long.MAX_VALUE }
+                val elapsed = (state.lastFrameNanos - start) / 1_000_000f
+                for (ls in letters) {
+                    val k = ls.segment.index - 2
+                    val local = elapsed - 45f * (if (leaving) 5 - k else k)
+                    val (alpha, caret) = expected(ls, local)
+                    val name = "'${ls.segment.text}' ($k) at ${elapsed}ms (frame $frame)"
+                    assertEquals("$name alpha", alpha, ls.alpha.value, 0.002f)
+                    assertEquals("$name caret", caret, ls.motion?.caret?.value ?: 0f, 0.002f)
+                }
+                checked++
+            }
+        }
+        assertTrue("sampled $checked frames", checked >= 10)
+    }
+
+    /** Piecewise-linear [values] at [offsets] for progress [p] in 0 to 1, as CSS keyframes. */
+    private fun frames(offsets: FloatArray, values: FloatArray, p: Float): Float {
+        if (p <= offsets[0]) return values[0]
+        for (i in 1 until offsets.size) {
+            if (p <= offsets[i]) return values[i - 1] + (values[i] - values[i - 1]) * (p - offsets[i - 1]) / (offsets[i] - offsets[i - 1])
+        }
+        return values.last()
     }
 
     @Test

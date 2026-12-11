@@ -193,6 +193,10 @@ public class TextMorphState internal constructor(
     private var enterRanks = IntArray(0)
     private var exitRanks = IntArray(0)
     private var rankOrder = IntArray(0)
+    private var pendingOrder = IntArray(0)
+    /** Arriving and leaving counts of the morph being set up, from [rankEntersAndExits]. */
+    private var morphArriving = 0
+    private var morphLeaving = 0
     /** Plugins for tests, ahead of [MorphOptions.plugins] and the default look. */
     internal var pluginsOverride: List<MorphPlugin>? = null
     /** How far each staying segment's resting place moved in the morph being set up. */
@@ -211,7 +215,9 @@ public class TextMorphState internal constructor(
     private var lettersSegmenter: Segmenter? = null
     internal val hasActiveMotionSnapshot: Boolean get() = motionPipeline.hasActiveSnapshotLookup
     private var loop: Job? = null
-    private var lastFrameNanos = Channel.UNSET
+    /** The frame time channels last advanced to; read by tests that sample them. */
+    internal var lastFrameNanos = Channel.UNSET
+        private set
     private var generationAnimating = false
 
     private data class LayoutKey(
@@ -655,60 +661,79 @@ public class TextMorphState internal constructor(
             persistPlaces.add(placed)
         }
 
-        // 2. Pairing: resolve the enter hooks of segments a plugin plans to pair into one strip before
-        //    any indexed hook runs, so arriving and leaving exclude the pairs on both sides.
-        //    A strip claims an exit only here, and only for an advertised pair whose exit is live.
+        // 2. Pairing: before any indexed hook runs, probe the strip hooks (the built-in digit roll) of
+        //    segments a plugin plans to pair into one strip, so arriving and leaving exclude the pairs
+        //    on both sides. Strip hooks read no index or count; a public hook is not run here. A strip
+        //    claims an exit only in this step, and only for an advertised pair whose exit is live.
         motionPipeline.collectCandidatePairs(candidatePairs, candidatePairedExits)
         var preselected = 0
+        var pending = 0
         if (candidatePairs.isNotEmpty()) {
             var provisionalArriving = 0
             for (s in enters) if (s.kind != SegmentKind.NEWLINE && !candidatePairs.containsKey(s.id)) provisionalArriving++
             var provisionalLeaving = 0
             for (s in exits) {
-                if (!byId.containsKey(s.id)) continue
+                val ls = byId[s.id] ?: continue
                 if (s.id in candidatePairedExits) claimableExitIds.add(s.id)
-                else if (s.kind != SegmentKind.NEWLINE) provisionalLeaving++
+                else if (s.kind != SegmentKind.NEWLINE && ls.alpha.value > INVISIBLE_ALPHA) provisionalLeaving++
             }
-            for (new in enters) {
+            for (e in enters.indices) {
+                val new = enters[e]
                 if (new.kind == SegmentKind.NEWLINE) continue
                 val advertisedExit = candidatePairs[new.id] ?: continue
                 val placed = place(new, full)
-                val primary = motionPipeline.resolvePrimary(
-                    MorphPhase.ENTER, new, placed.first, placed.second, placed.first, provisionalArriving, provisionalLeaving,
+                val publicFrom = motionPipeline.probeEnter(
+                    new, placed.first, placed.second, placed.first, provisionalArriving, provisionalLeaving,
                 )
                 if (preselected == preselectedEnters.size) preselectedEnters.add(PreselectedEnter())
                 val pre = preselectedEnters[preselected++]
                 pre.id = new.id
+                pre.enterIndex = e
+                pre.advertisedExit = advertisedExit
                 pre.placed = placed
-                pre.plan.copyFrom(primary)
-                val claimed = primary.strip?.claimedExitId
-                pre.paired = claimed != null && claimed == advertisedExit && claimed in claimableExitIds
-                if (pre.paired) claimedExitIds.add(advertisedExit)
+                pre.publicFrom = publicFrom
+                if (publicFrom >= 0) {
+                    pre.paired = false
+                    pending++
+                } else {
+                    claimPair(pre, motionPipeline.probedPlan())
+                }
             }
         }
 
-        // 3. Reading-order ranks per side: 1 marks a counted entry, -1 an excluded one.
-        if (enterRanks.size < enters.size) enterRanks = IntArray(enters.size)
-        var cursor = 0
-        for (i in enters.indices) {
-            val s = enters[i]
-            var paired = false
-            if (cursor < preselected && preselectedEnters[cursor].id == s.id) paired = preselectedEnters[cursor++].paired
-            enterRanks[i] = if (s.kind == SegmentKind.NEWLINE || paired) -1 else 1
-        }
-        val arriving = rankInReadingOrder(enters.size, enterRanks) { enters[it].index }
+        // 3. Reading-order ranks per side. A segment whose public hook is still to run counts as unpaired.
+        rankEntersAndExits(enters, exits, byId, preselected)
 
-        if (exitRanks.size < exits.size) exitRanks = IntArray(exits.size)
-        val pairedAny = claimedExitIds.isNotEmpty()
-        for (i in exits.indices) {
-            val s = exits[i]
-            // A segment not yet visible (such as a letter still waiting to arrive) is not counted.
-            val ls = byId[s.id]
-            val counted = s.kind != SegmentKind.NEWLINE && ls != null && ls.alpha.value > INVISIBLE_ALPHA &&
-                !(pairedAny && s.id in claimedExitIds)
-            exitRanks[i] = if (counted) 1 else -1
+        // 3b. Public hooks of advertised pairs run once, in reading order, with their final index and counts.
+        //     One that defers to a strip hook that pairs leaves the counts, so they are ranked again.
+        if (pending > 0) {
+            if (pendingOrder.size < pending) pendingOrder = IntArray(pending)
+            var n = 0
+            for (k in 0 until preselected) if (preselectedEnters[k].publicFrom >= 0) pendingOrder[n++] = k
+            for (i in 1 until n) {
+                val item = pendingOrder[i]
+                val key = enterRanks[preselectedEnters[item].enterIndex]
+                var j = i - 1
+                while (j >= 0 && enterRanks[preselectedEnters[pendingOrder[j]].enterIndex] > key) {
+                    pendingOrder[j + 1] = pendingOrder[j]
+                    j--
+                }
+                pendingOrder[j + 1] = item
+            }
+            var pairedSince = 0
+            for (i in 0 until n) {
+                val pre = preselectedEnters[pendingOrder[i]]
+                val (target, cell) = pre.placed!!
+                val plan = motionPipeline.resolvePrimaryFrom(
+                    pre.publicFrom, enters[pre.enterIndex], target, cell,
+                    enterRanks[pre.enterIndex] - pairedSince, morphArriving, morphLeaving,
+                )
+                if (claimPair(pre, plan)) pairedSince++
+            }
+            if (pairedSince > 0) rankEntersAndExits(enters, exits, byId, preselected)
         }
-        val leaving = rankInReadingOrder(exits.size, exitRanks) { exits[it].index }
+        val arriving = morphArriving
+        val leaving = morphLeaving
 
         if (persistRanks.size < persist.size) persistRanks = IntArray(persist.size)
         for (i in persist.indices) {
@@ -752,16 +777,15 @@ public class TextMorphState internal constructor(
 
         // 5. Entering segments start from the tracks their winning hook and decorations declare,
         //    or simply appear when no plugin handles them.
-        cursor = 0
+        var cursor = 0
         for (i in enters.indices) {
             val new = enters[i]
             val pre = if (cursor < preselected && preselectedEnters[cursor].id == new.id) preselectedEnters[cursor++] else null
             val (target, cell) = pre?.placed ?: place(new, full)
             val layout = segmentLayout(new)
             val plan = when {
-                // A digit that did not pair runs its hook again, with its final index and counts.
-                pre != null && pre.paired ->
-                    motionPipeline.decorate(pre.plan, MorphPhase.ENTER, new, target, cell, target, enterRanks[i], arriving, leaving)
+                // Its primary hook ran in the pairing step: only its decorations are left.
+                pre != null -> motionPipeline.decorate(pre.plan, MorphPhase.ENTER, new, target, cell, target, enterRanks[i], arriving, leaving)
                 new.kind == SegmentKind.NEWLINE -> motionPipeline.lineBreakPlan(lineBreakScale(opts))
                 else -> motionPipeline.resolve(MorphPhase.ENTER, new, target, cell, target, enterRanks[i], arriving, leaving)
             }
@@ -814,6 +838,44 @@ public class TextMorphState internal constructor(
             ls.stripProgress.snapTo(0f)
             applyExitPlan(ls, plan, moveSpec, fadeSpec, opts, now)
         }
+    }
+
+    /** Keeps [plan] as [pre]'s primary plan, pairing it when its strip claims its advertised, live exit. */
+    private fun claimPair(pre: PreselectedEnter, plan: MotionTrackPlan): Boolean {
+        pre.plan.copyFrom(plan)
+        val claimed = plan.strip?.claimedExitId
+        pre.paired = claimed != null && claimed == pre.advertisedExit && claimed in claimableExitIds
+        if (pre.paired) claimedExitIds.add(pre.advertisedExit)
+        return pre.paired
+    }
+
+    /**
+     * Ranks arriving and leaving segments in reading order into [enterRanks] and [exitRanks], -1 for an
+     * excluded one, and their counts into [morphArriving] and [morphLeaving]. Line breaks, paired digits
+     * and their claimed exits are excluded, and so is a leaving segment not yet visible (such as a letter
+     * still waiting to arrive).
+     */
+    private fun rankEntersAndExits(enters: List<Segment>, exits: List<Segment>, byId: HashMap<Long, LiveSegment>, preselected: Int) {
+        if (enterRanks.size < enters.size) enterRanks = IntArray(enters.size)
+        var cursor = 0
+        for (i in enters.indices) {
+            val s = enters[i]
+            var paired = false
+            if (cursor < preselected && preselectedEnters[cursor].id == s.id) paired = preselectedEnters[cursor++].paired
+            enterRanks[i] = if (s.kind == SegmentKind.NEWLINE || paired) -1 else 1
+        }
+        morphArriving = rankInReadingOrder(enters.size, enterRanks) { enters[it].index }
+
+        if (exitRanks.size < exits.size) exitRanks = IntArray(exits.size)
+        val pairedAny = claimedExitIds.isNotEmpty()
+        for (i in exits.indices) {
+            val s = exits[i]
+            val ls = byId[s.id]
+            val counted = s.kind != SegmentKind.NEWLINE && ls != null && ls.alpha.value > INVISIBLE_ALPHA &&
+                !(pairedAny && s.id in claimedExitIds)
+            exitRanks[i] = if (counted) 1 else -1
+        }
+        morphLeaving = rankInReadingOrder(exits.size, exitRanks) { exits[it].index }
     }
 
     /**
@@ -1056,10 +1118,11 @@ public class TextMorphState internal constructor(
             if (Prop.isPosition(p)) {
                 val ch = if (p == Prop.OFFSET_X) ls.x else ls.y
                 val rest = if (p == Prop.OFFSET_X) target.x else target.y
-                val stripFrom = if (p == Prop.OFFSET_X) stripTrack?.fromX else stripTrack?.fromY
+                // A primitive, so the default path's strips box nothing.
+                val stripFrom = if (stripTrack == null) Float.NaN else if (p == Prop.OFFSET_X) stripTrack.fromX else stripTrack.fromY
                 if (t.keyframed) {
                     runKeyframes(ch, t, p, base = rest, startAbs = ch.value, restAbs = rest, firstOverride = Float.NaN, fadeSpec, opts, now)
-                } else if (t.has || (stripFrom != null && !stripFrom.isNaN())) {
+                } else if (t.has || !stripFrom.isNaN()) {
                     val spec = resolveChannelSpec(t.ease, t.duration, moveSpec, opts, morphDuration, 0.5f)
                     ch.animateTo(rest, spec, now, t.delay.inWholeNanoseconds)
                 }
@@ -1392,6 +1455,11 @@ public class TextMorphState internal constructor(
     /** An enter hook resolved in the pairing step, pooled across morphs. */
     private class PreselectedEnter {
         var id = 0L
+        /** Its place in the diff's enter list. */
+        var enterIndex = 0
+        var advertisedExit = 0L
+        /** The list position of the public hook still to run for it, or -1 once its primary plan is known. */
+        var publicFrom = -1
         /** True when the hook installed a strip that claims an exiting segment. */
         var paired = false
         var placed: Pair<Offset, Rect>? = null
@@ -1399,6 +1467,8 @@ public class TextMorphState internal constructor(
 
         fun clear() {
             placed = null
+            paired = false
+            publicFrom = -1
             plan.reset()
         }
     }

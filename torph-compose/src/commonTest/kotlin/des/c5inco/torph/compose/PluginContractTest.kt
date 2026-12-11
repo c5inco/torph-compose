@@ -124,7 +124,7 @@ class PluginContractTest {
             val pairs = HashMap<Long, Long>()
             pipeline.collectCandidatePairs(pairs, HashSet())
             assertEquals(mapOf(2L to 1L), pairs, "classic still pairs the digits")
-            val roll = pipeline.resolvePrimary(MorphPhase.ENTER, new, cell.topLeft, cell, cell.topLeft, arriving = 1, leaving = 0)
+            val roll = pipeline.resolve(MorphPhase.ENTER, new, cell.topLeft, cell, cell.topLeft, 0, 1, 0)
             assertEquals(listOf("3", "4"), roll.strip?.glyphs, "classic's digit hook reads classic's state")
             pipeline.resolve(MorphPhase.ENTER, word, cell.topLeft, cell, cell.topLeft, 0, 1, 0)
             assertEquals("mine", seen, "the plugin's own hooks read its own state")
@@ -160,6 +160,122 @@ class PluginContractTest {
         assertEquals(listOf("aمرحبا", " ", "b"), letters("aمرحبا b"), "a word with a joining letter anywhere stays whole")
         assertEquals(listOf("\uD83D\uDC69\u200D\uD83D\uDCBB", "x"), letters("\uD83D\uDC69\u200D\uD83D\uDCBBx"), "a ZWJ emoji stays one")
         assertEquals(listOf("e\u0301", "t", "é"), letters("e\u0301té"))
+    }
+
+    @Test
+    fun aCriticallyDampedSpringSettlesLikeItsNeighbours() {
+        // Upstream divides by zero at a damping ratio of exactly 1 and reports ~0 ms. The critical
+        // solution, run through upstream's loop, gives these (and 924 ms at ratios 1 ± 5e-6 too).
+        assertEquals(924.milliseconds, MorphEase.Spring(stiffness = 100f, damping = 20f).settleDuration)
+        assertEquals(463.milliseconds, MorphEase.Spring(stiffness = 400f, damping = 40f).settleDuration)
+    }
+
+    @Test
+    fun aSpringHoldsOnlyItsThreeParameters() {
+        // Anything more makes a public class unstable for Compose and costs every new instance.
+        val fields = MorphEase.Spring::class.java.declaredFields.filter { !java.lang.reflect.Modifier.isStatic(it.modifiers) }
+        assertEquals(listOf("damping", "mass", "stiffness"), fields.map { it.name }.sorted())
+    }
+
+    @Test
+    fun aKeyframesReceiverIsValidOnlyInsideItsOwnBlock() {
+        val saving = morphPlugin("saving") {
+            text {
+                enter {
+                    var saved: MorphKeyframes? = null
+                    keyframes { saved = this; at(0f, scale = 0f) }
+                    assertNotNull(saved).at(1f, scale = 2f)
+                }
+            }
+        }
+        assertFailsWith<IllegalStateException> { resolve(listOf(saving), MorphPhase.ENTER, text(1, "a")) }
+        val nesting = morphPlugin("nesting") {
+            text { enter { keyframes { at(0f, alpha = 0f); keyframes { at(0f, scale = 0f) } } } }
+        }
+        assertFailsWith<IllegalStateException> { resolve(listOf(nesting), MorphPhase.ENTER, text(1, "a")) }
+    }
+
+    @Test
+    fun aFinalKeyframeWithinRoundingOfRestEndsExactlyAtRest() {
+        val close = morphPlugin("close") {
+            text { enter { keyframes { at(0f, scale = 0f, rotation = 9f); at(1f, scale = 1f + 1e-7f, rotation = 3e-5f) } } }
+        }
+        val plan = resolve(listOf(close), MorphPhase.ENTER, text(1, "a"))
+        assertEquals(1f, plan.props[Prop.SCALE].values[1])
+        assertEquals(0f, plan.props[Prop.ROTATION].values[1])
+        val far = morphPlugin("far") { text { enter { keyframes { at(0f, scale = 0f); at(1f, scale = 1.001f) } } } }
+        assertFailsWith<IllegalArgumentException> { resolve(listOf(far), MorphPhase.ENTER, text(1, "a")) }
+    }
+
+    @Test
+    fun aKeyedPluginIsEqualOnlyOnTheSameBase() {
+        val a = morphPlugin("a") {}
+        val b = morphPlugin("b") {}
+        assertNotEquals(morphPlugin("x", extends = a, key = 1) {}, morphPlugin("x", extends = b, key = 1) {})
+        assertNotEquals(morphPlugin("x", extends = classic(), key = 1) {}, morphPlugin("x", key = 1) {})
+        assertEquals(morphPlugin("x", extends = classic(), key = 1) {}, morphPlugin("x", extends = classic(), key = 1) {})
+        assertEquals(
+            morphPlugin("x", extends = classic(), key = 1) {}.hashCode(),
+            morphPlugin("x", extends = classic(), key = 1) {}.hashCode(),
+        )
+    }
+
+    @Test
+    fun chainedExtendsGivesEveryHookItsOwnLevelsState() {
+        val seen = HashMap<String, Any?>()
+        val middle = morphPlugin("middle", extends = classic()) {
+            prepare { "middle" }
+            text { enter { seen["middle enter"] = state; from(alpha = 0f) } }
+        }
+        // State only in the middle: the child's own hooks read the middle's, as upstream's spread does.
+        val child = morphPlugin("child", extends = middle) {
+            text { exit { seen["child exit"] = state; to(alpha = 0f) } }
+        }
+        assertEquals(listOf("3", "4"), runChain(child))
+        assertEquals("middle", seen["middle enter"])
+        assertEquals("middle", seen["child exit"])
+
+        // State at both levels: each level's hooks read their own.
+        seen.clear()
+        val own = morphPlugin("own", extends = middle) {
+            prepare { "own" }
+            text { exit { seen["own exit"] = state; to(alpha = 0f) } }
+        }
+        assertEquals(listOf("3", "4"), runChain(own))
+        assertEquals("middle", seen["middle enter"])
+        assertEquals("own", seen["own exit"])
+
+        // A grandchild on top of both, without state of its own.
+        seen.clear()
+        val grandchild = morphPlugin("grandchild", extends = own) {
+            text { persist { seen["grandchild persist"] = state } }
+        }
+        assertEquals(listOf("3", "4"), runChain(grandchild))
+        assertEquals("middle", seen["middle enter"])
+        assertEquals("own", seen["own exit"])
+        assertEquals("own", seen["grandchild persist"])
+    }
+
+    /** Morphs "3 a" to "4 b" through [plugin]'s hooks; returns the glyphs classic's digit roll declared. */
+    private fun runChain(plugin: MorphPlugin): List<String>? {
+        val old = Segment(1, "3", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
+        val new = Segment(2, "4", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
+        val gone = text(3, "a", 2)
+        val word = text(4, "b", 2)
+        val diff = DiffResult(emptyList(), listOf(new, word), listOf(old, gone), listOf(new, word), nextId = 5)
+        val pipeline = MotionPipeline()
+        pipeline.beginMorph(listOf(plugin), MorphPrepareContext("3 a", "4 b", diff, duration, linear), snapshotLookup = { null }, em = 20f)
+        try {
+            val pairs = HashMap<Long, Long>()
+            pipeline.collectCandidatePairs(pairs, HashSet())
+            assertEquals(mapOf(2L to 1L), pairs, "classic still pairs the digits")
+            pipeline.resolve(MorphPhase.ENTER, word, cell.topLeft, cell, cell.topLeft, 0, 1, 1)
+            pipeline.resolve(MorphPhase.EXIT, gone, cell.topLeft, cell, cell.topLeft, 0, 1, 1)
+            pipeline.resolve(MorphPhase.PERSIST, word, cell.topLeft, cell, cell.topLeft + Offset(5f, 0f), 0, 1, 1)
+            return pipeline.resolve(MorphPhase.ENTER, new, cell.topLeft, cell, cell.topLeft, 0, 1, 1).strip?.glyphs
+        } finally {
+            pipeline.endMorph()
+        }
     }
 
     private fun letters(s: String): List<String> =
