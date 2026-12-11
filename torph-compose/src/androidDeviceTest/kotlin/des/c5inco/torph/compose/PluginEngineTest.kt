@@ -211,6 +211,127 @@ class PluginEngineTest {
     }
 
     @Test
+    fun switchingPluginsOffLeavesADelayedTrackWaiting() {
+        val late = morphPlugin("late") {
+            text { enter { from(alpha = 0f, rotation = 20f, delay = 300.milliseconds) } }
+        }
+        interruptPluginMorphWithDefault(late) { frame, word ->
+            // The plugin morph started at frame 1, so its delay runs until about frame 19.
+            if (frame <= 16) {
+                assertEquals("frame $frame: 'world' still waits to fade in", 0f, word.alpha.value)
+                assertEquals("frame $frame: 'world' still waits to turn", 20f, word.motion!!.rotation.value)
+            }
+            if (frame >= 50) {
+                assertEquals("frame $frame alpha", 1f, word.alpha.value)
+                assertEquals("frame $frame rotation", 0f, word.motion!!.rotation.value)
+            }
+        }
+    }
+
+    @Test
+    fun switchingPluginsOffLeavesKeyframesRunning() {
+        val hold = morphPlugin("hold") {
+            text {
+                enter {
+                    keyframes(ease = MorphEase.Curve(MorphEasings.Linear)) {
+                        at(0f, alpha = 0f)
+                        at(0.8f, alpha = 0f)
+                        at(1f, alpha = 1f)
+                    }
+                }
+            }
+        }
+        interruptPluginMorphWithDefault(hold) { frame, word ->
+            // Linear over 400 ms from frame 1: alpha holds at 0 until about frame 21, then reaches 1.
+            if (frame <= 16) assertEquals("frame $frame: 'world' still holds", 0f, word.alpha.value)
+            if (frame >= 40) assertEquals("frame $frame alpha", 1f, word.alpha.value)
+        }
+    }
+
+    /**
+     * Morphs "Hello" to "Hello world" under [plugin], then three frames in turns plugins off and
+     * appends " again", so "world" stays where it is. [observe] sees "world" on each later frame.
+     */
+    private fun interruptPluginMorphWithDefault(plugin: MorphPlugin, observe: (frame: Int, word: LiveSegment) -> Unit) {
+        var text by mutableStateOf("Hello")
+        var plugins by mutableStateOf<List<MorphPlugin>?>(listOf(plugin))
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(
+                text = text,
+                state = state,
+                style = TextStyle(fontSize = fontSize),
+                duration = 400.milliseconds,
+                sizeMode = MorphSizeMode.Snap,
+                respectReducedMotion = false,
+                plugins = plugins,
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+        text = "Hello world"
+        repeat(3) { rule.mainClock.advanceTimeByFrame() }
+        plugins = null
+        text = "Hello world again"
+        for (frame in 4..60) {
+            rule.mainClock.advanceTimeByFrame()
+            rule.runOnIdle {
+                val word = state.live.single { !it.exiting && it.segment.text.trim() == "world" }
+                assertFinite(word)
+                observe(frame, word)
+            }
+        }
+    }
+
+    @Test
+    fun aStandalonePluginReusingClassicDigitsContinuesAnInterruptedRoll() {
+        val base = classic()
+        val digitEnter = base.kinds.getValue(MorphKinds.DIGIT).enter!!
+        val digitExit = base.kinds.getValue(MorphKinds.DIGIT).exit!!
+        val ownDigits = morphPlugin("own-digits") {
+            prepare { base.prepare(it) }
+            kind(MorphKinds.DIGIT) {
+                enter { digitEnter(this) }
+                exit { digitExit(this) }
+            }
+        }
+        var text by mutableStateOf("1")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(
+                text = text,
+                state = state,
+                style = TextStyle(fontSize = fontSize),
+                duration = 400.milliseconds,
+                sizeMode = MorphSizeMode.Snap,
+                respectReducedMotion = false,
+                plugins = listOf(ownDigits),
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+        text = "5"
+        repeat(6) { rule.mainClock.advanceTimeByFrame() }
+        lateinit var shown: String
+        rule.runOnIdle {
+            val rolling = state.live.single { !it.exiting && it.segment.text == "5" }
+            val strip = rolling.strip!!
+            shown = strip[rolling.stripProgress.value.toInt().coerceIn(0, strip.size - 1)].layoutInput.text.text
+            assertTrue("mid-roll, a digit before 5 shows, not '$shown'", shown in listOf("1", "2", "3", "4"))
+        }
+        text = "9"
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle {
+            val rolling = state.live.single { !it.exiting && it.segment.text == "9" }
+            // The setup frame rolls on first, so the strip may start one digit later, but never back at 5.
+            val first = rolling.strip!!.first().layoutInput.text.text
+            assertTrue("the new roll starts from the digit on screen ($shown or later), not '$first'", first >= shown && first < "5")
+        }
+    }
+
+    @Test
     fun lineBreaksNeverReachAHook() {
         val seen = ArrayList<String>()
         val recorder = morphPlugin("recorder", extends = classic()) {

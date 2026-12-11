@@ -4,11 +4,10 @@ import des.c5inco.torph.core.Segment
 import des.c5inco.torph.core.SegmentKind
 
 /**
- * The default look's fade: entering segments fade from 0 to 1; exiting segments fade to 0.
+ * The default look's fade as a plugin: entering segments fade from 0 to 1; exiting segments fade to 0.
  *
- * Covers plain text, numeric symbols, and any digit that passes through (e.g. non-rolling digits
- * when a number is unpaired, or all digits when [NumbersPlugin] is disabled). Only the default list
- * uses it; the public `fade()` is [FadeTextPlugin], which moves plain text only, as upstream's does.
+ * Used by tests only, through [defaultPlugins]: the default look runs without plugins. The public
+ * `fade()` is [FadeTextPlugin], which moves plain text only, as upstream's does.
  */
 internal data object FadePlugin : MorphPlugin {
     override val name: String = "fade"
@@ -29,7 +28,7 @@ internal data object FadePlugin : MorphPlugin {
 
 /**
  * Built-in scale decoration: scales arriving and leaving segments between [from] and 1 alongside
- * whichever hook moves them.
+ * whichever hook moves them. Used by tests only: the public `scale()` is [ScaleTextPlugin].
  *
  * In Phase 1, [LegacyWithNumbers] and [LegacyWithoutNumbers] preserve torph-compose's 0.5x scale
  * behavior when `numbers` is on or off (including when `numbers` is turned off in the same update
@@ -202,7 +201,11 @@ private val PLUGINS_NUMBERS_ONLY: List<MorphPlugin> = listOf(NumbersPlugin, Fade
 private val PLUGINS_FADE_SCALE: List<MorphPlugin> = listOf(FadePlugin, ScalePlugin.LegacyWithoutNumbers)
 private val PLUGINS_FADE_ONLY: List<MorphPlugin> = listOf(FadePlugin)
 
-/** Built-in plugin list matching today's [MorphOptions.numbers] and [MorphOptions.scale] flags. */
+/**
+ * The default look as a plugin list, by [MorphOptions.numbers] and [MorphOptions.scale]. Used by tests
+ * only: the default look runs without plugins, and through the pipeline this list leaves line breaks
+ * unscaled where the default look scales them.
+ */
 internal fun defaultPlugins(numbers: Boolean, scale: Boolean): List<MorphPlugin> = when {
     numbers && scale -> PLUGINS_NUMBERS_SCALE
     numbers -> PLUGINS_NUMBERS_ONLY

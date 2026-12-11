@@ -53,9 +53,6 @@ internal object Prop {
         else -> "caret"
     }
 
-    /** Properties the default look animates: [LiveSegment.motion] stays null without a plugin. */
-    const val LEGACY_COUNT: Int = SCALE + 1
-
     /** Bits of the properties only [LiveSegment.motion] holds. */
     const val EXTENDED_MASK: Int = (1 shl SCALE_X) or (1 shl SCALE_Y) or (1 shl ROTATION) or (1 shl CARET)
 }
@@ -818,6 +815,18 @@ internal class MotionPipeline {
         }
     }
 
+    /** Lets go of the last plugin list and its hook tables, once a state morphs without plugins. */
+    fun releasePlugins() {
+        if (activePluginsRef == null) return
+        activePluginsRef = null
+        resolvedPlugins = emptyArray()
+        kindTables = emptyArray()
+        animateTables = emptyArray()
+        decorateTables = emptyArray()
+        kindOwnerIndices = emptyMap()
+        pluginStates = emptyArray()
+    }
+
     fun setSnapshotLookup(snapshotLookup: ((Long) -> SegmentSnapshot?)?) {
         context.snapshotLookup = snapshotLookup
     }
@@ -861,21 +870,13 @@ internal class MotionPipeline {
         return plan
     }
 
-    /**
-     * A line break never reaches a hook: it fades in or out over the morph, as the default look's do.
-     * It also scales from [scale] when that is not 1, as the default look's scale has always moved it.
-     */
-    fun lineBreakPlan(scale: Float): MotionTrackPlan {
+    /** A line break never reaches a hook: it fades in or out over the morph, as the default look's do. */
+    fun lineBreakPlan(): MotionTrackPlan {
         plan.reset()
         plan.handled = true
         val alpha = plan.track(Prop.ALPHA)
         alpha.has = true
         alpha.value = 0f
-        if (scale != 1f) {
-            val track = plan.track(Prop.SCALE)
-            track.has = true
-            track.value = scale
-        }
         return plan
     }
 

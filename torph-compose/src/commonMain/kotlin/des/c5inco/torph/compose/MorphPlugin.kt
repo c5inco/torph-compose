@@ -485,10 +485,13 @@ public class MorphPluginBuilder internal constructor(
             decorate = decorate.toMap(),
             prepareFn = own,
             pairedFn = null,
-            snapshotsFn = null,
+            // Its own state may come from a built-in plugin whose hooks it calls and that reads snapshots.
+            snapshotsFn = if (own != null) AlwaysSnapshots else null,
         )
     }
 }
+
+private val AlwaysSnapshots: (Any?) -> Boolean = { true }
 
 /** A plugin's state when it has its own [MorphPluginBuilder.prepare] on top of a base plugin's. */
 private class SplitState(val base: Any?, val own: Any?)
@@ -577,7 +580,10 @@ private class BuiltMorphPlugin(
     override val decorate: Map<String, MotionHooks>,
     private val prepareFn: ((MorphPrepareContext) -> Any?)?,
     private val pairedFn: ((Any?) -> Map<Long, Long>)?,
-    /** The base's answer; public hooks cannot read snapshots, so standalone plugins need none. */
+    /**
+     * The base's answer; null for a standalone plugin without its own prepare, which needs none, as
+     * public hooks cannot read snapshots except through a built-in plugin's hooks and state.
+     */
     private val snapshotsFn: ((Any?) -> Boolean)?,
 ) : MorphPlugin {
     override fun prepare(context: MorphPrepareContext): Any? = prepareFn?.invoke(context)

@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Rect
 import des.c5inco.torph.core.DiffResult
 import des.c5inco.torph.core.Segment
 import des.c5inco.torph.core.SegmentKind
+import des.c5inco.torph.plugins.classic
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -764,10 +765,22 @@ class MotionPipelineTest {
     }
 
     @Test
-    fun builtPluginDelegatesSnapshotNeedToItsBaseUntilCustomized() {
+    fun builtPluginNeedsNoSnapshotsWhenItsBaseNeedsNone() {
         assertFalse(morphPlugin("plain-fade", extends = FadePlugin) {}.needsSnapshots(null))
         assertFalse(morphPlugin("custom-fade", extends = FadePlugin) { text { enter { from(alpha = 0f) } } }.needsSnapshots(null))
         assertFalse(morphPlugin("no-base") {}.needsSnapshots(null))
+    }
+
+    @Test
+    fun builtPluginOnClassicNeedsSnapshotsWhenDigitsPair() {
+        val oldDigit = Segment(10L, "1", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
+        val newDigit = Segment(11L, "4", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
+        val diff = DiffResult(persist = emptyList(), enter = listOf(newDigit), exit = listOf(oldDigit), segments = listOf(newDigit), nextId = 12L)
+        val context = MorphPrepareContext("1", "4", diff, defaultDuration, linearEase)
+        val pop = morphPlugin("pop", extends = classic()) { text { enter { from(scale = 0f) } } }
+        assertTrue(pop.needsSnapshots(pop.prepare(context)))
+        val counted = morphPlugin("counted", extends = classic()) { prepare { it.diff.enter.size } }
+        assertTrue(counted.needsSnapshots(counted.prepare(context)))
     }
 
     @Test
