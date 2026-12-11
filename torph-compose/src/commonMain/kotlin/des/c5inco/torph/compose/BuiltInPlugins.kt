@@ -6,7 +6,7 @@ import des.c5inco.torph.core.SegmentKind
 /**
  * Built-in fade plugin: entering segments fade from 0 to 1; exiting segments fade to 0.
  *
- * Covers plain text, numeric symbols, and any digit that falls through (e.g. non-rolling digits
+ * Covers plain text, numeric symbols, and any digit that passes through (e.g. non-rolling digits
  * when a number is unpaired, or all digits when [NumbersPlugin] is disabled).
  */
 internal data object FadePlugin : MorphPlugin {
@@ -28,44 +28,51 @@ internal data object FadePlugin : MorphPlugin {
  * Built-in scale decoration: scales arriving and leaving segments between [from] and 1 alongside
  * whichever hook moves them.
  *
- * In Phase 1, [Legacy] preserves torph-compose's existing 0.5x scale on text, symbols, and
- * non-rolling digits (`roll == 0`) so nothing changes on screen.
+ * In Phase 1, [LegacyWithNumbers] and [LegacyWithoutNumbers] preserve torph-compose's 0.5x scale
+ * behavior when `numbers` is on or off (including when `numbers` is turned off in the same update
+ * that removes a previously rolled digit).
  */
 internal data class ScalePlugin(
     val from: Float = 0.95f,
     internal val legacyKinds: Boolean = false,
+    internal val skipRollingDigits: Boolean = false,
 ) : MorphPlugin {
     override val name: String = "scale"
 
     private val hooks = MotionHooks(
-        enter = { if (from != 1f) from(scale = from) },
-        exit = { if (from != 1f) to(scale = from) },
+        enter = { if (from != 1f) from(scale = from) else pass() },
+        exit = { if (from != 1f) to(scale = from) else pass() },
     )
 
     private val nonRollingDigitHooks = MotionHooks(
-        enter = { if (from != 1f && segment.roll == 0) from(scale = from) },
-        exit = { if (from != 1f && segment.roll == 0) to(scale = from) },
+        enter = { if (from != 1f && segment.roll == 0) from(scale = from) else pass() },
+        exit = { if (from != 1f && segment.roll == 0) to(scale = from) else pass() },
     )
 
     override val decorate: Map<String, MotionHooks> = if (legacyKinds) {
         mapOf(
             MorphKinds.TEXT to hooks,
             MorphKinds.SYMBOL to hooks,
-            MorphKinds.DIGIT to nonRollingDigitHooks,
+            MorphKinds.DIGIT to if (skipRollingDigits) nonRollingDigitHooks else hooks,
         )
     } else {
         mapOf(MorphKinds.TEXT to hooks)
     }
 
     companion object {
-        val Legacy: ScalePlugin = ScalePlugin(from = 0.5f, legacyKinds = true)
+        val LegacyWithNumbers: ScalePlugin = ScalePlugin(from = 0.5f, legacyKinds = true, skipRollingDigits = true)
+        val LegacyWithoutNumbers: ScalePlugin = ScalePlugin(from = 0.5f, legacyKinds = true, skipRollingDigits = false)
     }
 }
 
 /**
  * Built-in digit roll plugin: pairs exiting and entering digits at the same `(group, place)` into
  * an odometer strip (continuing seamlessly when interrupted mid-roll), and slides unpaired rolling
- * digits vertically inside their cell clip. Non-rolling digits (`roll == 0`) fall through.
+ * digits vertically inside their cell clip. Non-rolling digits (`roll == 0`) explicitly [pass].
+ *
+ * Exiting digits paired with an entering strip are discarded by the engine only when the winning
+ * `enter` plan actually installs that [StripTrack], so overriding `digit` enter never orphans a
+ * silently discarded exit and overriding `digit` exit never duplicates a running strip.
  */
 internal data object NumbersPlugin : MorphPlugin {
     override val name: String = "numbers"
@@ -81,27 +88,32 @@ internal data object NumbersPlugin : MorphPlugin {
         }
         val exits = rollExits ?: return NumbersMorphState.Empty
         var enterPairs: HashMap<Long, Segment>? = null
-        var claimedExits: HashSet<Long>? = null
+        var pairedIds: HashMap<Long, Long>? = null
         for (new in context.diff.enter) {
             if (new.kind != SegmentKind.DIGIT || new.roll == 0) continue
             val group = new.group ?: continue
             val place = new.place ?: continue
             val from = exits[rollKey(group, place)] ?: continue
             (enterPairs ?: HashMap<Long, Segment>().also { enterPairs = it })[new.id] = from
-            (claimedExits ?: HashSet<Long>().also { claimedExits = it }).add(from.id)
+            (pairedIds ?: HashMap<Long, Long>().also { pairedIds = it })[new.id] = from.id
         }
         return if (enterPairs == null) {
             NumbersMorphState.Empty
         } else {
-            NumbersMorphState(enterPairs, claimedExits!!)
+            NumbersMorphState(enterPairs, pairedIds!!)
         }
     }
+
+    override fun pairedEntries(state: Any?): Map<Long, Long> =
+        (state as? NumbersMorphState)?.pairedIds ?: emptyMap()
 
     override val kinds: Map<String, MotionHooks> = mapOf(
         MorphKinds.DIGIT to MotionHooks(
             enter = {
                 val roll = segment.roll
-                if (roll != 0) {
+                if (roll == 0) {
+                    pass()
+                } else {
                     val morphState = state as? NumbersMorphState ?: NumbersMorphState.Empty
                     val from = morphState.enterPairs[segment.id]
                     if (from != null) {
@@ -109,21 +121,22 @@ internal data object NumbersPlugin : MorphPlugin {
                         val activeStrip = previous?.activeStrip
                         if (previous != null && activeStrip != null && activeStrip.direction == roll) {
                             // Mid-roll interruption in the same direction: start from the digit
-                            // currently on screen and keep its fractional progress and velocity.
+                            // currently on screen at its exact previous coordinates, keeping
+                            // fractional progress and velocity.
                             strip(
                                 glyphs = digitSequence(activeStrip.currentGlyph, segment.text, roll),
                                 direction = roll,
                                 fromProgress = activeStrip.fraction,
                                 initialVelocity = activeStrip.velocity,
-                            )
-                            from(
-                                offsetX = previous.x - target.x,
-                                offsetY = previous.y - target.y,
+                                fromX = previous.x,
+                                fromY = previous.y,
+                                claimedExitId = from.id,
                             )
                         } else {
                             strip(
                                 glyphs = digitSequence(from.text, segment.text, roll),
                                 direction = roll,
+                                claimedExitId = from.id,
                             )
                         }
                     } else {
@@ -134,14 +147,11 @@ internal data object NumbersPlugin : MorphPlugin {
             },
             exit = {
                 val roll = segment.roll
-                if (roll != 0) {
-                    val morphState = state as? NumbersMorphState ?: NumbersMorphState.Empty
-                    if (segment.id in morphState.claimedExits) {
-                        discard()
-                    } else {
-                        to(offsetY = -roll * cell.height)
-                        clip = true
-                    }
+                if (roll == 0) {
+                    pass()
+                } else {
+                    to(offsetY = -roll * cell.height)
+                    clip = true
                 }
             },
         ),
@@ -149,10 +159,10 @@ internal data object NumbersPlugin : MorphPlugin {
 
     private class NumbersMorphState(
         val enterPairs: Map<Long, Segment>,
-        val claimedExits: Set<Long>,
+        val pairedIds: Map<Long, Long>,
     ) {
         companion object {
-            val Empty = NumbersMorphState(emptyMap(), emptySet())
+            val Empty = NumbersMorphState(emptyMap(), emptyMap())
         }
     }
 
@@ -175,9 +185,9 @@ internal data object NumbersPlugin : MorphPlugin {
 }
 
 // Cached immutable lists for the four (numbers, scale) combinations so default resolution allocates nothing.
-private val PLUGINS_NUMBERS_SCALE: List<MorphPlugin> = listOf(NumbersPlugin, FadePlugin, ScalePlugin.Legacy)
+private val PLUGINS_NUMBERS_SCALE: List<MorphPlugin> = listOf(NumbersPlugin, FadePlugin, ScalePlugin.LegacyWithNumbers)
 private val PLUGINS_NUMBERS_ONLY: List<MorphPlugin> = listOf(NumbersPlugin, FadePlugin)
-private val PLUGINS_FADE_SCALE: List<MorphPlugin> = listOf(FadePlugin, ScalePlugin.Legacy)
+private val PLUGINS_FADE_SCALE: List<MorphPlugin> = listOf(FadePlugin, ScalePlugin.LegacyWithoutNumbers)
 private val PLUGINS_FADE_ONLY: List<MorphPlugin> = listOf(FadePlugin)
 
 /** Built-in plugin list matching today's [MorphOptions.numbers] and [MorphOptions.scale] flags. */
@@ -208,12 +218,14 @@ internal class MorphPluginBuilder(
 ) {
     var ease: MorphEase? = base?.ease
     private var prepareFn: ((MorphPrepareContext) -> Any?)? = base?.let { b -> { ctx -> b.prepare(ctx) } }
+    private var pairedFn: ((Any?) -> Map<Long, Long>)? = base?.let { b -> { s -> b.pairedEntries(s) } }
     private val kinds = LinkedHashMap<String, MotionHooks>().apply { base?.kinds?.let(::putAll) }
     private val animate = LinkedHashMap<String, MotionHooks>().apply { base?.animate?.let(::putAll) }
     private val decorate = LinkedHashMap<String, MotionHooks>().apply { base?.decorate?.let(::putAll) }
 
     fun prepare(block: (MorphPrepareContext) -> Any?) {
         prepareFn = block
+        pairedFn = null
     }
 
     fun text(block: MotionHooksBuilder.() -> Unit) = animate(MorphKinds.TEXT, block)
@@ -243,6 +255,7 @@ internal class MorphPluginBuilder(
         animate = animate.toMap(),
         decorate = decorate.toMap(),
         prepareFn = prepareFn,
+        pairedFn = pairedFn,
     )
 }
 
@@ -265,6 +278,8 @@ private class BuiltMorphPlugin(
     override val animate: Map<String, MotionHooks>,
     override val decorate: Map<String, MotionHooks>,
     private val prepareFn: ((MorphPrepareContext) -> Any?)?,
+    private val pairedFn: ((Any?) -> Map<Long, Long>)?,
 ) : MorphPlugin {
     override fun prepare(context: MorphPrepareContext): Any? = prepareFn?.invoke(context)
+    override fun pairedEntries(state: Any?): Map<Long, Long> = pairedFn?.invoke(state) ?: emptyMap()
 }

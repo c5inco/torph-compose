@@ -29,6 +29,9 @@ internal class Channel(initial: Float) {
     /** Velocity handed over by [snapTo] for the next [animateTo] to start with. */
     private var carried = 0f
 
+    /** True when the channel is actively running with a positive delay. */
+    val isDelayed: Boolean get() = active && delay > 0L
+
     fun snapTo(v: Float, velocity: Float = 0f) {
         value = v; target = v; active = false; v0 = 0f; delay = 0L; carried = velocity
     }
@@ -38,12 +41,13 @@ internal class Channel(initial: Float) {
         val vel = if (active) velocityAt(now) else carried
         carried = 0f
         from = value
-        v0 = vel
+        delay = delayNanos.coerceIn(0L, MAX_DELAY_NANOS)
+        // Holding still during a delay brings the channel to rest before the animation starts.
+        v0 = if (delay > 0L) 0f else vel
         target = t
         spec = s
         start = now
-        delay = delayNanos.coerceAtLeast(0L)
-        if (from == target && vel == 0f) { active = false; delay = 0L; return }
+        if (from == target && v0 == 0f) { active = false; delay = 0L; return }
         duration = s.getDurationNanos(from, target, v0)
         active = duration > 0L || delay > 0L
         if (!active) value = target
@@ -76,6 +80,8 @@ internal class Channel(initial: Float) {
 
     companion object {
         const val UNSET = Long.MIN_VALUE
+        /** Upper bound on per-channel delay (10 s) so absurd or infinite delays cannot hang the loop. */
+        const val MAX_DELAY_NANOS: Long = 10_000_000_000L
     }
 }
 

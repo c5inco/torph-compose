@@ -1,0 +1,397 @@
+package des.c5inco.torph.compose
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.sp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import des.c5inco.torph.core.SegmentKind
+import des.c5inco.torph.core.Segmentation
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import kotlin.math.abs
+import kotlin.time.Duration.Companion.milliseconds
+
+/**
+ * Engine-level parity tests using only API present at 7d89b9f so the exact same file can run
+ * against both 7d89b9f and the refactored motion pipeline.
+ */
+@RunWith(AndroidJUnit4::class)
+class MotionBehaviorParityTest {
+    @get:Rule
+    val rule = createComposeRule()
+
+    @Test
+    fun turningOffNumbersWhileChangingTextScalesExitingRolledDigit() {
+        var text by mutableStateOf("1")
+        var numbers by mutableStateOf(true)
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(
+                text = text,
+                state = state,
+                style = TextStyle(fontSize = 24.sp),
+                numbers = numbers,
+                scale = true,
+                ease = MorphEase.Curve(MorphEasings.Linear),
+                duration = 400.milliseconds,
+                respectReducedMotion = false,
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+
+        // Roll 1 -> 4 so segment "4" carries roll = +1.
+        text = "4"
+        rule.mainClock.advanceTimeBy(600)
+        rule.waitForIdle()
+        rule.runOnIdle {
+            val digit = state.segments.single { it.text == "4" }
+            assertEquals(SegmentKind.DIGIT, digit.kind)
+            assertEquals(1, digit.roll)
+        }
+
+        // Turn numbers off in the same update as changing text to "X".
+        numbers = false
+        text = "X"
+        repeat(6) { rule.mainClock.advanceTimeByFrame() }
+
+        rule.runOnIdle {
+            val exitingDigit = state.live.single { it.exiting && it.segment.text == "4" }
+            assertTrue("exiting digit must fade: alpha=${exitingDigit.alpha.value}", exitingDigit.alpha.value < 1f)
+            assertTrue("exiting digit must scale when numbers=false: scale=${exitingDigit.scale.value}", exitingDigit.scale.value < 1f)
+            assertEquals(0.5f, exitingDigit.scale.target)
+        }
+    }
+
+    @Test
+    fun newlineOnlyAddAndRemoveKeepLegacyDurationLiveCountAndCallbacks() {
+        var text by mutableStateOf("a\nb")
+        lateinit var state: TextMorphState
+        val events = ArrayList<String>()
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(
+                text = text,
+                state = state,
+                style = TextStyle(fontSize = 24.sp),
+                sizeMode = MorphSizeMode.Snap,
+                ease = MorphEase.Curve(MorphEasings.Linear),
+                duration = 400.milliseconds,
+                respectReducedMotion = false,
+                onAnimationStart = { events += "start" },
+                onAnimationComplete = { events += "complete" },
+                onAnimationCancel = { events += "cancel" },
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+
+        // Adding a trailing newline with Snap sizeMode should animate for the full duration.
+        text = "a\nb\n"
+        repeat(5) { rule.mainClock.advanceTimeByFrame() }
+        rule.runOnIdle {
+            assertTrue("newline-only add must still be animating mid-duration", state.isAnimating)
+            assertEquals(listOf("start"), events)
+        }
+
+        // Interrupting midway by removing the newline must fire cancel (not complete) and keep the
+        // exiting newline in liveCount until settled.
+        text = "a\nb"
+        repeat(3) { rule.mainClock.advanceTimeByFrame() }
+        rule.runOnIdle {
+            assertTrue("newline-only remove must still be animating", state.isAnimating)
+            assertTrue("exiting newline must remain in liveCount while animating", state.liveCount > state.segments.size)
+            assertTrue(state.live.any { it.exiting && it.segment.kind == SegmentKind.NEWLINE })
+            assertEquals(listOf("start", "cancel", "start"), events)
+        }
+
+        rule.mainClock.advanceTimeBy(1000)
+        rule.waitForIdle()
+        rule.runOnIdle {
+            assertFalse(state.isAnimating)
+            assertEquals(state.segments.size, state.liveCount)
+            assertEquals(listOf("start", "cancel", "start", "complete"), events)
+        }
+    }
+
+    @Test
+    fun zeroDurationHandledExitRemainsUntilNextTick() {
+        var text by mutableStateOf("Hello")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(
+                text = text,
+                state = state,
+                style = TextStyle(fontSize = 24.sp),
+                segmentation = Segmentation.WORD,
+                duration = 0.milliseconds,
+                respectReducedMotion = false,
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
+
+        // Drive measure directly before the next frame tick to observe immediate post-startMorph state.
+        rule.runOnIdle {
+            text = "World"
+            state.text = "World"
+            state.measure(Constraints(maxWidth = 1000), LayoutDirection.Ltr)
+            assertTrue("handled exit should remain in live until tick", state.live.any { it.exiting && it.segment.text == "Hello" })
+            assertTrue("liveCount should include exiting segment before tick", state.liveCount > state.segments.size)
+        }
+
+        repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        rule.waitForIdle()
+        rule.runOnIdle {
+            assertFalse("exiting segment should be removed on tick", state.live.any { it.exiting })
+            assertEquals(state.segments.size, state.liveCount)
+        }
+    }
+
+    @Test
+    fun midRollRetargetPreservesFirstGlyphFractionPositionAndVelocity() {
+        var text by mutableStateOf("1")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(
+                text = text,
+                state = state,
+                style = TextStyle(fontSize = 32.sp),
+                ease = MorphEase.Curve(MorphEasings.Linear),
+                duration = 700.milliseconds,
+                respectReducedMotion = false,
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+
+        // Start a forward roll 1 -> 8 (7 steps, ~100ms per step) and shift x with a prefix.
+        text = "a 8"
+        repeat(15) { rule.mainClock.advanceTimeByFrame() } // ~240ms in: mid-roll
+
+        var expectedGlyph = ""
+        var expectedFraction = 0f
+        var expectedX = 0f
+        var expectedY = 0f
+        rule.runOnIdle {
+            val rolling = state.live.single { it.strip != null }
+            val strip = rolling.strip!!
+            val p = rolling.stripProgress.value.coerceIn(0f, (strip.size - 1).toFloat())
+            val k = p.toInt()
+            assertTrue("should be mid-roll: p=$p", p > 0.2f && p < strip.lastIndex - 0.2f)
+            expectedGlyph = strip[k].layoutInput.text.text
+            expectedFraction = p - k
+            // Snap to a fractional origin far from the wide target so `target + (prev - target)` loses precision.
+            rolling.x.snapTo(0.1f)
+            expectedX = rolling.x.value
+            expectedY = rolling.y.value
+
+            // Retarget in the same upward direction with a wide prefix so target.x >> previous.x
+            // (a large move where `target + (previous - target)` can lose float precision).
+            val nextText = "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWW 19"
+            text = nextText
+            state.text = nextText
+            state.measure(Constraints(maxWidth = 4000), LayoutDirection.Ltr)
+
+            val retargeted = state.live.single { it.segment.text == "9" && it.strip != null }
+            val nextStrip = retargeted.strip!!
+            assertEquals(expectedGlyph, nextStrip.first().layoutInput.text.text)
+            assertEquals("9", nextStrip.last().layoutInput.text.text)
+            assertEquals(expectedFraction, retargeted.stripProgress.value, 0.0001f)
+            assertEquals(expectedX, retargeted.x.value, 0f)
+            assertEquals(expectedY, retargeted.y.value, 0f)
+            assertTrue("x should animate to the new wider target", retargeted.x.active)
+        }
+    }
+
+    @Test
+    fun midRollSpringRetargetCarriesVelocity() {
+        val spring = MorphEase.Spring(stiffness = 220f, damping = 22f)
+        var text by mutableStateOf("1")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(
+                text = text,
+                state = state,
+                style = TextStyle(fontSize = 32.sp),
+                ease = spring,
+                respectReducedMotion = false,
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+
+        text = "8"
+        repeat(6) { rule.mainClock.advanceTimeByFrame() }
+
+        var startFraction = 0f
+        var nextLastIndex = 0
+        rule.runOnIdle {
+            val rolling = state.live.single { it.strip != null }
+            assertTrue("rolling strip must be active", rolling.stripProgress.active)
+        }
+        text = "19"
+        // Let the new target apply on the next frame, then inspect its starting strip and advance one more frame.
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle {
+            val retargeted = state.live.single { it.segment.text == "9" && it.strip != null }
+            startFraction = retargeted.stripProgress.value
+            nextLastIndex = retargeted.strip!!.lastIndex
+        }
+
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle {
+            val retargeted = state.live.single { it.segment.text == "9" && it.strip != null }
+            val spec = spring.toFloatSpec(400.milliseconds, 0.001f)
+            val fromRest = Channel(startFraction)
+            fromRest.animateTo(nextLastIndex.toFloat(), spec, now = 0L)
+            fromRest.tick(16_000_000L)
+            assertTrue(
+                "carried velocity should advance further than starting from rest: ${retargeted.stripProgress.value} vs ${fromRest.value}",
+                retargeted.stripProgress.value > fromRest.value,
+            )
+        }
+    }
+
+    @Test
+    fun springDigitRollSettlesFullyAndCarriesVelocityOnRetarget() {
+        var text by mutableStateOf("1")
+        lateinit var state: TextMorphState
+        val events = ArrayList<String>()
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(
+                text = text,
+                state = state,
+                style = TextStyle(fontSize = 32.sp),
+                ease = MorphEase.Spring(stiffness = 220f, damping = 22f),
+                respectReducedMotion = false,
+                onAnimationStart = { events += "start" },
+                onAnimationComplete = { events += "complete" },
+                onAnimationCancel = { events += "cancel" },
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+
+        text = "8"
+        var lastStripProgress = 0f
+        var lastStripMax = 0f
+        // Step frame-by-frame until the strip settles to verify it reaches the target (threshold 0.001, not 0.5).
+        repeat(180) {
+            rule.mainClock.advanceTimeByFrame()
+            val rolling = state.live.firstOrNull { it.strip != null }
+            if (rolling != null) {
+                lastStripProgress = rolling.stripProgress.value
+                lastStripMax = rolling.strip!!.lastIndex.toFloat()
+            }
+        }
+        rule.waitForIdle()
+        rule.runOnIdle {
+            assertTrue("strip must have animated", lastStripMax > 0f)
+            assertTrue(
+                "spring strip must settle close to target (threshold 0.001), got $lastStripProgress / $lastStripMax",
+                abs(lastStripMax - lastStripProgress) < 0.05f,
+            )
+            assertFalse(state.isAnimating)
+            assertNull(state.live.firstOrNull { it.strip != null })
+            assertEquals(listOf("start", "complete"), events)
+        }
+    }
+
+    @Test
+    fun leavingDigitKeepsRunningHorizontalSlide() {
+        var text by mutableStateOf("15")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(
+                text = text,
+                state = state,
+                style = TextStyle(fontSize = 24.sp),
+                ease = MorphEase.Curve(MorphEasings.Linear),
+                duration = 400.milliseconds,
+                respectReducedMotion = false,
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+
+        // Start sliding "15" to the right.
+        text = "prefix 15"
+        repeat(6) { rule.mainClock.advanceTimeByFrame() }
+        rule.runOnIdle {
+            val tens = state.live.single { it.segment.text == "1" }
+            assertTrue("tens digit should be sliding horizontally", tens.x.active)
+        }
+
+        // Now drop the tens digit ("prefix 15" -> "prefix 5"): leaving "1" rolls vertically AND keeps its x slide.
+        text = "prefix 5"
+        repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        rule.runOnIdle {
+            val exitingTens = state.live.single { it.exiting && it.segment.text == "1" }
+            assertTrue("leaving digit must keep its running x slide", exitingTens.x.active)
+            assertTrue("leaving digit must also roll on y", exitingTens.y.active)
+            assertNotNull("leaving rolling digit must be clipped", exitingTens.clip)
+        }
+    }
+
+    @Test
+    fun callbackOrderForNormalInterruptedAndDisabledMorphs() {
+        var text by mutableStateOf("alpha")
+        var disabled by mutableStateOf(false)
+        val events = ArrayList<String>()
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            TextMorph(
+                text = text,
+                style = TextStyle(fontSize = 24.sp),
+                duration = 400.milliseconds,
+                disabled = disabled,
+                respectReducedMotion = false,
+                onAnimationStart = { events += "start" },
+                onAnimationComplete = { events += "complete" },
+                onAnimationCancel = { events += "cancel" },
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+
+        text = "beta"
+        rule.mainClock.advanceTimeBy(1000)
+        rule.waitForIdle()
+        assertEquals(listOf("start", "complete"), events)
+
+        text = "gamma"
+        repeat(3) { rule.mainClock.advanceTimeByFrame() }
+        text = "delta"
+        repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        rule.mainClock.advanceTimeBy(1000)
+        rule.waitForIdle()
+        assertEquals(listOf("start", "complete", "start", "cancel", "start", "complete"), events)
+
+        disabled = true
+        text = "epsilon"
+        repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        rule.waitForIdle()
+        assertEquals(
+            listOf("start", "complete", "start", "cancel", "start", "complete", "start", "complete"),
+            events,
+        )
+    }
+}

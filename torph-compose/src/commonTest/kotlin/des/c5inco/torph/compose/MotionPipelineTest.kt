@@ -14,6 +14,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 class MotionPipelineTest {
     private val defaultDuration = 400.milliseconds
@@ -29,6 +30,7 @@ class MotionPipelineTest {
         ch.animateTo(1f, spec, now = 0L, delayNanos = 100.milliseconds.inWholeNanoseconds)
 
         assertTrue(ch.active)
+        assertTrue(ch.isDelayed)
         assertTrue(ch.tick(0L))
         assertEquals(0f, ch.value)
         assertEquals(0f, ch.velocityAt(50.milliseconds.inWholeNanoseconds))
@@ -64,30 +66,86 @@ class MotionPipelineTest {
         assertEquals(1f, snapCh.value)
     }
 
+    @Test
+    fun channelDelayedRetargetDropsOldVelocityAndClampsAbsurdDelays() {
+        val springSpec = MorphEase.Spring(stiffness = 200f, damping = 20f).toFloatSpec(defaultDuration, 0.001f)
+        val ch = Channel(0f)
+        ch.animateTo(100f, springSpec, now = 0L)
+        ch.tick(50.milliseconds.inWholeNanoseconds)
+        assertTrue(ch.velocityAt(50.milliseconds.inWholeNanoseconds) > 100f)
+
+        // Retargeting a moving channel with a delay holds its value and starts from rest (v0 = 0),
+        // matching an identical spring started from rest at the held value.
+        val held = ch.value
+        val retargetAt = 50.milliseconds.inWholeNanoseconds
+        val delayNs = 100.milliseconds.inWholeNanoseconds
+        ch.animateTo(200f, springSpec, now = retargetAt, delayNanos = delayNs)
+        assertTrue(ch.tick(retargetAt + 80.milliseconds.inWholeNanoseconds))
+        assertEquals(held, ch.value)
+        assertEquals(0f, ch.velocityAt(retargetAt + 80.milliseconds.inWholeNanoseconds))
+
+        // 30 ms after the delay ends: must match starting from rest (no lurch from old velocity).
+        val afterDelay = retargetAt + delayNs + 30.milliseconds.inWholeNanoseconds
+        ch.tick(afterDelay)
+        val fromRest = Channel(held)
+        fromRest.animateTo(200f, springSpec, now = 0L)
+        fromRest.tick(30.milliseconds.inWholeNanoseconds)
+        assertEquals(fromRest.value, ch.value, 0.001f)
+
+        // Retargeting mid-delay also starts cleanly from rest.
+        val midDelay = Channel(0f)
+        midDelay.animateTo(100f, springSpec, now = 0L, delayNanos = 200.milliseconds.inWholeNanoseconds)
+        midDelay.tick(50.milliseconds.inWholeNanoseconds)
+        midDelay.animateTo(50f, springSpec, now = 50.milliseconds.inWholeNanoseconds)
+        assertEquals(0f, midDelay.velocityAt(50.milliseconds.inWholeNanoseconds), 0.0001f)
+
+        // Absurd / infinite delays are clamped so the frame loop always ends.
+        val clamped = Channel(0f)
+        val curveSpec = linearEase.toFloatSpec(200.milliseconds, 0.001f)
+        clamped.animateTo(1f, curveSpec, now = 0L, delayNanos = Duration.INFINITE.inWholeNanoseconds)
+        assertTrue(clamped.tick(Channel.MAX_DELAY_NANOS - 1_000_000L))
+        assertEquals(0f, clamped.value)
+        assertFalse(clamped.tick(Channel.MAX_DELAY_NANOS + 1.seconds.inWholeNanoseconds))
+        assertEquals(1f, clamped.value)
+    }
+
     // endregion
 
-    // region Hook lookup, fall-through, and decorations
+    // region Hook lookup, pass(), clip-only handling, and decorations
 
     @Test
-    fun firstHandlingPluginWinsAndEmptyHookFallsThrough() {
-        val skipped = morphPlugin("skipped") {
-            text { enter { /* declares nothing -> falls through */ } }
+    fun emptyHookHandlesSegmentWhilePassDefersAndClipOnlyHandles() {
+        val emptyHandler = morphPlugin("empty-handler") {
+            text { enter { /* handled, no extra motion */ } }
         }
-        val winner = morphPlugin("winner") {
+        val passer = morphPlugin("passer") {
+            text { enter { pass() } }
+        }
+        val clipOnly = morphPlugin("clip-only") {
+            text { enter { clip = true } }
+        }
+        val fallback = morphPlugin("fallback") {
             text { enter { from(alpha = 0.25f) } }
         }
-        val loser = morphPlugin("loser") {
-            text { enter { from(alpha = 0.75f, offsetY = 50f) } }
-        }
-
         val pipeline = MotionPipeline()
         val seg = Segment(1L, "hi", 0, SegmentKind.TEXT)
-        val plan = resolveSingle(pipeline, listOf(skipped, winner, loser), MorphPhase.ENTER, seg)
 
-        assertTrue(plan.handled)
-        assertTrue(plan.hasAlpha)
-        assertEquals(0.25f, plan.alpha)
-        assertFalse(plan.hasOffsetY)
+        // Empty hook without pass() wins and blocks fallback.
+        val emptyPlan = resolveSingle(pipeline, listOf(emptyHandler, fallback), MorphPhase.ENTER, seg)
+        assertTrue(emptyPlan.handled)
+        assertFalse(emptyPlan.hasAlpha)
+
+        // Explicit pass() defers to the next plugin.
+        val passedPlan = resolveSingle(pipeline, listOf(passer, fallback), MorphPhase.ENTER, seg)
+        assertTrue(passedPlan.handled)
+        assertTrue(passedPlan.hasAlpha)
+        assertEquals(0.25f, passedPlan.alpha)
+
+        // Setting only clip counts as handling and blocks fallback.
+        val clipPlan = resolveSingle(pipeline, listOf(clipOnly, fallback), MorphPhase.ENTER, seg)
+        assertTrue(clipPlan.handled)
+        assertTrue(clipPlan.clip)
+        assertFalse(clipPlan.hasAlpha)
     }
 
     @Test
@@ -151,6 +209,59 @@ class MotionPipelineTest {
     }
 
     @Test
+    fun decorationInheritsWinningHookTimingOnSamePropertyAndIgnoresDiscard() {
+        val baseEase = MorphEase.Curve(MorphEasings.EaseOutQuint)
+        val decEase = MorphEase.Curve(MorphEasings.EaseOutBack)
+        val base = morphPlugin("base") {
+            text {
+                enter {
+                    from(offsetY = 20f)
+                    delay = Duration.ZERO
+                    trackEase = baseEase
+                    trackDuration = 200.milliseconds
+                }
+                exit {
+                    to(alpha = 0f)
+                }
+            }
+        }
+        val dec = morphPlugin("dec") {
+            decorate(MorphKinds.TEXT) {
+                enter {
+                    from(offsetY = 10f, scale = 0.5f)
+                    delay = 120.milliseconds
+                    trackEase = decEase
+                    trackDuration = 500.milliseconds
+                }
+                exit {
+                    discard()
+                    to(scale = 0.5f)
+                }
+            }
+        }
+        val pipeline = MotionPipeline()
+        val seg = Segment(1L, "word", 0, SegmentKind.TEXT)
+
+        val enterPlan = resolveSingle(pipeline, listOf(base, dec), MorphPhase.ENTER, seg)
+        // offsetY was animated by both: values add (30f), winning hook's timing survives.
+        assertEquals(30f, enterPlan.offsetY)
+        assertEquals(Duration.ZERO, enterPlan.offsetYDelay)
+        assertEquals(baseEase, enterPlan.offsetYEase)
+        assertEquals(200.milliseconds, enterPlan.offsetYDuration)
+        // scale was only animated by the decoration: decoration's timing applies.
+        assertEquals(0.5f, enterPlan.scale)
+        assertEquals(120.milliseconds, enterPlan.scaleDelay)
+        assertEquals(decEase, enterPlan.scaleEase)
+        assertEquals(500.milliseconds, enterPlan.scaleDuration)
+
+        // discard() in a decoration is ignored; exit still runs both fade and scale.
+        val exitPlan = resolveSingle(pipeline, listOf(base, dec), MorphPhase.EXIT, seg)
+        assertFalse(exitPlan.discarded)
+        assertTrue(exitPlan.hasAlpha)
+        assertTrue(exitPlan.hasScale)
+    }
+
+    @Test
     fun discardSkipsDecorationsAndBlocksLowerPriorityPlugins() {
         val discarder = morphPlugin("discarder") {
             text { exit { discard() } }
@@ -170,32 +281,60 @@ class MotionPipelineTest {
     }
 
     @Test
-    fun hookLevelTimingAppliesAfterTrackCallsAndPerPropertyOverridesWin() {
+    fun hookLevelTimingDoesNotShadowMorphDurationAndEaseAndIgnoresWrongPhaseCalls() {
         val dropEase = MorphEase.Curve(MorphEasings.EaseOutBack)
         val fadeEase = MorphEase.Curve(MorphEasings.EaseOutQuint)
+        var observedMorphDuration = Duration.ZERO
+        var observedMorphEase: MorphEase? = null
         val plugin = morphPlugin("timed") {
             text {
+                enter {
+                    // Wrong-phase calls are ignored on enter.
+                    to(alpha = 0f)
+                    slide(delay = 50.milliseconds)
+                    discard()
+                    from(alpha = 0.2f)
+                }
                 exit {
-                    to(offsetY = 20f, duration = 160.milliseconds, ease = dropEase)
+                    observedMorphDuration = duration
+                    observedMorphEase = ease
+                    // Wrong-phase calls are ignored on exit.
+                    from(offsetX = 99f)
+                    strip(listOf("a", "b"), direction = 1)
+                    slide(delay = 50.milliseconds)
+
+                    to(offsetY = 20f, duration = duration * 0.4, ease = dropEase)
                     to(alpha = 0f)
                     delay = stagger(0.1f, cap = 0.3f)
-                    ease = fadeEase
+                    trackEase = fadeEase
+                    trackDuration = duration * 0.25
                 }
             }
         }
         val pipeline = MotionPipeline()
         val seg = Segment(1L, "x", 0, SegmentKind.TEXT)
-        val plan = resolveSingle(pipeline, listOf(plugin), MorphPhase.EXIT, seg, index = 2, leaving = 4)
+
+        val enterPlan = resolveSingle(pipeline, listOf(plugin), MorphPhase.ENTER, seg)
+        assertFalse(enterPlan.discarded)
+        assertFalse(enterPlan.hasSlide)
+        assertEquals(0.2f, enterPlan.alpha)
+
+        val exitPlan = resolveSingle(pipeline, listOf(plugin), MorphPhase.EXIT, seg, index = 2, leaving = 4)
+        assertEquals(defaultDuration, observedMorphDuration)
+        assertEquals(linearEase, observedMorphEase)
+        assertFalse(exitPlan.hasOffsetX)
+        assertNull(exitPlan.strip)
+        assertFalse(exitPlan.hasSlide)
 
         // index=2, leaving=4 -> min(0.1, 0.3/3) = 0.1 -> 2 * 0.1 * 400ms = 80ms
-        assertEquals(80L, plan.alphaDelay.inWholeMilliseconds)
-        assertEquals(fadeEase, plan.alphaEase)
-        assertEquals(UNSET_DURATION, plan.alphaDuration)
+        assertEquals(80L, exitPlan.alphaDelay.inWholeMilliseconds)
+        assertEquals(fadeEase, exitPlan.alphaEase)
+        assertEquals(100.milliseconds, exitPlan.alphaDuration)
 
         // offsetY overrode ease & duration, and inherited hook-level delay.
-        assertEquals(80L, plan.offsetYDelay.inWholeMilliseconds)
-        assertEquals(dropEase, plan.offsetYEase)
-        assertEquals(160.milliseconds, plan.offsetYDuration)
+        assertEquals(80L, exitPlan.offsetYDelay.inWholeMilliseconds)
+        assertEquals(dropEase, exitPlan.offsetYEase)
+        assertEquals(160.milliseconds, exitPlan.offsetYDuration)
     }
 
     @Test
@@ -244,7 +383,7 @@ class MotionPipelineTest {
         assertEquals(0.5f, symExit.scale)
         assertFalse(symExit.clip)
 
-        // Non-rolling digit (roll == 0, unpaired number): falls through NumbersPlugin to Fade + Legacy Scale.
+        // Non-rolling digit (roll == 0, unpaired number): NumbersPlugin passes to Fade + Legacy Scale.
         val staticDigit = Segment(3L, "7", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 0)
         val staticEnter = resolveSingle(pipeline, plugins, MorphPhase.ENTER, staticDigit)
         assertTrue(staticEnter.hasAlpha)
@@ -253,10 +392,19 @@ class MotionPipelineTest {
         assertEquals(0.5f, staticEnter.scale)
         assertFalse(staticEnter.clip)
         assertNull(staticEnter.strip)
+
+        // Turning numbers=false scales even a previously rolled digit (roll != 0) on exit.
+        val noNumbersPlugins = defaultPlugins(numbers = false, scale = true)
+        val rolledDigit = Segment(4L, "4", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
+        val rolledExit = resolveSingle(pipeline, noNumbersPlugins, MorphPhase.EXIT, rolledDigit)
+        assertTrue(rolledExit.hasAlpha)
+        assertEquals(0f, rolledExit.alpha)
+        assertTrue(rolledExit.hasScale)
+        assertEquals(0.5f, rolledExit.scale)
     }
 
     @Test
-    fun numbersPluginPairsDigitsIntoOdometerStripAndDiscardsClaimedExit() {
+    fun numbersPluginPairsDigitsIntoOdometerStripAndRecordsClaimedExitId() {
         val oldDigit = Segment(10L, "1", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
         val newDigit = Segment(11L, "4", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
         val diff = DiffResult(
@@ -284,46 +432,43 @@ class MotionPipelineTest {
         assertEquals(listOf("1", "2", "3", "4"), strip.glyphs)
         assertEquals(1, strip.direction)
         assertEquals(0f, strip.fromProgress)
-
-        val exitPlan = pipeline.resolve(MorphPhase.EXIT, oldDigit, Offset(10f, 20f), sampleCell, Offset(10f, 20f), 0, 1, 1)
-        assertTrue(exitPlan.handled)
-        assertTrue(exitPlan.discarded)
-        assertFalse(exitPlan.decorated)
+        assertEquals(oldDigit.id, strip.claimedExitId)
+        assertTrue(strip.fromX.isNaN())
+        assertTrue(strip.fromY.isNaN())
         pipeline.endMorph()
     }
 
     @Test
-    fun numbersPluginContinuesMidRollStripInSameDirectionAndResetsOnReversal() {
+    fun numbersPluginContinuesMidRollStripWithExactOriginAndResetsOnReversal() {
         val oldDigit = Segment(10L, "8", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
         val newDigit = Segment(11L, "2", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
         val diff = DiffResult(emptyList(), listOf(newDigit), listOf(oldDigit), listOf(newDigit), 12L)
         val pipeline = MotionPipeline()
         val plugins = defaultPlugins(numbers = true, scale = true)
 
-        // Same-direction interruption while displaying between '9' and '0' (fraction 0.35, velocity 4.2).
+        // Same-direction interruption while displaying between '9' and '0' at fractional origin 0.1f.
         pipeline.beginMorph(
             plugins,
             MorphPrepareContext("8", "2", diff, defaultDuration, linearEase),
             snapshotLookup = {
                 SegmentSnapshot(
                     segment = oldDigit,
-                    x = 5f,
-                    y = 15f,
+                    x = 0.1f,
+                    y = 15.3f,
                     alpha = 1f,
                     scale = 1f,
                     activeStrip = StripSnapshot(currentGlyph = "9", fraction = 0.35f, velocity = 4.2f, direction = 1),
                 )
             },
         )
-        val sameDir = pipeline.resolve(MorphPhase.ENTER, newDigit, Offset(12f, 20f), sampleCell, Offset(12f, 20f), 0, 1, 1)
+        val sameDir = pipeline.resolve(MorphPhase.ENTER, newDigit, Offset(1000f, 20f), sampleCell, Offset(1000f, 20f), 0, 1, 1)
         val strip = assertNotNull(sameDir.strip)
         assertEquals(listOf("9", "0", "1", "2"), strip.glyphs)
         assertEquals(0.35f, strip.fromProgress)
         assertEquals(4.2f, strip.initialVelocity)
-        assertTrue(sameDir.hasOffsetX)
-        assertEquals(-7f, sameDir.offsetX)
-        assertTrue(sameDir.hasOffsetY)
-        assertEquals(-5f, sameDir.offsetY)
+        assertEquals(0.1f, strip.fromX)
+        assertEquals(15.3f, strip.fromY)
+        assertEquals(oldDigit.id, strip.claimedExitId)
         pipeline.endMorph()
 
         // Opposite-direction interruption: starts fresh strip from oldDigit.text ("8") downward to "2".
@@ -336,20 +481,20 @@ class MotionPipelineTest {
             snapshotLookup = {
                 SegmentSnapshot(
                     segment = downOld,
-                    x = 5f,
-                    y = 15f,
+                    x = 0.1f,
+                    y = 15.3f,
                     alpha = 1f,
                     scale = 1f,
                     activeStrip = StripSnapshot(currentGlyph = "9", fraction = 0.35f, velocity = 4.2f, direction = 1),
                 )
             },
         )
-        val reversed = pipeline.resolve(MorphPhase.ENTER, downNew, Offset(12f, 20f), sampleCell, Offset(12f, 20f), 0, 1, 1)
+        val reversed = pipeline.resolve(MorphPhase.ENTER, downNew, Offset(1000f, 20f), sampleCell, Offset(1000f, 20f), 0, 1, 1)
         val revStrip = assertNotNull(reversed.strip)
         assertEquals(listOf("8", "7", "6", "5", "4", "3", "2"), revStrip.glyphs)
         assertEquals(-1, revStrip.direction)
         assertEquals(0f, revStrip.fromProgress)
-        assertFalse(reversed.hasOffsetX)
+        assertTrue(revStrip.fromX.isNaN())
         pipeline.endMorph()
     }
 
@@ -378,7 +523,6 @@ class MotionPipelineTest {
 
     @Test
     fun digitSequencePreservesScriptAcrossWrap() {
-        // Arabic-Indic digits: ٨ (8) -> ١ (1) forward wraps through ٩ (9), ٠ (0), ١ (1).
         assertEquals(listOf("٨", "٩", "٠", "١"), NumbersPlugin.digitSequence("٨", "١", roll = 1))
         assertEquals(listOf("1", "0", "9"), NumbersPlugin.digitSequence("1", "9", roll = -1))
     }
@@ -387,7 +531,14 @@ class MotionPipelineTest {
     fun builtInPluginsSupportStructuralEquality() {
         assertEquals(ScalePlugin(from = 0.5f), ScalePlugin(from = 0.5f))
         assertNotEquals(ScalePlugin(from = 0.5f), ScalePlugin(from = 0.95f))
-        assertEquals(defaultPlugins(numbers = true, scale = true), listOf(NumbersPlugin, FadePlugin, ScalePlugin.Legacy))
+        assertEquals(
+            defaultPlugins(numbers = true, scale = true),
+            listOf(NumbersPlugin, FadePlugin, ScalePlugin.LegacyWithNumbers),
+        )
+        assertEquals(
+            defaultPlugins(numbers = false, scale = true),
+            listOf(FadePlugin, ScalePlugin.LegacyWithoutNumbers),
+        )
     }
 
     // endregion
