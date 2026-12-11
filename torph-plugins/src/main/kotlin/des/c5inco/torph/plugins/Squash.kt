@@ -12,7 +12,11 @@ import des.c5inco.torph.compose.morphPlugin
  * ones drop in and bounce, old ones pop away. [stretch] is the most a letter stretches, as a share
  * of its size, and [hop] how high a letter hops. Upstream shows it with a 700 ms duration.
  */
-public fun squash(stretch: Float = 0.5f, hop: TextUnit = 0.6.em): MorphPlugin = SquashPlugin(stretch, hop)
+public fun squash(stretch: Float = 0.5f, hop: TextUnit = 0.6.em): MorphPlugin =
+    if (stretch == 0.5f && hop == 0.6.em) DefaultSquash else SquashPlugin(stretch, hop)
+
+// Built once: `listOf(squash())` inline would otherwise rebuild it on every recomposition.
+private val DefaultSquash: MorphPlugin by lazy { SquashPlugin(0.5f, 0.6.em) }
 
 @OptIn(InternalTorphApi::class)
 private data class SquashPlugin(val stretch: Float, val hop: TextUnit) : MorphPlugin by buildSquash(stretch, hop) {

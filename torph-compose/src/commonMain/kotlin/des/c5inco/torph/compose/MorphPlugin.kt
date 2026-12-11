@@ -146,9 +146,12 @@ public interface MorphPlugin {
     @InternalTorphApi
     public fun pairedEntries(state: Any?): Map<Long, Long> = emptyMap()
 
-    /** Whether this plugin reads the segments' pre-morph state in this morph. Engine internals. */
+    /**
+     * Whether this plugin reads the segments' pre-morph state in this morph: by default, whenever it
+     * pairs anything, as an interrupted roll continues from the strip on screen. Engine internals.
+     */
     @InternalTorphApi
-    public fun needsSnapshots(state: Any?): Boolean = false
+    public fun needsSnapshots(state: Any?): Boolean = pairedEntries(state).isNotEmpty()
 }
 
 /**
@@ -208,9 +211,10 @@ public interface MotionTrackScope {
      * staying and moved, or leaving. Digits that roll into a paired strip are not counted. A leaving
      * segment not yet visible, such as a letter still waiting to arrive when a morph is interrupted, is
      * not counted either: its hooks see index -1. An arriving segment's enter hook runs once, with its
-     * final index. One exception: when a digit hook defers with [pass] to `numbers()`, which then rolls
-     * that digit into a paired strip, the other digit hooks `numbers()` could have paired in that morph
-     * still count it in [arriving], and the digit it rolls from in [leaving].
+     * final index. One exception: a digit hook that hands its digit to `numbers()`, by [pass] or by
+     * running the built-in digit hook itself, which then rolls it into a paired strip, has read an
+     * index and counts that still include that digit and the one it rolls from. Hooks that run after
+     * it see corrected values.
      */
     public val index: Int
 
@@ -300,7 +304,9 @@ public interface MotionTrackScope {
      * delay; on persist and exit, a property still moving starts from where it is, and an idle one
      * jumps to its first frame when the delay ends. Replacing a moving property with keyframes keeps
      * where it is but not its velocity, as Web Animations does in upstream torph. The [frames] receiver
-     * is valid only while [frames] runs, and keyframes calls do not nest.
+     * is valid only while [frames] runs: one saved and used in a later block cannot be caught, and writes
+     * into that block, like a kept scope. Keyframes calls do not nest. A call that throws leaves this
+     * hook's declaration undefined, so a hook must not catch it and carry on.
      */
     public fun keyframes(
         delay: Duration? = null,
@@ -383,9 +389,15 @@ public class MorphPluginBuilder internal constructor(
 
     /** This plugin's own [prepare], when set. */
     private var ownPrepare: ((MorphPrepareContext) -> Any?)? = null
+    // The base's maps, read once: a getter may build new hooks on every read.
     private val kinds = LinkedHashMap<String, MotionHooks>().apply { base?.kinds?.let(::putAll) }
     private val animate = LinkedHashMap<String, MotionHooks>().apply { base?.animate?.let(::putAll) }
     private val decorate = LinkedHashMap<String, MotionHooks>().apply { base?.decorate?.let(::putAll) }
+
+    /** Per table and kind, the phases this builder set itself (bits by [MorphPhase] ordinal); the rest are the base's. */
+    private val ownKinds = HashMap<String, Int>()
+    private val ownAnimate = HashMap<String, Int>()
+    private val ownDecorate = HashMap<String, Int>()
 
     /** Set once this builder adds hooks or state of its own, which may read snapshots. */
     private var customized = false
@@ -405,23 +417,29 @@ public class MorphPluginBuilder internal constructor(
 
     /** Hooks for [kind] without owning it; see [MorphPlugin.animate]. */
     public fun animate(kind: String, block: MotionHooksBuilder.() -> Unit) {
-        animate[kind] = mergeHooks(animate[kind], block)
+        animate[kind] = mergeHooks(animate[kind], ownAnimate, kind, block)
     }
 
     /** Hooks for a [kind] this plugin owns; see [MorphPlugin.kinds]. */
     public fun kind(kind: String, block: MotionHooksBuilder.() -> Unit) {
-        kinds[kind] = mergeHooks(kinds[kind], block)
+        kinds[kind] = mergeHooks(kinds[kind], ownKinds, kind, block)
     }
 
     /** Decorations for [kind], or every kind; see [MorphPlugin.decorate]. */
     public fun decorate(kind: String = MorphKinds.ANY, block: MotionHooksBuilder.() -> Unit) {
-        decorate[kind] = mergeHooks(decorate[kind], block)
+        decorate[kind] = mergeHooks(decorate[kind], ownDecorate, kind, block)
     }
 
-    private fun mergeHooks(existing: MotionHooks?, block: MotionHooksBuilder.() -> Unit): MotionHooks {
+    private fun mergeHooks(
+        existing: MotionHooks?,
+        own: HashMap<String, Int>,
+        kind: String,
+        block: MotionHooksBuilder.() -> Unit,
+    ): MotionHooks {
         customized = true
         val builder = MotionHooksBuilder(existing)
         builder.block()
+        own[kind] = (own[kind] ?: 0) or builder.setPhases
         return builder.build()
     }
 
@@ -436,9 +454,9 @@ public class MorphPluginBuilder internal constructor(
                 base = b,
                 ease = ease,
                 letters = letters,
-                kinds = readingState(kinds, b.kinds, StateHalf.Split),
-                animate = readingState(animate, b.animate, StateHalf.Split),
-                decorate = readingState(decorate, b.decorate, StateHalf.Split),
+                kinds = readingState(kinds, ownKinds, StateHalf.Split),
+                animate = readingState(animate, ownAnimate, StateHalf.Split),
+                decorate = readingState(decorate, ownDecorate, StateHalf.Split),
                 prepareFn = { ctx -> SplitState(b.prepare(ctx), own(ctx)) },
                 pairedFn = { s -> b.pairedEntries(baseHalf(s)) },
                 snapshotsFn = null,
@@ -453,9 +471,9 @@ public class MorphPluginBuilder internal constructor(
                 base = b,
                 ease = ease,
                 letters = letters,
-                kinds = readingState(kinds, b.kinds, StateHalf.Inherited),
-                animate = readingState(animate, b.animate, StateHalf.Inherited),
-                decorate = readingState(decorate, b.decorate, StateHalf.Inherited),
+                kinds = readingState(kinds, ownKinds, StateHalf.Inherited),
+                animate = readingState(animate, ownAnimate, StateHalf.Inherited),
+                decorate = readingState(decorate, ownDecorate, StateHalf.Inherited),
                 prepareFn = { ctx -> b.prepare(ctx) },
                 pairedFn = { s -> b.pairedEntries(s) },
                 snapshotsFn = if (customized) null else { s -> b.needsSnapshots(s) },
@@ -495,27 +513,29 @@ private enum class StateHalf {
     Inherited,
 }
 
-/** [hooks] wrapped so each reads its part of the plugin's state; a hook kept from [baseHooks] reads the base's. */
+/**
+ * [hooks] wrapped so each reads its part of the plugin's state. A phase not in [own], the phases the
+ * builder set itself, is kept from the base and reads the base's.
+ */
 private fun readingState(
     hooks: Map<String, MotionHooks>,
-    baseHooks: Map<String, MotionHooks>,
+    own: Map<String, Int>,
     half: StateHalf,
 ): Map<String, MotionHooks> {
     val out = LinkedHashMap<String, MotionHooks>(hooks.size)
     for ((kind, h) in hooks) {
-        val inherited = baseHooks[kind]
+        val set = own[kind] ?: 0
         out[kind] = MotionHooks(
-            reading(h.enter, inherited?.enter, half),
-            reading(h.persist, inherited?.persist, half),
-            reading(h.exit, inherited?.exit, half),
+            reading(h.enter, fromBase = set and (1 shl MorphPhase.ENTER.ordinal) == 0, half),
+            reading(h.persist, fromBase = set and (1 shl MorphPhase.PERSIST.ordinal) == 0, half),
+            reading(h.exit, fromBase = set and (1 shl MorphPhase.EXIT.ordinal) == 0, half),
         )
     }
     return out
 }
 
-private fun reading(hook: MotionHook?, baseHook: MotionHook?, half: StateHalf): MotionHook? {
+private fun reading(hook: MotionHook?, fromBase: Boolean, half: StateHalf): MotionHook? {
     if (hook == null) return null
-    val fromBase = hook === baseHook
     // A kept hook of a plugin without state of its own reads the base's state as given.
     if (fromBase && half == StateHalf.Inherited) return hook
     val wrapped: MotionHook = if (fromBase) {
@@ -533,14 +553,18 @@ public class MotionHooksBuilder internal constructor(existing: MotionHooks? = nu
     private var persistHook: MotionHook? = existing?.persist
     private var exitHook: MotionHook? = existing?.exit
 
+    /** The phases set here, a bit per [MorphPhase] ordinal. */
+    internal var setPhases: Int = 0
+        private set
+
     /** See [MotionHooks.enter]. */
-    public fun enter(block: MotionHook) { enterHook = block }
+    public fun enter(block: MotionHook) { enterHook = block; setPhases = setPhases or (1 shl MorphPhase.ENTER.ordinal) }
 
     /** See [MotionHooks.persist]. */
-    public fun persist(block: MotionHook) { persistHook = block }
+    public fun persist(block: MotionHook) { persistHook = block; setPhases = setPhases or (1 shl MorphPhase.PERSIST.ordinal) }
 
     /** See [MotionHooks.exit]. */
-    public fun exit(block: MotionHook) { exitHook = block }
+    public fun exit(block: MotionHook) { exitHook = block; setPhases = setPhases or (1 shl MorphPhase.EXIT.ordinal) }
 
     internal fun build(): MotionHooks = MotionHooks(enterHook, persistHook, exitHook)
 }

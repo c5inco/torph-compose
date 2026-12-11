@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
@@ -25,6 +26,9 @@ import org.junit.runner.RunWith
 import java.util.Locale
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+
+/** One frame of the test clock, as advanceTimeByFrame moves it. */
+private const val FRAME_MS = 16L
 
 /** The plugin contract through the real engine: interruption, line breaks, digits, delta and springs. */
 @RunWith(AndroidJUnit4::class)
@@ -169,6 +173,71 @@ class PluginEngineContractTest {
     }
 
     @Test
+    fun aLatePairLeavesTheCountsTheLaterDigitHooksSee() {
+        // "12" to "34": the hook for "3" hands it to classic(), which rolls it from "1"; "4" stays its own.
+        data class Seen(val text: String, val index: Int, val arriving: Int, val leaving: Int)
+        val primary = ArrayList<Seen>()
+        val decorated = ArrayList<Seen>()
+        val picky = morphPlugin("picky") {
+            animate(MorphKinds.DIGIT) {
+                enter {
+                    if (segment.text == "3") pass() else { primary += Seen(segment.text, index, arriving, leaving); from(alpha = 0f) }
+                }
+            }
+            decorate(MorphKinds.DIGIT) { enter { decorated += Seen(segment.text, index, arriving, leaving) } }
+        }
+        var text by mutableStateOf("12")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(text = text, state = state, style = style, respectReducedMotion = false, plugins = listOf(picky, classic()))
+        }
+        rule.mainClock.advanceTimeByFrame()
+        text = "34"
+        repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        rule.runOnIdle {
+            assertTrue("3 rolls in a strip", state.live.single { !it.exiting && it.segment.text == "3" }.strip != null)
+            // Left are "4" arriving and "2" leaving: one each, and "4" first among them.
+            assertEquals(listOf(Seen("4", 0, 1, 1)), primary)
+            assertEquals(listOf(Seen("4", 0, 1, 1)), decorated.filter { it.text == "4" })
+        }
+    }
+
+    @Test
+    fun aPlanThatSetsNoOriginTurnsAboutTheCentre() {
+        val turner = morphPlugin("turner", extends = classic()) {
+            text {
+                enter { origin = TransformOrigin(0f, 0f); from(alpha = 0f, rotation = 10f) }
+                persist { from(rotation = 5f) }
+            }
+        }
+        var text by mutableStateOf("x")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(
+                text = text, state = state, style = style, segmentation = Segmentation.WORD,
+                sizeMode = MorphSizeMode.Snap, respectReducedMotion = false, plugins = listOf(turner),
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+        text = "x a"
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle { assertEquals(0f, state.live.single { it.segment.text == "a" }.motion!!.originX) }
+        rule.mainClock.advanceTimeBy(2000)
+        text = "wide x a"
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle {
+            val m = state.live.single { it.segment.text == "a" }.motion!!
+            assertTrue("the persist plan turns it", m.rotation.active)
+            assertEquals(0.5f, m.originX)
+            assertEquals(0.5f, m.originY)
+        }
+    }
+
+    @Test
     fun aLeavingSegmentNotYetShownTakesNoStaggerSlotInAnyPlugin() {
         data class Seen(val text: String, val index: Int, val leaving: Int)
         val seen = ArrayList<Seen>()
@@ -221,6 +290,8 @@ class PluginEngineContractTest {
         rule.runOnIdle { for (ls in state.live) oldX[ls.segment.text] = ls.x.value }
         text = "xab"
         rule.mainClock.advanceTimeByFrame()
+        // Time zero on the test clock: the morph starts on the first frame after the change.
+        val zero = rule.mainClock.currentTime + FRAME_MS
         val h = 0.6f * em
         val easeInOut = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
         val easeOut = CubicBezierEasing(0f, 0f, 0.58f, 1f)
@@ -230,8 +301,7 @@ class PluginEngineContractTest {
         repeat(70) { frame ->
             rule.mainClock.advanceTimeByFrame()
             rule.runOnIdle {
-                val start = state.live.filter { !it.exiting }.minOf { it.x.start.takeIf { s -> s != Channel.UNSET } ?: Long.MAX_VALUE }
-                val elapsed = (state.lastFrameNanos - start) / 1_000_000f
+                val elapsed = (rule.mainClock.currentTime - zero).toFloat()
                 val a = state.live.single { it.segment.text == "a" }
                 val x = state.live.single { it.segment.text == "x" }
                 for ((ls, index) in listOf(a to 0, state.live.single { it.segment.text == "b" } to 1)) {
@@ -271,7 +341,7 @@ class PluginEngineContractTest {
         // Typing: letter k of " there" waits k keystrokes of 45 ms, then shows with the caret for one.
         text = "Hi there"
         rule.mainClock.advanceTimeByFrame()
-        sampleKeystrokes(state, frames = 25) { ls, local ->
+        sampleKeystrokes(state, zero = rule.mainClock.currentTime + FRAME_MS, frames = 25) { ls, local ->
             val alpha = if (local < 0f) 0f else frames(floatArrayOf(0f, 0.001f, 1f), floatArrayOf(0f, 1f, 1f), local / 45f)
             val caret = if (local < 0f) 0f else frames(floatArrayOf(0f, 0.001f, 0.999f, 1f), floatArrayOf(0f, 1f, 1f, 0f), local / 45f)
             alpha to caret
@@ -280,7 +350,7 @@ class PluginEngineContractTest {
         // Backspacing: the last letter first, each holding the caret for its keystroke.
         text = "Hi"
         rule.mainClock.advanceTimeByFrame()
-        sampleKeystrokes(state, frames = 25, leaving = true) { _, local ->
+        sampleKeystrokes(state, zero = rule.mainClock.currentTime + FRAME_MS, frames = 25, leaving = true) { _, local ->
             if (local < 0f) 1f to 0f
             else frames(floatArrayOf(0f, 0.999f, 1f), floatArrayOf(1f, 1f, 0f), local / 45f) to
                 frames(floatArrayOf(0f, 0.999f, 1f), floatArrayOf(1f, 1f, 0f), local / 45f)
@@ -289,17 +359,23 @@ class PluginEngineContractTest {
 
     /**
      * Samples the letters of " there" (index k in reading order) each frame against [expected] alpha and
-     * caret at their own time, `elapsed - 45k` ms when typing, `elapsed - 45(5 - k)` when backspacing.
+     * caret at their own time, `elapsed - 45k` ms when typing, `elapsed - 45(5 - k)` when backspacing,
+     * with elapsed time measured on the test clock from [zero].
      */
-    private fun sampleKeystrokes(state: TextMorphState, frames: Int, leaving: Boolean = false, expected: (LiveSegment, Float) -> Pair<Float, Float>) {
+    private fun sampleKeystrokes(
+        state: TextMorphState,
+        zero: Long,
+        frames: Int,
+        leaving: Boolean = false,
+        expected: (LiveSegment, Float) -> Pair<Float, Float>,
+    ) {
         var checked = 0
         repeat(frames) { frame ->
             rule.mainClock.advanceTimeByFrame()
             rule.runOnIdle {
                 val letters = state.live.filter { it.segment.index >= 2 && it.exiting == leaving }.sortedBy { it.segment.index }
                 if (letters.isEmpty()) return@runOnIdle
-                val start = letters.minOf { it.alpha.start.takeIf { s -> s != Channel.UNSET } ?: Long.MAX_VALUE }
-                val elapsed = (state.lastFrameNanos - start) / 1_000_000f
+                val elapsed = (rule.mainClock.currentTime - zero).toFloat()
                 for (ls in letters) {
                     val k = ls.segment.index - 2
                     val local = elapsed - 45f * (if (leaving) 5 - k else k)

@@ -11,7 +11,11 @@ import des.c5inco.torph.compose.morphPlugin
  * [overshoot] is how far past full size a letter swells, as a share of its size, and [stagger] the
  * delay between letters as a share of the duration.
  */
-public fun inflate(overshoot: Float = 0.2f, stagger: Float = 0.1f): MorphPlugin = InflatePlugin(overshoot, stagger)
+public fun inflate(overshoot: Float = 0.2f, stagger: Float = 0.1f): MorphPlugin =
+    if (overshoot == 0.2f && stagger == 0.1f) DefaultInflate else InflatePlugin(overshoot, stagger)
+
+// Built once: `listOf(inflate())` inline would otherwise rebuild it on every recomposition.
+private val DefaultInflate: MorphPlugin by lazy { InflatePlugin(0.2f, 0.1f) }
 
 @OptIn(InternalTorphApi::class)
 private data class InflatePlugin(val overshoot: Float, val stagger: Float) : MorphPlugin by buildInflate(overshoot, stagger) {

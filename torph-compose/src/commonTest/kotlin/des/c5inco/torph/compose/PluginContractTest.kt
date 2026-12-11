@@ -278,6 +278,86 @@ class PluginContractTest {
         }
     }
 
+    @Test
+    fun springsJustEitherSideOfCriticalSettleAsUpstreamsOwnFormulasSay() {
+        // Ratios 1 ± 1e-5 take upstream's under- and overdamped formulas, which give these in its own loop.
+        val near = MorphEase.Spring(stiffness = 100f, damping = 20.0002f).settleDuration.inWholeMilliseconds
+        val below = MorphEase.Spring(stiffness = 100f, damping = 19.9998f).settleDuration.inWholeMilliseconds
+        assertEquals(924L, near)
+        assertEquals(924L, below)
+        assertEquals(near, MorphEase.Spring(stiffness = 100f, damping = 20f).settleDuration.inWholeMilliseconds)
+    }
+
+    @Test
+    fun aTrackDurationSqueezesASpringIntoThatTime() {
+        // As upstream turns a spring into a curve with a duration: wave's spring over 250 ms.
+        val spring = MorphEase.Spring(stiffness = 320f, damping = 14f)
+        val opts = MorphOptions(ease = spring, plugins = listOf(classic()))
+        val default = spring.toFloatSpec(duration, 0.001f)
+        val spec = resolveChannelSpec(null, 250.milliseconds, default, opts, 995.milliseconds, 0.001f)
+        assertEquals(250_000_000L, spec.getDurationNanos(0f, 1f, 0f))
+        // Upstream's springPosition at a quarter and half of its 995 ms settle time.
+        assertEquals(1.16227f, spec.getValueFromNanos(62_500_000L, 0f, 1f, 0f), 0.0005f)
+        assertEquals(0.99779f, spec.getValueFromNanos(125_000_000L, 0f, 1f, 0f), 0.0005f)
+        assertEquals(1f, spec.getValueFromNanos(250_000_000L, 0f, 1f, 0f))
+        // An explicit spring with a duration is squeezed too; a track with no duration keeps the live spring.
+        assertEquals(100_000_000L, resolveChannelSpec(spring, 100.milliseconds, default, opts, 995.milliseconds, 0.001f).getDurationNanos(0f, 1f, 0f))
+        assertTrue(resolveChannelSpec(null, UNSET_DURATION, default, opts, 995.milliseconds, 0.001f) === default)
+    }
+
+    @Test
+    fun keptHooksReadTheBasesStateEvenWhenItsMapsAreRebuiltOnEveryRead() {
+        val seen = ArrayList<Any?>()
+        val fresh = object : MorphPlugin {
+            override val name = "fresh"
+            override fun prepare(context: MorphPrepareContext): Any = "base"
+            // New lambdas on every read, as `get() = mapOf(...)` gives.
+            override val animate: Map<String, MotionHooks>
+                get() = mapOf(MorphKinds.TEXT to MotionHooks(enter = { seen += state; from(alpha = 0f) }))
+        }
+        val child = morphPlugin("child", extends = fresh) {
+            prepare { "child" }
+            text { exit { to(alpha = 0f) } }
+        }
+        resolve(listOf(child), MorphPhase.ENTER, text(1, "a"))
+        assertEquals(listOf<Any?>("base"), seen)
+
+        // The same function registered explicitly is the child's own hook, and reads the child's state.
+        seen.clear()
+        val shared: MotionHook = { seen += state; from(alpha = 0f) }
+        val base = morphPlugin("base") { prepare { "base" }; text { enter(shared) } }
+        val own = morphPlugin("own", extends = base) { prepare { "own" }; text { enter(shared) } }
+        resolve(listOf(own), MorphPhase.ENTER, text(1, "a"))
+        assertEquals(listOf<Any?>("own"), seen)
+    }
+
+    @Test
+    @OptIn(InternalTorphApi::class)
+    fun aPluginThatPairsCapturesSnapshotsUnlessItSaysOtherwise() {
+        val delegating = object : MorphPlugin {
+            override val name = "delegating"
+            override val kinds = classic().kinds
+            override fun prepare(context: MorphPrepareContext): Any? = classic().prepare(context)
+            override fun pairedEntries(state: Any?): Map<Long, Long> = classic().pairedEntries(state)
+        }
+        val old = Segment(1, "3", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
+        val new = Segment(2, "4", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
+        val diff = DiffResult(emptyList(), listOf(new), listOf(old), listOf(new), nextId = 3)
+        val state = delegating.prepare(MorphPrepareContext("3", "4", diff, duration, linear))
+        assertTrue(delegating.needsSnapshots(state), "an interrupted roll needs the pre-morph strip")
+        val nothing = DiffResult(emptyList(), emptyList(), emptyList(), emptyList(), nextId = 3)
+        assertTrue(!delegating.needsSnapshots(delegating.prepare(MorphPrepareContext("", "", nothing, duration, linear))))
+    }
+
+    @Test
+    fun catalogueFactoriesWithDefaultOptionsReturnOneInstance() {
+        assertTrue(des.c5inco.torph.plugins.wave() === des.c5inco.torph.plugins.wave())
+        assertTrue(des.c5inco.torph.plugins.squash() === des.c5inco.torph.plugins.squash())
+        assertTrue(des.c5inco.torph.plugins.typewriter() === des.c5inco.torph.plugins.typewriter())
+        assertTrue(des.c5inco.torph.plugins.inflate() === des.c5inco.torph.plugins.inflate())
+        assertEquals(des.c5inco.torph.plugins.wave(stagger = 0.2f), des.c5inco.torph.plugins.wave(stagger = 0.2f))
+    }
+
     private fun letters(s: String): List<String> =
         LetterSegmenter(SimpleSegmenter).graphemes(s, Locale.ROOT).map { s.substring(it.first, it.last + 1) }.also { pieces ->
             assertTrue(pieces.joinToString("") == s, "the pieces cover the text: $pieces")

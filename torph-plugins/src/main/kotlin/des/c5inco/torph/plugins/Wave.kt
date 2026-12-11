@@ -13,7 +13,11 @@ import des.c5inco.torph.compose.morphPlugin
  * weight. [stagger] is the delay between letters as a share of the duration. Its own ease is an
  * underdamped spring, used when `TextMorph` sets none.
  */
-public fun wave(height: TextUnit = 0.6.em, stagger: Float = 0.12f): MorphPlugin = WavePlugin(height, stagger)
+public fun wave(height: TextUnit = 0.6.em, stagger: Float = 0.12f): MorphPlugin =
+    if (height == 0.6.em && stagger == 0.12f) DefaultWave else WavePlugin(height, stagger)
+
+// Built once: `listOf(wave())` inline would otherwise rebuild it on every recomposition.
+private val DefaultWave: MorphPlugin by lazy { WavePlugin(0.6.em, 0.12f) }
 
 @OptIn(InternalTorphApi::class)
 private data class WavePlugin(val height: TextUnit, val stagger: Float) : MorphPlugin by buildWave(height, stagger) {

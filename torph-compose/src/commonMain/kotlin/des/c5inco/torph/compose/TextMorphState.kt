@@ -721,14 +721,20 @@ public class TextMorphState internal constructor(
                 pendingOrder[j + 1] = item
             }
             var pairedSince = 0
+            var exitsClaimedSince = 0
             for (i in 0 until n) {
                 val pre = preselectedEnters[pendingOrder[i]]
                 val (target, cell) = pre.placed!!
                 val plan = motionPipeline.resolvePrimaryFrom(
                     pre.publicFrom, enters[pre.enterIndex], target, cell,
-                    enterRanks[pre.enterIndex] - pairedSince, morphArriving, morphLeaving,
+                    enterRanks[pre.enterIndex] - pairedSince, morphArriving - pairedSince, morphLeaving - exitsClaimedSince,
                 )
-                if (claimPair(pre, plan)) pairedSince++
+                if (claimPair(pre, plan)) {
+                    pairedSince++
+                    // Its exit leaves the count only if it was counted: visible when ranked.
+                    val exit = byId[pre.advertisedExit]
+                    if (exit != null && exit.alpha.value > INVISIBLE_ALPHA) exitsClaimedSince++
+                }
             }
             if (pairedSince > 0) rankEntersAndExits(enters, exits, byId, preselected)
         }
@@ -1053,10 +1059,9 @@ public class TextMorphState internal constructor(
         if (!plan.needsExtendedMotion) return
         ls.channel(Prop.CARET) // creates ls.motion
         val m = ls.motion!!
-        if (plan.originSet) {
-            m.originX = plan.origin.pivotFractionX
-            m.originY = plan.origin.pivotFractionY
-        }
+        // A plan that sets no origin turns about the centre, as its scope's origin said.
+        m.originX = if (plan.originSet) plan.origin.pivotFractionX else 0.5f
+        m.originY = if (plan.originSet) plan.origin.pivotFractionY else 0.5f
         if (plan.props[Prop.CARET].has) m.caretWidth = CARET_WIDTH_EM * morphEm
     }
 

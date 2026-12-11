@@ -12,7 +12,11 @@ import kotlin.time.Duration.Companion.milliseconds
  * change takes longer to type; text that stays slides over the morph's duration. A letter waits at
  * most 10 seconds, so past about 220 keystrokes at the default pace the rest type in together.
  */
-public fun typewriter(keystroke: Duration = 45.milliseconds): MorphPlugin = TypewriterPlugin(keystroke)
+public fun typewriter(keystroke: Duration = 45.milliseconds): MorphPlugin =
+    if (keystroke == 45.milliseconds) DefaultTypewriter else TypewriterPlugin(keystroke)
+
+// Built once: `listOf(typewriter())` inline would otherwise rebuild it on every recomposition.
+private val DefaultTypewriter: MorphPlugin by lazy { TypewriterPlugin(45.milliseconds) }
 
 @OptIn(InternalTorphApi::class)
 private data class TypewriterPlugin(val keystroke: Duration) : MorphPlugin by buildTypewriter(keystroke) {

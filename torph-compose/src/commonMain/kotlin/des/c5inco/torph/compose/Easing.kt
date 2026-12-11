@@ -49,6 +49,17 @@ internal val MorphEase.Spring.settleDuration: Duration
         return d
     }
 
+/**
+ * This spring's position over its [settleDuration] as an [Easing] from 0 to 1, ending exactly at 1:
+ * upstream's `linear()` curve, for a track that runs the spring over a duration of its own.
+ */
+internal fun MorphEase.Spring.asTimedEasing(): Easing {
+    val settle = settleDuration.inWholeMilliseconds / 1000.0
+    val omega0 = sqrt(stiffness.toDouble() / mass)
+    val zeta = damping / (2 * sqrt(stiffness.toDouble() * mass))
+    return Easing { f -> if (f >= 1f) 1f else springPosition(f * settle, omega0, zeta).toFloat() }
+}
+
 /** Settle times by spring: [MorphEase.Spring] is equal by its three parameters. Shared by every state. */
 private val settleCache = java.util.concurrent.ConcurrentHashMap<MorphEase.Spring, Duration>()
 

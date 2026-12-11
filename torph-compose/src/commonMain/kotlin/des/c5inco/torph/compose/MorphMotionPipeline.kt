@@ -1,6 +1,7 @@
 package des.c5inco.torph.compose
 
 import androidx.compose.animation.core.FloatAnimationSpec
+import androidx.compose.animation.core.FloatTweenSpec
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
@@ -1039,7 +1040,10 @@ internal class MotionPipeline {
 
 /**
  * Resolves a channel's [FloatAnimationSpec], reusing [defaultSpec] when no override is set. A track
- * with an ease but no duration runs over [morphDuration], the duration hooks see.
+ * with an ease but no duration runs over [morphDuration], the duration hooks see. A track that sets a
+ * duration under a spring runs the spring's curve squeezed into that duration, as upstream turns a
+ * spring into a timed curve; without a duration the spring runs live. Only plugins set durations, so
+ * the default look never takes that branch.
  */
 internal fun resolveChannelSpec(
     easeOverride: MorphEase?,
@@ -1051,6 +1055,9 @@ internal fun resolveChannelSpec(
 ): FloatAnimationSpec {
     if (easeOverride == null && durationOverride == UNSET_DURATION) return defaultSpec
     val ease = easeOverride ?: opts.ease
+    if (durationOverride != UNSET_DURATION && ease is MorphEase.Spring) {
+        return FloatTweenSpec(durationOverride.inWholeMilliseconds.toInt().coerceAtLeast(0), 0, ease.asTimedEasing())
+    }
     val duration = if (durationOverride == UNSET_DURATION) morphDuration else durationOverride
     return ease.toFloatSpec(duration, threshold)
 }
