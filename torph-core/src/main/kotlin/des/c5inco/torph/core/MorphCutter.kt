@@ -100,12 +100,23 @@ public interface MorphCutter {
     /** Returns true when this plugin claims [word] for custom cutting via [segment]. */
     public fun claim(word: String, context: ClaimContext): Boolean = false
 
-    /** Cuts a claimed [word] into segments. Return `null` to defer to default segmentation. */
+    /**
+     * Cuts a claimed [word] into segments. Return `null` to defer to default segmentation.
+     *
+     * Returned segments must have non-empty, distinct ids that do not collide with other segments,
+     * and their concatenated [MorphSegment.text] must equal [word]; otherwise the result is
+     * treated as `null`.
+     */
     public fun segment(word: String, context: SegmentContext): List<MorphSegment>? = null
 
     /**
      * Cuts the entire [value] in place of the word-first diff. Return `null` to defer to the
      * next plugin or the word-first diff.
+     *
+     * Returned segments must have non-empty, distinct ids; otherwise the result is treated as
+     * `null`. A whole cut may draw text that differs from [value] — [MorphSegment.index] is then
+     * stamped sequentially as an offset into the joined segment texts, which is the string the
+     * engine measures.
      */
     public fun whole(value: String, context: WholeContext): List<MorphSegment>? = null
 

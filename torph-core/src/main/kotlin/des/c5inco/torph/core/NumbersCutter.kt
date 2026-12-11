@@ -294,6 +294,18 @@ private fun placeMatch(
             return false
         }
 
+        // Guard against huge numeric strings: past MAX_LCS_CELLS, fall back to linear units-aligned matching.
+        val cells = (oldIndices.size.toLong() + 1L) * (newIndices.size.toLong() + 1L)
+        if (cells > MAX_LCS_CELLS) {
+            val pairs = minOf(oldIndices.size, newIndices.size)
+            for (k in 1..pairs) {
+                val oi = oldIndices[oldIndices.size - k]
+                val ni = newIndices[newIndices.size - k]
+                if (oldChars[oi] == newChars[ni]) matches[ni] = oi
+            }
+            return false
+        }
+
         // Reversed so the subsequence walk resolves ties from the units end.
         val oldRun = List(oldIndices.size) { k -> oldChars[oldIndices[oldIndices.size - 1 - k]] }
         val newRun = List(newIndices.size) { k -> newChars[newIndices[newIndices.size - 1 - k]] }

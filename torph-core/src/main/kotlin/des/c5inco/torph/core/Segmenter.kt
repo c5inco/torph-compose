@@ -25,8 +25,22 @@ public object SimpleSegmenter : Segmenter {
         var i = 0
         while (i < text.length) {
             val start = i
-            val cp = text.codePointAt(i)
-            i = advanceGrapheme(text, i + Character.charCount(cp), cp)
+            var cp = text.codePointAt(i)
+            i += Character.charCount(cp)
+            // Absorb extenders: combining marks, variation selectors, ZWJ + next, emoji modifiers.
+            while (i < text.length) {
+                cp = text.codePointAt(i)
+                val type = Character.getType(cp)
+                val extend = type == Character.NON_SPACING_MARK.toInt() ||
+                    type == Character.ENCLOSING_MARK.toInt() ||
+                    type == Character.COMBINING_SPACING_MARK.toInt() ||
+                    cp in 0xFE00..0xFE0F || cp in 0x1F3FB..0x1F3FF || cp == 0x200D
+                if (!extend) break
+                i += Character.charCount(cp)
+                if (cp == 0x200D && i < text.length) {
+                    i += Character.charCount(text.codePointAt(i))
+                }
+            }
             out.add(start until i)
         }
         return out
@@ -46,36 +60,10 @@ public object SimpleSegmenter : Segmenter {
                     if (classify(next) != cls) break
                     i += Character.charCount(next)
                 }
-            } else {
-                i = advanceGrapheme(text, i, cp)
             }
             out.add(start until i)
         }
         return out
-    }
-
-    private fun advanceGrapheme(text: String, pos: Int, firstCp: Int): Int {
-        var i = pos
-        // Regional indicator pairs (flag emoji).
-        if (firstCp in 0x1F1E6..0x1F1FF && i < text.length) {
-            val next = text.codePointAt(i)
-            if (next in 0x1F1E6..0x1F1FF) i += Character.charCount(next)
-        }
-        // Absorb extenders: combining marks, variation selectors, ZWJ + next, emoji modifiers.
-        while (i < text.length) {
-            val cp = text.codePointAt(i)
-            val type = Character.getType(cp)
-            val extend = type == Character.NON_SPACING_MARK.toInt() ||
-                type == Character.ENCLOSING_MARK.toInt() ||
-                type == Character.COMBINING_SPACING_MARK.toInt() ||
-                cp in 0xFE00..0xFE0F || cp in 0x1F3FB..0x1F3FF || cp == 0x200D
-            if (!extend) break
-            i += Character.charCount(cp)
-            if (cp == 0x200D && i < text.length) {
-                i += Character.charCount(text.codePointAt(i))
-            }
-        }
-        return i
     }
 
     private fun classify(cp: Int): Int = when {

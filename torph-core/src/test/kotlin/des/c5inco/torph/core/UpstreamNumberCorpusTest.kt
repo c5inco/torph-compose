@@ -273,8 +273,11 @@ class UpstreamNumberCorpusTest {
     @Test
     fun `decimalSeparator reads locale and falls back to dot for invalid tag`() {
         assertEquals(".", decimalSeparator(Locale.forLanguageTag("en")))
+        assertEquals(".", decimalSeparator(Locale.US))
         assertEquals(",", decimalSeparator(Locale.forLanguageTag("de-DE")))
+        assertEquals(",", decimalSeparator(Locale.forLanguageTag("fr-FR")))
         assertEquals(".", decimalSeparator(Locale.forLanguageTag("en_US")))
+        assertEquals(".", decimalSeparator(Locale.forLanguageTag("not-a-valid-tag")))
     }
 
     @Test

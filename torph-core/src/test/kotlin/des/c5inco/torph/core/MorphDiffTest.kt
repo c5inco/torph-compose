@@ -253,17 +253,39 @@ class MorphDiffTest {
     }
 
     @Test
-    fun `persists word when going from multi word to single word`() {
+    fun `persists word when going from multi word to single word, then splits fresh single words into letters`() {
         val old = seg("hello world")
         val r = diff(old, "hello")
         assertEquals(old.find { it.text == "hello" }?.id, r.segments.find { it.text == "hello" }?.id)
         assertNull(r.segments.find { it.text == "world" })
         assertDiffInvariants(old, "hello", r)
 
-        // Diffing the resulting whole-word segment against itself stays a no-op.
-        val r2 = diff(r.segments, "hello")
-        assertTrue(r2.isEmpty)
-        assertEquals(r.segments.single().id, r2.segments.single().id)
+        // Identical text stays an empty diff.
+        val rSame = diff(r.segments, "hello")
+        assertTrue(rSame.isEmpty)
+        assertEquals(r.segments.single().id, rSame.segments.single().id)
+
+        // A fresh plain single word after that arrives as letters, matching segmentMorph and upstream.
+        val rFresh = diff(r.segments, "Done")
+        assertEquals(listOf("D", "o", "n", "e"), texts(rFresh.segments))
+        assertDiffInvariants(r.segments, "Done", rFresh)
+    }
+
+    @Test
+    fun `single-word grapheme diffs persist shared character IDs`() {
+        fun assertPersistedChars(from: String, to: String, expectedPersisted: List<String>) {
+            val old = seg(from)
+            val r = diff(old, to)
+            assertEquals(expectedPersisted, r.persist.map { it.new.text })
+            assertDiffInvariants(old, to, r)
+        }
+        assertPersistedChars("cart", "card", listOf("c", "a", "r"))
+        assertPersistedChars("café", "cafe", listOf("c", "a", "f"))
+        assertPersistedChars(
+            "abcdefghijklmnop",
+            "abcmnopqrstuvwx",
+            listOf("a", "b", "c", "m", "n", "o", "p"),
+        )
     }
 
     @Test

@@ -392,12 +392,12 @@ class MorphPluginTest {
 
     @Test
     fun `touches gates the single-word fast path`() {
-        var claimCalls = 0
+        val claimedWords = ArrayList<String>()
         val gated = object : MorphCutter {
             override val name: String = "gated"
             override fun touches(value: String): Boolean = '#' in value
             override fun claim(word: String, context: ClaimContext): Boolean {
-                claimCalls++
+                claimedWords.add(word)
                 return word.startsWith("#")
             }
 
@@ -405,14 +405,12 @@ class MorphPluginTest {
                 listOf(MorphSegment(id = context.id(word), text = word, kind = "tag"))
         }
 
-        // Neither old nor new touches '#': fast path skips claim inside diffMorph.
+        // Neither old nor new touches '#': fast path skips checking claim on the old word ("cart").
         val old = segmentMorph("cart", en, SimpleSegmenter, listOf(gated))
-        claimCalls = 0
+        claimedWords.clear()
         val r = diffMorph(old, "card", en, SimpleSegmenter, listOf(gated))
         assertEquals(listOf("c", "a", "r"), r.persist.map { it.new.text })
-        // touches() returned false, so diffMorph took the fast path; expandClaims in segmentMorph
-        // still checks claim on "card" (1 call), never on "cart".
-        assertEquals(1, claimCalls)
+        assertFalse("cart" in claimedWords, "touches=false should bypass diff-level claim on old word")
 
         // When '#' is present, touches() returns true and the tag is claimed.
         val tagOld = segmentMorph("#v1", en, SimpleSegmenter, listOf(gated))
@@ -445,11 +443,14 @@ class MorphPluginTest {
         assertEquals(oldNumIds[2], newNumIds[3])
         assertEquals(oldNumIds[3], newNumIds[4])
 
-        // Two claimed numbers: cursorIndex is ignored, falling back to place matching.
-        val oldDouble = segmentMorph("12 and 34", en, SimpleSegmenter)
-        val rDouble = diffMorph(oldDouble, "129 and 34", en, SimpleSegmenter, cursorIndex = 3)
-        // Place matching aligns "12" with "129" via reversed LCS -> 1 and 2 persist at indices 0, 1.
-        assertEquals("129 and 34", rDouble.segments.joinToString("") { it.text })
+        // Two claimed numbers: cursorIndex=2 must be suppressed.
+        // Under cursor=2, "1,111" -> "11,111" aligns [0, null, 1, 2, 3, 4] (comma persists).
+        // Under place matching (cursor suppressed), it aligns [null, 0, null, 2, 3, 4] (leading 1 and comma enter).
+        val oldDouble = segmentMorph("1,111 and 34", en, SimpleSegmenter)
+        val rDouble = diffMorph(oldDouble, "11,111 and 34", en, SimpleSegmenter, cursorIndex = 2)
+        val oldPos = oldDouble.withIndex().associate { (i, s) -> s.id to i }
+        val firstNumAlignment = rDouble.segments.take(6).map { oldPos[it.id] }
+        assertEquals(listOf(null, 0, null, 2, 3, 4), firstNumAlignment)
     }
 
     // ── tokens plugin ──
