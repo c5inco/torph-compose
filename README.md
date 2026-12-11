@@ -26,7 +26,7 @@ There is no Maven Central release yet; publish to `~/.m2/repository` or include 
 ```bash
 git clone https://github.com/c5inco/torph-compose.git
 cd torph-compose
-./gradlew publishLocal    # installs :torph-core and :torph-compose into ~/.m2/repository
+./gradlew publishLocal    # installs :torph-core, :torph-compose and :torph-plugins into ~/.m2/repository
 ```
 
 ```kotlin
@@ -41,6 +41,7 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 implementation("des.c5inco.torph:torph-compose:0.2.0") // brings :torph-core
+implementation("des.c5inco.torph:torph-plugins:0.2.0") // optional: typewriter(), wave(), squash(), inflate()
 ```
 
 Run `./gradlew torphCoordinates` to print the current coordinates, or pass `-PVERSION_NAME=0.3.0-SNAPSHOT` to `publishLocal`.
@@ -72,8 +73,9 @@ Note:
 | Module | What | Depends on |
 | --- | --- | --- |
 | `:torph-core` | Pure Kotlin/JVM: segmentation, place-value number matching, diff, spring math. Unit-tested. | nothing |
-| `:torph-compose` | Kotlin Multiplatform library (Android + Desktop JVM): `TextMorph`, `rememberTextMorphState`, `Modifier.textMorph`, easing helpers. | core, Compose foundation/animation/ui-text |
-| `:demo` | Material 3 app mirroring torph.lochie.me: Playground, Numbers, Typing, Multi-line, Scripts, Interruption, Debug, Perf. | compose, Material 3 |
+| `:torph-compose` | Kotlin Multiplatform library (Android + Desktop JVM): `TextMorph`, `rememberTextMorphState`, `Modifier.textMorph`, easing helpers, the plugin API (`morphPlugin`) and `classic()`, `fade()`, `numbers()`, `scale()`. | core, Compose foundation/animation/ui-text |
+| `:torph-plugins` | Android library: plugins from torph's catalogue, `typewriter()`, `wave()`, `squash()` and `inflate()` so far. | compose |
+| `:demo` | Material 3 app mirroring torph.lochie.me: Playground, Numbers, Typing, Multi-line, Scripts, Plugins, Interruption, Debug, Perf. | compose, plugins, Material 3 |
 
 ## API
 
@@ -84,7 +86,7 @@ fun TextMorph(
     modifier: Modifier = Modifier,
     style: TextStyle = TextStyle.Default,
     color: Color = Color.Unspecified,
-    ease: MorphEase = MorphEase.Curve(MorphEasings.Default),   // cubic-bezier(0.19, 1, 0.22, 1)
+    ease: MorphEase? = null,          // null: the first plugin's own ease, else cubic-bezier(0.19, 1, 0.22, 1)
     duration: Duration = 400.milliseconds,                     // ignored for MorphEase.Spring
     scale: Boolean = true,            // scale entering/exiting segments 0.5 <-> 1
     numbers: Boolean = true,          // place-value matching + vertical roll
@@ -100,6 +102,7 @@ fun TextMorph(
     onAnimationComplete: (() -> Unit)? = null,
     onAnimationCancel: (() -> Unit)? = null,
     state: TextMorphState = rememberTextMorphState(),
+    plugins: List<MorphPlugin>? = null, // null: the default look, tuned by scale and numbers
 )
 
 sealed interface MorphEase {
@@ -111,6 +114,27 @@ cssCubicBezier("cubic-bezier(0.19, 1, 0.22, 1)") // any CSS cubic-bezier or keyw
 ```
 
 Lower level: `rememberTextMorphState()` + `Modifier.textMorph(state)` for custom containers, and `segmentText` / `diffSegments` / `findNumericWords` from `des.c5inco.torph.core`.
+
+### Plugins
+
+As in torph 0.2, plugins decide how segments move. Leave `plugins` unset for this library's default look; set it and it replaces that look, `scale` and `numbers`:
+
+```kotlin
+import des.c5inco.torph.plugins.*
+
+TextMorph(text, plugins = listOf(classic(), scale()))   // torph's fade, digit roll, and a 0.95 scale
+TextMorph(text, plugins = listOf(wave()))               // from torph-plugins
+
+// Your own, on top of classic(): hooks declare tracks, and the engine runs and interrupts them.
+val pop = morphPlugin("pop", extends = classic()) {
+    text {
+        enter { from(alpha = 0f, scale = 0f); delay = stagger(0.04f) }
+        exit { to(alpha = 0f, scale = 0f) }
+    }
+}
+```
+
+For each segment, the first plugin in the list with a hook for its kind moves it, and `pass()` hands it on. `decorate` hooks run alongside. A hook sets where properties start (`from`), end (`to`) or pass through (`keyframes`): offsets, alpha, scale, per-axis scale with an `origin`, rotation, and a caret. Built-in and catalogue plugins compare equal when their options do, so a new list on every recomposition changes nothing; remember a plugin you build with `morphPlugin`.
 
 ### Clipping rolling digits
 
@@ -140,6 +164,7 @@ TextMorph(value = count, clip = MorphClip(overflow = -0.1f, inset = 0.2f))
 | `className`, `style`, `as` | `modifier`, `style: TextStyle`, `color` | Compose styling parameters. |
 | Container size always animates | `sizeMode`: `Animate` (default) or `Snap` | `Snap` skips the per-frame layout pass for fixed-size slots. |
 | Rolling digits clip at the line box (`0.15em` fade) | `clip: MorphClip` (`Default` overflows by `0.25` line height; `MorphClip.lineBox()` matches upstream) | Preserves this port's default look while offering `lineBox()` and `window()`. |
+| `plugins`, `key` | `plugins: List<MorphPlugin>?`; `extends = classic()` for `{ ...classic() }`; equal options instead of `key` | Hooks declare property tracks rather than calling `element.animate`. `words`, `caseless`, slots and the rest of the catalogue are not ported yet. |
 | `segmentText`, `diffSegments`, number helpers | `segmentText`, `diffSegments`, `findNumericWords` in `torph-core` | Kotlin signatures. |
 
 ## How it works
@@ -161,7 +186,7 @@ Requires a JDK (uses a Java 17 toolchain) and, for Android modules, an Android S
 | Command | What it does |
 | --- | --- |
 | `./gradlew torphCoordinates` | Print the Maven coordinates this checkout publishes. |
-| `./gradlew publishLocal` | Build both libraries into `~/.m2/repository`. |
+| `./gradlew publishLocal` | Build the three libraries into `~/.m2/repository`. |
 | `./gradlew :torph-core:test` | Core unit tests (pure JVM, no SDK needed). |
 | `./gradlew :torph-compose:desktopTest` | Compose UI and rendering tests on Desktop (headless JVM, no emulator needed). |
 | `./gradlew :torph-compose:assembleRelease` | Build the Android library AAR. |

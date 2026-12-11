@@ -1,0 +1,40 @@
+package des.c5inco.torph.plugins
+
+import des.c5inco.torph.compose.InternalTorphApi
+import des.c5inco.torph.compose.MorphPlugin
+import des.c5inco.torph.compose.morphPlugin
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+
+/**
+ * Old text backspaces from the end, then the new text types in, letter by letter with a caret
+ * passing along. Each [keystroke] takes the same time whatever the morph's duration, so a long
+ * change takes longer to type; text that stays slides over the morph's duration.
+ */
+public fun typewriter(keystroke: Duration = 45.milliseconds): MorphPlugin = TypewriterPlugin(keystroke)
+
+@OptIn(InternalTorphApi::class)
+private data class TypewriterPlugin(val keystroke: Duration) : MorphPlugin by buildTypewriter(keystroke)
+
+private fun buildTypewriter(keystroke: Duration): MorphPlugin = morphPlugin("typewriter", extends = classic()) {
+    letters = true
+    text {
+        // Last letter first, each holding the caret until it goes.
+        exit {
+            keyframes(delay = keystroke * (leaving - 1 - index).coerceAtLeast(0), duration = keystroke, ease = Linear) {
+                at(0f, alpha = 1f, caret = 1f)
+                at(0.999f, alpha = 1f, caret = 1f)
+                at(1f, alpha = 0f, caret = 0f)
+            }
+        }
+        // Once the old text is gone, in reading order, the caret passing along.
+        enter {
+            keyframes(delay = keystroke * (leaving + index.coerceAtLeast(0)), duration = keystroke, ease = Linear) {
+                at(0f, alpha = 0f)
+                at(0.001f, alpha = 1f, caret = 1f)
+                at(0.999f, alpha = 1f, caret = 1f)
+                at(1f, alpha = 1f, caret = 0f)
+            }
+        }
+    }
+}

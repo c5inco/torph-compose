@@ -9,13 +9,13 @@ plugins {
     alias(libs.plugins.androidx.baselineprofile) apply false
 }
 
-// The two modules that get published. `:demo` and `:benchmark` are not libraries.
-val libraryProjects = listOf(":torph-core", ":torph-compose")
+// The modules that get published. `:demo` and `:benchmark` are not libraries.
+val libraryProjects = listOf(":torph-core", ":torph-compose", ":torph-plugins")
 
 val torphGroup = property("GROUP") as String
 val torphVersion = property("VERSION_NAME") as String
 
-// POM metadata both libraries share. Each module sets its own artifactId, name and description.
+// POM metadata the libraries share. Each module sets its own artifactId, name and description.
 libraryProjects.forEach { path ->
     project(path) {
         plugins.withId("maven-publish") {
@@ -49,7 +49,7 @@ libraryProjects.forEach { path ->
 
 tasks.register("publishLocal") {
     group = "torph"
-    description = "Builds both libraries and installs them into ~/.m2/repository (mavenLocal)."
+    description = "Builds the libraries and installs them into ~/.m2/repository (mavenLocal)."
     dependsOn(libraryProjects.map { "$it:publishToMavenLocal" })
 }
 
@@ -61,9 +61,10 @@ tasks.register("torphCoordinates") {
         Torph for Compose (Android + Desktop) $torphVersion
 
           implementation("$torphGroup:torph-compose:$torphVersion")   // Compose UI + core; Gradle picks -android or -desktop
+          implementation("$torphGroup:torph-plugins:$torphVersion")   // plugin catalogue (Android)
           implementation("$torphGroup:torph-core:$torphVersion")      // core only, pure Kotlin/JVM
 
-        ./gradlew publishLocal installs both into ~/.m2/repository. Add mavenLocal() to
+        ./gradlew publishLocal installs them all into ~/.m2/repository. Add mavenLocal() to
         the repositories in your settings.gradle.kts to resolve them from there.
 
     """.trimIndent()

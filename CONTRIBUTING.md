@@ -9,7 +9,7 @@ issue before starting anything large.
 ./gradlew :torph-core:test          # pure-Kotlin tests, no device or Android SDK needed
 ./gradlew :torph-compose:desktopTest # headless Compose UI tests on Desktop JVM
 ./gradlew :demo:installDebug        # the demo app
-./gradlew publishLocal              # both libraries into ~/.m2, to try them in another project
+./gradlew publishLocal              # the libraries into ~/.m2, to try them in another project
 ```
 
 The full task list, the prerequisites, and the ways to consume a source build are in the README

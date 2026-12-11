@@ -1,0 +1,244 @@
+package des.c5inco.torph.compose
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.sp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import des.c5inco.torph.core.SegmentKind
+import des.c5inco.torph.plugins.classic
+import des.c5inco.torph.plugins.inflate
+import des.c5inco.torph.plugins.scale
+import des.c5inco.torph.plugins.squash
+import des.c5inco.torph.plugins.typewriter
+import des.c5inco.torph.plugins.wave
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import kotlin.math.abs
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+
+/** Public plugins through the real engine: `TextMorph(plugins = ...)` and the `torph-plugins` catalogue. */
+@RunWith(AndroidJUnit4::class)
+class PluginEngineTest {
+    @get:Rule
+    val rule = createComposeRule()
+
+    private val fontSize = 24.sp
+
+    @Test
+    fun typewriterInterruptedMidMorphSettles() = interruptMidMorph(
+        typewriter(), listOf("Hello", "Hello world", "Goodbye world"),
+        signature = "a caret shows") { (it.motion?.caret?.value ?: 0f) > 0.5f }
+
+    @Test
+    fun waveInterruptedMidMorphSettles() = interruptMidMorph(
+        wave(), listOf("Hello", "Howdy", "Hi there"),
+        signature = "an arriving letter is tilted") { it.entering && abs(it.motion?.rotation?.value ?: 0f) > 1f }
+
+    @Test
+    fun squashInterruptedMidMorphSettles() = interruptMidMorph(
+        squash(), listOf("Red Green Blue", "Blue Red Green", "Green Blue"), duration = 700.milliseconds,
+        signature = "a staying letter is squashed") { !it.entering && !it.exiting && (it.motion?.scaleX?.value ?: 1f) > 1.2f }
+
+    @Test
+    fun inflateInterruptedMidMorphSettles() = interruptMidMorph(
+        inflate(), listOf("Party time", "Pop!", "Let's go"),
+        signature = "an arriving letter swells past full size") { it.entering && it.scale.value > 1.05f }
+
+    /**
+     * Morphs values[0] to values[1], interrupts with values[2] mid-flight, and checks that staying
+     * letters carry on from where they are, that [signature] showed during the first morph, and that
+     * everything comes to rest with one cancel and one complete.
+     */
+    private fun interruptMidMorph(
+        plugin: MorphPlugin,
+        values: List<String>,
+        duration: Duration = 400.milliseconds,
+        signature: String,
+        seen: (LiveSegment) -> Boolean,
+    ) {
+        var text by mutableStateOf(values[0])
+        lateinit var state: TextMorphState
+        lateinit var density: Density
+        val events = ArrayList<String>()
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            density = LocalDensity.current
+            state = rememberTextMorphState()
+            TextMorph(
+                text = text,
+                state = state,
+                style = TextStyle(fontSize = fontSize),
+                duration = duration,
+                sizeMode = MorphSizeMode.Snap,
+                respectReducedMotion = false,
+                plugins = listOf(plugin),
+                onAnimationStart = { events += "start" },
+                onAnimationComplete = { events += "complete" },
+                onAnimationCancel = { events += "cancel" },
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle { assertTrue("letters: one segment per letter", state.segments.all { it.text.length == 1 }) }
+
+        text = values[1]
+        var signatureSeen = false
+        repeat(12) {
+            rule.mainClock.advanceTimeByFrame()
+            rule.runOnIdle {
+                assertTrue(state.isAnimating)
+                for (ls in state.live) {
+                    assertFinite(ls)
+                    if (seen(ls)) signatureSeen = true
+                }
+            }
+        }
+        assertTrue("mid-morph, $signature", signatureSeen)
+
+        // Where each staying letter is on screen just before the interruption.
+        val before = HashMap<Long, Pair<Float, Float>>()
+        rule.runOnIdle { for (ls in state.live) if (!ls.exiting) before[ls.id] = ls.x.value to ls.y.value }
+        text = values[2]
+        rule.mainClock.advanceTimeByFrame()
+        val em = with(density) { fontSize.toPx() }
+        rule.runOnIdle {
+            for (ls in state.live) {
+                assertFinite(ls)
+                val (x, y) = before[ls.id] ?: continue
+                // One frame of motion, never a jump back to a resting place.
+                assertTrue("'${ls.segment.text}' jumped ${ls.x.value - x}, ${ls.y.value - y}", abs(ls.x.value - x) < em && abs(ls.y.value - y) < em)
+            }
+        }
+
+        rule.mainClock.advanceTimeBy(4000)
+        rule.waitForIdle()
+        rule.runOnIdle {
+            assertFalse(state.isAnimating)
+            assertEquals(listOf("start", "cancel", "start", "complete"), events)
+            assertEquals(state.segments.size, state.liveCount)
+            for (ls in state.live) {
+                val name = "'${ls.segment.text}'"
+                assertEquals("$name alpha", 1f, ls.alpha.value)
+                assertEquals("$name scale", 1f, ls.scale.value)
+                assertFalse("$name x at rest", ls.x.active)
+                assertFalse("$name y at rest", ls.y.active)
+                val m = ls.motion ?: continue
+                assertEquals("$name scaleX", 1f, m.scaleX.value)
+                assertEquals("$name scaleY", 1f, m.scaleY.value)
+                assertEquals("$name rotation", 0f, m.rotation.value)
+                assertEquals("$name caret", 0f, m.caret.value)
+            }
+        }
+    }
+
+    private fun assertFinite(ls: LiveSegment) {
+        val m = ls.motion
+        val values = floatArrayOf(
+            ls.x.value, ls.y.value, ls.alpha.value, ls.scale.value,
+            m?.scaleX?.value ?: 1f, m?.scaleY?.value ?: 1f, m?.rotation?.value ?: 0f, m?.caret?.value ?: 0f,
+        )
+        assertTrue("'${ls.segment.text}' has a non-finite value: ${values.toList()}", values.all { it.isFinite() })
+    }
+
+    @Test
+    fun anEqualPluginListOnEveryRecompositionLeavesTheMorphAlone() {
+        var text by mutableStateOf("Hello")
+        var recompose by mutableIntStateOf(0)
+        lateinit var state: TextMorphState
+        val events = ArrayList<String>()
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            recompose // read, so every bump builds a new list
+            TextMorph(
+                text = text,
+                state = state,
+                style = TextStyle(fontSize = fontSize),
+                respectReducedMotion = false,
+                plugins = listOf(wave(), scale(0.5f)),
+                onAnimationStart = { events += "start" },
+                onAnimationComplete = { events += "complete" },
+                onAnimationCancel = { events += "cancel" },
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+        text = "Howdy"
+        rule.mainClock.advanceTimeByFrame()
+        lateinit var firstOptions: MorphOptions
+        rule.runOnIdle { firstOptions = state.options }
+        repeat(5) {
+            recompose++
+            rule.mainClock.advanceTimeByFrame()
+            rule.runOnIdle {
+                assertSame("an equal list must not replace the options", firstOptions, state.options)
+                assertTrue(state.isAnimating)
+            }
+        }
+        rule.mainClock.advanceTimeBy(4000)
+        rule.waitForIdle()
+        rule.runOnIdle { assertEquals(listOf("start", "complete"), events) }
+    }
+
+    @Test
+    fun theFirstPluginsEaseAppliesWhenTextMorphSetsNone() {
+        var plugins by mutableStateOf<List<MorphPlugin>?>(listOf(classic(), wave()))
+        var ease by mutableStateOf<MorphEase?>(null)
+        lateinit var state: TextMorphState
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(text = "Hi", state = state, plugins = plugins, ease = ease)
+        }
+        val waveSpring = MorphEase.Spring(stiffness = 320f, damping = 14f)
+        rule.runOnIdle { assertEquals(waveSpring, state.options.ease) }
+        ease = MorphEase.Curve(MorphEasings.Linear)
+        rule.runOnIdle { assertEquals(MorphEase.Curve(MorphEasings.Linear), state.options.ease) }
+        ease = null
+        plugins = listOf(classic())
+        rule.runOnIdle { assertEquals(MorphEase.Curve(), state.options.ease) }
+        plugins = null
+        rule.runOnIdle { assertEquals(MorphEase.Curve(), state.options.ease) }
+    }
+
+    @Test
+    fun lineBreaksNeverReachAHook() {
+        val seen = ArrayList<String>()
+        val recorder = morphPlugin("recorder", extends = classic()) {
+            text {
+                enter { seen += segment.text; from(alpha = 0f) }
+                persist { seen += segment.text }
+                exit { seen += segment.text; to(alpha = 0f) }
+            }
+        }
+        var text by mutableStateOf("one\ntwo")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(text = text, state = state, style = TextStyle(fontSize = fontSize), respectReducedMotion = false, plugins = listOf(recorder))
+        }
+        rule.mainClock.advanceTimeByFrame()
+        text = "zero one\ntwo\nthree"
+        repeat(3) { rule.mainClock.advanceTimeByFrame() }
+        text = "one two"
+        repeat(3) { rule.mainClock.advanceTimeByFrame() }
+        rule.runOnIdle {
+            assertTrue("hooks ran: $seen", "three" in seen && "zero" in seen)
+            assertFalse("a hook saw a line break: $seen", seen.any { it.contains('\n') })
+            assertTrue("a leaving line break still fades", state.live.any { it.exiting && it.segment.kind == SegmentKind.NEWLINE })
+        }
+        rule.mainClock.advanceTimeBy(4000)
+        rule.waitForIdle()
+        rule.runOnIdle { assertEquals(state.segments.size, state.liveCount) }
+    }
+}

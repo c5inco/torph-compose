@@ -75,6 +75,8 @@ kotlin {
         }
         named("androidDeviceTest") {
             dependencies {
+                // The catalogue's engine tests read this module's internals, so they live here.
+                implementation(project(":torph-plugins"))
                 implementation(project.dependencies.platform(libs.compose.bom))
                 implementation(libs.androidx.junit)
                 // Pin androidx.test above what ui-test-junit4 pulls in (espresso 3.5.0 / runner 1.5.0),

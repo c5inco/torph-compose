@@ -31,7 +31,7 @@ jobs:
       - name: Android host tests and device-test build
         run: ./gradlew :torph-compose:testAndroidHostTest :torph-compose:assembleAndroidDeviceTest
       - name: Build libraries, demo and benchmark
-        run: ./gradlew :torph-compose:assembleRelease :torph-compose:desktopJar :demo:assembleDebug :benchmark:assembleBenchmark
+        run: ./gradlew :torph-compose:assembleRelease :torph-compose:desktopJar :torph-plugins:assembleRelease :demo:assembleDebug :benchmark:assembleBenchmark
       # The Baseline Profile and the 0.2.0 ReducedMotionKt facade must ship in the Android AAR.
       - name: Check Android AAR contents
         run: |

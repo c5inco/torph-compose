@@ -42,6 +42,7 @@ kotlin { jvmToolchain(17) }
 
 dependencies {
     implementation(project(":torph-compose"))
+    implementation(project(":torph-plugins"))
     implementation(platform(libs.compose.bom))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
