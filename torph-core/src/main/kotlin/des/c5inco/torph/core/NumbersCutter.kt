@@ -88,6 +88,15 @@ public fun segmentNumber(
     cursorIndex: Int? = null,
     decimalChar: String = ".",
     mintId: () -> String = ::mintNumberId,
+): List<MorphSegment> = segmentNumberInternal(value, previous, cursorIndex, decimalChar, mintId, budget = null)
+
+internal fun segmentNumberInternal(
+    value: String,
+    previous: List<MorphSegment>? = null,
+    cursorIndex: Int? = null,
+    decimalChar: String = ".",
+    mintId: () -> String = ::mintNumberId,
+    budget: CellBudget? = null,
 ): List<MorphSegment> {
     if (value.isEmpty()) return emptyList()
 
@@ -115,7 +124,7 @@ public fun segmentNumber(
     val matches = if (cursorIndex != null) {
         cursorMatch(oldChars, chars, offsets, cursorIndex, decimalChar)
     } else {
-        placeMatch(oldChars, chars, decimalChar)
+        placeMatch(oldChars, chars, decimalChar, budget)
     }
 
     val usedIds = HashSet<String>(chars.size * 2)
@@ -231,6 +240,7 @@ private fun placeMatch(
     oldChars: List<String>,
     newChars: List<String>,
     decimalChar: String,
+    budget: CellBudget?,
 ): IntArray {
     val matches = IntArray(newChars.size) { -1 }
 
@@ -294,9 +304,11 @@ private fun placeMatch(
             return false
         }
 
-        // Guard against huge numeric strings: past MAX_LCS_CELLS, fall back to linear units-aligned matching.
+        // Guard against huge or many numeric strings: past the shared cell budget, fall back to
+        // linear units-aligned matching without allocating a DP table.
+        val limit = if (budget != null) minOf(MAX_LCS_CELLS, budget.remaining.coerceAtLeast(0L)) else MAX_LCS_CELLS
         val cells = (oldIndices.size.toLong() + 1L) * (newIndices.size.toLong() + 1L)
-        if (cells > MAX_LCS_CELLS) {
+        if (cells > limit) {
             val pairs = minOf(oldIndices.size, newIndices.size)
             for (k in 1..pairs) {
                 val oi = oldIndices[oldIndices.size - k]
@@ -309,7 +321,7 @@ private fun placeMatch(
         // Reversed so the subsequence walk resolves ties from the units end.
         val oldRun = List(oldIndices.size) { k -> oldChars[oldIndices[oldIndices.size - 1 - k]] }
         val newRun = List(newIndices.size) { k -> newChars[newIndices[newIndices.size - 1 - k]] }
-        val (ai, bi) = lcsIndices(oldRun, newRun)
+        val (ai, bi) = lcsIndices(oldRun, newRun, budget = budget)
 
         for (k in ai.indices) {
             val oi = oldIndices[oldIndices.size - 1 - ai[k]]
@@ -395,20 +407,22 @@ public object NumbersCutter : MorphCutter {
     override fun segment(word: String, context: SegmentContext): List<MorphSegment> {
         val prev = context.previous
         return if (prev != null) {
-            segmentNumber(
+            segmentNumberInternal(
                 value = word,
                 previous = asNumberSegments(context.split()),
                 cursorIndex = context.cursor,
                 decimalChar = decimalSeparator(context.locale),
                 mintId = { context.id() },
+                budget = context.cellBudget,
             )
         } else {
-            segmentNumber(
+            segmentNumberInternal(
                 value = word,
                 previous = null,
                 cursorIndex = null,
                 decimalChar = ".",
                 mintId = { context.id() },
+                budget = context.cellBudget,
             )
         }
     }

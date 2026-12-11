@@ -24,8 +24,8 @@ public data class MorphSegment(
     /** Exclusive end offset in the source string. */
     public val end: Int get() = index + text.length
 
-    /** True when this segment is a line break. */
-    public val isNewline: Boolean get() = text == "\n"
+    /** True when this segment is a line break (`"\n"` or `"\r\n"`). */
+    public val isNewline: Boolean get() = text == "\n" || text == "\r\n"
 }
 
 /**
@@ -65,6 +65,16 @@ public data class MorphDiffResult(
     val replaces: Map<String, MorphSegment>,
     val replacedBy: Map<String, MorphSegment>,
 ) {
+    /**
+     * Joined text of [segments]. Every [MorphSegment.index] and [MorphSegment.end] in [segments]
+     * is an offset into this string (which may differ from the input text after a transforming
+     * [MorphCutter.whole] cut).
+     */
+    public val text: String
+        get() = buildString {
+            for (seg in segments) append(seg.text)
+        }
+
     /** True when nothing entered, exited, split, changed text, or changed character offset. */
     public val isEmpty: Boolean
         get() = enter.isEmpty() && exit.isEmpty() && splits.isEmpty() &&

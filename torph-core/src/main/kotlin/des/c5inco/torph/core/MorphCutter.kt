@@ -32,22 +32,35 @@ public class WholeContext(
  * @property previous The paired old word's segments, or `null` when this word is fresh.
  * @property cursor Caret offset within this word when the value holds a single claimed word, else `null`.
  */
-public class SegmentContext(
+public class SegmentContext internal constructor(
     public val locale: Locale,
     public val previous: List<MorphSegment>? = null,
     public val cursor: Int? = null,
     private val splitter: () -> List<MorphSegment>,
     private val idAllocator: (String?) -> String,
+    internal val cellBudget: CellBudget? = null,
 ) {
+    /** Creates a [SegmentContext] without an internal update cell budget. */
+    public constructor(
+        locale: Locale,
+        previous: List<MorphSegment>? = null,
+        cursor: Int? = null,
+        splitter: () -> List<MorphSegment>,
+        idAllocator: (String?) -> String,
+    ) : this(locale, previous, cursor, splitter, idAllocator, cellBudget = null)
+
     /**
-     * Splits [previous] into one segment per grapheme cluster and records those splits so the
-     * engine can break apart multi-character boxes before animating. Returns empty when [previous] is `null`.
+     * Splits [previous] into one segment per grapheme cluster (keeping complex-script segments
+     * whole) and records those splits so the engine can break apart multi-character boxes before
+     * animating. Once split, the unsplit old segment's id is no longer available for reuse.
+     * Returns empty when [previous] is `null`.
      */
     public fun split(): List<MorphSegment> = splitter()
 
     /**
      * Allocates a plugin-namespaced segment id: derived from [base] when provided, or a fresh
-     * monotonically unique id when [base] is `null`.
+     * monotonically unique id when [base] is `null`. Derived and minted ids live in disjoint
+     * namespaces, and a minted `id()` never returns an old segment's id.
      */
     public fun id(base: String? = null): String = idAllocator(base)
 }
@@ -103,9 +116,9 @@ public interface MorphCutter {
     /**
      * Cuts a claimed [word] into segments. Return `null` to defer to default segmentation.
      *
-     * Returned segments must have non-empty, distinct ids that do not collide with other segments,
-     * and their concatenated [MorphSegment.text] must equal [word]; otherwise the result is
-     * treated as `null`.
+     * Returned segments must have non-empty text, non-empty distinct ids that do not collide with
+     * other segments, boundaries on grapheme clusters of [word], and concatenated
+     * [MorphSegment.text] equal to [word]; otherwise the result is treated as `null`.
      */
     public fun segment(word: String, context: SegmentContext): List<MorphSegment>? = null
 

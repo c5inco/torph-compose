@@ -100,32 +100,34 @@ class ReviewRegressionTest {
     }
 
     @Test
-    fun `many long unmatched words share one total LCS cell budget and stay fast`() {
+    fun `many long unmatched words share one total LCS cell budget`() {
         // 40 words of 800 chars each: 40*40 = 1600 pairs (<= 2500), each 800*800 = 640k cells (<= 1M).
         // Without a shared cell budget, 1600 * 640k > 1 billion cells stalls for seconds.
         val oldWords = (0 until 40).joinToString(" ") { i -> "${'a' + (i % 13)}".repeat(400) + "${'n' + (i % 13)}".repeat(400) }
         val newWords = (0 until 40).joinToString(" ") { i -> "${'A' + (i % 13)}".repeat(400) + "${'N' + (i % 13)}".repeat(400) }
         val old = segmentMorph(oldWords, en, SimpleSegmenter)
-        val startMs = System.currentTimeMillis()
-        val r = diffMorph(old, newWords, en, SimpleSegmenter)
-        val elapsedMs = System.currentTimeMillis() - startMs
-        assertEquals(newWords, r.segments.joinToString("") { it.text })
-        assertEquals(emptyList(), duplicateIds(r.segments))
-        assertTrue(elapsedMs < 2_000L, "shared cell budget should keep diff fast, took ${elapsedMs}ms")
+        val metrics = diffMorphWithMetrics(old, newWords, en, SimpleSegmenter)
+        assertEquals(newWords, metrics.result.text)
+        assertEquals(emptyList(), duplicateIds(metrics.result.segments))
+        assertTrue(
+            metrics.lcsCellsUsed <= MAX_LCS_CELLS,
+            "shared cell budget must cap total LCS cells at $MAX_LCS_CELLS, used ${metrics.lcsCellsUsed}",
+        )
     }
 
     // ── Sol High #3 & Opus Medium #3: quadratic ID generation & quadratic letter ID storage ──
 
     @Test
-    fun `repeating a fresh word 20000 times stays linear in time`() {
+    fun `repeating a fresh word 20000 times stays linear in ID probes`() {
         val old = segmentMorph("z", en, SimpleSegmenter)
         val target = List(20_000) { "a" }.joinToString(" ")
-        val startMs = System.currentTimeMillis()
-        val r = diffMorph(old, target, en, SimpleSegmenter)
-        val elapsedMs = System.currentTimeMillis() - startMs
-        assertEquals(target, r.segments.joinToString("") { it.text })
-        assertEquals(emptyList(), duplicateIds(r.segments))
-        assertTrue(elapsedMs < 2_000L, "ID allocation should not be quadratic, took ${elapsedMs}ms")
+        val metrics = diffMorphWithMetrics(old, target, en, SimpleSegmenter)
+        assertEquals(target, metrics.result.text)
+        assertEquals(emptyList(), duplicateIds(metrics.result.segments))
+        assertTrue(
+            metrics.idSuffixProbes <= 25_000L,
+            "ID allocation must stay O(n) in probes, made ${metrics.idSuffixProbes} probes",
+        )
     }
 
     @Test
@@ -191,7 +193,7 @@ class ReviewRegressionTest {
             override val letters: Boolean = true
         }
         assertEquals(
-            listOf("H", "i", " ", "भ", "ा", "र", "त").let { listOf("H", "i", " ", "भारत") },
+            listOf("H", "i", " ", "भारत"),
             segmentMorph("Hi भारत", en, SimpleSegmenter, listOf(lettersPlugin)).map { it.text },
         )
         val old = segmentMorph("Hi", en, SimpleSegmenter, listOf(lettersPlugin))

@@ -82,15 +82,19 @@ class UpstreamCorpusTest {
     }
 
     private fun verifyGraphemeMorph(from: String, to: String, sharedChars: List<String>): Result {
-        val oldChars = seg(from).map { it.text }
-        val newChars = seg(to).map { it.text }
-        val missing = sharedChars.filter { it !in oldChars || it !in newChars }
+        val old = seg(from)
+        val result = diff(old, to)
+        val persistedTexts = result.persist
+            .filter { it.old.text == it.new.text }
+            .map { it.new.text }
+            .toSet()
+        val missing = sharedChars.filter { it !in persistedTexts }
         return Result(
             missing.isEmpty(),
             if (missing.isNotEmpty()) {
-                "Missing shared chars: $missing"
+                "Shared chars did not persist through diff: $missing (persisted=$persistedTexts)"
             } else {
-                "Shared chars $sharedChars present in both"
+                "Shared chars $sharedChars persisted through diff"
             },
         )
     }
