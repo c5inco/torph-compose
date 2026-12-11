@@ -1,5 +1,6 @@
 package des.c5inco.torph.compose
 
+import androidx.compose.animation.core.FloatAnimationSpec
 import androidx.compose.animation.core.FloatTweenSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.runtime.Composable
@@ -151,6 +152,9 @@ public class TextMorphState internal constructor(
     private var boundaryPositions = FloatArray(0)
 
     private val timings = MorphTimings()
+    private val motionPipeline = MotionPipeline()
+    /** Internal plugin override for tests and upcoming Phase 2 `MorphOptions.plugins`. */
+    internal var pluginsOverride: List<MorphPlugin>? = null
     private var loop: Job? = null
     private var lastFrameNanos = Channel.UNSET
     private var generationAnimating = false
@@ -294,7 +298,7 @@ public class TextMorphState internal constructor(
             return
         }
 
-        startMorph(diff, full, newSize, opts, fullHandoff)
+        startMorph(diff, full, newSize, opts, fullHandoff, fromText = prev.text, toText = key.text)
         if (diag) {
             val n = System.nanoTime()
             // Placement and segment measuring happen inside startMorph; the rest is animation setup.
@@ -457,143 +461,178 @@ public class TextMorphState internal constructor(
         if (notify) scope.launch { onAnimationStart?.invoke(); onAnimationComplete?.invoke() }
     }
 
-    private fun startMorph(diff: DiffResult, full: TextLayoutResult, newSize: Size, opts: MorphOptions, fullHandoff: TextLayoutResult?) {
+    private fun startMorph(
+        diff: DiffResult,
+        full: TextLayoutResult,
+        newSize: Size,
+        opts: MorphOptions,
+        fullHandoff: TextLayoutResult?,
+        fromText: String,
+        toText: String,
+    ) {
         val now = if (loop?.isActive == true) lastFrameNanos else Channel.UNSET
         val moveSpec = opts.ease.toFloatSpec(opts.duration, 0.5f)
         val fadeSpec = opts.ease.toFloatSpec(opts.duration, 0.001f)
-        val minScale = if (opts.scale) 0.5f else 1f
         val byId = HashMap<Long, LiveSegment>(live.size)
         for (ls in live) if (!ls.exiting) byId[ls.id] = ls
 
-        // Persisting segments glide to their new rect.
-        for ((old, new) in diff.persist) {
-            val ls = byId[old.id]
-            val (target, cell) = place(new, full)
-            if (ls == null) {
-                live.add(makeLiveSegment(new, segmentLayout(new), cell, target))
-                continue
+        var arrivingCount = 0
+        for (s in diff.enter) if (s.kind != SegmentKind.NEWLINE) arrivingCount++
+        var leavingCount = 0
+        for (s in diff.exit) if (s.kind != SegmentKind.NEWLINE && byId.containsKey(s.id)) leavingCount++
+
+        val plugins = pluginsOverride ?: defaultPlugins(opts.numbers, opts.scale)
+        val prepareContext = MorphPrepareContext(fromText, toText, diff, opts.duration, opts.ease)
+        motionPipeline.beginMorph(plugins, prepareContext) { id ->
+            val prev = byId[id] ?: return@beginMorph null
+            val activeStrip = prev.strip?.let { strip ->
+                val p = prev.stripProgress.value.coerceIn(0f, (strip.size - 1).toFloat())
+                val k = p.toInt()
+                StripSnapshot(
+                    currentGlyph = strip[k].layoutInput.text.text,
+                    fraction = p - k,
+                    velocity = prev.stripProgress.velocityAt(now),
+                    direction = prev.stripRoll,
+                )
             }
-            ls.segment = new
-            // A font may complete in the same pass as a text change. Persisting segments must
-            // pick up the fresh layout too; otherwise only enters would use the loaded font.
-            val direction = segmentLayoutDirection(new)
-            val textDirection = if (useBidiSelectionBounds) {
-                if (direction == LayoutDirection.Rtl) TextDirection.Rtl else TextDirection.Ltr
-            } else style.textDirection
-            val slice = ls.paragraphSlice
-            if (useParagraphFragments) {
-                val refreshStrip = ls.layout.multiParagraph.intrinsics.hasStaleResolvedFonts ||
-                    ls.layout.layoutInput.style != full.layoutInput.style ||
-                    ls.layout.layoutInput.layoutDirection != full.layoutInput.layoutDirection
-                val replacement = fragmentSlice(new, full)
-                val oldLeft = if (slice == null) ls.layout.getLineLeft(0) else 0f
-                val oldBaseline = slice?.baseline ?: ls.layout.firstBaseline
-                ls.x.snapTo(ls.x.value + oldLeft, ls.x.velocityAt(now))
-                ls.y.snapTo(ls.y.value + oldBaseline - replacement.baseline, ls.y.velocityAt(now))
-                ls.layout = full
-                ls.paragraphSlice = replacement
-                if (refreshStrip) ls.strip = ls.strip?.map {
-                    cachedSegmentLayout(it.layoutInput.text.text, if (useBidiSelectionBounds) LayoutDirection.Ltr else direction)
+            SegmentSnapshot(prev.segment, prev.x.value, prev.y.value, prev.alpha.value, prev.scale.value, activeStrip)
+        }
+
+        try {
+            // Persisting segments glide to their new rect, with optional plugin hooks/decorations.
+            var persistIndex = 0
+            for ((old, new) in diff.persist) {
+                val ls = byId[old.id]
+                val (target, cell) = place(new, full)
+                if (ls == null) {
+                    live.add(makeLiveSegment(new, segmentLayout(new), cell, target))
+                    continue
                 }
-            } else if (slice != null || ls.layout.multiParagraph.intrinsics.hasStaleResolvedFonts ||
-                ls.layout.layoutInput.layoutDirection != direction ||
-                ls.layout.layoutInput.style.textDirection != textDirection) {
-                val replacement = segmentLayout(new)
-                // Keep the current visual origin/baseline when a retained neutral changes run.
-                // Its standalone RTL inset may differ even though the logical text is unchanged.
-                if (slice != null) {
-                    ls.x.snapTo(ls.x.value - replacement.getLineLeft(0), ls.x.velocityAt(now))
-                    ls.y.snapTo(ls.y.value + slice.baseline - replacement.firstBaseline, ls.y.velocityAt(now))
-                    ls.paragraphSlice = null
-                } else if (ls.layout.layoutInput.layoutDirection != direction ||
+                ls.segment = new
+                // A font may complete in the same pass as a text change. Persisting segments must
+                // pick up the fresh layout too; otherwise only enters would use the loaded font.
+                val direction = segmentLayoutDirection(new)
+                val textDirection = if (useBidiSelectionBounds) {
+                    if (direction == LayoutDirection.Rtl) TextDirection.Rtl else TextDirection.Ltr
+                } else style.textDirection
+                val slice = ls.paragraphSlice
+                if (useParagraphFragments) {
+                    val refreshStrip = ls.layout.multiParagraph.intrinsics.hasStaleResolvedFonts ||
+                        ls.layout.layoutInput.style != full.layoutInput.style ||
+                        ls.layout.layoutInput.layoutDirection != full.layoutInput.layoutDirection
+                    val replacement = fragmentSlice(new, full)
+                    val oldLeft = if (slice == null) ls.layout.getLineLeft(0) else 0f
+                    val oldBaseline = slice?.baseline ?: ls.layout.firstBaseline
+                    ls.x.snapTo(ls.x.value + oldLeft, ls.x.velocityAt(now))
+                    ls.y.snapTo(ls.y.value + oldBaseline - replacement.baseline, ls.y.velocityAt(now))
+                    ls.layout = full
+                    ls.paragraphSlice = replacement
+                    if (refreshStrip) ls.strip = ls.strip?.map {
+                        cachedSegmentLayout(it.layoutInput.text.text, if (useBidiSelectionBounds) LayoutDirection.Ltr else direction)
+                    }
+                } else if (slice != null || ls.layout.multiParagraph.intrinsics.hasStaleResolvedFonts ||
+                    ls.layout.layoutInput.layoutDirection != direction ||
                     ls.layout.layoutInput.style.textDirection != textDirection) {
-                    ls.x.snapTo(ls.x.value + ls.layout.getLineLeft(0) - replacement.getLineLeft(0), ls.x.velocityAt(now))
-                    ls.y.snapTo(ls.y.value + ls.layout.firstBaseline - replacement.firstBaseline, ls.y.velocityAt(now))
+                    val replacement = segmentLayout(new)
+                    // Keep the current visual origin/baseline when a retained neutral changes run.
+                    // Its standalone RTL inset may differ even though the logical text is unchanged.
+                    if (slice != null) {
+                        ls.x.snapTo(ls.x.value - replacement.getLineLeft(0), ls.x.velocityAt(now))
+                        ls.y.snapTo(ls.y.value + slice.baseline - replacement.firstBaseline, ls.y.velocityAt(now))
+                        ls.paragraphSlice = null
+                    } else if (ls.layout.layoutInput.layoutDirection != direction ||
+                        ls.layout.layoutInput.style.textDirection != textDirection) {
+                        ls.x.snapTo(ls.x.value + ls.layout.getLineLeft(0) - replacement.getLineLeft(0), ls.x.velocityAt(now))
+                        ls.y.snapTo(ls.y.value + ls.layout.firstBaseline - replacement.firstBaseline, ls.y.velocityAt(now))
+                    }
+                    ls.layout = replacement
+                    ls.strip = ls.strip?.map { cachedSegmentLayout(it.layoutInput.text.text, direction) }
                 }
-                ls.layout = replacement
-                ls.strip = ls.strip?.map { cachedSegmentLayout(it.layoutInput.text.text, direction) }
+                ls.cell = cell
+                if (ls.strip == null) { ls.entering = false; ls.clip = null }
+                if (new.kind == SegmentKind.NEWLINE) {
+                    ls.x.animateTo(target.x, moveSpec, now)
+                    ls.y.animateTo(target.y, moveSpec, now)
+                    continue
+                }
+                val plan = motionPipeline.resolve(
+                    phase = MorphPhase.PERSIST,
+                    segment = new,
+                    target = target,
+                    cell = cell,
+                    currentPosition = Offset(ls.x.value, ls.y.value),
+                    index = persistIndex++,
+                    arriving = arrivingCount,
+                    leaving = leavingCount,
+                )
+                applyPersistPlan(ls, plan, target, cell, moveSpec, fadeSpec, opts, now)
             }
-            ls.cell = cell
-            if (ls.strip == null) { ls.entering = false; ls.clip = null }
-            ls.x.animateTo(target.x, moveSpec, now)
-            ls.y.animateTo(target.y, moveSpec, now)
-            if (ls.alpha.value != 1f || ls.alpha.active) ls.alpha.animateTo(1f, fadeSpec, now)
-            if (ls.scale.value != 1f || ls.scale.active) ls.scale.animateTo(1f, fadeSpec, now)
-        }
 
-        // Rolling digits: an exit and an enter at the same place value become one odometer strip
-        // (old digit, every intermediate digit, new digit) that scrolls inside the digit's cell.
-        val rollExits = HashMap<Long, Segment>()
-        if (opts.numbers) {
-            for (old in diff.exit) {
-                if (old.kind != SegmentKind.DIGIT || old.roll == 0) continue
-                rollExits[rollKey(old.group ?: continue, old.place ?: continue)] = old
-            }
-        }
-        val claimed = HashSet<Long>()
-
-        // Entering segments appear at their target, faded and (optionally) shrunk; digits roll in.
-        for (new in diff.enter) {
-            val (target, cell) = place(new, full)
-            val layout = segmentLayout(new)
-            val roll = if (opts.numbers && new.kind == SegmentKind.DIGIT) new.roll else 0
-            val group = new.group
-            val place = new.place
-            val from = if (roll != 0 && group != null && place != null) rollExits[rollKey(group, place)] else null
-            if (from != null) {
-                claimed.add(from.id)
-                val previous = byId[from.id]
-                val previousStrip = previous?.strip
-                val ls = makeLiveSegment(new, layout, cell, target)
+            // Entering segments start from the tracks declared by their winning hook + decorations
+            // (or appear immediately in the bare engine when no plugin handles them).
+            var enterIndex = 0
+            for (new in diff.enter) {
+                val (target, cell) = place(new, full)
+                val layout = segmentLayout(new)
+                if (new.kind == SegmentKind.NEWLINE) {
+                    live.add(makeLiveSegment(new, layout, cell, target))
+                    continue
+                }
+                val plan = motionPipeline.resolve(
+                    phase = MorphPhase.ENTER,
+                    segment = new,
+                    target = target,
+                    cell = cell,
+                    currentPosition = target,
+                    index = enterIndex++,
+                    arriving = arrivingCount,
+                    leaving = leavingCount,
+                )
+                val startX = if (plan.hasOffsetX) target.x + plan.offsetX else target.x
+                val startY = if (plan.hasOffsetY) target.y + plan.offsetY else target.y
+                val startAlpha = if (plan.hasAlpha) plan.alpha else 1f
+                val startScale = if (plan.hasScale) plan.scale else 1f
+                val ls = makeLiveSegment(new, layout, cell, Offset(startX, startY), startAlpha, startScale)
                 ls.entering = true
-                ls.stripRoll = roll
-                val strip: List<TextLayoutResult>
-                if (previous != null && previousStrip != null && previous.stripRoll == roll) {
-                    // The old digit is itself mid-roll: start the new strip at the digit currently on
-                    // screen, not the one it was heading to, so nothing blanks out while it catches up.
-                    val p = previous.stripProgress.value.coerceIn(0f, (previousStrip.size - 1).toFloat())
-                    val k = p.toInt()
-                    strip = digitStrip(previousStrip[k].layoutInput.text.text, new.text, roll)
-                    ls.stripProgress.snapTo(p - k, previous.stripProgress.velocityAt(now))
-                    ls.x.snapTo(previous.x.value); ls.y.snapTo(previous.y.value)
-                    ls.x.animateTo(target.x, moveSpec, now); ls.y.animateTo(target.y, moveSpec, now)
-                } else {
-                    strip = digitStrip(from.text, new.text, roll)
-                }
-                ls.strip = strip
-                ls.stripProgress.animateTo((strip.size - 1).toFloat(), fadeSpec, now)
+                if (plan.clip) ls.clip = cell
+                applyEnterPlan(ls, plan, target, moveSpec, fadeSpec, opts, now)
                 live.add(ls)
-                continue
             }
-            val startY = if (roll != 0) target.y + roll * cell.height else target.y
-            val ls = makeLiveSegment(new, layout, cell, Offset(target.x, startY), if (roll != 0) 1f else 0f, if (roll != 0) 1f else minScale)
-            ls.entering = true
-            if (roll != 0) ls.clip = cell
-            live.add(ls)
-            if (roll != 0) ls.y.animateTo(target.y, moveSpec, now)
-            ls.alpha.animateTo(1f, fadeSpec, now)
-            ls.scale.animateTo(1f, fadeSpec, now)
-        }
 
-        // Exiting segments fade (digits roll) out, then leave the list when settled.
-        for (old in diff.exit) {
-            val ls = byId[old.id] ?: continue
-            if (old.id in claimed) {
-                live.remove(ls) // its strip successor draws the old digit from here on
-                continue
+            // Exiting segments animate along the tracks declared by their winning hook + decorations,
+            // or disappear immediately when unhandled (bare engine) or discarded by a hook.
+            var exitIndex = 0
+            for (old in diff.exit) {
+                val ls = byId[old.id] ?: continue
+                if (old.kind == SegmentKind.NEWLINE) {
+                    live.remove(ls)
+                    continue
+                }
+                val plan = motionPipeline.resolve(
+                    phase = MorphPhase.EXIT,
+                    segment = old,
+                    target = Offset(ls.x.value, ls.y.value),
+                    cell = ls.cell,
+                    currentPosition = Offset(ls.x.value, ls.y.value),
+                    index = exitIndex++,
+                    arriving = arrivingCount,
+                    leaving = leavingCount,
+                )
+                if (plan.discarded || (!plan.handled && !plan.decorated)) {
+                    live.remove(ls)
+                    continue
+                }
+                ls.exiting = true
+                ls.entering = false
+                ls.strip = null
+                ls.stripProgress.snapTo(0f)
+                applyExitPlan(ls, plan, moveSpec, fadeSpec, opts, now)
+                if (!ls.isActive) {
+                    live.remove(ls)
+                }
             }
-            ls.exiting = true
-            ls.entering = false
-            ls.strip = null
-            ls.stripProgress.snapTo(0f)
-            val roll = if (opts.numbers && old.kind == SegmentKind.DIGIT) old.roll else 0
-            if (roll != 0) {
-                ls.clip = ls.cell
-                ls.y.animateTo(ls.y.value - roll * ls.cell.height, moveSpec, now)
-            } else {
-                ls.alpha.animateTo(0f, fadeSpec, now)
-                if (minScale != 1f) ls.scale.animateTo(minScale, fadeSpec, now)
-            }
+        } finally {
+            motionPipeline.endMorph()
         }
 
         // Container size.
@@ -622,6 +661,128 @@ public class TextMorphState internal constructor(
         val start = onAnimationStart
         if (start != null) scope.launch { start() }
         ensureLoop()
+    }
+
+    private fun applyPersistPlan(
+        ls: LiveSegment,
+        plan: MotionTrackPlan,
+        target: Offset,
+        cell: Rect,
+        moveSpec: FloatAnimationSpec,
+        fadeSpec: FloatAnimationSpec,
+        opts: MorphOptions,
+        now: Long,
+    ) {
+        val slideSpec = if (plan.hasSlide) {
+            resolveChannelSpec(plan.slideEase, plan.slideDuration, moveSpec, opts, 0.5f)
+        } else moveSpec
+        val slideDelay = if (plan.hasSlide) plan.slideDelay.inWholeNanoseconds else 0L
+
+        if (plan.hasOffsetX) {
+            ls.x.snapTo(target.x + plan.offsetX)
+            val spec = resolveChannelSpec(plan.offsetXEase, plan.offsetXDuration, moveSpec, opts, 0.5f)
+            ls.x.animateTo(target.x, spec, now, plan.offsetXDelay.inWholeNanoseconds)
+        } else {
+            ls.x.animateTo(target.x, slideSpec, now, slideDelay)
+        }
+
+        if (plan.hasOffsetY) {
+            ls.y.snapTo(target.y + plan.offsetY)
+            val spec = resolveChannelSpec(plan.offsetYEase, plan.offsetYDuration, moveSpec, opts, 0.5f)
+            ls.y.animateTo(target.y, spec, now, plan.offsetYDelay.inWholeNanoseconds)
+        } else {
+            ls.y.animateTo(target.y, slideSpec, now, slideDelay)
+        }
+
+        if (plan.hasAlpha) {
+            ls.alpha.snapTo(plan.alpha)
+            val spec = resolveChannelSpec(plan.alphaEase, plan.alphaDuration, fadeSpec, opts, 0.001f)
+            ls.alpha.animateTo(1f, spec, now, plan.alphaDelay.inWholeNanoseconds)
+        } else if (ls.alpha.value != 1f || ls.alpha.active) {
+            ls.alpha.animateTo(1f, fadeSpec, now)
+        }
+
+        if (plan.hasScale) {
+            ls.scale.snapTo(plan.scale)
+            val spec = resolveChannelSpec(plan.scaleEase, plan.scaleDuration, fadeSpec, opts, 0.001f)
+            ls.scale.animateTo(1f, spec, now, plan.scaleDelay.inWholeNanoseconds)
+        } else if (ls.scale.value != 1f || ls.scale.active) {
+            ls.scale.animateTo(1f, fadeSpec, now)
+        }
+
+        if (plan.clip) ls.clip = cell
+        plan.strip?.let { applyStripTrack(ls, it, plan, fadeSpec, opts, now) }
+    }
+
+    private fun applyEnterPlan(
+        ls: LiveSegment,
+        plan: MotionTrackPlan,
+        target: Offset,
+        moveSpec: FloatAnimationSpec,
+        fadeSpec: FloatAnimationSpec,
+        opts: MorphOptions,
+        now: Long,
+    ) {
+        if (plan.hasOffsetX) {
+            val spec = resolveChannelSpec(plan.offsetXEase, plan.offsetXDuration, moveSpec, opts, 0.5f)
+            ls.x.animateTo(target.x, spec, now, plan.offsetXDelay.inWholeNanoseconds)
+        }
+        if (plan.hasOffsetY) {
+            val spec = resolveChannelSpec(plan.offsetYEase, plan.offsetYDuration, moveSpec, opts, 0.5f)
+            ls.y.animateTo(target.y, spec, now, plan.offsetYDelay.inWholeNanoseconds)
+        }
+        if (plan.hasAlpha) {
+            val spec = resolveChannelSpec(plan.alphaEase, plan.alphaDuration, fadeSpec, opts, 0.001f)
+            ls.alpha.animateTo(1f, spec, now, plan.alphaDelay.inWholeNanoseconds)
+        }
+        if (plan.hasScale) {
+            val spec = resolveChannelSpec(plan.scaleEase, plan.scaleDuration, fadeSpec, opts, 0.001f)
+            ls.scale.animateTo(1f, spec, now, plan.scaleDelay.inWholeNanoseconds)
+        }
+        plan.strip?.let { applyStripTrack(ls, it, plan, fadeSpec, opts, now) }
+    }
+
+    private fun applyExitPlan(
+        ls: LiveSegment,
+        plan: MotionTrackPlan,
+        moveSpec: FloatAnimationSpec,
+        fadeSpec: FloatAnimationSpec,
+        opts: MorphOptions,
+        now: Long,
+    ) {
+        if (plan.clip) ls.clip = ls.cell
+        if (plan.hasOffsetX) {
+            val spec = resolveChannelSpec(plan.offsetXEase, plan.offsetXDuration, moveSpec, opts, 0.5f)
+            ls.x.animateTo(ls.x.value + plan.offsetX, spec, now, plan.offsetXDelay.inWholeNanoseconds)
+        }
+        if (plan.hasOffsetY) {
+            val spec = resolveChannelSpec(plan.offsetYEase, plan.offsetYDuration, moveSpec, opts, 0.5f)
+            ls.y.animateTo(ls.y.value + plan.offsetY, spec, now, plan.offsetYDelay.inWholeNanoseconds)
+        }
+        if (plan.hasAlpha) {
+            val spec = resolveChannelSpec(plan.alphaEase, plan.alphaDuration, fadeSpec, opts, 0.001f)
+            ls.alpha.animateTo(plan.alpha, spec, now, plan.alphaDelay.inWholeNanoseconds)
+        }
+        if (plan.hasScale) {
+            val spec = resolveChannelSpec(plan.scaleEase, plan.scaleDuration, fadeSpec, opts, 0.001f)
+            ls.scale.animateTo(plan.scale, spec, now, plan.scaleDelay.inWholeNanoseconds)
+        }
+    }
+
+    private fun applyStripTrack(
+        ls: LiveSegment,
+        stripTrack: StripTrack,
+        plan: MotionTrackPlan,
+        fadeSpec: FloatAnimationSpec,
+        opts: MorphOptions,
+        now: Long,
+    ) {
+        val layouts = materializeStrip(stripTrack.glyphs)
+        ls.stripRoll = stripTrack.direction
+        ls.strip = layouts
+        ls.stripProgress.snapTo(stripTrack.fromProgress, stripTrack.initialVelocity)
+        val spec = resolveChannelSpec(plan.stripEase, plan.stripDuration, fadeSpec, opts, 0.001f)
+        ls.stripProgress.animateTo((layouts.size - 1).toFloat(), spec, now, plan.stripDelay.inWholeNanoseconds)
     }
 
     private fun finishGeneration(cancelled: Boolean, immediate: Boolean = false) {
@@ -867,22 +1028,15 @@ public class TextMorphState internal constructor(
         return measured
     }
 
-    /** Layouts for every digit from [from] to [to] moving in [roll] direction (wrapping 9 -> 0), same script as [to]. */
-    private fun digitStrip(from: String, to: String, roll: Int): List<TextLayoutResult> {
-        val a = Character.getNumericValue(from[0]).coerceIn(0, 9)
-        val b = Character.getNumericValue(to[0]).coerceIn(0, 9)
-        val zero = to[0] - b
-        val steps = if (roll > 0) (b - a + 10) % 10 else (a - b + 10) % 10
-        val out = ArrayList<TextLayoutResult>(steps + 1)
-        for (k in 0..steps) {
-            val d = if (roll > 0) (a + k) % 10 else (a - k + 10) % 10
-            val ch = (zero + d).toString()
-            out.add(cachedSegmentLayout(ch, if (useBidiSelectionBounds) LayoutDirection.Ltr else lastKey?.direction ?: LayoutDirection.Ltr))
+    /** Measures each glyph in a [StripTrack] through the segment layout cache. */
+    private fun materializeStrip(glyphs: List<String>): List<TextLayoutResult> {
+        val dir = if (useBidiSelectionBounds) LayoutDirection.Ltr else lastKey?.direction ?: LayoutDirection.Ltr
+        val out = ArrayList<TextLayoutResult>(glyphs.size)
+        for (i in glyphs.indices) {
+            out.add(cachedSegmentLayout(glyphs[i], dir))
         }
         return out
     }
-
-    private fun rollKey(group: Int, place: Int): Long = (group.toLong() shl 32) or (place.toLong() and 0xFFFFFFFFL)
 
     // endregion
 }

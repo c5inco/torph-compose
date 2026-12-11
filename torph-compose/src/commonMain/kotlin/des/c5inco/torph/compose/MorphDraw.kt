@@ -75,8 +75,15 @@ internal fun TextMorphState.drawLiveSegments(scope: DrawScope) = with(scope) {
             val h = ls.cell.height
             val padY = h * clipSpec.overflow
             val softClip = ls.softClip(x - ls.width * 0.5f, y - padY, x + ls.width * 1.5f, y + h + padY, padY + h * clipSpec.inset)
+            val sc = ls.scale.value
             drawWithSoftClip(softClip) {
-                drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha)
+                if (sc == 1f) {
+                    drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha)
+                } else {
+                    scale(sc, sc, pivot = Offset(x + ls.width / 2f, y + ls.height / 2f)) {
+                        drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha)
+                    }
+                }
             }
         } else {
             val clip = ls.clip

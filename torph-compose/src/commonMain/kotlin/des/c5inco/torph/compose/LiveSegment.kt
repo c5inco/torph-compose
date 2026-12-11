@@ -38,6 +38,7 @@ internal class LiveSegment(
     var stripRoll: Int = 0
     val width: Float get() = paragraphSlice?.bounds?.width ?: layout.size.width.toFloat()
     val height: Float get() = paragraphSlice?.bounds?.height ?: layout.size.height.toFloat()
+    val isActive: Boolean get() = x.active || y.active || alpha.active || scale.active || stripProgress.active
 
     fun tick(now: Long): Boolean {
         var active = x.tick(now)

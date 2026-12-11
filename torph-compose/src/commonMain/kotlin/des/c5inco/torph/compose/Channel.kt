@@ -23,17 +23,18 @@ internal class Channel(initial: Float) {
     private var from = initial
     private var v0 = 0f
     private var start = UNSET
+    private var delay = 0L
     private var duration = 0L
     private var spec: FloatAnimationSpec? = null
     /** Velocity handed over by [snapTo] for the next [animateTo] to start with. */
     private var carried = 0f
 
     fun snapTo(v: Float, velocity: Float = 0f) {
-        value = v; target = v; active = false; v0 = 0f; carried = velocity
+        value = v; target = v; active = false; v0 = 0f; delay = 0L; carried = velocity
     }
 
     /** Retarget to [t]. [now] is the last frame time, or [UNSET] when no frame loop is running. */
-    fun animateTo(t: Float, s: FloatAnimationSpec, now: Long) {
+    fun animateTo(t: Float, s: FloatAnimationSpec, now: Long, delayNanos: Long = 0L) {
         val vel = if (active) velocityAt(now) else carried
         carried = 0f
         from = value
@@ -41,16 +42,19 @@ internal class Channel(initial: Float) {
         target = t
         spec = s
         start = now
-        if (from == target && vel == 0f) { active = false; return }
+        delay = delayNanos.coerceAtLeast(0L)
+        if (from == target && vel == 0f) { active = false; delay = 0L; return }
         duration = s.getDurationNanos(from, target, v0)
-        active = duration > 0L
+        active = duration > 0L || delay > 0L
         if (!active) value = target
     }
 
     fun velocityAt(now: Long): Float {
         val s = spec
         if (!active || s == null || start == UNSET || now == UNSET) return 0f
-        return s.getVelocityFromNanos((now - start).coerceIn(0L, duration), from, target, v0)
+        val elapsed = now - start - delay
+        if (elapsed < 0L) return 0f
+        return s.getVelocityFromNanos(elapsed.coerceIn(0L, duration), from, target, v0)
     }
 
     /** Advance to [now]; returns true while still moving. */
@@ -58,12 +62,14 @@ internal class Channel(initial: Float) {
         if (!active) return false
         val s = spec ?: run { snapTo(target); return false }
         if (start == UNSET) start = now
-        val t = now - start
-        if (t >= duration) {
+        val elapsed = now - start - delay
+        if (elapsed < 0L) {
+            value = from
+        } else if (elapsed >= duration) {
             value = target
             active = false
         } else {
-            value = s.getValueFromNanos(t, from, target, v0)
+            value = s.getValueFromNanos(elapsed, from, target, v0)
         }
         return active
     }
