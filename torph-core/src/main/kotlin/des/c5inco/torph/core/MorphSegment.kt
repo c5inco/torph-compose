@@ -68,15 +68,20 @@ public data class MorphDiffResult(
     /**
      * Joined text of [segments]. Every [MorphSegment.index] and [MorphSegment.end] in [segments]
      * is an offset into this string (which may differ from the input text after a transforming
-     * [MorphCutter.whole] cut).
+     * [MorphCutter.whole] cut). Computed once on first read.
      */
-    public val text: String
-        get() = buildString {
+    public val text: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        buildString {
             for (seg in segments) append(seg.text)
         }
+    }
 
-    /** True when nothing entered, exited, split, changed text, or changed character offset. */
-    public val isEmpty: Boolean
-        get() = enter.isEmpty() && exit.isEmpty() && splits.isEmpty() &&
+    /**
+     * True when nothing entered, exited, split, changed text, or changed character offset.
+     * Computed once on first read.
+     */
+    public val isEmpty: Boolean by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        enter.isEmpty() && exit.isEmpty() && splits.isEmpty() &&
             persist.all { it.was == null && it.old.index == it.new.index }
+    }
 }

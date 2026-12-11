@@ -113,10 +113,20 @@ internal fun segmentNumberInternal(
         i += len
     }
 
+    val alloc = IdAllocator()
+    if (previous != null) {
+        for (seg in previous) alloc.reserve(seg.id)
+    }
+
+    fun takeFreshId(): String {
+        val raw = mintId().ifEmpty { mintNumberId() }
+        return alloc.take(raw)
+    }
+
     if (previous.isNullOrEmpty()) {
         return List(chars.size) { k ->
             val ch = chars[k]
-            MorphSegment(id = mintId(), text = ch, index = offsets[k], kind = classifyNumberKind(ch))
+            MorphSegment(id = takeFreshId(), text = ch, index = offsets[k], kind = classifyNumberKind(ch))
         }
     }
 
@@ -127,24 +137,13 @@ internal fun segmentNumberInternal(
         placeMatch(oldChars, chars, decimalChar, budget)
     }
 
-    val usedIds = HashSet<String>(chars.size * 2)
-    for (oldIdx in matches) {
-        if (oldIdx >= 0) usedIds.add(previous[oldIdx].id)
-    }
-
     val result = ArrayList<MorphSegment>(chars.size)
     for (k in chars.indices) {
         val ch = chars[k]
         val kind = classifyNumberKind(ch)
         val oldIdx = matches[k]
-        if (oldIdx >= 0) {
-            result.add(MorphSegment(id = previous[oldIdx].id, text = ch, index = offsets[k], kind = kind))
-        } else {
-            var id = mintId()
-            while (id in usedIds) id = mintId()
-            usedIds.add(id)
-            result.add(MorphSegment(id = id, text = ch, index = offsets[k], kind = kind))
-        }
+        val id = if (oldIdx >= 0) previous[oldIdx].id else takeFreshId()
+        result.add(MorphSegment(id = id, text = ch, index = offsets[k], kind = kind))
     }
     return result
 }

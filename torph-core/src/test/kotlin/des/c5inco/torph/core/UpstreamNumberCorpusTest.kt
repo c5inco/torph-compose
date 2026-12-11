@@ -271,6 +271,44 @@ class UpstreamNumberCorpusTest {
     }
 
     @Test
+    fun `upstream number corpus transitions align identically through diffMorph on MorphSegmenter and SimpleSegmenter`() {
+        val en = Locale.US
+        val de = Locale.GERMANY
+        val pairs = listOf(
+            Triple("100", "101", en),
+            Triple("99", "199", en),
+            Triple("1,234", "1,834", en),
+            Triple("999,999", "1,000,000", en),
+            Triple("12,345", "1,234", en),
+            Triple("$1,234.50", "$9,876.50", en),
+            Triple("9,999", "10,000", en),
+            Triple("1.234,50", "1.284,50", de),
+            Triple("1111", "111", en),
+        )
+        for (segmenter in listOf<Segmenter>(MorphSegmenter, SimpleSegmenter)) {
+            for ((from, to, locale) in pairs) {
+                val decimal = decimalSeparator(locale)
+                val directBefore = segmentNumber(from, decimalChar = decimal)
+                val directAfter = segmentNumber(to, directBefore, decimalChar = decimal)
+                val directPos = directBefore.withIndex().associate { (i, s) -> s.id to i }
+                val expectedAlignment = directAfter.map { directPos[it.id] }
+
+                val morphBefore = segmentMorph(from, locale, segmenter)
+                val morphAfter = diffMorph(morphBefore, to, locale, segmenter)
+                val morphPos = morphBefore.withIndex().associate { (i, s) -> s.id to i }
+                val actualAlignment = morphAfter.segments.map { morphPos[it.id] }
+
+                assertEquals(
+                    expectedAlignment,
+                    actualAlignment,
+                    "[$segmenter] diffMorph alignment for \"$from\" -> \"$to\" ($locale)",
+                )
+                assertEquals(to, morphAfter.text)
+            }
+        }
+    }
+
+    @Test
     fun `decimalSeparator reads locale and falls back to dot for invalid tag`() {
         assertEquals(".", decimalSeparator(Locale.forLanguageTag("en")))
         assertEquals(".", decimalSeparator(Locale.US))

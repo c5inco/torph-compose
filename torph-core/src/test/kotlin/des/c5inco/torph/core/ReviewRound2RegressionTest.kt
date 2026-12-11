@@ -268,13 +268,17 @@ class ReviewRound2RegressionTest {
     // ── Deterministic cell-budget & probe-count bounds ──
 
     @Test
-    fun `many 950-digit numbers share the update cell budget with NumbersCutter`() {
-        val oldText = (0 until 50).joinToString(" ") { i -> "1" + "2".repeat(948) + "${i % 10}" }
-        val newText = (0 until 50).joinToString(" ") { i -> "9" + "3".repeat(948) + "${(i + 1) % 10}" }
+    fun `many 950-to-951-digit numbers share the update cell budget with NumbersCutter`() {
+        val oldText = (0 until 20).joinToString(" ") { i -> "1" + "2".repeat(948) + "${i % 10}" }
+        val newText = (0 until 20).joinToString(" ") { i -> "9" + "3".repeat(949) + "${(i + 1) % 10}" }
         val old = segmentMorph(oldText, en)
         val metrics = diffMorphWithMetrics(old, newText, en)
         assertEquals(newText, metrics.result.text)
         assertEquals(metrics.result.segments.size, metrics.result.segments.map { it.id }.toSet().size)
+        assertTrue(
+            metrics.lcsCellsUsed > 500_000L,
+            "unequal-length numbers must genuinely enter numeric LCS, used only ${metrics.lcsCellsUsed}",
+        )
         assertTrue(
             metrics.lcsCellsUsed <= MAX_LCS_CELLS,
             "NumbersCutter + word LCS must share MAX_LCS_CELLS=$MAX_LCS_CELLS, used ${metrics.lcsCellsUsed}",

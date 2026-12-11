@@ -19,8 +19,10 @@ public class WholeContext(
     private val idAllocator: (String?) -> String,
 ) {
     /**
-     * Allocates a plugin-namespaced segment id: derived from [base] when provided, or a fresh
-     * monotonically unique id when [base] is `null`.
+     * Allocates a unique plugin-namespaced segment id that avoids every id in [previous].
+     *
+     * Identity across updates comes from reusing ids from [previous] directly; this helper only
+     * mints fresh unique ids.
      */
     public fun id(base: String? = null): String = idAllocator(base)
 }
@@ -61,6 +63,10 @@ public class SegmentContext internal constructor(
      * Allocates a plugin-namespaced segment id: derived from [base] when provided, or a fresh
      * monotonically unique id when [base] is `null`. Derived and minted ids live in disjoint
      * namespaces, and a minted `id()` never returns an old segment's id.
+     *
+     * Identity across updates comes from reusing ids in [previous] (or [split]); when [base] is
+     * provided on a paired word, this helper prefers an unused id in [previous] matching [base]
+     * before minting a new suffixed id.
      */
     public fun id(base: String? = null): String = idAllocator(base)
 }
@@ -126,10 +132,15 @@ public interface MorphCutter {
      * Cuts the entire [value] in place of the word-first diff. Return `null` to defer to the
      * next plugin or the word-first diff.
      *
-     * Returned segments must have non-empty, distinct ids; otherwise the result is treated as
-     * `null`. A whole cut may draw text that differs from [value] — [MorphSegment.index] is then
-     * stamped sequentially as an offset into the joined segment texts, which is the string the
-     * engine measures.
+     * A whole cut may draw text that differs from [value]; [MorphSegment.index] is stamped
+     * sequentially as an offset into [MorphDiffResult.text], which is the string the engine lays
+     * out. The caller should skip diffing when the raw input value is unchanged. Identity across
+     * updates comes from reusing ids from [WholeContext.previous]; [WholeContext.id] only produces
+     * fresh unique ids.
+     *
+     * Returned segments must have non-empty text, non-empty distinct ids, boundaries on grapheme
+     * clusters of their joined text, and a non-empty list when [value] is non-empty; otherwise the
+     * result is treated as `null`.
      */
     public fun whole(value: String, context: WholeContext): List<MorphSegment>? = null
 

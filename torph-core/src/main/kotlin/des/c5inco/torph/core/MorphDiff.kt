@@ -100,8 +100,17 @@ public object MorphSegmenter : Segmenter {
         }
         if (firstCp == '\n'.code || isControl(firstCp)) return i
 
+        // GB9b: Prepend characters stay attached to the following non-control base.
+        var baseCp = firstCp
+        while (isPrepend(baseCp) && i < text.length) {
+            val next = text.codePointAt(i)
+            if (next == '\r'.code || next == '\n'.code || isControl(next)) return i
+            i += Character.charCount(next)
+            baseCp = next
+        }
+
         // GB6 / GB7 / GB8: Hangul jamo syllable composition (L, V, T, LV, LVT).
-        var hangul = hangulClass(firstCp)
+        var hangul = hangulClass(baseCp)
         if (hangul != HANGUL_NONE) {
             while (i < text.length) {
                 val next = text.codePointAt(i)
@@ -119,28 +128,40 @@ public object MorphSegmenter : Segmenter {
         }
 
         // GB12 / GB13: pair consecutive Regional Indicators.
-        if (firstCp in 0x1F1E6..0x1F1FF && i < text.length) {
+        if (baseCp in 0x1F1E6..0x1F1FF && i < text.length) {
             val next = text.codePointAt(i)
             if (next in 0x1F1E6..0x1F1FF) i += Character.charCount(next)
         }
 
-        // GB9 / GB9a / GB11: Extend, SpacingMark, tag sequences, ZWNJ, and ZWJ × Extended_Pictographic.
+        // GB9 / GB9a / GB11: Extend, SpacingMark, tag sequences, ZWNJ, and Extended_Pictographic Extend* ZWJ × Extended_Pictographic.
+        var pictographChain = isExtendedPictographic(baseCp)
         while (i < text.length) {
             val cp = text.codePointAt(i)
             if (!isGraphemeExtend(cp)) break
             i += Character.charCount(cp)
-            if (cp == 0x200D && i < text.length) {
-                val after = text.codePointAt(i)
-                if (isExtendedPictographic(after)) {
-                    i += Character.charCount(after)
+            if (cp == 0x200D) {
+                if (pictographChain && i < text.length) {
+                    val after = text.codePointAt(i)
+                    if (isExtendedPictographic(after)) {
+                        i += Character.charCount(after)
+                        continue
+                    }
                 }
+                pictographChain = false
             }
         }
         return i
     }
 
+    private fun isPrepend(cp: Int): Boolean =
+        cp in 0x0600..0x0605 || cp == 0x06DD || cp == 0x070F ||
+            cp in 0x0890..0x0891 || cp == 0x08E2 ||
+            cp == 0x110BD || cp == 0x110CD ||
+            cp in 0x111C2..0x111C3 || cp == 0x1193F || cp == 0x11941 ||
+            cp == 0x11A3A || cp in 0x11A84..0x11A89 || cp == 0x11D46 || cp == 0x11F02
+
     private fun isControl(cp: Int): Boolean {
-        if (cp == 0x200C || cp == 0x200D) return false
+        if (cp == 0x200C || cp == 0x200D || isPrepend(cp)) return false
         val type = Character.getType(cp)
         return type == Character.CONTROL.toInt() ||
             type == Character.LINE_SEPARATOR.toInt() ||
@@ -156,6 +177,7 @@ public object MorphSegmenter : Segmenter {
             cp in 0xE0100..0xE01EF ||
             cp in 0x1F3FB..0x1F3FF ||
             cp in 0xE0020..0xE007F ||
+            cp == 0xFF9E || cp == 0xFF9F ||
             cp == 0x200C ||
             cp == 0x200D
     }
@@ -172,8 +194,7 @@ public object MorphSegmenter : Segmenter {
             cp in 0x2194..0x21AA ||
             cp == 0x2934 || cp == 0x2935 ||
             cp == 0x3030 || cp == 0x303D ||
-            cp == 0x3297 || cp == 0x3299 ||
-            Character.getType(cp) == Character.OTHER_SYMBOL.toInt()
+            cp == 0x3297 || cp == 0x3299
     }
 
     private fun hangulClass(cp: Int): Int = when {
@@ -192,6 +213,7 @@ public object MorphSegmenter : Segmenter {
                 type == Character.COMBINING_SPACING_MARK.toInt() ||
                 type == Character.ENCLOSING_MARK.toInt() ||
                 cp == 0x200C || cp == 0x200D ||
+                cp == 0x0640 || cp == 0x180A || cp == 0x180E ||
                 cp == '\''.code || cp == 0x2019 -> 0
             Character.isWhitespace(cp) || cp == 0x00A0 -> 1
             else -> 2
@@ -212,7 +234,9 @@ private fun isMarkType(type: Int): Boolean =
         type == Character.ENCLOSING_MARK.toInt()
 
 private fun isWordExtender(cp: Int): Boolean =
-    isMarkType(Character.getType(cp)) || cp == 0x200C || cp == 0x200D
+    isMarkType(Character.getType(cp)) ||
+        cp == 0x200C || cp == 0x200D ||
+        cp == 0x0640 || cp == 0x180A || cp == 0x180E
 
 private fun isSpacingOrEnclosingBreakChar(cp: Int): Boolean {
     val type = Character.getType(cp)
@@ -221,11 +245,12 @@ private fun isSpacingOrEnclosingBreakChar(cp: Int): Boolean {
         cp == 0x200C || cp == 0x200D
 }
 
-/** True when any letter or combining mark in [text]`[start, end)` belongs to a script needing contextual shaping. */
+/** True when any letter, combining mark, or cursive extender in [text]`[start, end)` belongs to a script needing contextual shaping. */
 private fun containsComplexScript(text: String, start: Int = 0, end: Int = text.length): Boolean {
     var i = start
     while (i < end) {
         val cp = text.codePointAt(i)
+        if (cp == 0x0640 || cp == 0x180A || cp == 0x180E) return true
         val type = Character.getType(cp)
         if (Character.isLetter(cp) || isMarkType(type)) {
             val complex = try {
@@ -291,7 +316,11 @@ internal class IdAllocator {
         }
     }
 
-    /** Allocates into [staged] without mutating [used] or [nextSuffix] until [commitStagedSuffixes] is called. */
+    /**
+     * Allocates into [staged] without mutating [used] until commit. Prefers any unused id in
+     * [allowedOldIds] matching [base] or `$base~N` before consulting the fresh suffix cursor, and
+     * caches skips over permanently blocked (`used` / `held`) ids so declined cuts stay O(n).
+     */
     fun takeStaged(
         base: String,
         staged: MutableSet<String>,
@@ -299,18 +328,40 @@ internal class IdAllocator {
         held: Set<String>?,
         allowedOldIds: Set<String>?,
     ): String {
-        fun free(id: String): Boolean =
-            id !in used && id !in staged && (held == null || id !in held || (allowedOldIds != null && id in allowedOldIds))
+        if (!allowedOldIds.isNullOrEmpty()) {
+            if (base in allowedOldIds && base !in used && base !in staged) {
+                staged.add(base)
+                return base
+            }
+            val prefix = "$base~"
+            var bestSuffix = Int.MAX_VALUE
+            var bestId: String? = null
+            for (oldId in allowedOldIds) {
+                if (oldId in used || oldId in staged || !oldId.startsWith(prefix)) continue
+                val suffixStr = oldId.substring(prefix.length)
+                val suffix = suffixStr.toIntOrNull() ?: continue
+                if (suffix >= 1 && suffix < bestSuffix && suffixStr == suffix.toString()) {
+                    bestSuffix = suffix
+                    bestId = oldId
+                }
+            }
+            if (bestId != null) {
+                staged.add(bestId)
+                return bestId
+            }
+        }
 
-        if (free(base)) {
+        if (base !in used && base !in staged && (held == null || base !in held)) {
             staged.add(base)
             return base
         }
-        var i = stagedNextSuffix[base] ?: nextSuffix[base] ?: 1
+        var i = maxOf(stagedNextSuffix[base] ?: 1, nextSuffix[base] ?: 1)
         while (true) {
             suffixProbes++
             val candidate = "$base~$i"
-            if (free(candidate)) {
+            if (candidate in used || (held != null && candidate in held)) {
+                nextSuffix[base] = i + 1
+            } else if (candidate !in staged) {
                 staged.add(candidate)
                 stagedNextSuffix[base] = i + 1
                 return candidate
@@ -524,10 +575,27 @@ private fun stampOffsets(segments: List<MorphSegment>, startOffset: Int): List<M
     }
 }
 
-private fun validateWholeCut(cut: List<MorphSegment>): Boolean {
+private fun validateWholeCut(
+    value: String,
+    cut: List<MorphSegment>,
+    locale: Locale,
+    segmenter: Segmenter,
+): Boolean {
+    if (cut.isEmpty()) return value.isEmpty()
     val seen = HashSet<String>(cut.size * 2)
+    val joined = StringBuilder()
     for (seg in cut) {
         if (seg.id.isEmpty() || !seen.add(seg.id)) return false
+        if (seg.text.isEmpty()) return false
+        joined.append(seg.text)
+    }
+    if (cut.size <= 1) return true
+    val text = joined.toString()
+    val boundaryMask = graphemeBoundaryMask(text, segmenter.graphemes(text, locale))
+    var pos = 0
+    for (i in 0 until cut.size - 1) {
+        pos += cut[i].text.length
+        if (!boundaryMask[pos]) return false
     }
     return true
 }
@@ -580,6 +648,7 @@ private fun validateSegmentCut(
 private fun tryWhole(
     value: String,
     locale: Locale,
+    segmenter: Segmenter,
     previous: List<MorphSegment>,
     plugins: List<MorphCutter>,
 ): List<MorphSegment>? {
@@ -588,7 +657,7 @@ private fun tryWhole(
         val alloc = IdAllocator()
         for (seg in previous) alloc.reserve(seg.id)
         val cut = plugin.whole(value, WholeContext(locale, previous, pluginIds(plugin, alloc)))
-        if (cut != null && validateWholeCut(cut)) return stampOffsets(cut, 0)
+        if (cut != null && validateWholeCut(value, cut, locale, segmenter)) return stampOffsets(cut, 0)
     }
     return null
 }
@@ -868,7 +937,7 @@ public fun segmentMorph(
     segmenter: Segmenter = MorphSegmenter,
     plugins: List<MorphCutter> = listOf(NumbersCutter),
 ): List<MorphSegment> {
-    val wholeResult = tryWhole(text, locale, emptyList(), plugins)
+    val wholeResult = tryWhole(text, locale, segmenter, emptyList(), plugins)
     if (wholeResult != null) return wholeResult
     return segmentMorphWithoutWhole(text, locale, segmenter, plugins)
 }
@@ -1004,7 +1073,13 @@ internal data class DiffMetrics(
 /**
  * Matches [old] against [newText] using upstream torph 0.2's word-first diff and [plugins].
  *
+ * The caller should skip calling [diffMorph] when the raw input string is unchanged (which also
+ * avoids re-running transforming [MorphCutter.whole] cutters), and the engine should lay out
+ * [MorphDiffResult.text].
+ *
  * 1. If a plugin provides a valid non-null [MorphCutter.whole] cut, that result is diffed against [old].
+ *    Identity across `whole` updates comes from reusing ids in `previous`; `id(base)` only mints
+ *    fresh unique ids.
  * 2. When [newText] equals the joined text of [old], [old] is reused unchanged.
  * 3. An edit between single-word plain strings whose old segments follow default grapheme IDs takes
  *    the fast re-segmentation path.
@@ -1026,22 +1101,28 @@ public fun diffMorph(
 ): MorphDiffResult = diffMorphWithMetrics(old, newText, locale, segmenter, plugins, cursorIndex).result
 
 internal fun diffMorphWithMetrics(
-    old: List<MorphSegment>,
+    rawOld: List<MorphSegment>,
     newText: String,
     locale: Locale = Locale.getDefault(),
     segmenter: Segmenter = MorphSegmenter,
     plugins: List<MorphCutter> = listOf(NumbersCutter),
     cursorIndex: Int? = null,
+    declinedWords: Set<String>? = null,
+    sharedBudget: CellBudget? = null,
+    priorProbes: Long = 0L,
 ): DiffMetrics {
-    val cellBudget = CellBudget(MAX_LCS_CELLS)
+    val old = if (declinedWords == null) stampOffsets(rawOld, 0) else rawOld
+    val cellBudget = sharedBudget ?: CellBudget(MAX_LCS_CELLS)
     val alloc = IdAllocator()
 
     fun finish(result: MorphDiffResult): DiffMetrics =
-        DiffMetrics(result, cellBudget.cellsUsed, alloc.suffixProbes)
+        DiffMetrics(result, cellBudget.cellsUsed, priorProbes + alloc.suffixProbes)
 
-    val wholeResult = tryWhole(newText, locale, old, plugins)
-    if (wholeResult != null) {
-        return finish(buildDiffResult(old, wholeResult, emptyMap()))
+    if (declinedWords == null) {
+        val wholeResult = tryWhole(newText, locale, segmenter, old, plugins)
+        if (wholeResult != null) {
+            return finish(buildDiffResult(old, wholeResult, emptyMap()))
+        }
     }
 
     if (old.isEmpty()) {
@@ -1062,13 +1143,13 @@ internal fun diffMorphWithMetrics(
     }
 
     if (joinedTextEquals(old, newText)) {
-        return finish(buildDiffResult(old, stampOffsets(old, 0), emptyMap()))
+        return finish(buildDiffResult(old, old, emptyMap()))
     }
 
     val claimCtx = ClaimContext(locale)
     val claimCache = HashMap<String, MorphCutter?>()
     fun claimOf(word: String): MorphCutter? {
-        if (plugins.isEmpty()) return null
+        if (plugins.isEmpty() || (declinedWords != null && word in declinedWords)) return null
         if (claimCache.containsKey(word)) return claimCache[word]
         val found = plugins.firstOrNull { it.claim(word, claimCtx) }
         claimCache[word] = found
@@ -1093,7 +1174,7 @@ internal fun diffMorphWithMetrics(
     val newSplit = splitByGraphemeSeparators(newText, locale, segmenter)
 
     // Only consult plugin touches/claim for the single-word fast path once cheap checks pass.
-    val eligibleForFastPath = !oldHasSeparators && !newSplit.hasAnySeparator &&
+    val eligibleForFastPath = declinedWords == null && !oldHasSeparators && !newSplit.hasAnySeparator &&
         oldWords.size == 1 && oldWords[0].word != newText &&
         (oldWords[0].segments.size > 1 || oldWords[0].word.length <= 1 || containsComplexScript(oldWords[0].word)) &&
         matchesDefaultGraphemeIds(old)
@@ -1129,8 +1210,19 @@ internal fun diffMorphWithMetrics(
     val oldWordStrings = oldWords.map { it.word }
 
     if (oldWordStrings.size.toLong() * newWordStrings.size.toLong() > MAX_LCS_CELLS) {
-        // Past the word-LCS budget: regenerate without forbidding old IDs, then mint fresh IDs
-        // only for carried IDs whose old text differs or whose offset moved past maxShift.
+        // Past the word-LCS budget: carry exact unchanged separators and word groups (preserving
+        // renamed separator IDs and minted numeric/plugin boxes) and reconcile regenerated words.
+        val oldSepByOff = HashMap<Int, MorphSegment>()
+        val oldWordByOff = HashMap<Int, WordGroup>(oldWords.size * 2)
+        val oldById = HashMap<String, MorphSegment>(old.size * 2)
+        for (seg in old) {
+            oldById[seg.id] = seg
+            if (isSeparatorSegment(seg)) oldSepByOff[seg.index] = seg
+        }
+        for (wg in oldWords) {
+            if (wg.segments.isNotEmpty()) oldWordByOff[wg.segments[0].index] = wg
+        }
+
         val regenerated = segmentMorphWithoutWhole(
             text = newText,
             locale = locale,
@@ -1139,22 +1231,67 @@ internal fun diffMorphWithMetrics(
             cursorIndex = cursorIndex,
             cellBudget = cellBudget,
         )
-        val oldById = HashMap<String, MorphSegment>(old.size * 2)
-        for (seg in old) oldById[seg.id] = seg
-        for (seg in regenerated) {
-            val prev = oldById[seg.id]
-            if (prev == null || (prev.text == seg.text && abs(seg.index - prev.index) <= maxShift)) {
-                alloc.reserve(seg.id)
+        // Map regenerated segments by start offset so exact-offset word/separator matches reserve
+        // their IDs before any shifted or conflicting IDs are reconciled.
+        val exactWordSegs = HashMap<Int, List<MorphSegment>>()
+        val exactSepIds = HashMap<Int, String>()
+        var scanOff = 0
+        for (wi in newWordStrings.indices) {
+            for (sep in newSeparators[wi]) {
+                val prevSep = oldSepByOff[scanOff]
+                if (prevSep != null && prevSep.text == sep && !alloc.has(prevSep.id)) {
+                    alloc.reserve(prevSep.id)
+                    exactSepIds[scanOff] = prevSep.id
+                }
+                scanOff += sep.length
             }
+            val word = newWordStrings[wi]
+            val prevGroup = oldWordByOff[scanOff]
+            if (prevGroup != null && prevGroup.word == word && prevGroup.segments.all { !alloc.has(it.id) }) {
+                for (s in prevGroup.segments) alloc.reserve(s.id)
+                exactWordSegs[scanOff] = prevGroup.segments
+            }
+            scanOff += word.length
         }
-        val adjusted = List(regenerated.size) { i ->
-            val seg = regenerated[i]
-            val prev = oldById[seg.id]
-            if (prev != null && (prev.text != seg.text || abs(seg.index - prev.index) > maxShift)) {
-                seg.copy(id = alloc.take(seg.id, held))
-            } else {
-                seg
+        for (sep in trailingSeparators) {
+            val prevSep = oldSepByOff[scanOff]
+            if (prevSep != null && prevSep.text == sep && !alloc.has(prevSep.id)) {
+                alloc.reserve(prevSep.id)
+                exactSepIds[scanOff] = prevSep.id
             }
+            scanOff += sep.length
+        }
+
+        // Reserve non-colliding IDs from regenerated segments that won't be replaced by exact matches.
+        val adjusted = ArrayList<MorphSegment>(regenerated.size)
+        var ri = 0
+        while (ri < regenerated.size) {
+            val seg = regenerated[ri]
+            val exactWord = exactWordSegs[seg.index]
+            if (exactWord != null) {
+                val wordEnd = seg.index + exactWord.sumOf { it.text.length }
+                adjusted.addAll(exactWord)
+                while (ri < regenerated.size && regenerated[ri].index < wordEnd) ri++
+                continue
+            }
+            val exactSepId = exactSepIds[seg.index]
+            if (exactSepId != null && isSeparatorSegment(seg)) {
+                adjusted.add(seg.copy(id = exactSepId))
+                ri++
+                continue
+            }
+            val prev = oldById[seg.id]
+            val id = if (
+                !alloc.has(seg.id) &&
+                (prev == null || (prev.text == seg.text && abs(seg.index - prev.index) <= maxShift))
+            ) {
+                alloc.reserve(seg.id)
+                seg.id
+            } else {
+                alloc.take(seg.id, held)
+            }
+            adjusted.add(if (seg.id == id) seg else seg.copy(id = id))
+            ri++
         }
         return finish(buildDiffResult(old, adjusted, emptyMap()))
     }
@@ -1180,19 +1317,20 @@ internal fun diffMorphWithMetrics(
     p = 0
     for (i in newWordStrings.indices) if (!newMatched[i]) newUnmatched[p++] = i
 
-    // Exact-match reordered words that LCS could not capture (order-preserving).
+    // Exact-match reordered words that LCS could not capture (FIFO order-preserving, O(m + n)).
+    val oldUnmatchedByToken = HashMap<WordToken, ArrayDeque<Int>>(oldUnmatched.size * 2)
+    for (oi in oldUnmatched) {
+        oldUnmatchedByToken.getOrPut(oldTokens[oi]) { ArrayDeque() }.addLast(oi)
+    }
     val exactUsed = BooleanArray(oldWordStrings.size)
     var exactCount = 0
     for (ni in newUnmatched) {
-        val nt = newTokens[ni]
-        for (oi in oldUnmatched) {
-            if (exactUsed[oi]) continue
-            if (nt == oldTokens[oi]) {
-                newToOldWord[ni] = oi
-                exactUsed[oi] = true
-                exactCount++
-                break
-            }
+        val queue = oldUnmatchedByToken[newTokens[ni]] ?: continue
+        if (queue.isNotEmpty()) {
+            val oi = queue.removeFirst()
+            newToOldWord[ni] = oi
+            exactUsed[oi] = true
+            exactCount++
         }
     }
     if (exactCount > 0) {
@@ -1329,9 +1467,10 @@ internal fun diffMorphWithMetrics(
         }
     }
 
-    val freshLetters = letters || !newSplit.hasAnySeparator
+    val freshLetters = letters || !newSplit.hasSpaceOrLineBreak
     val segments = ArrayList<MorphSegment>(newText.length.coerceAtLeast(16))
     var charOffset = 0
+    var newlyDeclined: HashSet<String>? = null
 
     fun pushSeparators(seps: List<String>) {
         for (sep in seps) {
@@ -1455,23 +1594,25 @@ internal fun diffMorphWithMetrics(
                     for (s in cutResult) alloc.reserve(s.id)
                     segments.addAll(stampOffsets(cutResult, charOffset))
                 } else {
-                    // Declined or invalid plugin cut: discard staged splits and re-check default
-                    // pairing eligibility (reuse on exact match, morph only when default similarity
-                    // passes MIN_SIMILARITY and neither word needs contextual shaping, else fresh).
-                    when {
-                        oldGroup.word == newWord -> emitReuse(plan.oi)
-                        !oldComplex[plan.oi] && !newComplex[ni] &&
-                            defaultSimilarity(plan.oi, ni) > MIN_SIMILARITY -> emitMorph(plan.oi, newWord)
-                        else -> emitFreshTextWord(
-                            newWord,
-                            charOffset,
-                            freshLetters,
-                            locale,
-                            segmenter,
-                            alloc,
-                            held,
-                            segments,
-                        )
+                    if (declinedWords == null) {
+                        (newlyDeclined ?: HashSet<String>().also { newlyDeclined = it }).add(newWord)
+                    } else {
+                        // Safety fallback on retry pass: respect same-gap + default eligibility.
+                        when {
+                            oldGroup.word == newWord -> emitReuse(plan.oi)
+                            oldGaps[plan.oi] == newGaps[ni] && !oldComplex[plan.oi] && !newComplex[ni] &&
+                                defaultSimilarity(plan.oi, ni) > MIN_SIMILARITY -> emitMorph(plan.oi, newWord)
+                            else -> emitFreshTextWord(
+                                newWord,
+                                charOffset,
+                                freshLetters,
+                                locale,
+                                segmenter,
+                                alloc,
+                                held,
+                                segments,
+                            )
+                        }
                     }
                 }
             }
@@ -1497,6 +1638,9 @@ internal fun diffMorphWithMetrics(
                         for (s in cutResult) alloc.reserve(s.id)
                         cutResult
                     } else {
+                        if (declinedWords == null) {
+                            (newlyDeclined ?: HashSet<String>().also { newlyDeclined = it }).add(newWord)
+                        }
                         null
                     }
                 } else {
@@ -1504,13 +1648,27 @@ internal fun diffMorphWithMetrics(
                 }
                 if (accepted != null) {
                     segments.addAll(stampOffsets(accepted, charOffset))
-                } else {
+                } else if (newlyDeclined == null) {
                     emitFreshTextWord(newWord, charOffset, freshLetters, locale, segmenter, alloc, held, segments)
                 }
             }
         }
 
         charOffset += newWord.length
+    }
+
+    if (newlyDeclined != null) {
+        return diffMorphWithMetrics(
+            rawOld = old,
+            newText = newText,
+            locale = locale,
+            segmenter = segmenter,
+            plugins = plugins,
+            cursorIndex = cursorIndex,
+            declinedWords = newlyDeclined,
+            sharedBudget = cellBudget,
+            priorProbes = priorProbes + alloc.suffixProbes,
+        )
     }
 
     pushSeparators(trailingSeparators)

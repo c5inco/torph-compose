@@ -13,6 +13,7 @@ import kotlin.test.assertTrue
  */
 class UpstreamCorpusTest {
     private val en: Locale = Locale.ENGLISH
+    private var activeSegmenter: Segmenter = MorphSegmenter
 
     private data class Result(val pass: Boolean, val detail: String)
 
@@ -23,10 +24,10 @@ class UpstreamCorpusTest {
     )
 
     private fun seg(value: String): List<MorphSegment> =
-        segmentMorph(value, en, SimpleSegmenter)
+        segmentMorph(value, en, activeSegmenter)
 
     private fun diff(old: List<MorphSegment>, to: String): MorphDiffResult =
-        diffMorph(old, to, en, SimpleSegmenter)
+        diffMorph(old, to, en, activeSegmenter)
 
     private fun segOf(segments: List<MorphSegment>, value: String): MorphSegment? =
         segments.find { it.text == value }
@@ -688,28 +689,34 @@ class UpstreamCorpusTest {
     )
 
     @Test
-    fun `all 51 upstream text corpus cases pass`() {
+    fun `all 51 upstream text corpus cases pass on MorphSegmenter and SimpleSegmenter`() {
         assertEquals(51, cases.size)
-        for (c in cases) {
-            val result = c.verify()
-            assertTrue(result.pass, "[${c.label}] ${result.detail}")
+        for (segmenter in listOf<Segmenter>(MorphSegmenter, SimpleSegmenter)) {
+            activeSegmenter = segmenter
+            for (c in cases) {
+                val result = c.verify()
+                assertTrue(result.pass, "[$segmenter][${c.label}] ${result.detail}")
+            }
         }
     }
 
     @Test
     fun `every step in the corpus keeps text for every persisted plain-text ID and maintains offsets`() {
-        for (c in cases) {
-            for (i in 1 until c.values.size) {
-                val from = c.values[i - 1]
-                val to = c.values[i]
-                val result = verifyIdsKeepText(from, to)
-                assertTrue(result.pass, "[${c.label}: \"$from\" -> \"$to\"] ${result.detail}")
+        for (segmenter in listOf<Segmenter>(MorphSegmenter, SimpleSegmenter)) {
+            activeSegmenter = segmenter
+            for (c in cases) {
+                for (i in 1 until c.values.size) {
+                    val from = c.values[i - 1]
+                    val to = c.values[i]
+                    val result = verifyIdsKeepText(from, to)
+                    assertTrue(result.pass, "[$segmenter][${c.label}: \"$from\" -> \"$to\"] ${result.detail}")
 
-                val old = seg(from)
-                val d = diff(old, to)
-                assertEquals(to, d.segments.joinToString("") { it.text }, "[${c.label}] exact text reconstruction")
-                assertContiguousOffsets(d.segments, to, "${c.label}: \"$from\" -> \"$to\"")
-                assertEquals(d.segments.size, d.segments.map { it.id }.toSet().size, "[${c.label}] unique IDs")
+                    val old = seg(from)
+                    val d = diff(old, to)
+                    assertEquals(to, d.text, "[$segmenter][${c.label}] exact text reconstruction")
+                    assertContiguousOffsets(d.segments, to, "$segmenter / ${c.label}: \"$from\" -> \"$to\"")
+                    assertEquals(d.segments.size, d.segments.map { it.id }.toSet().size, "[$segmenter][${c.label}] unique IDs")
+                }
             }
         }
     }
