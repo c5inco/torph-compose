@@ -1,0 +1,129 @@
+package des.c5inco.torph.core
+
+import java.util.Locale
+
+/** Context passed to [MorphCutter.claim]. */
+public data class ClaimContext(
+    val locale: Locale,
+)
+
+/**
+ * Context passed to [MorphCutter.whole].
+ *
+ * @property locale Locale for boundary and formatting rules.
+ * @property previous The previous value's segments, or empty on initial segmentation.
+ */
+public class WholeContext(
+    public val locale: Locale,
+    public val previous: List<MorphSegment>,
+    private val idAllocator: (String?) -> String,
+) {
+    /**
+     * Allocates a plugin-namespaced segment id: derived from [base] when provided, or a fresh
+     * monotonically unique id when [base] is `null`.
+     */
+    public fun id(base: String? = null): String = idAllocator(base)
+}
+
+/**
+ * Context passed to [MorphCutter.segment].
+ *
+ * @property locale Locale for boundary and formatting rules.
+ * @property previous The paired old word's segments, or `null` when this word is fresh.
+ * @property cursor Caret offset within this word when the value holds a single claimed word, else `null`.
+ */
+public class SegmentContext(
+    public val locale: Locale,
+    public val previous: List<MorphSegment>? = null,
+    public val cursor: Int? = null,
+    private val splitter: () -> List<MorphSegment>,
+    private val idAllocator: (String?) -> String,
+) {
+    /**
+     * Splits [previous] into one segment per grapheme cluster and records those splits so the
+     * engine can break apart multi-character boxes before animating. Returns empty when [previous] is `null`.
+     */
+    public fun split(): List<MorphSegment> = splitter()
+
+    /**
+     * Allocates a plugin-namespaced segment id: derived from [base] when provided, or a fresh
+     * monotonically unique id when [base] is `null`.
+     */
+    public fun id(base: String? = null): String = idAllocator(base)
+}
+
+/** Context passed to [MorphCutter.tween]. */
+public data class TweenContext(
+    val durationMs: Long,
+)
+
+/** One intermediate value in a [MorphCutter.tween] sequence, scheduled at [atMs] from the change. */
+public data class TweenFrame(
+    val value: String,
+    val atMs: Long,
+)
+
+/**
+ * The pure-Kotlin cutting and matching half of a torph plugin.
+ *
+ * Controls how text is cut into [MorphSegment]s and how words and graphemes match across changes.
+ * Every hook is optional with a no-op default; plugins are consulted in list order.
+ */
+public interface MorphCutter {
+    /** Namespaces this plugin's generated ids and LCS tokens; must not contain U+0000. */
+    public val name: String
+
+    /**
+     * When true, plain text is cut per grapheme cluster rather than per word.
+     * Words in scripts requiring contextual shaping still stay whole.
+     */
+    public val letters: Boolean get() = false
+
+    /**
+     * Farthest distance, in characters, a word may move and stay the same word; beyond this it
+     * exits and arrives fresh. `null` imposes no limit.
+     */
+    public val maxShift: Int? get() = null
+
+    /**
+     * Optional folding function for character-level matching (for example `{ it.lowercase() }`
+     * for case-insensitive matching). Graphemes that fold to the same key keep their segment id.
+     */
+    public val fold: ((String) -> String)? get() = null
+
+    /**
+     * Fast-path gate: return `false` when [value] cannot hold any word this plugin claims,
+     * `true` when it might, or `null` to omit gating (falling back to checking [claim]).
+     */
+    public fun touches(value: String): Boolean? = null
+
+    /** Returns true when this plugin claims [word] for custom cutting via [segment]. */
+    public fun claim(word: String, context: ClaimContext): Boolean = false
+
+    /** Cuts a claimed [word] into segments. Return `null` to defer to default segmentation. */
+    public fun segment(word: String, context: SegmentContext): List<MorphSegment>? = null
+
+    /**
+     * Cuts the entire [value] in place of the word-first diff. Return `null` to defer to the
+     * next plugin or the word-first diff.
+     */
+    public fun whole(value: String, context: WholeContext): List<MorphSegment>? = null
+
+    /**
+     * LCS identity for a word this plugin claimed; words sharing a token pair positionally.
+     * Return `null` to use the word itself.
+     */
+    public fun token(word: String): String? = null
+
+    /**
+     * Custom similarity score in `0.0..1.0` between an unmatched old word [from] and new word [to],
+     * or `null` to defer to the next plugin or character similarity.
+     */
+    public fun affinity(from: String, to: String): Double? = null
+
+    /**
+     * Intermediate values to morph through between [from] and [to], or `null` to morph directly.
+     * The last frame should equal [to]. Played by the engine.
+     */
+    public fun tween(from: String, to: String, context: TweenContext): List<TweenFrame>? = null
+}
