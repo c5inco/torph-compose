@@ -815,7 +815,7 @@ internal class MotionPipeline {
         }
     }
 
-    /** Lets go of the last plugin list and its hook tables, once a state morphs without plugins. */
+    /** Lets go of the last plugin list, its hook tables and the morph's ease, once plugins are off. */
     fun releasePlugins() {
         if (activePluginsRef == null) return
         activePluginsRef = null
@@ -825,6 +825,8 @@ internal class MotionPipeline {
         decorateTables = emptyArray()
         kindOwnerIndices = emptyMap()
         pluginStates = emptyArray()
+        // A custom easing may hold on to plugin state too.
+        context.ease = MorphEase.Curve()
     }
 
     fun setSnapshotLookup(snapshotLookup: ((Long) -> SegmentSnapshot?)?) {

@@ -1,5 +1,6 @@
 package des.c5inco.torph.compose
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -12,6 +13,7 @@ import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import des.c5inco.torph.core.SegmentKind
 import des.c5inco.torph.plugins.classic
+import des.c5inco.torph.plugins.fade
 import des.c5inco.torph.plugins.inflate
 import des.c5inco.torph.plugins.scale
 import des.c5inco.torph.plugins.squash
@@ -213,17 +215,14 @@ class PluginEngineTest {
     @Test
     fun switchingPluginsOffLeavesADelayedTrackWaiting() {
         val late = morphPlugin("late") {
-            text { enter { from(alpha = 0f, rotation = 20f, delay = 300.milliseconds) } }
+            text { enter { from(alpha = 0f, offsetY = 10f, rotation = 20f, delay = 300.milliseconds) } }
         }
-        interruptPluginMorphWithDefault(late) { frame, word ->
+        interruptPluginMorphWithDefault(late) { frame, twin ->
             // The plugin morph started at frame 1, so its delay runs until about frame 19.
-            if (frame <= 16) {
-                assertEquals("frame $frame: 'world' still waits to fade in", 0f, word.alpha.value)
-                assertEquals("frame $frame: 'world' still waits to turn", 20f, word.motion!!.rotation.value)
-            }
-            if (frame >= 50) {
-                assertEquals("frame $frame alpha", 1f, word.alpha.value)
-                assertEquals("frame $frame rotation", 0f, word.motion!!.rotation.value)
+            if (frame == 12) {
+                assertEquals("'world' still waits to fade in", 0f, twin.alpha.value)
+                assertEquals("'world' still waits to turn", 20f, twin.motion!!.rotation.value)
+                assertEquals("'world' still waits to drop", 10f, twin.y.value - twin.y.target, 1e-3f)
             }
         }
     }
@@ -241,55 +240,94 @@ class PluginEngineTest {
                 }
             }
         }
-        interruptPluginMorphWithDefault(hold) { frame, word ->
-            // Linear over 400 ms from frame 1: alpha holds at 0 until about frame 21, then reaches 1.
-            if (frame <= 16) assertEquals("frame $frame: 'world' still holds", 0f, word.alpha.value)
-            if (frame >= 40) assertEquals("frame $frame alpha", 1f, word.alpha.value)
-        }
-    }
-
-    /**
-     * Morphs "Hello" to "Hello world" under [plugin], then three frames in turns plugins off and
-     * appends " again", so "world" stays where it is. [observe] sees "world" on each later frame.
-     */
-    private fun interruptPluginMorphWithDefault(plugin: MorphPlugin, observe: (frame: Int, word: LiveSegment) -> Unit) {
-        var text by mutableStateOf("Hello")
-        var plugins by mutableStateOf<List<MorphPlugin>?>(listOf(plugin))
-        lateinit var state: TextMorphState
-        rule.mainClock.autoAdvance = false
-        rule.setContent {
-            state = rememberTextMorphState()
-            TextMorph(
-                text = text,
-                state = state,
-                style = TextStyle(fontSize = fontSize),
-                duration = 400.milliseconds,
-                sizeMode = MorphSizeMode.Snap,
-                respectReducedMotion = false,
-                plugins = plugins,
-            )
-        }
-        rule.mainClock.advanceTimeByFrame()
-        text = "Hello world"
-        repeat(3) { rule.mainClock.advanceTimeByFrame() }
-        plugins = null
-        text = "Hello world again"
-        for (frame in 4..60) {
-            rule.mainClock.advanceTimeByFrame()
-            rule.runOnIdle {
-                val word = state.live.single { !it.exiting && it.segment.text.trim() == "world" }
-                assertFinite(word)
-                observe(frame, word)
-            }
+        interruptPluginMorphWithDefault(hold) { frame, twin ->
+            // Linear over 400 ms from frame 1: alpha holds at 0 until about frame 21.
+            if (frame == 16) assertEquals("'world' still holds", 0f, twin.alpha.value)
         }
     }
 
     @Test
-    fun aStandalonePluginReusingClassicDigitsContinuesAnInterruptedRoll() {
+    fun switchingPluginsOffLeavesALongTweenRunning() {
+        val slowTurn = morphPlugin("slow-turn") {
+            text { enter { from(rotation = 30f, duration = 1000.milliseconds) } }
+        }
+        interruptPluginMorphWithDefault(slowTurn) { frame, twin ->
+            // A restart over the morph's 400 ms from frame 4 would be at rest by about frame 30.
+            if (frame == 32) assertTrue("'world' still turns: ${twin.motion!!.rotation.value}", twin.motion!!.rotation.value > 0.05f)
+        }
+    }
+
+    /**
+     * Morphs "Hello" to "Hello world" under [plugin] in two states on one clock. Three frames in,
+     * one turns plugins off and appends " again", so its "world" stays where it is; the twin carries
+     * on undisturbed. On every later frame the interrupted "world" must match the twin's exactly,
+     * and [observe] checks the twin really was mid-track.
+     */
+    private fun interruptPluginMorphWithDefault(plugin: MorphPlugin, observe: (frame: Int, twin: LiveSegment) -> Unit) {
+        var text by mutableStateOf("Hello")
+        var plugins by mutableStateOf<List<MorphPlugin>?>(listOf(plugin))
+        var twinText by mutableStateOf("Hello")
+        lateinit var state: TextMorphState
+        lateinit var twin: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            Column {
+                state = rememberTextMorphState()
+                TextMorph(
+                    text = text, state = state, style = TextStyle(fontSize = fontSize), duration = 400.milliseconds,
+                    sizeMode = MorphSizeMode.Snap, respectReducedMotion = false, plugins = plugins,
+                )
+                twin = rememberTextMorphState()
+                TextMorph(
+                    text = twinText, state = twin, style = TextStyle(fontSize = fontSize), duration = 400.milliseconds,
+                    sizeMode = MorphSizeMode.Snap, respectReducedMotion = false, plugins = listOf(plugin),
+                )
+            }
+        }
+        rule.mainClock.advanceTimeByFrame()
+        text = "Hello world"
+        twinText = "Hello world"
+        repeat(3) { rule.mainClock.advanceTimeByFrame() }
+        plugins = null
+        text = "Hello world again"
+        for (frame in 4..90) {
+            rule.mainClock.advanceTimeByFrame()
+            rule.runOnIdle {
+                val word = state.live.single { !it.exiting && it.segment.text.trim() == "world" }
+                val other = twin.live.single { !it.exiting && it.segment.text.trim() == "world" }
+                assertFinite(word)
+                val m = word.motion
+                val n = other.motion
+                assertEquals("frame $frame x", other.x.value, word.x.value, 1e-3f)
+                assertEquals("frame $frame y", other.y.value, word.y.value, 1e-3f)
+                assertEquals("frame $frame alpha", other.alpha.value, word.alpha.value, 1e-4f)
+                assertEquals("frame $frame scale", other.scale.value, word.scale.value, 1e-4f)
+                assertEquals("frame $frame rotation", n?.rotation?.value ?: 0f, m?.rotation?.value ?: 0f, 1e-3f)
+                observe(frame, other)
+            }
+        }
+        rule.runOnIdle {
+            val word = state.live.single { !it.exiting && it.segment.text.trim() == "world" }
+            assertFalse("'world' comes to rest", word.x.active || word.y.active || word.alpha.active || (word.motion?.rotation?.active ?: false))
+            assertEquals(1f, word.alpha.value)
+        }
+    }
+
+    @Test
+    fun aStandalonePluginReusingClassicDigitsContinuesAnInterruptedRoll() = interruptRollUnder(extends = null)
+
+    @Test
+    fun aPluginExtendingFadeAndReusingClassicDigitsContinuesAnInterruptedRoll() = interruptRollUnder(extends = fade())
+
+    /**
+     * A plugin, on [extends] or alone, whose own prepare and digit hooks are classic()'s rolls 1 to 5,
+     * is interrupted with 9 mid-roll, and must continue from the digit on screen rather than from 5.
+     */
+    private fun interruptRollUnder(extends: MorphPlugin?) {
         val base = classic()
         val digitEnter = base.kinds.getValue(MorphKinds.DIGIT).enter!!
         val digitExit = base.kinds.getValue(MorphKinds.DIGIT).exit!!
-        val ownDigits = morphPlugin("own-digits") {
+        val ownDigits = morphPlugin("own-digits", extends = extends) {
             prepare { base.prepare(it) }
             kind(MorphKinds.DIGIT) {
                 enter { digitEnter(this) }

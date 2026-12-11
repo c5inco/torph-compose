@@ -201,6 +201,11 @@ public class TextMorphState internal constructor(
     private var morphLeaving = 0
     /** Plugins for tests, ahead of [MorphOptions.plugins] and the default look. */
     internal var pluginsOverride: List<MorphPlugin>? = null
+
+    /** Lets go of the last plugins' hooks once [options] turn plugins off, unless tests override them. */
+    internal fun releasePlugins() {
+        if (pluginsOverride == null) motionPipeline.releasePlugins()
+    }
     /** How far each staying segment's resting place moved in the morph being set up. */
     private val anchorDeltas = AnchorDeltas()
     /** One em of the text being morphed, in pixels, while a morph is set up. */
@@ -547,7 +552,6 @@ public class TextMorphState internal constructor(
         val plugins = pluginsOverride ?: opts.plugins
         try {
             if (plugins == null) {
-                motionPipeline.releasePlugins()
                 morphDefault(diff, full, map, moveSpec, fadeSpec, opts, now)
             } else {
                 val density = full.layoutInput.density

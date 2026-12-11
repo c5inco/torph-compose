@@ -454,7 +454,8 @@ public class MorphPluginBuilder internal constructor(
                 decorate = readingState(decorate, ownDecorate, StateHalf.Split),
                 prepareFn = { ctx -> SplitState(b.prepare(ctx), own(ctx)) },
                 pairedFn = { s -> b.pairedEntries(baseHalf(s)) },
-                snapshotsFn = { s -> b.needsSnapshots(baseHalf(s)) },
+                // Its own state may be a built-in plugin's, read by that plugin's hooks it calls.
+                snapshotsFn = AlwaysSnapshots,
             )
         }
         if (b != null) {
@@ -485,7 +486,7 @@ public class MorphPluginBuilder internal constructor(
             decorate = decorate.toMap(),
             prepareFn = own,
             pairedFn = null,
-            // Its own state may come from a built-in plugin whose hooks it calls and that reads snapshots.
+            // As above: its own state may be a built-in plugin's.
             snapshotsFn = if (own != null) AlwaysSnapshots else null,
         )
     }
@@ -581,8 +582,9 @@ private class BuiltMorphPlugin(
     private val prepareFn: ((MorphPrepareContext) -> Any?)?,
     private val pairedFn: ((Any?) -> Map<Long, Long>)?,
     /**
-     * The base's answer; null for a standalone plugin without its own prepare, which needs none, as
-     * public hooks cannot read snapshots except through a built-in plugin's hooks and state.
+     * Always true with its own prepare, whose state may be a built-in plugin's that the plugin's
+     * hooks hand to that plugin's; else the base's answer, or none without a base, as public hooks
+     * cannot read snapshots otherwise.
      */
     private val snapshotsFn: ((Any?) -> Boolean)?,
 ) : MorphPlugin {

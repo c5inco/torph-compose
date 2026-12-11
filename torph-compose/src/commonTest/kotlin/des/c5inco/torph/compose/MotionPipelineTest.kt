@@ -6,6 +6,7 @@ import des.c5inco.torph.core.DiffResult
 import des.c5inco.torph.core.Segment
 import des.c5inco.torph.core.SegmentKind
 import des.c5inco.torph.plugins.classic
+import des.c5inco.torph.plugins.fade
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -781,6 +782,17 @@ class MotionPipelineTest {
         assertTrue(pop.needsSnapshots(pop.prepare(context)))
         val counted = morphPlugin("counted", extends = classic()) { prepare { it.diff.enter.size } }
         assertTrue(counted.needsSnapshots(counted.prepare(context)))
+    }
+
+    @Test
+    fun builtPluginWithItsOwnPrepareAlwaysNeedsSnapshots() {
+        // Its state may be a built-in plugin's, read by that plugin's hooks, whatever its base says.
+        val diff = DiffResult(persist = emptyList(), enter = emptyList(), exit = emptyList(), segments = emptyList(), nextId = 0L)
+        val context = MorphPrepareContext("", "", diff, defaultDuration, linearEase)
+        val standalone = morphPlugin("own") { prepare { classic().prepare(it) } }
+        assertTrue(standalone.needsSnapshots(standalone.prepare(context)))
+        val onFade = morphPlugin("on-fade", extends = fade()) { prepare { classic().prepare(it) } }
+        assertTrue(onFade.needsSnapshots(onFade.prepare(context)))
     }
 
     @Test

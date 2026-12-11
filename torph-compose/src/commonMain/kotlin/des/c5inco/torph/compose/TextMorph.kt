@@ -94,7 +94,11 @@ public fun TextMorph(
     )
     // Written in composition, read in layout/draw only; no composition-time animation reads.
     if (state.style != resolvedStyle) state.style = resolvedStyle
-    if (state.options != options) state.options = options
+    if (state.options != options) {
+        state.options = options
+        // Switching plugins off lets go of them now, even with no text change or a snapped one.
+        if (plugins == null) state.releasePlugins()
+    }
     if (state.text != text) state.text = text
     SideEffect {
         state.onAnimationStart = onAnimationStart
