@@ -37,6 +37,18 @@ internal class Channel(initial: Float) {
         value = v; target = v; active = false; v0 = 0f; delay = 0L; inDelay = false; carried = velocity
     }
 
+    /**
+     * Moves the channel by [delta] into new coordinates. A channel still waiting out its delay
+     * keeps its pending animation; any other stops and carries its velocity to the next [animateTo].
+     */
+    fun rebase(delta: Float, now: Long) {
+        if (isDelayed) {
+            value += delta; from += delta; target += delta
+        } else {
+            snapTo(value + delta, velocityAt(now))
+        }
+    }
+
     /** Shifts [value] and [target] on an idle channel while preserving any carried velocity. */
     fun offsetBy(delta: Float) {
         value += delta

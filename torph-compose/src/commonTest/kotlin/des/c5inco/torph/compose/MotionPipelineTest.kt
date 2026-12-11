@@ -7,6 +7,7 @@ import des.c5inco.torph.core.Segment
 import des.c5inco.torph.core.SegmentKind
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
@@ -717,6 +718,56 @@ class MotionPipelineTest {
         assertEquals(1, second.prepareCalls)
         assertEquals(1, second.enterCalls)
         assertEquals(5, first.enterCalls, "stale equal plugin instance must not be dispatched")
+    }
+
+    @Test
+    fun stripCopiesGlyphsSoAReusedScratchListCannotChangeIt() {
+        val scratch = ArrayList<String>()
+        val plugin = morphPlugin("scratch-strip") {
+            text {
+                enter {
+                    scratch.clear()
+                    scratch += listOf("a", "b")
+                    strip(scratch, direction = 1)
+                }
+            }
+        }
+        val plan = resolveSingle(MotionPipeline(), listOf(plugin), MorphPhase.ENTER, Segment(1L, "b", 0, SegmentKind.TEXT))
+        scratch.clear()
+        assertEquals(listOf("a", "b"), assertNotNull(plan.strip).glyphs)
+    }
+
+    @Test
+    fun throwingHookTableGetterIsRebuiltOnRetryWithTheSameList() {
+        val old = morphPlugin("old") { text { enter { from(alpha = 0.1f) } } }
+        var throwOnce = true
+        val flaky = object : MorphPlugin {
+            override val name: String = "flaky"
+            override val animate: Map<String, MotionHooks>
+                get() {
+                    if (throwOnce) {
+                        throwOnce = false
+                        throw IllegalStateException("getter failed")
+                    }
+                    return mapOf(MorphKinds.TEXT to MotionHooks(enter = { from(alpha = 0.7f) }))
+                }
+        }
+        val pipeline = MotionPipeline()
+        val seg = Segment(1L, "hi", 0, SegmentKind.TEXT)
+        assertEquals(0.1f, resolveSingle(pipeline, listOf(old), MorphPhase.ENTER, seg).alpha)
+
+        val flakyList = listOf(flaky)
+        assertFailsWith<IllegalStateException> { resolveSingle(pipeline, flakyList, MorphPhase.ENTER, seg) }
+        pipeline.endMorph()
+        // Same list again: its tables must be built now, not the previous list's reused.
+        assertEquals(0.7f, resolveSingle(pipeline, flakyList, MorphPhase.ENTER, seg).alpha)
+    }
+
+    @Test
+    fun builtPluginDelegatesSnapshotNeedToItsBaseUntilCustomized() {
+        assertFalse(morphPlugin("plain-fade", extends = FadePlugin) {}.needsSnapshots(null))
+        assertTrue(morphPlugin("custom-fade", extends = FadePlugin) { text { enter { from(alpha = 0f) } } }.needsSnapshots(null))
+        assertTrue(morphPlugin("no-base") {}.needsSnapshots(null))
     }
 
     @Test

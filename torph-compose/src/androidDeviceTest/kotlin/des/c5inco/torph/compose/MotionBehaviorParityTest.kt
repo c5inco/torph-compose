@@ -184,23 +184,26 @@ class MotionBehaviorParityTest {
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 32.sp),
-                ease = MorphEase.Curve(MorphEasings.Linear),
-                duration = 700.milliseconds,
+                // A spring, because a tween ignores the velocity it starts with.
+                ease = MorphEase.Spring(stiffness = 220f, damping = 22f),
                 respectReducedMotion = false,
             )
         }
         rule.mainClock.advanceTimeByFrame()
 
-        // Start a forward roll 1 -> 8 (7 steps, ~100ms per step) and shift x with a prefix.
+        // Start a forward roll 1 -> 8 (7 steps) and shift x with a prefix.
         text = "a 8"
-        repeat(15) { rule.mainClock.advanceTimeByFrame() } // ~240ms in: mid-roll
+        repeat(6) { rule.mainClock.advanceTimeByFrame() } // mid-roll
 
         var expectedGlyph = ""
         var expectedFraction = 0f
         var expectedX = 0f
         var expectedY = 0f
         rule.runOnIdle {
+            val now = rule.mainClock.currentTime * 1_000_000L // the last frame's time
             val rolling = state.live.single { it.strip != null }
+            val expectedVelocity = rolling.stripProgress.velocityAt(now)
+            assertTrue("strip must be moving: $expectedVelocity", expectedVelocity > 1f)
             val strip = rolling.strip!!
             val p = rolling.stripProgress.value.coerceIn(0f, (strip.size - 1).toFloat())
             val k = p.toInt()
@@ -224,6 +227,10 @@ class MotionBehaviorParityTest {
             assertEquals(expectedGlyph, nextStrip.first().layoutInput.text.text)
             assertEquals("9", nextStrip.last().layoutInput.text.text)
             assertEquals(expectedFraction, retargeted.stripProgress.value, 0.0001f)
+            assertEquals(
+                "the new strip must start with the old strip's velocity",
+                expectedVelocity, retargeted.stripProgress.velocityAt(now), expectedVelocity * 0.01f,
+            )
             assertEquals(expectedX, retargeted.x.value, 0f)
             assertEquals(expectedY, retargeted.y.value, 0f)
             assertTrue("x should animate to the new wider target", retargeted.x.active)
@@ -302,6 +309,9 @@ class MotionBehaviorParityTest {
         rule.mainClock.advanceTimeByFrame()
 
         text = "8"
+        repeat(6) { rule.mainClock.advanceTimeByFrame() }
+        rule.runOnIdle { assertTrue("must retarget mid-roll", state.live.single { it.strip != null }.stripProgress.active) }
+        text = "19"
         var lastStripProgress = 0f
         var lastStripMax = 0f
         // Step frame-by-frame until the strip settles to verify it reaches the target (threshold 0.001, not 0.5).
@@ -322,7 +332,8 @@ class MotionBehaviorParityTest {
             )
             assertFalse(state.isAnimating)
             assertNull(state.live.firstOrNull { it.strip != null })
-            assertEquals(listOf("start", "complete"), events)
+            assertEquals("19", state.live.joinToString("") { it.segment.text })
+            assertEquals(listOf("start", "cancel", "start", "complete"), events)
         }
     }
 
@@ -404,6 +415,87 @@ class MotionBehaviorParityTest {
             listOf("start", "complete", "start", "cancel", "start", "complete", "start", "complete"),
             events,
         )
+    }
+
+    @Test
+    fun numbersOnScaleOffFadesTextWithoutScaleAndRollsDigits() {
+        var text by mutableStateOf("old 1")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(
+                text = text,
+                state = state,
+                style = TextStyle(fontSize = 24.sp),
+                segmentation = Segmentation.WORD,
+                duration = 400.milliseconds,
+                scale = false,
+                numbers = true,
+                respectReducedMotion = false,
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+
+        text = "new 4"
+        repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        rule.runOnIdle {
+            val entering = state.live.single { !it.exiting && it.segment.text == "new" }
+            assertTrue("text fades in", entering.alpha.active && entering.alpha.value < 1f)
+            assertEquals(1f, entering.scale.value)
+            assertFalse(entering.scale.active)
+            val leaving = state.live.single { it.exiting && it.segment.text == "old" }
+            assertEquals(0f, leaving.alpha.target)
+            assertEquals(1f, leaving.scale.value)
+            assertFalse(leaving.scale.active)
+            val digit = state.live.single { !it.exiting && it.segment.text == "4" }
+            assertNotNull("digits still roll", digit.strip)
+            assertEquals(1f, digit.alpha.value)
+            assertEquals(1f, digit.scale.value)
+            assertFalse("the claimed digit leaves at once", state.live.any { it.exiting && it.segment.text == "1" })
+        }
+    }
+
+    @Test
+    fun numbersOffScaleOffFadesTextAndDigitsWithoutScaleOrRoll() {
+        var text by mutableStateOf("old 1")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(
+                text = text,
+                state = state,
+                style = TextStyle(fontSize = 24.sp),
+                segmentation = Segmentation.WORD,
+                duration = 400.milliseconds,
+                scale = false,
+                numbers = false,
+                respectReducedMotion = false,
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+
+        text = "new 4"
+        repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        rule.runOnIdle {
+            for (word in listOf("new", "4")) {
+                val entering = state.live.single { !it.exiting && it.segment.text == word }
+                assertTrue("$word fades in", entering.alpha.active && entering.alpha.value < 1f)
+                assertEquals(1f, entering.scale.value)
+                assertFalse(entering.scale.active)
+                assertNull(entering.strip)
+                assertNull(entering.clip)
+                assertFalse(entering.y.active)
+            }
+            for (word in listOf("old", "1")) {
+                val leaving = state.live.single { it.exiting && it.segment.text == word }
+                assertEquals(0f, leaving.alpha.target)
+                assertEquals(1f, leaving.scale.value)
+                assertFalse(leaving.scale.active)
+                assertFalse(leaving.y.active)
+            }
+        }
     }
 
     @Test

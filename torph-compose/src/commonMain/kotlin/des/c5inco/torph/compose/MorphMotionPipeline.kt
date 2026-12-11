@@ -487,7 +487,8 @@ internal class TrackDeclaration(override val context: MotionContext) : MotionTra
         duration: Duration,
     ) {
         if (context.phase != MorphPhase.ENTER || glyphs.isEmpty()) return
-        strip = StripTrack(glyphs, direction, fromProgress, initialVelocity, fromX, fromY, claimedExitId)
+        // Copied: a plugin may reuse its list, and a preselected strip is installed later.
+        strip = StripTrack(glyphs.toList(), direction, fromProgress, initialVelocity, fromX, fromY, claimedExitId)
         stripDelay = delay
         stripEase = ease
         stripDuration = duration
@@ -746,13 +747,13 @@ internal class MotionPipeline {
      * so the engine can resolve those enter hooks (honouring `pass()`) before computing `arriving`
      * and `leaving` counts.
      */
-    fun collectCandidatePairs(outEnterIds: MutableSet<Long>, outExitIds: MutableSet<Long>) {
-        outEnterIds.clear()
+    fun collectCandidatePairs(outPairs: MutableMap<Long, Long>, outExitIds: MutableSet<Long>) {
+        outPairs.clear()
         outExitIds.clear()
         for (i in resolvedPlugins.indices) {
             val pairs = resolvedPlugins[i].pairedEntries(pluginStates[i])
             if (pairs.isEmpty()) continue
-            outEnterIds.addAll(pairs.keys)
+            outPairs.putAll(pairs)
             outExitIds.addAll(pairs.values)
         }
     }
@@ -880,7 +881,6 @@ internal class MotionPipeline {
     }
 
     private fun rebuildResolvedPlugins(plugins: List<MorphPlugin>) {
-        activePluginsRef = plugins
         val count = plugins.size
         val copied = Array(count) { plugins[it] }
         val kindsArr = Array(count) { copied[it].kinds }
@@ -900,6 +900,8 @@ internal class MotionPipeline {
         animateTables = animateArr
         decorateTables = decorateArr
         kindOwnerIndices = owners ?: emptyMap()
+        // Last, so a getter that throws leaves the list to be rebuilt on the next morph.
+        activePluginsRef = plugins
     }
 }
 

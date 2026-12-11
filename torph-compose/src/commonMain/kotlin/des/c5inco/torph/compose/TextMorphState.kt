@@ -167,8 +167,10 @@ public class TextMorphState internal constructor(
         activeById?.get(id)?.takeIf { it.hasFrozenSnapshot }?.toSegmentSnapshot()
     }
     // Per-morph scratch, cleared by clearMorphScratch so nothing outlives a morph.
-    private val candidatePairedEnters = HashSet<Long>()
+    private val candidatePairs = HashMap<Long, Long>()
     private val candidatePairedExits = HashSet<Long>()
+    /** Advertised exit ids that are live exits of this morph, the only ones a strip may claim. */
+    private val claimableExitIds = HashSet<Long>()
     private val claimedExitIds = HashSet<Long>()
     /** Pooled enter plans resolved in the pairing step, in diff.enter order. */
     private val preselectedEnters = ArrayList<PreselectedEnter>()
@@ -179,6 +181,7 @@ public class TextMorphState internal constructor(
     private var persistRanks = IntArray(0)
     private var enterRanks = IntArray(0)
     private var exitRanks = IntArray(0)
+    private var rankOrder = IntArray(0)
     /** Internal plugin override for tests and upcoming Phase 2 `MorphOptions.plugins`. */
     internal var pluginsOverride: List<MorphPlugin>? = null
     internal val hasActiveMotionSnapshot: Boolean get() = motionPipeline.hasActiveSnapshotLookup
@@ -605,17 +608,20 @@ public class TextMorphState internal constructor(
 
         // 2. Pairing: resolve the enter hooks of segments a plugin plans to pair into one strip before
         //    any indexed hook runs, so arriving and leaving exclude the pairs on both sides.
-        motionPipeline.collectCandidatePairs(candidatePairedEnters, candidatePairedExits)
+        //    A strip claims an exit only here, and only for an advertised pair whose exit is live.
+        motionPipeline.collectCandidatePairs(candidatePairs, candidatePairedExits)
         var preselected = 0
-        if (candidatePairedEnters.isNotEmpty()) {
+        if (candidatePairs.isNotEmpty()) {
             var provisionalArriving = 0
-            for (s in enters) if (s.kind != SegmentKind.NEWLINE && s.id !in candidatePairedEnters) provisionalArriving++
+            for (s in enters) if (s.kind != SegmentKind.NEWLINE && !candidatePairs.containsKey(s.id)) provisionalArriving++
             var provisionalLeaving = 0
             for (s in exits) {
-                if (s.kind != SegmentKind.NEWLINE && byId.containsKey(s.id) && s.id !in candidatePairedExits) provisionalLeaving++
+                if (!byId.containsKey(s.id)) continue
+                if (s.id in candidatePairedExits) claimableExitIds.add(s.id)
+                else if (s.kind != SegmentKind.NEWLINE) provisionalLeaving++
             }
             for (new in enters) {
-                if (new.id !in candidatePairedEnters) continue
+                val advertisedExit = candidatePairs[new.id] ?: continue
                 val placed = place(new, full)
                 val primary = motionPipeline.resolvePrimary(
                     MorphPhase.ENTER, new, placed.first, placed.second, placed.first, provisionalArriving, provisionalLeaving,
@@ -626,8 +632,8 @@ public class TextMorphState internal constructor(
                 pre.placed = placed
                 pre.plan.copyFrom(primary)
                 val claimed = primary.strip?.claimedExitId
-                pre.paired = claimed != null
-                if (claimed != null) claimedExitIds.add(claimed)
+                pre.paired = claimed != null && claimed == advertisedExit && claimed in claimableExitIds
+                if (pre.paired) claimedExitIds.add(advertisedExit)
             }
         }
 
@@ -665,9 +671,10 @@ public class TextMorphState internal constructor(
             val (target, cell) = persistPlaces[i]!!
             val flags = persistFlags[i]
             if ((flags and PERSIST_HOOK) == 0) {
-                // The slide still restarts over a fresh duration, consuming any carried velocity.
-                ls.x.animateTo(target.x, moveSpec, now)
-                ls.y.animateTo(target.y, moveSpec, now)
+                // The slide still restarts over a fresh duration, consuming any carried velocity,
+                // except a track still waiting out its delay toward the same place.
+                settleSlide(ls.x, target.x, moveSpec, now)
+                settleSlide(ls.y, target.y, moveSpec, now)
                 settleToRest(ls.alpha, fadeSpec, now)
                 settleToRest(ls.scale, fadeSpec, now)
                 continue
@@ -700,9 +707,8 @@ public class TextMorphState internal constructor(
             } else {
                 motionPipeline.resolve(MorphPhase.ENTER, new, target, cell, target, enterRanks[i], arriving, leaving)
             }
-            // The pipeline keeps only non-empty strips, so a claim always has a strip to draw it.
+            // Claims were settled in the pairing step; any other strip animates without claiming.
             val stripTrack = plan.strip
-            stripTrack?.claimedExitId?.let { claimedExitIds.add(it) }
             val baseStartX = if (stripTrack != null && !stripTrack.fromX.isNaN()) stripTrack.fromX else target.x
             val baseStartY = if (stripTrack != null && !stripTrack.fromY.isNaN()) stripTrack.fromY else target.y
             val startX = if (plan.hasOffsetX) baseStartX + plan.offsetX else baseStartX
@@ -759,8 +765,8 @@ public class TextMorphState internal constructor(
             val replacement = fragmentSlice(new, full)
             val oldLeft = if (slice == null) ls.layout.getLineLeft(0) else 0f
             val oldBaseline = slice?.baseline ?: ls.layout.firstBaseline
-            ls.x.snapTo(ls.x.value + oldLeft, ls.x.velocityAt(now))
-            ls.y.snapTo(ls.y.value + oldBaseline - replacement.baseline, ls.y.velocityAt(now))
+            ls.x.rebase(oldLeft, now)
+            ls.y.rebase(oldBaseline - replacement.baseline, now)
             ls.layout = full
             ls.paragraphSlice = replacement
             if (refreshStrip) ls.strip = ls.strip?.map {
@@ -773,17 +779,22 @@ public class TextMorphState internal constructor(
             // Keep the current visual origin/baseline when a retained neutral changes run.
             // Its standalone RTL inset may differ even though the logical text is unchanged.
             if (slice != null) {
-                ls.x.snapTo(ls.x.value - replacement.getLineLeft(0), ls.x.velocityAt(now))
-                ls.y.snapTo(ls.y.value + slice.baseline - replacement.firstBaseline, ls.y.velocityAt(now))
+                ls.x.rebase(-replacement.getLineLeft(0), now)
+                ls.y.rebase(slice.baseline - replacement.firstBaseline, now)
                 ls.paragraphSlice = null
             } else if (ls.layout.layoutInput.layoutDirection != direction ||
                 ls.layout.layoutInput.style.textDirection != textDirection) {
-                ls.x.snapTo(ls.x.value + ls.layout.getLineLeft(0) - replacement.getLineLeft(0), ls.x.velocityAt(now))
-                ls.y.snapTo(ls.y.value + ls.layout.firstBaseline - replacement.firstBaseline, ls.y.velocityAt(now))
+                ls.x.rebase(ls.layout.getLineLeft(0) - replacement.getLineLeft(0), now)
+                ls.y.rebase(ls.layout.firstBaseline - replacement.firstBaseline, now)
             }
             ls.layout = replacement
             ls.strip = ls.strip?.map { cachedSegmentLayout(it.layoutInput.text.text, direction) }
         }
+    }
+
+    /** Slides a position channel to [t], unless it is still waiting out a delay toward the same place. */
+    private fun settleSlide(ch: Channel, t: Float, spec: FloatAnimationSpec, now: Long) {
+        if (!(ch.isDelayed && abs(ch.target - t) < STILL_PX)) ch.animateTo(t, spec, now)
     }
 
     /** Brings a channel left away from 1 back to rest, unless it is still waiting out a delay toward 1. */
@@ -849,18 +860,24 @@ public class TextMorphState internal constructor(
      * rank among counted entries, by the text offset [offsetOf] gives, and returns how many counted.
      */
     private inline fun rankInReadingOrder(size: Int, ranks: IntArray, crossinline offsetOf: (Int) -> Int): Int {
-        var sorted = true
-        var previous = Int.MIN_VALUE
-        for (i in 0 until size) {
-            val offset = offsetOf(i)
-            if (offset < previous) { sorted = false; break }
-            previous = offset
+        if (rankOrder.size < size) rankOrder = IntArray(size)
+        val order = rankOrder
+        for (i in 0 until size) order[i] = i
+        // Insertion sort into the reused buffer: no boxing, and linear when the diff is already in order.
+        for (i in 1 until size) {
+            val item = order[i]
+            val key = offsetOf(item)
+            var j = i - 1
+            while (j >= 0 && offsetOf(order[j]) > key) {
+                order[j + 1] = order[j]
+                j--
+            }
+            order[j + 1] = item
         }
         var rank = 0
-        if (sorted) {
-            for (i in 0 until size) if (ranks[i] > 0) ranks[i] = rank++
-        } else {
-            for (i in (0 until size).sortedBy { offsetOf(it) }) if (ranks[i] > 0) ranks[i] = rank++
+        for (k in 0 until size) {
+            val i = order[k]
+            if (ranks[i] > 0) ranks[i] = rank++
         }
         return rank
     }
@@ -871,8 +888,9 @@ public class TextMorphState internal constructor(
             activeById = null
             for (i in live.indices) live[i].clearFrozenSnapshot()
         }
-        candidatePairedEnters.clear()
+        candidatePairs.clear()
         candidatePairedExits.clear()
+        claimableExitIds.clear()
         claimedExitIds.clear()
         for (i in preselectedEnters.indices) preselectedEnters[i].clear()
         persistLive.clear()

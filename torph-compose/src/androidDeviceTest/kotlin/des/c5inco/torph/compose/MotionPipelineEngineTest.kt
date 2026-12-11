@@ -130,7 +130,7 @@ class MotionPipelineEngineTest {
                 enter { from(alpha = 0f) }
                 persist {
                     persistedTexts += segment.text
-                    from(offsetX = 0f, alpha = 0.2f)
+                    from(offsetX = -40f, alpha = 0.2f)
                 }
                 exit { to(alpha = 0f) }
             }
@@ -160,12 +160,17 @@ class MotionPipelineEngineTest {
             assertFalse("stationary segment must not trigger persist hook", "Hello" in persistedTexts)
         }
 
-        // Now move "two" (which is still mid-fade!) to the right by inserting a prefix.
+        // Move "two" once while its x is at rest: from(offsetX) applies, so x starts sliding.
+        text = "a Hello two"
+        repeat(3) { rule.mainClock.advanceTimeByFrame() }
+
+        // Now move "two" again while its x slides and its alpha is still mid-fade.
         var midFadeAlpha = 0f
         var midX = 0f
         rule.runOnIdle {
             val two = state.live.single { it.segment.text == "two" }
             assertTrue("two should still be mid-fade", two.alpha.active && two.alpha.value > 0f && two.alpha.value < 1f)
+            assertTrue("two's x should be sliding", two.x.active)
             midFadeAlpha = two.alpha.value
             midX = two.x.value
         }
@@ -446,6 +451,138 @@ class MotionPipelineEngineTest {
     }
 
     @Test
+    fun unadvertisedStripAnimatesWithoutClaimingExit() {
+        var helloId = -1L
+        val leavingSeen = ArrayList<Int>()
+        val stripper = morphPlugin("unadvertised-strip") {
+            text {
+                enter {
+                    strip(listOf("x", "y"), direction = 1, claimedExitId = helloId)
+                    from(alpha = 0f)
+                }
+                exit {
+                    leavingSeen += leaving
+                    to(alpha = 0f)
+                }
+            }
+        }
+        var text by mutableStateOf("Hello")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            state.pluginsOverride = listOf(stripper)
+            TextMorph(
+                text = text,
+                state = state,
+                style = TextStyle(fontSize = 24.sp),
+                segmentation = Segmentation.WORD,
+                duration = 400.milliseconds,
+                respectReducedMotion = false,
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle { helloId = state.live.single { it.segment.text == "Hello" }.id }
+
+        text = "World"
+        repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        rule.runOnIdle {
+            assertNotNull("an unadvertised strip still animates", state.live.single { it.segment.text == "World" }.strip)
+            assertTrue("an unadvertised strip must not claim the exit", state.live.any { it.exiting && it.segment.text == "Hello" })
+            assertEquals(listOf(1), leavingSeen)
+        }
+    }
+
+    @Test
+    fun advertisedClaimOfNonLiveExitDoesNotExcludeEntrant() {
+        val bogusExitId = 999_999L
+        data class Seen(val index: Int, val arriving: Int)
+        val seen = ArrayList<Seen>()
+        val pairsWithNothing = object : MorphPlugin {
+            override val name: String = "pairs-with-nothing"
+            override fun prepare(context: MorphPrepareContext): Any = context.diff.enter.associate { it.id to bogusExitId }
+            @Suppress("UNCHECKED_CAST")
+            override fun pairedEntries(state: Any?): Map<Long, Long> = state as Map<Long, Long>
+            override val animate: Map<String, MotionHooks> = mapOf(
+                MorphKinds.TEXT to MotionHooks(
+                    enter = {
+                        strip(listOf("x", "y"), direction = 1, claimedExitId = bogusExitId)
+                        from(alpha = 0f)
+                    },
+                    exit = { to(alpha = 0f) },
+                ),
+            )
+        }
+        val recorder = morphPlugin("index-recorder") {
+            decorate(MorphKinds.TEXT) { enter { seen += Seen(index, arriving) } }
+        }
+        var text by mutableStateOf("Hello")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            state.pluginsOverride = listOf(pairsWithNothing, recorder)
+            TextMorph(
+                text = text,
+                state = state,
+                style = TextStyle(fontSize = 24.sp),
+                segmentation = Segmentation.WORD,
+                duration = 400.milliseconds,
+                respectReducedMotion = false,
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+
+        text = "World"
+        repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        rule.runOnIdle {
+            assertEquals("a claim with no live exit leaves the entrant counted", listOf(Seen(0, 1)), seen)
+            assertTrue(state.live.any { it.exiting && it.segment.text == "Hello" })
+        }
+    }
+
+    @Test
+    fun unrelatedMorphKeepsStayingSegmentsDelayedPositionTrack() {
+        val riser = morphPlugin("delayed-rise") {
+            text {
+                enter {
+                    from(offsetY = 20f, alpha = 0f)
+                    delay = 200.milliseconds
+                }
+                exit { to(alpha = 0f) }
+            }
+        }
+        var text by mutableStateOf("Hello")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            state.pluginsOverride = listOf(riser)
+            TextMorph(
+                text = text,
+                state = state,
+                style = TextStyle(fontSize = 24.sp),
+                segmentation = Segmentation.WORD,
+                duration = 400.milliseconds,
+                respectReducedMotion = false,
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+
+        text = "Hello world"
+        repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        // "world" is still waiting out its delay when an unrelated word arrives after it.
+        text = "Hello world again"
+        repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        rule.runOnIdle {
+            val world = state.live.single { !it.exiting && it.segment.text == "world" }
+            assertTrue("alpha keeps its pending delay", world.alpha.isDelayed)
+            assertTrue("y keeps its pending delay like alpha", world.y.isDelayed)
+            assertEquals("y still holds its 20 px start offset", 20f, world.y.value - world.y.target, 0.5f)
+        }
+    }
+
+    @Test
     fun unhandledExitWithDecorationIsRemovedImmediately() {
         var text by mutableStateOf("Hello world")
         lateinit var state: TextMorphState
@@ -530,24 +667,24 @@ class MotionPipelineEngineTest {
             )
         }
 
-        // Now move "keep" further right while it is STILL actively sliding right:
-        // active axis must NOT snap by -50f and must carry its positive velocity forward.
-        var xBeforeSecondMove = 0f
+        // Now move "keep" further right while it is STILL actively sliding right, retargeting
+        // synchronously: the active axis must not snap by -50f and must start with its velocity.
         rule.runOnIdle {
+            val now = rule.mainClock.currentTime * 1_000_000L // the last frame's time
             val keep = state.live.single { !it.exiting && it.segment.text == "keep" }
             assertTrue("keep must still be active before second move", keep.x.active)
-            xBeforeSecondMove = keep.x.value
-        }
-        persistedTexts.clear()
-        text = "much wider prefix keep B"
-        rule.mainClock.advanceTimeByFrame()
-        rule.runOnIdle {
+            val xBefore = keep.x.value
+            val velocityBefore = keep.x.velocityAt(now)
+            assertTrue("keep must be moving right: $velocityBefore", velocityBefore > 50f)
+
+            persistedTexts.clear()
+            text = "much wider prefix keep B"
+            state.text = "much wider prefix keep B"
+            state.measure(Constraints(maxWidth = 1000), LayoutDirection.Ltr)
             assertTrue("moved segment must invoke persist", "keep" in persistedTexts)
-            val keep = state.live.single { !it.exiting && it.segment.text == "keep" }
-            assertTrue(
-                "active axis must not snap backwards by -50f (before=$xBeforeSecondMove, now=${keep.x.value})",
-                keep.x.value >= xBeforeSecondMove - 1f,
-            )
+            assertEquals("active axis must not snap by -50f", xBefore, keep.x.value, 1f)
+            assertTrue(keep.x.active)
+            assertEquals("retarget must start with the carried velocity", velocityBefore, keep.x.velocityAt(now), velocityBefore * 0.01f)
         }
     }
 
@@ -598,6 +735,54 @@ class MotionPipelineEngineTest {
             state.text = "three"
             state.measure(Constraints(maxWidth = 1000), LayoutDirection.Ltr)
             assertTrue(state.isAnimating)
+        }
+    }
+
+    @Test
+    fun pluginThrowingWhileEarlierMorphRunsCancelsItOnceWithoutStartingTheFailedOne() {
+        val throwing = morphPlugin("boom") { text { enter { throw IllegalStateException("enter failed") } } }
+        val events = ArrayList<String>()
+        var text by mutableStateOf("one")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(
+                text = text,
+                state = state,
+                style = TextStyle(fontSize = 24.sp),
+                segmentation = Segmentation.WORD,
+                duration = 400.milliseconds,
+                respectReducedMotion = false,
+                onAnimationStart = { events += "start" },
+                onAnimationComplete = { events += "complete" },
+                onAnimationCancel = { events += "cancel" },
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+
+        text = "one two"
+        repeat(3) { rule.mainClock.advanceTimeByFrame() }
+        rule.runOnIdle {
+            assertTrue("the earlier morph must still be running", state.isAnimating)
+            assertEquals(listOf("start"), events)
+            state.pluginsOverride = listOf(throwing)
+            var threw = false
+            try {
+                text = "one two three"
+                state.text = "one two three"
+                state.measure(Constraints(maxWidth = 1000), LayoutDirection.Ltr)
+            } catch (_: IllegalStateException) {
+                threw = true
+            }
+            assertTrue(threw)
+            state.pluginsOverride = null
+        }
+        rule.mainClock.advanceTimeBy(1000)
+        rule.waitForIdle()
+        rule.runOnIdle {
+            assertEquals(listOf("start", "cancel"), events)
+            assertEquals(state.segments.map { it.text }, state.live.map { it.segment.text })
         }
     }
 

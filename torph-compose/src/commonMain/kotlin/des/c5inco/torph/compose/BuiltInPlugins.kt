@@ -230,9 +230,13 @@ internal class MorphPluginBuilder(
     private val animate = LinkedHashMap<String, MotionHooks>().apply { base?.animate?.let(::putAll) }
     private val decorate = LinkedHashMap<String, MotionHooks>().apply { base?.decorate?.let(::putAll) }
 
+    /** Set once this builder adds hooks or state of its own, which may read snapshots. */
+    private var customized = false
+
     fun prepare(block: (MorphPrepareContext) -> Any?) {
         prepareFn = block
         pairedFn = null
+        customized = true
     }
 
     fun text(block: MotionHooksBuilder.() -> Unit) = animate(MorphKinds.TEXT, block)
@@ -250,6 +254,7 @@ internal class MorphPluginBuilder(
     }
 
     private fun mergeHooks(existing: MotionHooks?, block: MotionHooksBuilder.() -> Unit): MotionHooks {
+        customized = true
         val builder = MotionHooksBuilder(existing)
         builder.block()
         return builder.build()
@@ -263,6 +268,7 @@ internal class MorphPluginBuilder(
         decorate = decorate.toMap(),
         prepareFn = prepareFn,
         pairedFn = pairedFn,
+        snapshotsFn = if (customized) null else base?.let { b -> { s -> b.needsSnapshots(s) } },
     )
 }
 
@@ -286,7 +292,10 @@ private class BuiltMorphPlugin(
     override val decorate: Map<String, MotionHooks>,
     private val prepareFn: ((MorphPrepareContext) -> Any?)?,
     private val pairedFn: ((Any?) -> Map<Long, Long>)?,
+    /** The base's answer while the builder added nothing of its own; null means always capture. */
+    private val snapshotsFn: ((Any?) -> Boolean)?,
 ) : MorphPlugin {
     override fun prepare(context: MorphPrepareContext): Any? = prepareFn?.invoke(context)
     override fun pairedEntries(state: Any?): Map<Long, Long> = pairedFn?.invoke(state) ?: emptyMap()
+    override fun needsSnapshots(state: Any?): Boolean = snapshotsFn?.invoke(state) ?: true
 }
