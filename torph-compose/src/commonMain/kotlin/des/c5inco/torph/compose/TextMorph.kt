@@ -36,7 +36,7 @@ import kotlin.time.Duration.Companion.milliseconds
  * @param sizeMode Animate or snap the composable's own bounds.
  * @param clip How far past the line box rolling digits may draw; see [MorphClip].
  * @param disabled Snap every change; callbacks still fire.
- * @param respectReducedMotion Snap when the system animator scale is 0.
+ * @param respectReducedMotion Snap when [rememberReducedMotion] reports reduced motion (Android animator scale 0, or GTK animations off on Linux Desktop).
  * @param debug Draw segment rects, ids and enter/exit colours.
  * @param onAnimationStart Fired when a diff is applied.
  * @param onAnimationComplete Fired when every segment of that morph has settled.

@@ -144,6 +144,8 @@ class DesktopTextMorphTest {
             "flags 🇺🇸🇯🇵 ok",
             "wrapping words e\u0301e\u0301e\u0301 across\nlines 👍🏾 here",
             "line\u2028separator and paragraph\u2029separator",
+            "नमस्ते क्षत्रिय दुनिया",
+            "family 👩‍👩‍👧‍👦 and 🏳️‍🌈 flag",
         )
         rule.runOnIdle {
             for (text in texts) {

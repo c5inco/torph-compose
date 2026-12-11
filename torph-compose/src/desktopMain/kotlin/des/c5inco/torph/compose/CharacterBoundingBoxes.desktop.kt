@@ -10,12 +10,11 @@ import com.ibm.icu.util.ULocale
  * prints to stdout and leaves [array] untouched). Populate character boxes via
  * [TextLayoutResult.getBoundingBox] instead, one box per grapheme cluster.
  *
- * `getBoundingBox` scans forward until it finds a non-empty rect. At the first code unit of a
- * cluster that ink-bearing scan ends at the cluster's own end, so it yields the whole cluster's box;
- * every later code unit of the cluster gets an empty box. Two cases would otherwise borrow a
- * neighbour's box: a cluster with no ink of its own (a lone ZWSP/ZWJ or other format character, or
- * a stray mark), which is measured through its own selection rect instead, and a cluster at a line
- * end, whose borrowed box from the next line is discarded.
+ * Only the first code unit of each cluster gets a box; later code units get an empty one.
+ * Single-code-unit clusters use `getBoundingBox`, which scans forward until it finds a non-empty
+ * rect, so a box it borrows from the next line is discarded. Multi-code-unit clusters, and clusters
+ * that may have no ink of their own (a lone ZWSP/ZWJ or other format character, or a stray mark),
+ * are measured through the selection rect of the whole cluster, which never borrows a neighbour's.
  */
 internal actual fun fillCharacterBoundingBoxes(
     full: TextLayoutResult,
@@ -58,7 +57,10 @@ private fun fillClusterBoxes(
         val ch = text[offset]
         if (offset != clusterStart || ch == '\n' || ch == '\r' || ch == '\u2028' || ch == '\u2029') {
             setEmpty(array, out)
-        } else if (mayHaveNoInk(text, offset)) {
+        } else if (clusterEnd - clusterStart > 1 || mayHaveNoInk(text, offset)) {
+            // Multi-code-unit clusters (emoji sequences, conjuncts, base + marks) are measured whole:
+            // Skia may split them into several shaping clusters, and the forward scan would stop
+            // at the first one while the rest of this cluster is left empty.
             val box = full.getPathForRange(clusterStart, clusterEnd).getBounds()
             if (box.width <= 0f && box.height <= 0f) {
                 setEmpty(array, out)

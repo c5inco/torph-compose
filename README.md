@@ -57,7 +57,7 @@ implementation("des.c5inco.torph:torph-compose")
 
 Note:
 - Your build must match the Android Gradle Plugin version in `gradle/libs.versions.toml`.
-- Point the checkout at your Android SDK via `ANDROID_HOME` or `local.properties`.
+- Point the checkout at your Android SDK via `ANDROID_HOME` or `local.properties`. Building from source needs it even if you only target Desktop, because `:torph-compose` also builds its Android target.
 
 ### Requirements
 
