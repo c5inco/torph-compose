@@ -465,26 +465,33 @@ internal class TrackDeclaration(val context: MotionContext) : MotionTrackScope {
         ease: MorphEase?,
         duration: Duration?,
     ) {
-        set(Prop.OFFSET_X, offsetX, delay, ease, duration)
-        set(Prop.OFFSET_Y, offsetY, delay, ease, duration)
-        set(Prop.ALPHA, alpha, delay, ease, duration)
-        set(Prop.SCALE, scale, delay, ease, duration)
-        set(Prop.SCALE_X, scaleX, delay, ease, duration)
-        set(Prop.SCALE_Y, scaleY, delay, ease, duration)
-        set(Prop.ROTATION, rotation, delay, ease, duration)
-        set(Prop.CARET, caret, delay, ease, duration)
+        val d = delay ?: UNSET_DURATION
+        val dur = duration ?: UNSET_DURATION
+        set(Prop.OFFSET_X, offsetX, d, ease, dur)
+        set(Prop.OFFSET_Y, offsetY, d, ease, dur)
+        set(Prop.ALPHA, alpha, d, ease, dur)
+        set(Prop.SCALE, scale, d, ease, dur)
+        set(Prop.SCALE_X, scaleX, d, ease, dur)
+        set(Prop.SCALE_Y, scaleY, d, ease, dur)
+        set(Prop.ROTATION, rotation, d, ease, dur)
+        set(Prop.CARET, caret, d, ease, dur)
     }
 
-    private fun set(p: Int, v: Float, delay: Duration?, ease: MorphEase?, duration: Duration?) {
+    internal fun setDirect(p: Int, v: Float, delay: Duration = UNSET_DURATION, ease: MorphEase? = null, duration: Duration = UNSET_DURATION) {
+        checkRunning()
+        set(p, v, delay, ease, duration)
+    }
+
+    private fun set(p: Int, v: Float, delay: Duration, ease: MorphEase?, duration: Duration) {
         if (v.isNaN()) return
         val t = props[p]
         mask = mask or (1 shl p)
         t.has = true
         t.value = v
         t.frameCount = 0
-        t.delay = delay ?: UNSET_DURATION
+        t.delay = delay
         t.ease = ease
-        t.duration = duration ?: UNSET_DURATION
+        t.duration = duration
     }
 
     override fun keyframes(

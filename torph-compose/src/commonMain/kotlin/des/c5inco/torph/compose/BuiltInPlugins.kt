@@ -217,16 +217,23 @@ private val LinearEase: MorphEase = MorphEase.Curve(MorphEasings.Linear)
  * over the whole morph and fades in over its middle half, linearly.
  */
 internal fun MotionTrackScope.fadeIn() {
+    val decl = this as TrackDeclaration
+    if (decl.context.phase == MorphPhase.EXIT) return
     val d = delta
-    from(offsetX = d.x, offsetY = d.y)
-    from(alpha = 0f, delay = duration * 0.25, duration = duration * 0.5, ease = LinearEase)
+    decl.setDirect(Prop.OFFSET_X, d.x, UNSET_DURATION, null, UNSET_DURATION)
+    decl.setDirect(Prop.OFFSET_Y, d.y, UNSET_DURATION, null, UNSET_DURATION)
+    val dur = duration
+    decl.setDirect(Prop.ALPHA, 0f, dur * 0.25, LinearEase, dur * 0.5)
 }
 
 /** Upstream torph's fade for a leaving segment: it slides with its neighbours and fades out over the first quarter. */
 internal fun MotionTrackScope.fadeOut() {
+    val decl = this as TrackDeclaration
+    if (decl.context.phase != MorphPhase.EXIT) return
     val d = delta
-    to(offsetX = d.x, offsetY = d.y)
-    to(alpha = 0f, duration = duration * 0.25, ease = LinearEase)
+    decl.setDirect(Prop.OFFSET_X, d.x, UNSET_DURATION, null, UNSET_DURATION)
+    decl.setDirect(Prop.OFFSET_Y, d.y, UNSET_DURATION, null, UNSET_DURATION)
+    decl.setDirect(Prop.ALPHA, 0f, UNSET_DURATION, LinearEase, duration * 0.25)
 }
 
 private val UpstreamFadeHooks = MotionHooks(enter = { fadeIn() }, exit = { fadeOut() })

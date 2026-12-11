@@ -766,8 +766,8 @@ class MotionPipelineTest {
     @Test
     fun builtPluginDelegatesSnapshotNeedToItsBaseUntilCustomized() {
         assertFalse(morphPlugin("plain-fade", extends = FadePlugin) {}.needsSnapshots(null))
-        assertTrue(morphPlugin("custom-fade", extends = FadePlugin) { text { enter { from(alpha = 0f) } } }.needsSnapshots(null))
-        assertTrue(morphPlugin("no-base") {}.needsSnapshots(null))
+        assertFalse(morphPlugin("custom-fade", extends = FadePlugin) { text { enter { from(alpha = 0f) } } }.needsSnapshots(null))
+        assertFalse(morphPlugin("no-base") {}.needsSnapshots(null))
     }
 
     @Test

@@ -48,7 +48,8 @@ private fun buildSquash(stretch: Float, hop: TextUnit): MorphPlugin = morphPlugi
             val t = tilt(index)
             val h = hop.toPx()
             origin = Baseline
-            keyframes(duration = duration * 1.4, delay = duration * (0.03 * Math.floorMod(index, 4)), ease = EaseInOut) {
+            delay = duration * (0.03 * Math.floorMod(index, 4))
+            keyframes(duration = duration * 1.4, ease = EaseInOut) {
                 at(0f, offsetX = x, offsetY = y, scaleX = 1f, scaleY = 1f, rotation = 0f)
                 at(0.12f, offsetX = x, offsetY = y, scaleX = flatX, scaleY = flatY, rotation = 0f)
                 at(0.3f, offsetX = x * 0.75f, offsetY = y * 0.75f - h * 0.7f, scaleX = tallX, scaleY = tallY, rotation = t)
@@ -66,7 +67,8 @@ private fun buildSquash(stretch: Float, hop: TextUnit): MorphPlugin = morphPlugi
             val t = tilt(index)
             val h = hop.toPx()
             origin = Baseline
-            keyframes(duration = duration * 1.5, delay = stagger(0.05f, cap = 1f / 3f), ease = EaseOut) {
+            delay = stagger(0.05f, cap = 1f / 3f)
+            keyframes(duration = duration * 1.5, ease = EaseOut) {
                 at(0f, offsetX = x, offsetY = y - 1.2f * em, scaleX = tallX, scaleY = tallY, rotation = t, alpha = 0f)
                 at(0.15f, alpha = 1f)
                 at(0.4f, offsetX = 0f, offsetY = 0f, scaleX = flatX, scaleY = flatY, rotation = 0f)

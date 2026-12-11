@@ -173,11 +173,13 @@ public class TextMorphState internal constructor(
 
     private val timings = MorphTimings()
     private val motionPipeline = MotionPipeline()
-    private var activeById: HashMap<Long, LiveSegment>? = null
+    private val byId = LongSegmentMap()
+    private var activeById: LongSegmentMap? = null
     private val snapshotLookup: (Long) -> SegmentSnapshot? = { id ->
         activeById?.get(id)?.takeIf { it.hasFrozenSnapshot }?.toSegmentSnapshot()
     }
-    // Per-morph scratch, cleared by clearMorphScratch so nothing outlives a morph.
+    // Per-morph scratch, cleared after each morph so nothing outlives it.
+    private val rollExits = HashMap<Long, Segment>()
     private val candidatePairs = HashMap<Long, Long>()
     private val candidatePairedExits = HashSet<Long>()
     /** Advertised exit ids that are live exits of this morph, the only ones a strip may claim. */
@@ -205,13 +207,6 @@ public class TextMorphState internal constructor(
     private var morphEm = 0f
     /** The duration hooks see in the morph being set up: a spring's settle time on the plugin path. */
     private var morphDuration: Duration = Duration.ZERO
-    /** True while setting up a morph with plugins; false for the default look. */
-    private var pluginPath = false
-    /** Properties a morph touches: the default look never creates [LiveSegment.motion]. */
-    private val propCount: Int get() = if (pluginPath) Prop.COUNT else Prop.LEGACY_COUNT
-
-    /** The default look also scales line breaks from half size, as its scale moves every segment. */
-    private fun lineBreakScale(opts: MorphOptions): Float = if (!pluginPath && opts.scale) 0.5f else 1f
     private var lettersSegmenter: Segmenter? = null
     internal val hasActiveMotionSnapshot: Boolean get() = motionPipeline.hasActiveSnapshotLookup
     private var loop: Job? = null
@@ -542,57 +537,71 @@ public class TextMorphState internal constructor(
         val now = if (loop?.isActive == true) lastFrameNanos else Channel.UNSET
         val moveSpec = opts.ease.toFloatSpec(opts.duration, 0.5f)
         val fadeSpec = opts.ease.toFloatSpec(opts.duration, 0.001f)
-        val byId = HashMap<Long, LiveSegment>(live.size)
-        for (ls in live) if (!ls.exiting) byId[ls.id] = ls
+        val map = byId
+        map.clear()
+        for (i in live.indices) {
+            val ls = live[i]
+            if (!ls.exiting) map[ls.id] = ls
+        }
 
-        pluginPath = pluginsOverride != null || opts.plugins != null
-        val plugins = pluginsOverride ?: opts.plugins ?: defaultPlugins(opts.numbers, opts.scale)
-        val density = full.layoutInput.density
-        morphEm = emPx(full)
-        // As upstream's resolveEase, hooks time themselves on a spring's settle time.
-        val ease = opts.ease
-        morphDuration = if (pluginPath && ease is MorphEase.Spring) ease.settleDuration else opts.duration
-        try {
-            motionPipeline.beginMorph(
-                plugins,
-                MorphPrepareContext(fromText, toText, diff, morphDuration, opts.ease),
-                em = morphEm,
-                density = density,
-                anchors = anchorDeltas,
-            )
-            if (motionPipeline.needsSnapshots()) {
-                // Freeze pre-morph state before any hook or persist/exit mutation runs.
-                for (i in live.indices) {
-                    val ls = live[i]
-                    if (!ls.exiting) ls.captureFrozenSnapshot(now)
-                }
-                activeById = byId
-                motionPipeline.setSnapshotLookup(snapshotLookup)
+        val plugins = pluginsOverride ?: opts.plugins
+        if (plugins == null) {
+            try {
+                morphDefault(diff, full, map, moveSpec, fadeSpec, opts, now)
+            } finally {
+                map.clear()
+                if (rollExits.isNotEmpty()) rollExits.clear()
+                if (claimedExitIds.isNotEmpty()) claimedExitIds.clear()
             }
-            morphSegments(diff, full, byId, moveSpec, fadeSpec, opts, now)
-        } catch (t: Throwable) {
-            // A plugin threw part-way through: show the committed segments at rest, without
-            // start or complete callbacks, so live never disagrees with segments.
-            snapToLayout(full, newSize, notify = false)
-            throw t
-        } finally {
-            clearMorphScratch()
+        } else {
+            val density = full.layoutInput.density
+            morphEm = emPx(full)
+            // As upstream's resolveEase, hooks time themselves on a spring's settle time.
+            val ease = opts.ease
+            morphDuration = if (ease is MorphEase.Spring) ease.settleDuration else opts.duration
+            try {
+                motionPipeline.beginMorph(
+                    plugins,
+                    MorphPrepareContext(fromText, toText, diff, morphDuration, opts.ease),
+                    em = morphEm,
+                    density = density,
+                    anchors = anchorDeltas,
+                )
+                // Internal test overrides (pluginsOverride) may call the internal snapshot() helper.
+                if (motionPipeline.needsSnapshots() || pluginsOverride != null) {
+                    // Freeze pre-morph state before any hook or persist/exit mutation runs.
+                    for (i in live.indices) {
+                        val ls = live[i]
+                        if (!ls.exiting) ls.captureFrozenSnapshot(now)
+                    }
+                    activeById = map
+                    motionPipeline.setSnapshotLookup(snapshotLookup)
+                }
+                morphSegments(diff, full, map, moveSpec, fadeSpec, opts, now)
+            } catch (t: Throwable) {
+                // A plugin threw part-way through: show the committed segments at rest, without
+                // start or complete callbacks, so live never disagrees with segments.
+                snapToLayout(full, newSize, notify = false)
+                throw t
+            } finally {
+                clearMorphScratch()
+            }
         }
 
         // Container size.
         if (opts.sizeMode == MorphSizeMode.Snap) {
-            width.snapTo(newSize.width); height.snapTo(newSize.height)
+            width.snapTo(newSize.width, 0f); height.snapTo(newSize.height, 0f)
         } else {
-            width.animateTo(newSize.width, moveSpec, now)
-            height.animateTo(newSize.height, moveSpec, now)
+            width.animateTo(newSize.width, moveSpec, now, 0L)
+            height.animateTo(newSize.height, moveSpec, now, 0L)
         }
 
         if (fullHandoff != null) {
             val handoffMs = if (opts.ease is MorphEase.Spring) 64 else opts.duration.inWholeMilliseconds.coerceIn(0, 64).toInt()
             if (handoffMs > 0) {
                 handoffSource = fullHandoff
-                handoffProgress.snapTo(0f)
-                handoffProgress.animateTo(1f, FloatTweenSpec(handoffMs, 0, LinearEasing), Channel.UNSET)
+                handoffProgress.snapTo(0f, 0f)
+                handoffProgress.animateTo(1f, FloatTweenSpec(handoffMs, 0, LinearEasing), Channel.UNSET, 0L)
             }
         }
         refreshHandoffBounds(full)
@@ -608,6 +617,147 @@ public class TextMorphState internal constructor(
     }
 
     /**
+     * Direct morph setup for the default look (`plugins == null`): preserves exact parity with
+     * [defaultPlugins] without per-segment hook resolution, plan merging, reading-order ranking,
+     * or snapshot capture.
+     */
+    private fun morphDefault(
+        diff: DiffResult,
+        full: TextLayoutResult,
+        byId: LongSegmentMap,
+        moveSpec: FloatAnimationSpec,
+        fadeSpec: FloatAnimationSpec,
+        opts: MorphOptions,
+        now: Long,
+    ) {
+        val minScale = if (opts.scale) 0.5f else 1f
+        val numbers = opts.numbers
+
+        // 1. Persisting segments glide to their new rect.
+        val persist = diff.persist
+        for (i in persist.indices) {
+            val pair = persist[i]
+            val old = pair.first
+            val new = pair.second
+            val ls = byId[old.id]
+            val placed = place(new, full)
+            val target = placed.first
+            val cell = placed.second
+            if (ls == null) {
+                live.add(makeLiveSegment(new, segmentLayout(new), cell, target, 1f, 1f))
+                continue
+            }
+            rebasePersisting(ls, new, full, now)
+            ls.cell = cell
+            if (ls.strip == null) { ls.entering = false; ls.clip = null }
+            ls.x.animateTo(target.x, moveSpec, now, 0L)
+            ls.y.animateTo(target.y, moveSpec, now, 0L)
+            if (ls.alpha.value != 1f || ls.alpha.active) ls.alpha.animateTo(1f, fadeSpec, now, 0L)
+            if (ls.scale.value != 1f || ls.scale.active) ls.scale.animateTo(1f, fadeSpec, now, 0L)
+            val m = ls.motion
+            if (m != null) {
+                if (m.scaleX.value != 1f || m.scaleX.active) m.scaleX.animateTo(1f, fadeSpec, now, 0L)
+                if (m.scaleY.value != 1f || m.scaleY.active) m.scaleY.animateTo(1f, fadeSpec, now, 0L)
+                if (m.rotation.value != 0f || m.rotation.active) m.rotation.animateTo(0f, fadeSpec, now, 0L)
+                if (m.caret.value != 0f || m.caret.active) m.caret.animateTo(0f, fadeSpec, now, 0L)
+            }
+        }
+
+        // 2. Rolling digits: pair exiting and entering digits at the same (group, place).
+        val exits = diff.exit
+        var hasRollExits = false
+        if (numbers) {
+            for (i in exits.indices) {
+                val old = exits[i]
+                if (old.kind != SegmentKind.DIGIT || old.roll == 0) continue
+                val group = old.group ?: continue
+                val place = old.place ?: continue
+                rollExits[rollKey(group, place)] = old
+                hasRollExits = true
+            }
+        }
+
+        // 3. Entering segments fade and (optionally) scale in; rolling digits roll in.
+        val enters = diff.enter
+        for (i in enters.indices) {
+            val new = enters[i]
+            val placed = place(new, full)
+            val target = placed.first
+            val cell = placed.second
+            val layout = segmentLayout(new)
+            val roll = if (numbers && new.kind == SegmentKind.DIGIT) new.roll else 0
+            val from = if (roll != 0 && hasRollExits) {
+                val group = new.group
+                val place = new.place
+                if (group != null && place != null) rollExits[rollKey(group, place)] else null
+            } else null
+            if (from != null) {
+                val previous = byId[from.id]
+                if (previous != null) claimedExitIds.add(from.id)
+                val previousStrip = previous?.strip
+                val ls = makeLiveSegment(new, layout, cell, target, 1f, 1f)
+                ls.entering = true
+                ls.stripRoll = roll
+                val strip: List<TextLayoutResult>
+                if (previous != null && previousStrip != null && previous.stripRoll == roll) {
+                    val p = previous.stripProgress.value.coerceIn(0f, (previousStrip.size - 1).toFloat())
+                    val k = p.toInt()
+                    strip = digitStrip(previousStrip[k].layoutInput.text.text, new.text, roll)
+                    ls.stripProgress.snapTo(p - k, previous.stripProgress.velocityAt(now))
+                    ls.x.snapTo(previous.x.value, 0f)
+                    ls.y.snapTo(previous.y.value, 0f)
+                    ls.x.animateTo(target.x, moveSpec, now, 0L)
+                    ls.y.animateTo(target.y, moveSpec, now, 0L)
+                } else {
+                    strip = digitStrip(from.text, new.text, roll)
+                }
+                ls.strip = strip
+                ls.stripProgress.animateTo((strip.size - 1).toFloat(), fadeSpec, now, 0L)
+                live.add(ls)
+                continue
+            }
+            val startY = if (roll != 0) target.y + roll * cell.height else target.y
+            val ls = makeLiveSegment(
+                new, layout, cell, Offset(target.x, startY),
+                if (roll != 0) 1f else 0f,
+                if (roll != 0) 1f else minScale,
+            )
+            ls.entering = true
+            if (roll != 0) ls.clip = cell
+            live.add(ls)
+            if (roll != 0) {
+                ls.y.animateTo(target.y, moveSpec, now, 0L)
+            } else {
+                ls.alpha.animateTo(1f, fadeSpec, now, 0L)
+                if (minScale != 1f) ls.scale.animateTo(1f, fadeSpec, now, 0L)
+            }
+        }
+
+        // 4. Exiting segments fade (digits roll) out, then leave the list when settled.
+        val claimedAny = claimedExitIds.isNotEmpty()
+        for (i in exits.indices) {
+            val old = exits[i]
+            val ls = byId[old.id] ?: continue
+            if (claimedAny && old.id in claimedExitIds) {
+                live.remove(ls)
+                continue
+            }
+            ls.exiting = true
+            ls.entering = false
+            ls.strip = null
+            ls.stripProgress.snapTo(0f, 0f)
+            val roll = if (numbers && old.kind == SegmentKind.DIGIT) old.roll else 0
+            if (roll != 0) {
+                ls.clip = ls.cell
+                ls.y.animateTo(ls.y.value - roll * ls.cell.height, moveSpec, now, 0L)
+            } else {
+                ls.alpha.animateTo(0f, fadeSpec, now, 0L)
+                if (minScale != 1f) ls.scale.animateTo(minScale, fadeSpec, now, 0L)
+            }
+        }
+    }
+
+    /**
      * Runs the plugin hooks for one morph and starts every segment's channels. Hooks see
      * reading-order indices, but segments join [live] in diff order, so overlapping segments paint
      * in the same order as before plugins.
@@ -615,7 +765,7 @@ public class TextMorphState internal constructor(
     private fun morphSegments(
         diff: DiffResult,
         full: TextLayoutResult,
-        byId: HashMap<Long, LiveSegment>,
+        byId: LongSegmentMap,
         moveSpec: FloatAnimationSpec,
         fadeSpec: FloatAnimationSpec,
         opts: MorphOptions,
@@ -654,7 +804,7 @@ public class TextMorphState internal constructor(
             ) flags = flags or PERSIST_HOOK
             persistFlags[i] = flags
             // How far this staying segment's resting place moved: an arriving or leaving neighbour's delta.
-            if (pluginPath && new.kind != SegmentKind.NEWLINE) {
+            if (new.kind != SegmentKind.NEWLINE) {
                 anchorDeltas.add(old.index, new.index, ls.x.value + restOffsetX - target.x, ls.y.value + restOffsetY - target.y)
             }
             persistLive.add(ls)
@@ -759,7 +909,7 @@ public class TextMorphState internal constructor(
                 // except a track still waiting out its delay toward the same place.
                 settleSlide(ls.x, target.x, moveSpec, now)
                 settleSlide(ls.y, target.y, moveSpec, now)
-                for (p in Prop.ALPHA until propCount) {
+                for (p in Prop.ALPHA until Prop.COUNT) {
                     val ch = ls.channelOrNull(p) ?: continue
                     settleToRest(ch, Prop.rest(p), fadeSpec, now)
                 }
@@ -792,7 +942,7 @@ public class TextMorphState internal constructor(
             val plan = when {
                 // Its primary hook ran in the pairing step: only its decorations are left.
                 pre != null -> motionPipeline.decorate(pre.plan, MorphPhase.ENTER, new, target, cell, target, enterRanks[i], arriving, leaving)
-                new.kind == SegmentKind.NEWLINE -> motionPipeline.lineBreakPlan(lineBreakScale(opts))
+                new.kind == SegmentKind.NEWLINE -> motionPipeline.lineBreakPlan(1f)
                 else -> motionPipeline.resolve(MorphPhase.ENTER, new, target, cell, target, enterRanks[i], arriving, leaving)
             }
             // Claims were settled in the pairing step; any other strip animates without claiming.
@@ -830,7 +980,7 @@ public class TextMorphState internal constructor(
             }
             val position = Offset(ls.x.value, ls.y.value)
             val plan = if (old.kind == SegmentKind.NEWLINE) {
-                motionPipeline.lineBreakPlan(lineBreakScale(opts))
+                motionPipeline.lineBreakPlan(1f)
             } else {
                 motionPipeline.resolve(MorphPhase.EXIT, old, position, ls.cell, position, exitRanks[i], arriving, leaving)
             }
@@ -861,7 +1011,7 @@ public class TextMorphState internal constructor(
      * and their claimed exits are excluded, and so is a leaving segment not yet visible (such as a letter
      * still waiting to arrive).
      */
-    private fun rankEntersAndExits(enters: List<Segment>, exits: List<Segment>, byId: HashMap<Long, LiveSegment>, preselected: Int) {
+    private fun rankEntersAndExits(enters: List<Segment>, exits: List<Segment>, byId: LongSegmentMap, preselected: Int) {
         if (enterRanks.size < enters.size) enterRanks = IntArray(enters.size)
         var cursor = 0
         for (i in enters.indices) {
@@ -932,7 +1082,7 @@ public class TextMorphState internal constructor(
 
     /** Slides a position channel to [t], unless it is still waiting out a delay toward the same place. */
     private fun settleSlide(ch: Channel, t: Float, spec: FloatAnimationSpec, now: Long) {
-        if (!((ch.isDelayed || ch.isKeyframed) && abs(ch.target - t) < STILL_PX)) ch.animateTo(t, spec, now)
+        if (!((ch.isDelayed || ch.isKeyframed) && abs(ch.target - t) < STILL_PX)) ch.animateTo(t, spec, now, 0L)
     }
 
     /**
@@ -941,7 +1091,7 @@ public class TextMorphState internal constructor(
      */
     private fun settleToRest(ch: Channel, rest: Float, spec: FloatAnimationSpec, now: Long) {
         if (ch.isKeyframed) return
-        if ((ch.value != rest || ch.active) && !(ch.isDelayed && ch.target == rest)) ch.animateTo(rest, spec, now)
+        if ((ch.value != rest || ch.active) && !(ch.isDelayed && ch.target == rest)) ch.animateTo(rest, spec, now, 0L)
     }
 
     private fun applyPersistPlan(
@@ -960,7 +1110,7 @@ public class TextMorphState internal constructor(
         } else moveSpec
         val slideDelay = if (plan.hasSlide) plan.slideDelay.inWholeNanoseconds else 0L
 
-        for (p in 0 until propCount) {
+        for (p in 0 until Prop.COUNT) {
             val t = plan.props[p]
             if (Prop.isPosition(p)) {
                 val ch = if (p == Prop.OFFSET_X) ls.x else ls.y
@@ -1095,6 +1245,7 @@ public class TextMorphState internal constructor(
     private fun clearMorphScratch() {
         motionPipeline.endMorph()
         anchorDeltas.clear()
+        byId.clear()
         if (activeById != null) {
             activeById = null
             for (i in live.indices) live[i].clearFrozenSnapshot()
@@ -1118,7 +1269,7 @@ public class TextMorphState internal constructor(
         now: Long,
     ) {
         val stripTrack = plan.strip
-        for (p in 0 until propCount) {
+        for (p in 0 until Prop.COUNT) {
             val t = plan.props[p]
             if (Prop.isPosition(p)) {
                 val ch = if (p == Prop.OFFSET_X) ls.x else ls.y
@@ -1455,6 +1606,98 @@ public class TextMorphState internal constructor(
             out.add(cachedSegmentLayout(glyphs[i], dir))
         }
         return out
+    }
+
+    /** Odometer strip of layouts from [from] to [to] in [roll] direction, without an intermediate glyph list. */
+    private fun digitStrip(from: String, to: String, roll: Int): List<TextLayoutResult> {
+        val a = Character.getNumericValue(from[0]).coerceIn(0, 9)
+        val b = Character.getNumericValue(to[0]).coerceIn(0, 9)
+        val zero = to[0] - b
+        val steps = if (roll > 0) (b - a + 10) % 10 else (a - b + 10) % 10
+        val dir = if (useBidiSelectionBounds) LayoutDirection.Ltr else lastKey?.direction ?: LayoutDirection.Ltr
+        val out = ArrayList<TextLayoutResult>(steps + 1)
+        for (k in 0..steps) {
+            val d = if (roll > 0) (a + k) % 10 else (a - k + 10) % 10
+            out.add(cachedSegmentLayout((zero + d).toString(), dir))
+        }
+        return out
+    }
+
+    private fun rollKey(group: Int, place: Int): Long = (group.toLong() shl 32) or (place.toLong() and 0xFFFFFFFFL)
+
+    /** Open-addressed map from segment id to [LiveSegment], reused across morphs with no boxing. */
+    private class LongSegmentMap {
+        private var keys = LongArray(16) { EMPTY }
+        private var values = arrayOfNulls<LiveSegment>(16)
+        private var size = 0
+
+        operator fun get(id: Long): LiveSegment? {
+            val k = keys
+            val mask = k.size - 1
+            var slot = mix(id) and mask
+            while (true) {
+                val cur = k[slot]
+                if (cur == id) return values[slot]
+                if (cur == EMPTY) return null
+                slot = (slot + 1) and mask
+            }
+        }
+
+        operator fun set(id: Long, value: LiveSegment) {
+            if ((size + 1) * 2 > keys.size) grow()
+            val k = keys
+            val mask = k.size - 1
+            var slot = mix(id) and mask
+            while (true) {
+                val cur = k[slot]
+                if (cur == EMPTY) {
+                    k[slot] = id
+                    values[slot] = value
+                    size++
+                    return
+                }
+                if (cur == id) {
+                    values[slot] = value
+                    return
+                }
+                slot = (slot + 1) and mask
+            }
+        }
+
+        fun clear() {
+            if (size == 0) return
+            keys.fill(EMPTY)
+            values.fill(null)
+            size = 0
+        }
+
+        private fun grow() {
+            val oldKeys = keys
+            val oldValues = values
+            val newCap = oldKeys.size * 2
+            val newKeys = LongArray(newCap) { EMPTY }
+            val newValues = arrayOfNulls<LiveSegment>(newCap)
+            val mask = newCap - 1
+            for (i in oldKeys.indices) {
+                val id = oldKeys[i]
+                if (id == EMPTY) continue
+                var slot = mix(id) and mask
+                while (newKeys[slot] != EMPTY) slot = (slot + 1) and mask
+                newKeys[slot] = id
+                newValues[slot] = oldValues[i]
+            }
+            keys = newKeys
+            values = newValues
+        }
+
+        private fun mix(x: Long): Int {
+            val h = x * -7046029254386353131L
+            return (h xor (h ushr 32)).toInt()
+        }
+
+        private companion object {
+            const val EMPTY = Long.MIN_VALUE
+        }
     }
 
     /** An enter hook resolved in the pairing step, pooled across morphs. */

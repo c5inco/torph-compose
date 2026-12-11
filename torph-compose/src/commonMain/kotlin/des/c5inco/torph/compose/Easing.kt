@@ -41,12 +41,10 @@ public sealed interface MorphEase {
  */
 internal val MorphEase.Spring.settleDuration: Duration
     get() {
-        settleCache[this]?.let { return it }
-        val d = springSettleMillis(stiffness.toDouble(), damping.toDouble(), mass.toDouble()).milliseconds
-        // Bounded, in case an app animates its spring's parameters.
-        if (settleCache.size >= 64) settleCache.clear()
-        settleCache[this] = d
-        return d
+        synchronized(settleCacheLock) { settleCache[this] }?.let { return it.milliseconds }
+        val ms = springSettleMillis(stiffness.toDouble(), damping.toDouble(), mass.toDouble())
+        synchronized(settleCacheLock) { settleCache[this] = ms }
+        return ms.milliseconds
     }
 
 /**
@@ -60,8 +58,14 @@ internal fun MorphEase.Spring.asTimedEasing(): Easing {
     return Easing { f -> if (f >= 1f) 1f else springPosition(f * settle, omega0, zeta).toFloat() }
 }
 
-/** Settle times by spring: [MorphEase.Spring] is equal by its three parameters. Shared by every state. */
-private val settleCache = java.util.concurrent.ConcurrentHashMap<MorphEase.Spring, Duration>()
+private const val SETTLE_CACHE_MAX = 64
+private val settleCacheLock = Any()
+
+/** Bounded LRU cache of settle times (ms) by spring, so filling it evicts only the oldest entry. */
+private val settleCache = object : LinkedHashMap<MorphEase.Spring, Long>(SETTLE_CACHE_MAX, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<MorphEase.Spring, Long>): Boolean =
+        size > SETTLE_CACHE_MAX
+}
 
 /** Upstream torph's `computeDuration` at precision 0.001, step for step. */
 private fun springSettleMillis(stiffness: Double, damping: Double, mass: Double): Long {

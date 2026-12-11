@@ -31,7 +31,8 @@ private fun buildInflate(overshoot: Float, step: Float): MorphPlugin = morphPlug
     text {
         enter {
             val d = delta
-            keyframes(delay = stagger(step, cap = 0.3f), ease = Inflating) {
+            delay = stagger(step, cap = 0.3f)
+            keyframes(ease = Inflating) {
                 at(0f, offsetX = d.x, offsetY = d.y, scale = 0f, alpha = 0f)
                 at(0.6f, scale = swell, alpha = 1f)
                 at(1f, offsetX = 0f, offsetY = 0f, scale = 1f)

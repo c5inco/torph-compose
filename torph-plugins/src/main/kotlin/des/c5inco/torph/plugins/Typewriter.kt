@@ -34,7 +34,8 @@ private fun buildTypewriter(keystroke: Duration): MorphPlugin = morphPlugin("typ
                 discard()
                 return@exit
             }
-            keyframes(delay = keystroke * (leaving - 1 - index).coerceAtLeast(0), duration = keystroke, ease = Linear) {
+            delay = keystroke * (leaving - 1 - index).coerceAtLeast(0)
+            keyframes(duration = keystroke, ease = Linear) {
                 at(0f, alpha = 1f, caret = 1f)
                 at(0.999f, alpha = 1f, caret = 1f)
                 at(1f, alpha = 0f, caret = 0f)
@@ -42,7 +43,8 @@ private fun buildTypewriter(keystroke: Duration): MorphPlugin = morphPlugin("typ
         }
         // Once the old text is gone, in reading order, the caret passing along.
         enter {
-            keyframes(delay = keystroke * (leaving + index.coerceAtLeast(0)), duration = keystroke, ease = Linear) {
+            delay = keystroke * (leaving + index.coerceAtLeast(0))
+            keyframes(duration = keystroke, ease = Linear) {
                 at(0f, alpha = 0f)
                 at(0.001f, alpha = 1f, caret = 1f)
                 at(0.999f, alpha = 1f, caret = 1f)

@@ -399,9 +399,6 @@ public class MorphPluginBuilder internal constructor(
     private val ownAnimate = HashMap<String, Int>()
     private val ownDecorate = HashMap<String, Int>()
 
-    /** Set once this builder adds hooks or state of its own, which may read snapshots. */
-    private var customized = false
-
     /**
      * See [MorphPlugin.prepare]. Hooks set here read the result as their state. With `extends`, the
      * hooks kept from the base plugin still read the base's own state, so `classic()`'s digits still
@@ -409,7 +406,6 @@ public class MorphPluginBuilder internal constructor(
      */
     public fun prepare(block: (MorphPrepareContext) -> Any?) {
         ownPrepare = block
-        customized = true
     }
 
     /** Hooks for plain text: `animate(MorphKinds.TEXT)`. */
@@ -436,7 +432,6 @@ public class MorphPluginBuilder internal constructor(
         kind: String,
         block: MotionHooksBuilder.() -> Unit,
     ): MotionHooks {
-        customized = true
         val builder = MotionHooksBuilder(existing)
         builder.block()
         own[kind] = (own[kind] ?: 0) or builder.setPhases
@@ -459,7 +454,7 @@ public class MorphPluginBuilder internal constructor(
                 decorate = readingState(decorate, ownDecorate, StateHalf.Split),
                 prepareFn = { ctx -> SplitState(b.prepare(ctx), own(ctx)) },
                 pairedFn = { s -> b.pairedEntries(baseHalf(s)) },
-                snapshotsFn = null,
+                snapshotsFn = { s -> b.needsSnapshots(baseHalf(s)) },
             )
         }
         if (b != null) {
@@ -476,7 +471,7 @@ public class MorphPluginBuilder internal constructor(
                 decorate = readingState(decorate, ownDecorate, StateHalf.Inherited),
                 prepareFn = { ctx -> b.prepare(ctx) },
                 pairedFn = { s -> b.pairedEntries(s) },
-                snapshotsFn = if (customized) null else { s -> b.needsSnapshots(s) },
+                snapshotsFn = { s -> b.needsSnapshots(s) },
             )
         }
         return BuiltMorphPlugin(
@@ -582,12 +577,12 @@ private class BuiltMorphPlugin(
     override val decorate: Map<String, MotionHooks>,
     private val prepareFn: ((MorphPrepareContext) -> Any?)?,
     private val pairedFn: ((Any?) -> Map<Long, Long>)?,
-    /** The base's answer while the builder added nothing of its own; null means always capture. */
+    /** The base's answer; public hooks cannot read snapshots, so standalone plugins need none. */
     private val snapshotsFn: ((Any?) -> Boolean)?,
 ) : MorphPlugin {
     override fun prepare(context: MorphPrepareContext): Any? = prepareFn?.invoke(context)
     override fun pairedEntries(state: Any?): Map<Long, Long> = pairedFn?.invoke(state) ?: emptyMap()
-    override fun needsSnapshots(state: Any?): Boolean = snapshotsFn?.invoke(state) ?: true
+    override fun needsSnapshots(state: Any?): Boolean = snapshotsFn?.invoke(state) ?: false
 
     override fun equals(other: Any?): Boolean = when {
         this === other -> true
