@@ -3,21 +3,15 @@ package des.c5inco.torph.compose
 import androidx.compose.animation.core.FloatAnimationSpec
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import des.c5inco.torph.core.DiffResult
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.TextUnit
 import des.c5inco.torph.core.Segment
 import des.c5inco.torph.core.SegmentKind
 import kotlin.time.Duration
 
 /** Sentinel for an unset [Duration] without boxing. */
 internal val UNSET_DURATION: Duration = -Duration.INFINITE
-
-/** Built-in segment kind keys for hook lookup. */
-internal object MorphKinds {
-    const val TEXT: String = "text"
-    const val DIGIT: String = "digit"
-    const val SYMBOL: String = "symbol"
-    const val ANY: String = "*"
-}
 
 internal fun SegmentKind.toKindKey(): String = when (this) {
     SegmentKind.TEXT -> MorphKinds.TEXT
@@ -26,8 +20,36 @@ internal fun SegmentKind.toKindKey(): String = when (this) {
     SegmentKind.NEWLINE -> MorphKinds.TEXT
 }
 
-/** Lifecycle phase of a segment inside a morph. */
-internal enum class MorphPhase { ENTER, PERSIST, EXIT }
+/** The animated properties a hook declares, as indices into a plan's tracks. */
+internal object Prop {
+    const val OFFSET_X: Int = 0
+    const val OFFSET_Y: Int = 1
+    const val ALPHA: Int = 2
+    const val SCALE: Int = 3
+    const val SCALE_X: Int = 4
+    const val SCALE_Y: Int = 5
+    const val ROTATION: Int = 6
+    const val CARET: Int = 7
+    const val COUNT: Int = 8
+
+    /** Offsets, rotation and the caret rest at 0 and add when composed; the rest rest at 1 and multiply. */
+    fun additive(p: Int): Boolean = p == OFFSET_X || p == OFFSET_Y || p == ROTATION || p == CARET
+    fun rest(p: Int): Float = if (additive(p)) 0f else 1f
+    fun isPosition(p: Int): Boolean = p == OFFSET_X || p == OFFSET_Y
+
+    /** Bits of the properties only [LiveSegment.motion] holds. */
+    const val EXTENDED_MASK: Int = (1 shl SCALE_X) or (1 shl SCALE_Y) or (1 shl ROTATION) or (1 shl CARET)
+}
+
+/** Runs [block] for each property whose bit is set in [mask], lowest first. */
+internal inline fun forEachProp(mask: Int, block: (Int) -> Unit) {
+    var m = mask
+    while (m != 0) {
+        val p = Integer.numberOfTrailingZeros(m)
+        block(p)
+        m = m and (m - 1)
+    }
+}
 
 /** Read-only snapshot of an active glyph strip on a live segment from the previous morph. */
 internal data class StripSnapshot(
@@ -65,14 +87,96 @@ internal class StripTrack(
     val claimedExitId: Long? = null,
 )
 
-/** Per-morph inputs passed to [MorphPlugin.prepare] once before segment hooks run. */
-internal class MorphPrepareContext(
-    val fromText: String,
-    val toText: String,
-    val diff: DiffResult,
-    val duration: Duration,
-    val ease: MorphEase,
-)
+/**
+ * One property's track: a single value away from rest ([value]) or keyframes ([frameCount] > 0),
+ * with its timing. Reused between hooks, so nothing here outlives a morph.
+ */
+internal class PropTrack(private val unsetDelay: Duration, private val restValue: Float) {
+    var has: Boolean = false
+    var value: Float = restValue
+    var delay: Duration = unsetDelay
+    var ease: MorphEase? = null
+    var duration: Duration = UNSET_DURATION
+    var frameCount: Int = 0
+    var offsets: FloatArray = EMPTY
+    var values: FloatArray = EMPTY
+    /** Which `keyframes` call last wrote frames here, so a second call replaces rather than appends. */
+    var stamp: Int = 0
+
+    val keyframed: Boolean get() = frameCount > 0
+
+    fun reset() {
+        has = false; value = restValue; delay = unsetDelay; ease = null; duration = UNSET_DURATION; frameCount = 0
+    }
+
+    fun addFrame(offset: Float, v: Float) {
+        if (frameCount == offsets.size) {
+            val size = maxOf(4, frameCount * 2)
+            offsets = offsets.copyOf(size)
+            values = values.copyOf(size)
+        }
+        offsets[frameCount] = offset
+        values[frameCount] = v
+        frameCount++
+    }
+
+    fun copyFrom(other: PropTrack) {
+        has = other.has; value = other.value; delay = other.delay; ease = other.ease; duration = other.duration
+        frameCount = 0
+        for (i in 0 until other.frameCount) addFrame(other.offsets[i], other.values[i])
+    }
+
+    private companion object {
+        val EMPTY = FloatArray(0)
+    }
+}
+
+/**
+ * How far each staying segment moved in this morph, its old resting place minus its new one, for
+ * [MotionTrackScope.delta] on enter and exit. Filled by the engine and searched only when a hook
+ * reads `delta`.
+ */
+internal class AnchorDeltas {
+    private var size = 0
+    private var oldIndex = IntArray(0)
+    private var newIndex = IntArray(0)
+    private var dx = FloatArray(0)
+    private var dy = FloatArray(0)
+
+    fun clear() { size = 0 }
+
+    fun add(oldTextIndex: Int, newTextIndex: Int, deltaX: Float, deltaY: Float) {
+        if (size == oldIndex.size) {
+            val n = maxOf(8, size * 2)
+            oldIndex = oldIndex.copyOf(n); newIndex = newIndex.copyOf(n); dx = dx.copyOf(n); dy = dy.copyOf(n)
+        }
+        oldIndex[size] = oldTextIndex; newIndex[size] = newTextIndex; dx[size] = deltaX; dy[size] = deltaY
+        size++
+    }
+
+    /** The nearest staying segment before [textIndex] in the new text, else after it. */
+    fun forEnter(textIndex: Int): Offset {
+        val i = nearest(newIndex, textIndex, preferBefore = true)
+        return if (i < 0) Offset.Zero else Offset(dx[i], dy[i])
+    }
+
+    /** The nearest staying segment after [textIndex] in the old text, else before it, as new minus old. */
+    fun forExit(textIndex: Int): Offset {
+        val i = nearest(oldIndex, textIndex, preferBefore = false)
+        return if (i < 0) Offset.Zero else Offset(-dx[i], -dy[i])
+    }
+
+    private fun nearest(indices: IntArray, t: Int, preferBefore: Boolean): Int {
+        var before = -1
+        var after = -1
+        for (i in 0 until size) {
+            val v = indices[i]
+            if (v < t) { if (before < 0 || v > indices[before]) before = i }
+            else if (v > t) { if (after < 0 || v < indices[after]) after = i }
+        }
+        return if (preferBefore) (if (before >= 0) before else after) else (if (after >= 0) after else before)
+    }
+}
 
 /**
  * Read-only context for a single segment's hook invocation.
@@ -82,272 +186,78 @@ internal class MorphPrepareContext(
  */
 internal class MotionContext {
     var phase: MorphPhase = MorphPhase.ENTER
-        internal set
     private var _segment: Segment? = null
     var segment: Segment
         get() = checkNotNull(_segment) { "MotionContext.segment is only valid during a hook call" }
-        internal set(value) { _segment = value }
+        set(value) { _segment = value }
     var kind: String = MorphKinds.TEXT
-        internal set
     var target: Offset = Offset.Zero
-        internal set
     var cell: Rect = Rect.Zero
-        internal set
     var currentPosition: Offset = Offset.Zero
-        internal set
-    /** Displacement from [target] to [currentPosition] (`currentPosition - target`). */
-    var delta: Offset = Offset.Zero
-        internal set
-    /** Previous text of a persisting segment, or null for entering/exiting segments. */
+    /** A staying segment's `currentPosition - target`. */
+    var persistDelta: Offset = Offset.Zero
+    var anchors: AnchorDeltas? = null
     var was: String? = null
-        internal set
-    /**
-     * Reading-order index (by text offset) among segments on this side (`enter` / `persist` /
-     * `exit`), excluding newlines and digits paired into an odometer strip (`-1` when excluded).
-     * Enter hooks of segments a plugin advertises in [MorphPlugin.pairedEntries] run in the pairing
-     * step, before indices are final, and see `-1`.
-     */
     var index: Int = 0
-        internal set
-    /** Count of arriving segments (excluding newlines and paired strip digits). */
     var arriving: Int = 0
-        internal set
-    /** Count of leaving segments (excluding newlines and paired strip digits). */
     var leaving: Int = 0
-        internal set
-
-    /** The morph's configured duration. */
     var duration: Duration = Duration.ZERO
-        internal set
-    /** The morph's configured ease. */
     var ease: MorphEase = MorphEase.Curve()
-        internal set
-    /** State returned by this plugin's [MorphPlugin.prepare] for the current morph. */
     var state: Any? = null
-        internal set
+    var em: Float = 0f
+    var density: Density = UnitDensity
 
     internal var snapshotLookup: ((Long) -> SegmentSnapshot?)? = null
+
+    val delta: Offset
+        get() = when (phase) {
+            MorphPhase.PERSIST -> persistDelta
+            MorphPhase.ENTER -> anchors?.forEnter(segment.index) ?: Offset.Zero
+            MorphPhase.EXIT -> anchors?.forExit(segment.index) ?: Offset.Zero
+        }
 
     /** Frozen pre-morph screen state of a live segment from the previous morph, if present. */
     fun snapshot(id: Long): SegmentSnapshot? = snapshotLookup?.invoke(id)
 
-    /**
-     * Stagger delay matching upstream torph:
-     * `index * min(step, cap / max(1, count - 1)) * duration`.
-     */
-    fun stagger(step: Float, cap: Float = 1f / 3f): Duration {
-        val count = when (phase) {
-            MorphPhase.ENTER -> arriving
-            MorphPhase.EXIT -> leaving
-            MorphPhase.PERSIST -> 0
-        }
-        if (count <= 1 || index <= 0 || step <= 0f) return Duration.ZERO
-        val effectiveStep = minOf(step, cap / (count - 1).coerceAtLeast(1))
-        return duration * (index * effectiveStep).toDouble()
+    fun toPx(unit: TextUnit): Float = when {
+        unit.isEm -> unit.value * em
+        unit.isSp -> with(density) { unit.toPx() }
+        else -> 0f
     }
 
     /** Drops every per-morph reference so nothing outlives the morph. */
-    internal fun clear() {
+    fun clear() {
         _segment = null
         kind = MorphKinds.TEXT
         target = Offset.Zero
         cell = Rect.Zero
         currentPosition = Offset.Zero
-        delta = Offset.Zero
+        persistDelta = Offset.Zero
+        anchors = null
         was = null
         index = 0
         arriving = 0
         leaving = 0
         state = null
         snapshotLookup = null
+        density = UnitDensity
+    }
+
+    private companion object {
+        val UnitDensity = Density(1f)
     }
 }
 
-/**
- * Declarative track receiver for motion hooks.
- *
- * Hook resolution follows upstream torph: the first plugin in list order with a hook for a
- * segment's kind handles that segment even if the hook declares no tracks (which means "handled,
- * no extra motion"), unless the hook explicitly calls [pass] to defer to the next plugin and then
- * to the bare engine. Setting only [clip] counts as handling.
- *
- * Phase rules (ignored calls are no-ops):
- * - **`enter`:** [from], [strip], and [clip] apply. [to], [slide], and [discard] are ignored.
- * - **`persist`:** [from], [slide], and [clip] apply; positional [from] offsets apply only to idle
- *   axes while active axes retarget from their current value and velocity. [to], [strip], and
- *   [discard] are ignored.
- * - **`exit`:** [to], [clip], and [discard] apply. [from], [strip], and [slide] are ignored.
- * - **Decorations:** [discard] and [strip] are always ignored in decorations. When a decoration and
- *   the winning hook animate the same property (or a decoration adds positional offsets on top of a
- *   winning `slide`), values compose (offsets add; alpha and scale multiply) and the winning hook's
- *   timing applies.
- */
-internal interface MotionTrackScope {
-    val context: MotionContext
-    val phase: MorphPhase get() = context.phase
-    val segment: Segment get() = context.segment
-    val kind: String get() = context.kind
-    val target: Offset get() = context.target
-    val cell: Rect get() = context.cell
-    val currentPosition: Offset get() = context.currentPosition
-    val delta: Offset get() = context.delta
-    val was: String? get() = context.was
-    val index: Int get() = context.index
-    val arriving: Int get() = context.arriving
-    val leaving: Int get() = context.leaving
-    /** The morph's configured duration. */
-    val duration: Duration get() = context.duration
-    /** The morph's configured ease. */
-    val ease: MorphEase get() = context.ease
-    val state: Any? get() = context.state
-
-    /** Hook-level default delay for tracks declared in this hook (clamped to [Channel.MAX_DELAY_NANOS]). */
-    var delay: Duration
-
-    /** Hook-level default easing override for tracks declared in this hook (`null` = morph's [ease]). */
-    var trackEase: MorphEase?
-
-    /** Hook-level default duration override for tracks declared in this hook (`null` = morph's [duration]). */
-    var trackDuration: Duration?
-
-    /** Clip this segment to its cell via [MorphOptions.clip]. Setting this handles the segment. */
-    var clip: Boolean
-
-    fun snapshot(id: Long): SegmentSnapshot? = context.snapshot(id)
-
-    fun stagger(step: Float, cap: Float = 1f / 3f): Duration = context.stagger(step, cap)
-
-    /**
-     * Declare starting values away from rest (applies on `enter` and `persist`; ignored on `exit`).
-     * Unspecified properties default to [Float.NaN] (not declared).
-     */
-    fun from(
-        offsetX: Float = Float.NaN,
-        offsetY: Float = Float.NaN,
-        alpha: Float = Float.NaN,
-        scale: Float = Float.NaN,
-        delay: Duration = UNSET_DURATION,
-        ease: MorphEase? = null,
-        duration: Duration = UNSET_DURATION,
-    )
-
-    /**
-     * Declare ending values away from rest (applies on `exit`; ignored on `enter` and `persist`).
-     * Unspecified properties default to [Float.NaN] (not declared).
-     */
-    fun to(
-        offsetX: Float = Float.NaN,
-        offsetY: Float = Float.NaN,
-        alpha: Float = Float.NaN,
-        scale: Float = Float.NaN,
-        delay: Duration = UNSET_DURATION,
-        ease: MorphEase? = null,
-        duration: Duration = UNSET_DURATION,
-    )
-
-    /**
-     * Declare a glyph strip track that scrolls through [glyphs] in [direction] (`+1` or `-1`).
-     * Applies on primary `enter` hooks only; ignored on `persist`, `exit`, decorations, and when
-     * [glyphs] is empty.
-     */
-    fun strip(
-        glyphs: List<String>,
-        direction: Int,
-        fromProgress: Float = 0f,
-        initialVelocity: Float = 0f,
-        fromX: Float = Float.NaN,
-        fromY: Float = Float.NaN,
-        claimedExitId: Long? = null,
-        delay: Duration = UNSET_DURATION,
-        ease: MorphEase? = null,
-        duration: Duration = UNSET_DURATION,
-    )
-
-    /**
-     * Customize the `persist` slide timing without adding extra offsets.
-     * Applies on `persist`; ignored on `enter` and `exit`.
-     */
-    fun slide(
-        delay: Duration = UNSET_DURATION,
-        ease: MorphEase? = null,
-        duration: Duration = UNSET_DURATION,
-    )
-
-    /**
-     * Remove an exiting segment immediately and skip decorations.
-     * Applies only to primary `exit` hooks; ignored in decorations and on `enter`/`persist`.
-     */
-    fun discard()
-
-    /**
-     * Defer handling of this segment to the next plugin in list order (and then to the bare engine).
-     * Inside a decoration, marks this decoration as not applying to the segment.
-     */
-    fun pass()
-}
-
-internal typealias MotionHook = MotionTrackScope.() -> Unit
-
-internal class MotionHooks(
-    val enter: MotionHook? = null,
-    val persist: MotionHook? = null,
-    val exit: MotionHook? = null,
-) {
-    fun forPhase(phase: MorphPhase): MotionHook? = when (phase) {
-        MorphPhase.ENTER -> enter
-        MorphPhase.PERSIST -> persist
-        MorphPhase.EXIT -> exit
-    }
-}
-
-/**
- * Internal motion plugin contract. Built-in effects (`NumbersPlugin`, `FadePlugin`, `ScalePlugin`)
- * implement this directly with no special path in the engine; Phase 2 publishes this shape.
- */
-internal interface MorphPlugin {
-    val name: String
-
-    /** Optional default ease when the caller does not override it (wired in Phase 2). */
-    val ease: MorphEase? get() = null
-
-    /** Motion hooks for kinds this plugin owns (e.g. `"digit"`). */
-    val kinds: Map<String, MotionHooks> get() = emptyMap()
-
-    /** Motion hooks for kinds this plugin moves without owning (e.g. `"text"`). */
-    val animate: Map<String, MotionHooks> get() = emptyMap()
-
-    /**
-     * Decoration hooks that run alongside whichever hook moves a segment (`kind` or `"*"`).
-     *
-     * When a decoration and the winning hook animate the same property, values compose (offsets
-     * add; alpha and scale multiply) and the winning hook's timing applies. [MotionTrackScope.discard]
-     * is ignored inside decorations.
-     */
-    val decorate: Map<String, MotionHooks> get() = emptyMap()
-
-    /** Pure per-morph setup, run once before any segment hooks; result is passed as [MotionContext.state]. */
-    fun prepare(context: MorphPrepareContext): Any? = null
-
-    /**
-     * Optional map of `enterSegmentId -> exitSegmentId` for segments this plugin plans to pair
-     * into a single strip, so the engine pre-selects those enter hooks before computing reading-order
-     * `arriving`/`leaving` counts. Actual exit removal requires the winning `enter` plan to install
-     * a non-empty [StripTrack] with [StripTrack.claimedExitId].
-     */
-    fun pairedEntries(state: Any?): Map<Long, Long> = emptyMap()
-
-    /**
-     * Whether this plugin may query [MotionContext.snapshot] during the current morph.
-     * Defaults to `true` so custom plugins always receive frozen pre-morph snapshots; built-ins
-     * that do not read snapshots override this to avoid per-morph snapshot work.
-     */
-    fun needsSnapshots(state: Any?): Boolean = true
-}
-
-/** Reusable per-hook accumulator so hook calls allocate nothing. */
-internal class TrackDeclaration(override val context: MotionContext) : MotionTrackScope {
+/** Reusable per-hook accumulator so hook calls allocate nothing beyond what they declare. */
+internal class TrackDeclaration(val context: MotionContext) : MotionTrackScope {
+    /** True only while a hook runs on this scope. */
+    var running: Boolean = false
     var passed: Boolean = false
     var discarded: Boolean = false
+
+    val props: Array<PropTrack> = Array(Prop.COUNT) { PropTrack(UNSET_DURATION, Prop.rest(it)) }
+    /** Bit per property in [props] this hook touched, so resetting and merging skip the rest. */
+    var mask: Int = 0
 
     override var delay: Duration = Duration.ZERO
     override var trackEase: MorphEase? = null
@@ -357,29 +267,11 @@ internal class TrackDeclaration(override val context: MotionContext) : MotionTra
         set(value) { rawTrackDuration = value ?: UNSET_DURATION }
     override var clip: Boolean = false
 
-    var hasOffsetX: Boolean = false
-    var offsetX: Float = 0f
-    var offsetXDelay: Duration = UNSET_DURATION
-    var offsetXEase: MorphEase? = null
-    var offsetXDuration: Duration = UNSET_DURATION
-
-    var hasOffsetY: Boolean = false
-    var offsetY: Float = 0f
-    var offsetYDelay: Duration = UNSET_DURATION
-    var offsetYEase: MorphEase? = null
-    var offsetYDuration: Duration = UNSET_DURATION
-
-    var hasAlpha: Boolean = false
-    var alpha: Float = 1f
-    var alphaDelay: Duration = UNSET_DURATION
-    var alphaEase: MorphEase? = null
-    var alphaDuration: Duration = UNSET_DURATION
-
-    var hasScale: Boolean = false
-    var scale: Float = 1f
-    var scaleDelay: Duration = UNSET_DURATION
-    var scaleEase: MorphEase? = null
-    var scaleDuration: Duration = UNSET_DURATION
+    var originSet: Boolean = false
+    private var originValue: TransformOrigin = TransformOrigin.Center
+    override var origin: TransformOrigin
+        get() = originValue
+        set(value) { originValue = value; originSet = true }
 
     var strip: StripTrack? = null
     var stripDelay: Duration = UNSET_DURATION
@@ -391,22 +283,89 @@ internal class TrackDeclaration(override val context: MotionContext) : MotionTra
     var slideEase: MorphEase? = null
     var slideDuration: Duration = UNSET_DURATION
 
-    fun hasEffectFor(isDecoration: Boolean): Boolean =
-        clip || hasOffsetX || hasOffsetY || hasAlpha || hasScale || hasSlide || (!isDecoration && strip != null)
+    private var stamp = 0
+    private var lastFrameOffset = 0f
+    private val collector = object : MorphKeyframes {
+        override fun at(
+            offset: Float,
+            offsetX: Float,
+            offsetY: Float,
+            alpha: Float,
+            scale: Float,
+            scaleX: Float,
+            scaleY: Float,
+            rotation: Float,
+            caret: Float,
+        ) {
+            checkRunning()
+            require(offset in 0f..1f) { "A keyframe's offset must be from 0 to 1, was $offset" }
+            require(offset >= lastFrameOffset) { "Keyframes must be in order: $offset came after $lastFrameOffset" }
+            lastFrameOffset = offset
+            frame(Prop.OFFSET_X, offset, offsetX)
+            frame(Prop.OFFSET_Y, offset, offsetY)
+            frame(Prop.ALPHA, offset, alpha)
+            frame(Prop.SCALE, offset, scale)
+            frame(Prop.SCALE_X, offset, scaleX)
+            frame(Prop.SCALE_Y, offset, scaleY)
+            frame(Prop.ROTATION, offset, rotation)
+            frame(Prop.CARET, offset, caret)
+        }
+    }
+
+    // Hooks read their segment through the context the pipeline fills before each call.
+    override val phase: MorphPhase get() = context.phase
+    override val segment: Segment get() = context.segment
+    override val kind: String get() = context.kind
+    override val target: Offset get() = context.target
+    override val cell: Rect get() = context.cell
+    override val currentPosition: Offset get() = context.currentPosition
+    override val delta: Offset get() = context.delta
+    override val was: String? get() = context.was
+    override val index: Int get() = context.index
+    override val arriving: Int get() = context.arriving
+    override val leaving: Int get() = context.leaving
+    override val duration: Duration get() = context.duration
+    override val ease: MorphEase get() = context.ease
+    override val state: Any? get() = context.state
+    override val em: Float get() = context.em
+    override fun TextUnit.toPx(): Float = context.toPx(this)
+
+    override fun stagger(step: Float, cap: Float): Duration {
+        val count = when (context.phase) {
+            MorphPhase.ENTER -> context.arriving
+            MorphPhase.EXIT -> context.leaving
+            MorphPhase.PERSIST -> 0
+        }
+        val index = context.index
+        if (count <= 1 || index <= 0 || step <= 0f) return Duration.ZERO
+        val effectiveStep = minOf(step, cap / (count - 1))
+        return context.duration * (index * effectiveStep).toDouble()
+    }
+
+    fun hasEffectFor(isDecoration: Boolean): Boolean {
+        if (clip || originSet || hasSlide || (!isDecoration && strip != null)) return true
+        forEachProp(mask) { if (props[it].has) return true }
+        return false
+    }
 
     fun reset() {
+        running = false
         passed = false
         discarded = false
         delay = Duration.ZERO
         trackEase = null
         rawTrackDuration = UNSET_DURATION
         clip = false
-        hasOffsetX = false; offsetX = 0f; offsetXDelay = UNSET_DURATION; offsetXEase = null; offsetXDuration = UNSET_DURATION
-        hasOffsetY = false; offsetY = 0f; offsetYDelay = UNSET_DURATION; offsetYEase = null; offsetYDuration = UNSET_DURATION
-        hasAlpha = false; alpha = 1f; alphaDelay = UNSET_DURATION; alphaEase = null; alphaDuration = UNSET_DURATION
-        hasScale = false; scale = 1f; scaleDelay = UNSET_DURATION; scaleEase = null; scaleDuration = UNSET_DURATION
+        originSet = false
+        originValue = TransformOrigin.Center
+        forEachProp(mask) { props[it].reset() }
+        mask = 0
         strip = null; stripDelay = UNSET_DURATION; stripEase = null; stripDuration = UNSET_DURATION
         hasSlide = false; slideDelay = UNSET_DURATION; slideEase = null; slideDuration = UNSET_DURATION
+    }
+
+    private fun checkRunning() {
+        check(running) { "A MotionTrackScope is valid only while its hook runs" }
     }
 
     override fun from(
@@ -414,12 +373,17 @@ internal class TrackDeclaration(override val context: MotionContext) : MotionTra
         offsetY: Float,
         alpha: Float,
         scale: Float,
-        delay: Duration,
+        scaleX: Float,
+        scaleY: Float,
+        rotation: Float,
+        caret: Float,
+        delay: Duration?,
         ease: MorphEase?,
-        duration: Duration,
+        duration: Duration?,
     ) {
+        checkRunning()
         if (context.phase == MorphPhase.EXIT) return
-        recordTracks(offsetX, offsetY, alpha, scale, delay, ease, duration)
+        record(offsetX, offsetY, alpha, scale, scaleX, scaleY, rotation, caret, delay, ease, duration)
     }
 
     override fun to(
@@ -427,54 +391,86 @@ internal class TrackDeclaration(override val context: MotionContext) : MotionTra
         offsetY: Float,
         alpha: Float,
         scale: Float,
-        delay: Duration,
+        scaleX: Float,
+        scaleY: Float,
+        rotation: Float,
+        caret: Float,
+        delay: Duration?,
         ease: MorphEase?,
-        duration: Duration,
+        duration: Duration?,
     ) {
+        checkRunning()
         if (context.phase != MorphPhase.EXIT) return
-        recordTracks(offsetX, offsetY, alpha, scale, delay, ease, duration)
+        record(offsetX, offsetY, alpha, scale, scaleX, scaleY, rotation, caret, delay, ease, duration)
     }
 
-    private fun recordTracks(
+    private fun record(
         offsetX: Float,
         offsetY: Float,
         alpha: Float,
         scale: Float,
-        delay: Duration,
+        scaleX: Float,
+        scaleY: Float,
+        rotation: Float,
+        caret: Float,
+        delay: Duration?,
         ease: MorphEase?,
-        duration: Duration,
+        duration: Duration?,
     ) {
-        if (!offsetX.isNaN()) {
-            hasOffsetX = true
-            this.offsetX = offsetX
-            offsetXDelay = delay
-            offsetXEase = ease
-            offsetXDuration = duration
-        }
-        if (!offsetY.isNaN()) {
-            hasOffsetY = true
-            this.offsetY = offsetY
-            offsetYDelay = delay
-            offsetYEase = ease
-            offsetYDuration = duration
-        }
-        if (!alpha.isNaN()) {
-            hasAlpha = true
-            this.alpha = alpha
-            alphaDelay = delay
-            alphaEase = ease
-            alphaDuration = duration
-        }
-        if (!scale.isNaN()) {
-            hasScale = true
-            this.scale = scale
-            scaleDelay = delay
-            scaleEase = ease
-            scaleDuration = duration
+        set(Prop.OFFSET_X, offsetX, delay, ease, duration)
+        set(Prop.OFFSET_Y, offsetY, delay, ease, duration)
+        set(Prop.ALPHA, alpha, delay, ease, duration)
+        set(Prop.SCALE, scale, delay, ease, duration)
+        set(Prop.SCALE_X, scaleX, delay, ease, duration)
+        set(Prop.SCALE_Y, scaleY, delay, ease, duration)
+        set(Prop.ROTATION, rotation, delay, ease, duration)
+        set(Prop.CARET, caret, delay, ease, duration)
+    }
+
+    private fun set(p: Int, v: Float, delay: Duration?, ease: MorphEase?, duration: Duration?) {
+        if (v.isNaN()) return
+        val t = props[p]
+        mask = mask or (1 shl p)
+        t.has = true
+        t.value = v
+        t.frameCount = 0
+        t.delay = delay ?: UNSET_DURATION
+        t.ease = ease
+        t.duration = duration ?: UNSET_DURATION
+    }
+
+    override fun keyframes(
+        delay: Duration?,
+        ease: MorphEase?,
+        duration: Duration?,
+        frames: MorphKeyframes.() -> Unit,
+    ) {
+        checkRunning()
+        val call = ++stamp
+        lastFrameOffset = 0f
+        collector.frames()
+        forEachProp(mask) { p ->
+            val t = props[p]
+            if (t.stamp != call || t.frameCount == 0) return@forEachProp
+            t.has = true
+            t.delay = delay ?: UNSET_DURATION
+            t.ease = ease
+            t.duration = duration ?: UNSET_DURATION
         }
     }
 
-    override fun strip(
+    private fun frame(p: Int, offset: Float, v: Float) {
+        if (v.isNaN()) return
+        val t = props[p]
+        mask = mask or (1 shl p)
+        if (t.stamp != stamp) {
+            t.stamp = stamp
+            t.frameCount = 0
+        }
+        t.addFrame(offset, v)
+    }
+
+    fun recordStrip(
         glyphs: List<String>,
         direction: Int,
         fromProgress: Float,
@@ -486,6 +482,7 @@ internal class TrackDeclaration(override val context: MotionContext) : MotionTra
         ease: MorphEase?,
         duration: Duration,
     ) {
+        checkRunning()
         if (context.phase != MorphPhase.ENTER || glyphs.isEmpty()) return
         // Copied: a plugin may reuse its list, and a preselected strip is installed later.
         strip = StripTrack(glyphs.toList(), direction, fromProgress, initialVelocity, fromX, fromY, claimedExitId)
@@ -494,32 +491,59 @@ internal class TrackDeclaration(override val context: MotionContext) : MotionTra
         stripDuration = duration
     }
 
-    override fun slide(delay: Duration, ease: MorphEase?, duration: Duration) {
+    override fun slide(delay: Duration?, ease: MorphEase?, duration: Duration?) {
+        checkRunning()
         if (context.phase != MorphPhase.PERSIST) return
         hasSlide = true
-        slideDelay = delay
+        slideDelay = delay ?: UNSET_DURATION
         slideEase = ease
-        slideDuration = duration
+        slideDuration = duration ?: UNSET_DURATION
     }
 
     override fun discard() {
-        if (context.phase == MorphPhase.EXIT) {
-            discarded = true
-        }
+        checkRunning()
+        if (context.phase == MorphPhase.EXIT) discarded = true
     }
 
     override fun pass() {
+        checkRunning()
         passed = true
     }
 }
 
 /**
+ * Declares a glyph strip track that scrolls through [glyphs] in [direction] (`+1` or `-1`), as the
+ * built-in digit roll does. Applies on primary `enter` hooks only; ignored on `persist`, `exit`,
+ * decorations, and when [glyphs] is empty. Internal until slots generalise it.
+ */
+internal fun MotionTrackScope.strip(
+    glyphs: List<String>,
+    direction: Int,
+    fromProgress: Float = 0f,
+    initialVelocity: Float = 0f,
+    fromX: Float = Float.NaN,
+    fromY: Float = Float.NaN,
+    claimedExitId: Long? = null,
+    delay: Duration = UNSET_DURATION,
+    ease: MorphEase? = null,
+    duration: Duration = UNSET_DURATION,
+) {
+    (this as TrackDeclaration).recordStrip(
+        glyphs, direction, fromProgress, initialVelocity, fromX, fromY, claimedExitId, delay, ease, duration,
+    )
+}
+
+/** Frozen pre-morph screen state of a live segment from the previous morph, if present. */
+internal fun MotionTrackScope.snapshot(id: Long): SegmentSnapshot? = (this as TrackDeclaration).context.snapshot(id)
+
+/**
  * Merged track plan for one segment (winning motion hook plus any matching decorations).
  *
- * Offsets compose additively, alpha and scale compose multiplicatively, and clip ORs.
- * When a decoration animates a property already declared by the winning hook (or an earlier
- * decoration), the values compose and the earlier (winning hook's) timing applies.
- * [TrackDeclaration.discarded] is ignored when merging a decoration.
+ * Offsets, rotation and the caret compose additively, alpha and scales multiplicatively, and clip
+ * ORs. When a decoration animates a property already declared by the winning hook (or an earlier
+ * decoration), the values compose and the earlier (winning hook's) timing applies. A keyframed
+ * property does not compose: the first track for it wins. [TrackDeclaration.discarded] is ignored
+ * when merging a decoration.
  */
 internal class MotionTrackPlan {
     var handled: Boolean = false
@@ -527,29 +551,12 @@ internal class MotionTrackPlan {
     var discarded: Boolean = false
     var clip: Boolean = false
 
-    var hasOffsetX: Boolean = false
-    var offsetX: Float = 0f
-    var offsetXDelay: Duration = Duration.ZERO
-    var offsetXEase: MorphEase? = null
-    var offsetXDuration: Duration = UNSET_DURATION
+    val props: Array<PropTrack> = Array(Prop.COUNT) { PropTrack(Duration.ZERO, Prop.rest(it)) }
+    /** Bit per property in [props] that holds a track. */
+    var mask: Int = 0
 
-    var hasOffsetY: Boolean = false
-    var offsetY: Float = 0f
-    var offsetYDelay: Duration = Duration.ZERO
-    var offsetYEase: MorphEase? = null
-    var offsetYDuration: Duration = UNSET_DURATION
-
-    var hasAlpha: Boolean = false
-    var alpha: Float = 1f
-    var alphaDelay: Duration = Duration.ZERO
-    var alphaEase: MorphEase? = null
-    var alphaDuration: Duration = UNSET_DURATION
-
-    var hasScale: Boolean = false
-    var scale: Float = 1f
-    var scaleDelay: Duration = Duration.ZERO
-    var scaleEase: MorphEase? = null
-    var scaleDuration: Duration = UNSET_DURATION
+    var originSet: Boolean = false
+    var origin: TransformOrigin = TransformOrigin.Center
 
     var strip: StripTrack? = null
     var stripDelay: Duration = Duration.ZERO
@@ -561,15 +568,45 @@ internal class MotionTrackPlan {
     var slideEase: MorphEase? = null
     var slideDuration: Duration = UNSET_DURATION
 
+    val hasOffsetX: Boolean get() = props[Prop.OFFSET_X].has
+    val offsetX: Float get() = props[Prop.OFFSET_X].value
+    val offsetXDelay: Duration get() = props[Prop.OFFSET_X].delay
+    val offsetXEase: MorphEase? get() = props[Prop.OFFSET_X].ease
+    val offsetXDuration: Duration get() = props[Prop.OFFSET_X].duration
+    val hasOffsetY: Boolean get() = props[Prop.OFFSET_Y].has
+    val offsetY: Float get() = props[Prop.OFFSET_Y].value
+    val offsetYDelay: Duration get() = props[Prop.OFFSET_Y].delay
+    val offsetYEase: MorphEase? get() = props[Prop.OFFSET_Y].ease
+    val offsetYDuration: Duration get() = props[Prop.OFFSET_Y].duration
+    val hasAlpha: Boolean get() = props[Prop.ALPHA].has
+    val alpha: Float get() = props[Prop.ALPHA].value
+    val alphaDelay: Duration get() = props[Prop.ALPHA].delay
+    val alphaEase: MorphEase? get() = props[Prop.ALPHA].ease
+    val alphaDuration: Duration get() = props[Prop.ALPHA].duration
+    val hasScale: Boolean get() = props[Prop.SCALE].has
+    val scale: Float get() = props[Prop.SCALE].value
+    val scaleDelay: Duration get() = props[Prop.SCALE].delay
+    val scaleEase: MorphEase? get() = props[Prop.SCALE].ease
+    val scaleDuration: Duration get() = props[Prop.SCALE].duration
+
+    /** True when the plan touches a property only [LiveSegment.motion] holds. */
+    val needsExtendedMotion: Boolean
+        get() = originSet || (mask and Prop.EXTENDED_MASK) != 0
+
+    /** Marks [p] as holding a track and returns it, for the engine's own plans. */
+    fun track(p: Int): PropTrack {
+        mask = mask or (1 shl p)
+        return props[p]
+    }
+
     fun reset() {
         handled = false
         decorated = false
         discarded = false
         clip = false
-        hasOffsetX = false; offsetX = 0f; offsetXDelay = Duration.ZERO; offsetXEase = null; offsetXDuration = UNSET_DURATION
-        hasOffsetY = false; offsetY = 0f; offsetYDelay = Duration.ZERO; offsetYEase = null; offsetYDuration = UNSET_DURATION
-        hasAlpha = false; alpha = 1f; alphaDelay = Duration.ZERO; alphaEase = null; alphaDuration = UNSET_DURATION
-        hasScale = false; scale = 1f; scaleDelay = Duration.ZERO; scaleEase = null; scaleDuration = UNSET_DURATION
+        forEachProp(mask) { props[it].reset() }
+        mask = 0
+        originSet = false; origin = TransformOrigin.Center
         strip = null; stripDelay = Duration.ZERO; stripEase = null; stripDuration = UNSET_DURATION
         hasSlide = false; slideDelay = Duration.ZERO; slideEase = null; slideDuration = UNSET_DURATION
     }
@@ -579,10 +616,10 @@ internal class MotionTrackPlan {
         decorated = other.decorated
         discarded = other.discarded
         clip = other.clip
-        hasOffsetX = other.hasOffsetX; offsetX = other.offsetX; offsetXDelay = other.offsetXDelay; offsetXEase = other.offsetXEase; offsetXDuration = other.offsetXDuration
-        hasOffsetY = other.hasOffsetY; offsetY = other.offsetY; offsetYDelay = other.offsetYDelay; offsetYEase = other.offsetYEase; offsetYDuration = other.offsetYDuration
-        hasAlpha = other.hasAlpha; alpha = other.alpha; alphaDelay = other.alphaDelay; alphaEase = other.alphaEase; alphaDuration = other.alphaDuration
-        hasScale = other.hasScale; scale = other.scale; scaleDelay = other.scaleDelay; scaleEase = other.scaleEase; scaleDuration = other.scaleDuration
+        forEachProp(mask and other.mask.inv()) { props[it].reset() }
+        forEachProp(other.mask) { props[it].copyFrom(other.props[it]) }
+        mask = other.mask
+        originSet = other.originSet; origin = other.origin
         strip = other.strip; stripDelay = other.stripDelay; stripEase = other.stripEase; stripDuration = other.stripDuration
         hasSlide = other.hasSlide; slideDelay = other.slideDelay; slideEase = other.slideEase; slideDuration = other.slideDuration
     }
@@ -600,6 +637,10 @@ internal class MotionTrackPlan {
             }
         }
         if (decl.clip) clip = true
+        if (decl.originSet && !originSet) {
+            originSet = true
+            origin = decl.origin
+        }
 
         if (decl.hasSlide && !hasSlide) {
             hasSlide = true
@@ -608,58 +649,35 @@ internal class MotionTrackPlan {
             slideDuration = resolveDuration(decl.slideDuration, decl.rawTrackDuration)
         }
 
-        if (decl.hasOffsetX) {
-            val fresh = !hasOffsetX
-            offsetX = if (fresh) decl.offsetX else offsetX + decl.offsetX
-            hasOffsetX = true
-            if (fresh) {
-                if (isDecoration && hasSlide) {
-                    offsetXDelay = slideDelay
-                    offsetXEase = slideEase
-                    offsetXDuration = slideDuration
-                } else {
-                    offsetXDelay = resolveDelay(decl.offsetXDelay, decl.delay)
-                    offsetXEase = decl.offsetXEase ?: decl.trackEase
-                    offsetXDuration = resolveDuration(decl.offsetXDuration, decl.rawTrackDuration)
-                }
+        forEachProp(decl.mask) { p ->
+            val d = decl.props[p]
+            if (!d.has) return@forEachProp
+            val t = props[p]
+            if (t.has) {
+                // The first keyframed track for a property wins; single values compose.
+                if (t.keyframed || d.keyframed) return@forEachProp
+                t.value = if (Prop.additive(p)) t.value + d.value else t.value * d.value
+                return@forEachProp
+            }
+            mask = mask or (1 shl p)
+            if (d.keyframed) {
+                t.copyFrom(d)
+            } else {
+                t.has = true
+                t.value = d.value
+                t.frameCount = 0
+            }
+            if (isDecoration && hasSlide && Prop.isPosition(p) && !d.keyframed) {
+                t.delay = slideDelay
+                t.ease = slideEase
+                t.duration = slideDuration
+            } else {
+                t.delay = resolveDelay(d.delay, decl.delay)
+                t.ease = d.ease ?: decl.trackEase
+                t.duration = resolveDuration(d.duration, decl.rawTrackDuration)
             }
         }
-        if (decl.hasOffsetY) {
-            val fresh = !hasOffsetY
-            offsetY = if (fresh) decl.offsetY else offsetY + decl.offsetY
-            hasOffsetY = true
-            if (fresh) {
-                if (isDecoration && hasSlide) {
-                    offsetYDelay = slideDelay
-                    offsetYEase = slideEase
-                    offsetYDuration = slideDuration
-                } else {
-                    offsetYDelay = resolveDelay(decl.offsetYDelay, decl.delay)
-                    offsetYEase = decl.offsetYEase ?: decl.trackEase
-                    offsetYDuration = resolveDuration(decl.offsetYDuration, decl.rawTrackDuration)
-                }
-            }
-        }
-        if (decl.hasAlpha) {
-            val fresh = !hasAlpha
-            alpha = if (fresh) decl.alpha else alpha * decl.alpha
-            hasAlpha = true
-            if (fresh) {
-                alphaDelay = resolveDelay(decl.alphaDelay, decl.delay)
-                alphaEase = decl.alphaEase ?: decl.trackEase
-                alphaDuration = resolveDuration(decl.alphaDuration, decl.rawTrackDuration)
-            }
-        }
-        if (decl.hasScale) {
-            val fresh = !hasScale
-            scale = if (fresh) decl.scale else scale * decl.scale
-            hasScale = true
-            if (fresh) {
-                scaleDelay = resolveDelay(decl.scaleDelay, decl.delay)
-                scaleEase = decl.scaleEase ?: decl.trackEase
-                scaleDuration = resolveDuration(decl.scaleDuration, decl.rawTrackDuration)
-            }
-        }
+
         val declStrip = decl.strip
         if (!isDecoration && declStrip != null && declStrip.glyphs.isNotEmpty() && strip == null) {
             strip = declStrip
@@ -686,6 +704,7 @@ internal class MotionTrackPlan {
  * 2. Unless the winning hook called [MotionTrackScope.discard], every plugin's `decorate[kind]`
  *    and `decorate["*"]` hooks run in list order and compose with the winning tracks.
  */
+@OptIn(InternalTorphApi::class)
 internal class MotionPipeline {
     private val context = MotionContext()
     private val declaration = TrackDeclaration(context)
@@ -705,6 +724,9 @@ internal class MotionPipeline {
         plugins: List<MorphPlugin>,
         prepareContext: MorphPrepareContext,
         snapshotLookup: ((Long) -> SegmentSnapshot?)? = null,
+        em: Float = 0f,
+        density: Density? = null,
+        anchors: AnchorDeltas? = null,
     ) {
         if (activePluginsRef !== plugins) {
             rebuildResolvedPlugins(plugins)
@@ -716,6 +738,9 @@ internal class MotionPipeline {
         context.duration = prepareContext.duration
         context.ease = prepareContext.ease
         context.snapshotLookup = snapshotLookup
+        context.em = em
+        if (density != null) context.density = density
+        context.anchors = anchors
         for (i in 0 until count) {
             pluginStates[i] = resolvedPlugins[i].prepare(prepareContext)
         }
@@ -756,6 +781,22 @@ internal class MotionPipeline {
             outPairs.putAll(pairs)
             outExitIds.addAll(pairs.values)
         }
+    }
+
+    /** A plan no hook touched: a staying line break just slides. */
+    fun emptyPlan(): MotionTrackPlan {
+        plan.reset()
+        return plan
+    }
+
+    /** A line break never reaches a hook: it fades in or out over the morph, as the default look's do. */
+    fun lineBreakPlan(): MotionTrackPlan {
+        plan.reset()
+        plan.handled = true
+        val alpha = plan.track(Prop.ALPHA)
+        alpha.has = true
+        alpha.value = 0f
+        return plan
     }
 
     fun resolve(
@@ -831,7 +872,7 @@ internal class MotionPipeline {
         context.target = target
         context.cell = cell
         context.currentPosition = currentPosition
-        context.delta = Offset(currentPosition.x - target.x, currentPosition.y - target.y)
+        context.persistDelta = Offset(currentPosition.x - target.x, currentPosition.y - target.y)
         context.was = was
         context.index = index
         context.arriving = arriving
@@ -874,7 +915,10 @@ internal class MotionPipeline {
     private fun runHook(hook: MotionHook, pluginState: Any?, isDecoration: Boolean): Boolean {
         context.state = pluginState
         declaration.reset()
+        declaration.running = true
+        // A hook that throws aborts the morph, and endMorph's reset clears the flag then.
         declaration.hook()
+        declaration.running = false
         if (declaration.passed) return false
         plan.merge(declaration, isDecoration)
         return true

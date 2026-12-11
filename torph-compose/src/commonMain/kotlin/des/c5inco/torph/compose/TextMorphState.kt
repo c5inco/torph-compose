@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.constrain
+import androidx.compose.ui.unit.sp
 import des.c5inco.torph.core.DiffResult
 import des.c5inco.torph.core.Segment
 import des.c5inco.torph.core.SegmentKind
@@ -52,6 +53,12 @@ private const val STILL_PX = 0.1f
 private const val PERSIST_HOOK = 1
 private const val PERSIST_X_ACTIVE = 2
 private const val PERSIST_Y_ACTIVE = 4
+
+/** Compose's font size when a style sets none. */
+private val DEFAULT_FONT_SIZE = 14.sp
+
+/** Upstream typewriter's caret: a 0.06em sliver past the segment's right edge. */
+private const val CARET_WIDTH_EM = 0.06f
 
 /**
  * Owns the segment list, animation channels and layout cache behind [TextMorph]. Create with
@@ -182,8 +189,13 @@ public class TextMorphState internal constructor(
     private var enterRanks = IntArray(0)
     private var exitRanks = IntArray(0)
     private var rankOrder = IntArray(0)
-    /** Internal plugin override for tests and upcoming Phase 2 `MorphOptions.plugins`. */
+    /** Plugins for tests, ahead of [MorphOptions.plugins] and the default look. */
     internal var pluginsOverride: List<MorphPlugin>? = null
+    /** How far each staying segment's resting place moved in the morph being set up. */
+    private val anchorDeltas = AnchorDeltas()
+    /** One em of the text being morphed, in pixels, while a morph is set up. */
+    private var morphEm = 0f
+    private var lettersSegmenter: Segmenter? = null
     internal val hasActiveMotionSnapshot: Boolean get() = motionPipeline.hasActiveSnapshotLookup
     private var loop: Job? = null
     private var lastFrameNanos = Channel.UNSET
@@ -196,6 +208,7 @@ public class TextMorphState internal constructor(
         val direction: LayoutDirection,
         val segmentation: Segmentation,
         val numbers: Boolean,
+        val letters: Boolean,
         val locale: Locale,
         val maxSegments: Int,
     )
@@ -206,7 +219,9 @@ public class TextMorphState internal constructor(
     internal fun measure(constraints: Constraints, direction: LayoutDirection): IntSize {
         val opts = options
         val maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth else Constraints.Infinity
-        val key = LayoutKey(text, style, maxWidth, direction, opts.segmentation, opts.numbers, opts.locale, opts.maxSegments)
+        val key = LayoutKey(
+            text, style, maxWidth, direction, opts.segmentation, opts.segmentsNumbers, opts.letters, opts.locale, opts.maxSegments,
+        )
         val prev = lastKey
         // Keep an in-flight morph's frozen layouts until it settles when only fonts change.
         // Reading isAnimating here subscribes layout to completion, so the refresh is not lost.
@@ -278,13 +293,18 @@ public class TextMorphState internal constructor(
 
         val textChanged = key.text != prev?.text
         val segmentationChanged = prev != null && (
-            key.segmentation != prev.segmentation || key.numbers != prev.numbers ||
+            key.segmentation != prev.segmentation || key.numbers != prev.numbers || key.letters != prev.letters ||
                 key.locale != prev.locale || key.maxSegments != prev.maxSegments
             )
         var diff: DiffResult? = null
         if (textChanged || segmentationChanged) {
-            val segOptions = SegmentOptions(opts.segmentation, opts.numbers, opts.cursorIndex, opts.maxSegments)
-            val incoming = morphTrace("Morph:segment") { segmentText(key.text, opts.locale, segmenter, segOptions, nextId) }
+            // A plugin's `letters` cuts plain text per grapheme, keeping words in shaping scripts whole.
+            val letters = key.letters && opts.segmentation == Segmentation.AUTO
+            val segOptions = SegmentOptions(
+                if (letters) Segmentation.GRAPHEME else opts.segmentation, key.numbers, opts.cursorIndex, opts.maxSegments,
+            )
+            val cutter = if (letters) lettersSegmenter ?: LetterSegmenter(segmenter).also { lettersSegmenter = it } else segmenter
+            val incoming = morphTrace("Morph:segment") { segmentText(key.text, opts.locale, cutter, segOptions, nextId) }
             if (diag) { val n = System.nanoTime(); timings.segment = n - mark; mark = n }
             diff = diffSegments(segments, incoming, opts.locale)
             if (diag) { val n = System.nanoTime(); timings.diff = n - mark; mark = n }
@@ -506,9 +526,17 @@ public class TextMorphState internal constructor(
         val byId = HashMap<Long, LiveSegment>(live.size)
         for (ls in live) if (!ls.exiting) byId[ls.id] = ls
 
-        val plugins = pluginsOverride ?: defaultPlugins(opts.numbers, opts.scale)
+        val plugins = pluginsOverride ?: opts.plugins ?: defaultPlugins(opts.numbers, opts.scale)
+        val density = full.layoutInput.density
+        morphEm = emPx(full)
         try {
-            motionPipeline.beginMorph(plugins, MorphPrepareContext(fromText, toText, diff, opts.duration, opts.ease))
+            motionPipeline.beginMorph(
+                plugins,
+                MorphPrepareContext(fromText, toText, diff, opts.duration, opts.ease),
+                em = morphEm,
+                density = density,
+                anchors = anchorDeltas,
+            )
             if (motionPipeline.needsSnapshots()) {
                 // Freeze pre-morph state before any hook or persist/exit mutation runs.
                 for (i in live.indices) {
@@ -602,6 +630,10 @@ public class TextMorphState internal constructor(
                 abs(ls.y.value + restOffsetY - target.y) >= STILL_PX || old.text != new.text
             ) flags = flags or PERSIST_HOOK
             persistFlags[i] = flags
+            // How far this staying segment's resting place moved: an arriving or leaving neighbour's delta.
+            if (new.kind != SegmentKind.NEWLINE) {
+                anchorDeltas.add(old.index, new.index, ls.x.value + restOffsetX - target.x, ls.y.value + restOffsetY - target.y)
+            }
             persistLive.add(ls)
             persistPlaces.add(placed)
         }
@@ -675,12 +707,15 @@ public class TextMorphState internal constructor(
                 // except a track still waiting out its delay toward the same place.
                 settleSlide(ls.x, target.x, moveSpec, now)
                 settleSlide(ls.y, target.y, moveSpec, now)
-                settleToRest(ls.alpha, fadeSpec, now)
-                settleToRest(ls.scale, fadeSpec, now)
+                for (p in Prop.ALPHA until Prop.COUNT) {
+                    val ch = ls.channelOrNull(p) ?: continue
+                    settleToRest(ch, Prop.rest(p), fadeSpec, now)
+                }
                 continue
             }
             val (old, new) = persist[i]
-            val plan = motionPipeline.resolve(
+            // Line breaks never reach a hook: they just slide.
+            val plan = if (new.kind == SegmentKind.NEWLINE) motionPipeline.emptyPlan() else motionPipeline.resolve(
                 phase = MorphPhase.PERSIST,
                 segment = new,
                 target = target,
@@ -702,22 +737,30 @@ public class TextMorphState internal constructor(
             val pre = if (cursor < preselected && preselectedEnters[cursor].id == new.id) preselectedEnters[cursor++] else null
             val (target, cell) = pre?.placed ?: place(new, full)
             val layout = segmentLayout(new)
-            val plan = if (pre != null) {
-                motionPipeline.decorate(pre.plan, MorphPhase.ENTER, new, target, cell, target, enterRanks[i], arriving, leaving)
-            } else {
-                motionPipeline.resolve(MorphPhase.ENTER, new, target, cell, target, enterRanks[i], arriving, leaving)
+            val plan = when {
+                pre != null -> motionPipeline.decorate(pre.plan, MorphPhase.ENTER, new, target, cell, target, enterRanks[i], arriving, leaving)
+                new.kind == SegmentKind.NEWLINE -> motionPipeline.lineBreakPlan()
+                else -> motionPipeline.resolve(MorphPhase.ENTER, new, target, cell, target, enterRanks[i], arriving, leaving)
             }
             // Claims were settled in the pairing step; any other strip animates without claiming.
             val stripTrack = plan.strip
             val baseStartX = if (stripTrack != null && !stripTrack.fromX.isNaN()) stripTrack.fromX else target.x
             val baseStartY = if (stripTrack != null && !stripTrack.fromY.isNaN()) stripTrack.fromY else target.y
-            val startX = if (plan.hasOffsetX) baseStartX + plan.offsetX else baseStartX
-            val startY = if (plan.hasOffsetY) baseStartY + plan.offsetY else baseStartY
-            val startAlpha = if (plan.hasAlpha) plan.alpha else 1f
-            val startScale = if (plan.hasScale) plan.scale else 1f
+            val trackX = plan.props[Prop.OFFSET_X]
+            val trackY = plan.props[Prop.OFFSET_Y]
+            val startX = enterStart(trackX, Prop.OFFSET_X, if (trackX.keyframed) target.x else baseStartX)
+            val startY = enterStart(trackY, Prop.OFFSET_Y, if (trackY.keyframed) target.y else baseStartY)
+            val startAlpha = enterStart(plan.props[Prop.ALPHA], Prop.ALPHA, 0f)
+            val startScale = enterStart(plan.props[Prop.SCALE], Prop.SCALE, 0f)
             val ls = makeLiveSegment(new, layout, cell, Offset(startX, startY), startAlpha, startScale)
             ls.entering = true
             if (plan.clip) ls.clip = cell
+            if (plan.needsExtendedMotion) {
+                for (p in Prop.SCALE_X until Prop.COUNT) {
+                    val t = plan.props[p]
+                    if (t.has) ls.channel(p).snapTo(enterStart(t, p, 0f))
+                }
+            }
             applyEnterPlan(ls, plan, target, moveSpec, fadeSpec, opts, now)
             live.add(ls)
         }
@@ -733,7 +776,11 @@ public class TextMorphState internal constructor(
                 continue
             }
             val position = Offset(ls.x.value, ls.y.value)
-            val plan = motionPipeline.resolve(MorphPhase.EXIT, old, position, ls.cell, position, exitRanks[i], arriving, leaving)
+            val plan = if (old.kind == SegmentKind.NEWLINE) {
+                motionPipeline.lineBreakPlan()
+            } else {
+                motionPipeline.resolve(MorphPhase.EXIT, old, position, ls.cell, position, exitRanks[i], arriving, leaving)
+            }
             if (plan.discarded || !plan.handled) {
                 live.remove(ls)
                 continue
@@ -794,12 +841,16 @@ public class TextMorphState internal constructor(
 
     /** Slides a position channel to [t], unless it is still waiting out a delay toward the same place. */
     private fun settleSlide(ch: Channel, t: Float, spec: FloatAnimationSpec, now: Long) {
-        if (!(ch.isDelayed && abs(ch.target - t) < STILL_PX)) ch.animateTo(t, spec, now)
+        if (!((ch.isDelayed || ch.isKeyframed) && abs(ch.target - t) < STILL_PX)) ch.animateTo(t, spec, now)
     }
 
-    /** Brings a channel left away from 1 back to rest, unless it is still waiting out a delay toward 1. */
-    private fun settleToRest(ch: Channel, spec: FloatAnimationSpec, now: Long) {
-        if ((ch.value != 1f || ch.active) && !(ch.isDelayed && ch.target == 1f)) ch.animateTo(1f, spec, now)
+    /**
+     * Brings a channel left away from [rest] back to it, unless it is still waiting out a delay toward
+     * it or runs keyframes, which carry on as upstream's untouched animations do.
+     */
+    private fun settleToRest(ch: Channel, rest: Float, spec: FloatAnimationSpec, now: Long) {
+        if (ch.isKeyframed) return
+        if ((ch.value != rest || ch.active) && !(ch.isDelayed && ch.target == rest)) ch.animateTo(rest, spec, now)
     }
 
     private fun applyPersistPlan(
@@ -818,41 +869,109 @@ public class TextMorphState internal constructor(
         } else moveSpec
         val slideDelay = if (plan.hasSlide) plan.slideDelay.inWholeNanoseconds else 0L
 
-        // A from() offset moves only an axis that was at rest. A moving axis retargets from where it
-        // is, keeping the velocity the rebase carried over.
-        if (plan.hasOffsetX) {
-            if ((flags and PERSIST_X_ACTIVE) == 0 && plan.offsetX != 0f) ls.x.offsetBy(plan.offsetX)
-            val spec = resolveChannelSpec(plan.offsetXEase, plan.offsetXDuration, moveSpec, opts, 0.5f)
-            ls.x.animateTo(target.x, spec, now, plan.offsetXDelay.inWholeNanoseconds)
-        } else {
-            ls.x.animateTo(target.x, slideSpec, now, slideDelay)
+        for (p in 0 until Prop.COUNT) {
+            val t = plan.props[p]
+            if (Prop.isPosition(p)) {
+                val ch = if (p == Prop.OFFSET_X) ls.x else ls.y
+                val rest = if (p == Prop.OFFSET_X) target.x else target.y
+                val activeFlag = if (p == Prop.OFFSET_X) PERSIST_X_ACTIVE else PERSIST_Y_ACTIVE
+                if (t.keyframed) {
+                    runKeyframes(ch, t, p, base = rest, startAbs = ch.value, restAbs = rest,
+                        firstOverride = if (ch.active) ch.value else Float.NaN, fadeSpec, opts, now)
+                } else if (t.has) {
+                    // A from() offset moves only an axis that was at rest. A moving axis retargets from
+                    // where it is, keeping the velocity the rebase carried over.
+                    if ((flags and activeFlag) == 0 && t.value != 0f) ch.offsetBy(t.value)
+                    val spec = resolveChannelSpec(t.ease, t.duration, moveSpec, opts, 0.5f)
+                    ch.animateTo(rest, spec, now, t.delay.inWholeNanoseconds)
+                } else {
+                    ch.animateTo(rest, slideSpec, now, slideDelay)
+                }
+                continue
+            }
+            val rest = Prop.rest(p)
+            if (!t.has) {
+                val ch = ls.channelOrNull(p) ?: continue
+                settleToRest(ch, rest, fadeSpec, now)
+                continue
+            }
+            val ch = ls.channel(p)
+            if (t.keyframed) {
+                runKeyframes(ch, t, p, base = 0f, startAbs = ch.value, restAbs = rest,
+                    firstOverride = if (ch.active) ch.value else Float.NaN, fadeSpec, opts, now)
+            } else {
+                if (!ch.active && ch.value == rest) ch.snapTo(t.value)
+                val spec = resolveChannelSpec(t.ease, t.duration, fadeSpec, opts, 0.001f)
+                ch.animateTo(rest, spec, now, t.delay.inWholeNanoseconds)
+            }
         }
-
-        if (plan.hasOffsetY) {
-            if ((flags and PERSIST_Y_ACTIVE) == 0 && plan.offsetY != 0f) ls.y.offsetBy(plan.offsetY)
-            val spec = resolveChannelSpec(plan.offsetYEase, plan.offsetYDuration, moveSpec, opts, 0.5f)
-            ls.y.animateTo(target.y, spec, now, plan.offsetYDelay.inWholeNanoseconds)
-        } else {
-            ls.y.animateTo(target.y, slideSpec, now, slideDelay)
-        }
-
-        if (plan.hasAlpha) {
-            if (!ls.alpha.active && ls.alpha.value == 1f) ls.alpha.snapTo(plan.alpha)
-            val spec = resolveChannelSpec(plan.alphaEase, plan.alphaDuration, fadeSpec, opts, 0.001f)
-            ls.alpha.animateTo(1f, spec, now, plan.alphaDelay.inWholeNanoseconds)
-        } else {
-            settleToRest(ls.alpha, fadeSpec, now)
-        }
-
-        if (plan.hasScale) {
-            if (!ls.scale.active && ls.scale.value == 1f) ls.scale.snapTo(plan.scale)
-            val spec = resolveChannelSpec(plan.scaleEase, plan.scaleDuration, fadeSpec, opts, 0.001f)
-            ls.scale.animateTo(1f, spec, now, plan.scaleDelay.inWholeNanoseconds)
-        } else {
-            settleToRest(ls.scale, fadeSpec, now)
-        }
-
+        applyExtendedSetup(ls, plan)
         if (plan.clip) ls.clip = cell
+    }
+
+    /** Where property [p] starts on enter: [base] plus its offset for positions, its value otherwise. */
+    private fun enterStart(t: PropTrack, p: Int, base: Float): Float {
+        val v = when {
+            !t.has -> Prop.rest(p)
+            t.keyframed -> if (t.offsets[0] == 0f) t.values[0] else Prop.rest(p)
+            else -> t.value
+        }
+        return if (Prop.isPosition(p)) base + v else v
+    }
+
+    /**
+     * Runs [t]'s keyframes on [ch]: positions relative to [base], others as given, a missing first frame
+     * at [startAbs] and a missing last one at [restAbs]. [firstOverride] replaces the first frame, so a
+     * property still moving starts from where it is. The arrays become the channel's own.
+     */
+    private fun runKeyframes(
+        ch: Channel,
+        t: PropTrack,
+        p: Int,
+        base: Float,
+        startAbs: Float,
+        restAbs: Float,
+        firstOverride: Float,
+        fadeSpec: FloatAnimationSpec,
+        opts: MorphOptions,
+        now: Long,
+    ) {
+        val n = t.frameCount
+        val prepend = t.offsets[0] > 0f
+        val append = t.offsets[n - 1] < 1f
+        val size = n + (if (prepend) 1 else 0) + (if (append) 1 else 0)
+        val offsets = FloatArray(size)
+        val values = FloatArray(size)
+        var k = 0
+        if (prepend) {
+            values[0] = startAbs
+            k = 1
+        }
+        val position = Prop.isPosition(p)
+        for (i in 0 until n) {
+            offsets[k] = t.offsets[i]
+            values[k] = if (position) base + t.values[i] else t.values[i]
+            k++
+        }
+        if (append) {
+            offsets[k] = 1f
+            values[k] = restAbs
+        }
+        if (!firstOverride.isNaN()) values[0] = firstOverride
+        val spec = resolveChannelSpec(t.ease, t.duration, fadeSpec, opts, 0.001f)
+        ch.animateKeyframes(offsets, values, spec, now, t.delay.inWholeNanoseconds)
+    }
+
+    /** Applies a plan's origin and sizes its caret, creating the segment's extra channels only when needed. */
+    private fun applyExtendedSetup(ls: LiveSegment, plan: MotionTrackPlan) {
+        if (!plan.needsExtendedMotion) return
+        ls.channel(Prop.CARET) // creates ls.motion
+        val m = ls.motion!!
+        if (plan.originSet) {
+            m.originX = plan.origin.pivotFractionX
+            m.originY = plan.origin.pivotFractionY
+        }
+        if (plan.props[Prop.CARET].has) m.caretWidth = CARET_WIDTH_EM * morphEm
     }
 
     /**
@@ -884,6 +1003,7 @@ public class TextMorphState internal constructor(
 
     private fun clearMorphScratch() {
         motionPipeline.endMorph()
+        anchorDeltas.clear()
         if (activeById != null) {
             activeById = null
             for (i in live.indices) live[i].clearFrozenSnapshot()
@@ -907,27 +1027,35 @@ public class TextMorphState internal constructor(
         now: Long,
     ) {
         val stripTrack = plan.strip
-        val hasStartX = plan.hasOffsetX || (stripTrack != null && !stripTrack.fromX.isNaN())
-        val hasStartY = plan.hasOffsetY || (stripTrack != null && !stripTrack.fromY.isNaN())
-        if (hasStartX) {
-            val spec = resolveChannelSpec(plan.offsetXEase, plan.offsetXDuration, moveSpec, opts, 0.5f)
-            ls.x.animateTo(target.x, spec, now, plan.offsetXDelay.inWholeNanoseconds)
+        for (p in 0 until Prop.COUNT) {
+            val t = plan.props[p]
+            if (Prop.isPosition(p)) {
+                val ch = if (p == Prop.OFFSET_X) ls.x else ls.y
+                val rest = if (p == Prop.OFFSET_X) target.x else target.y
+                val stripFrom = if (p == Prop.OFFSET_X) stripTrack?.fromX else stripTrack?.fromY
+                if (t.keyframed) {
+                    runKeyframes(ch, t, p, base = rest, startAbs = ch.value, restAbs = rest, firstOverride = Float.NaN, fadeSpec, opts, now)
+                } else if (t.has || (stripFrom != null && !stripFrom.isNaN())) {
+                    val spec = resolveChannelSpec(t.ease, t.duration, moveSpec, opts, 0.5f)
+                    ch.animateTo(rest, spec, now, t.delay.inWholeNanoseconds)
+                }
+                continue
+            }
+            if (!t.has) continue
+            val ch = ls.channel(p)
+            val rest = Prop.rest(p)
+            if (t.keyframed) {
+                runKeyframes(ch, t, p, base = 0f, startAbs = ch.value, restAbs = rest, firstOverride = Float.NaN, fadeSpec, opts, now)
+            } else {
+                val spec = resolveChannelSpec(t.ease, t.duration, fadeSpec, opts, 0.001f)
+                ch.animateTo(rest, spec, now, t.delay.inWholeNanoseconds)
+            }
         }
-        if (hasStartY) {
-            val spec = resolveChannelSpec(plan.offsetYEase, plan.offsetYDuration, moveSpec, opts, 0.5f)
-            ls.y.animateTo(target.y, spec, now, plan.offsetYDelay.inWholeNanoseconds)
-        }
-        if (plan.hasAlpha) {
-            val spec = resolveChannelSpec(plan.alphaEase, plan.alphaDuration, fadeSpec, opts, 0.001f)
-            ls.alpha.animateTo(1f, spec, now, plan.alphaDelay.inWholeNanoseconds)
-        }
-        if (plan.hasScale) {
-            val spec = resolveChannelSpec(plan.scaleEase, plan.scaleDuration, fadeSpec, opts, 0.001f)
-            ls.scale.animateTo(1f, spec, now, plan.scaleDelay.inWholeNanoseconds)
-        }
+        applyExtendedSetup(ls, plan)
         stripTrack?.let { applyStripTrack(ls, it, plan, fadeSpec, opts, now) }
     }
 
+    /** Exit tracks run from where the segment is on screen: offsets are relative to its current place. */
     private fun applyExitPlan(
         ls: LiveSegment,
         plan: MotionTrackPlan,
@@ -937,22 +1065,25 @@ public class TextMorphState internal constructor(
         now: Long,
     ) {
         if (plan.clip) ls.clip = ls.cell
-        if (plan.hasOffsetX) {
-            val spec = resolveChannelSpec(plan.offsetXEase, plan.offsetXDuration, moveSpec, opts, 0.5f)
-            ls.x.animateTo(ls.x.value + plan.offsetX, spec, now, plan.offsetXDelay.inWholeNanoseconds)
+        forEachProp(plan.mask) { p ->
+            val t = plan.props[p]
+            if (!t.has) return@forEachProp
+            val ch = ls.channel(p)
+            val position = Prop.isPosition(p)
+            val firstOverride = if (ch.active) ch.value else Float.NaN
+            if (t.keyframed) {
+                val base = if (position) ch.value else 0f
+                val rest = if (position) ch.value else Prop.rest(p)
+                runKeyframes(ch, t, p, base, startAbs = ch.value, restAbs = rest, firstOverride, fadeSpec, opts, now)
+            } else if (position) {
+                val spec = resolveChannelSpec(t.ease, t.duration, moveSpec, opts, 0.5f)
+                ch.animateTo(ch.value + t.value, spec, now, t.delay.inWholeNanoseconds)
+            } else {
+                val spec = resolveChannelSpec(t.ease, t.duration, fadeSpec, opts, 0.001f)
+                ch.animateTo(t.value, spec, now, t.delay.inWholeNanoseconds)
+            }
         }
-        if (plan.hasOffsetY) {
-            val spec = resolveChannelSpec(plan.offsetYEase, plan.offsetYDuration, moveSpec, opts, 0.5f)
-            ls.y.animateTo(ls.y.value + plan.offsetY, spec, now, plan.offsetYDelay.inWholeNanoseconds)
-        }
-        if (plan.hasAlpha) {
-            val spec = resolveChannelSpec(plan.alphaEase, plan.alphaDuration, fadeSpec, opts, 0.001f)
-            ls.alpha.animateTo(plan.alpha, spec, now, plan.alphaDelay.inWholeNanoseconds)
-        }
-        if (plan.hasScale) {
-            val spec = resolveChannelSpec(plan.scaleEase, plan.scaleDuration, fadeSpec, opts, 0.001f)
-            ls.scale.animateTo(plan.scale, spec, now, plan.scaleDelay.inWholeNanoseconds)
-        }
+        applyExtendedSetup(ls, plan)
     }
 
     private fun applyStripTrack(
@@ -969,6 +1100,16 @@ public class TextMorphState internal constructor(
         ls.stripProgress.snapTo(stripTrack.fromProgress, stripTrack.initialVelocity)
         val spec = resolveChannelSpec(plan.stripEase, plan.stripDuration, fadeSpec, opts, 0.001f)
         ls.stripProgress.animateTo((layouts.size - 1).toFloat(), spec, now, plan.stripDelay.inWholeNanoseconds)
+    }
+
+    /** One em of [full]'s text in pixels, for hooks' em lengths. */
+    private fun emPx(full: TextLayoutResult): Float = with(full.layoutInput.density) {
+        val size = full.layoutInput.style.fontSize
+        when {
+            size.isSp -> size.toPx()
+            size.isEm -> size.value * DEFAULT_FONT_SIZE.toPx()
+            else -> DEFAULT_FONT_SIZE.toPx()
+        }
     }
 
     private fun finishGeneration(cancelled: Boolean, immediate: Boolean = false) {

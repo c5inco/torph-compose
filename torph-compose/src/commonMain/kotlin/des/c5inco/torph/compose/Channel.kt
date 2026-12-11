@@ -30,11 +30,22 @@ internal class Channel(initial: Float) {
     private var carried = 0f
     private var inDelay = false
 
+    /**
+     * Keyframe mode, set by [animateKeyframes]: [spec] then runs progress from 0 to 1 and the value
+     * is read off these piecewise-linear frames. Owned by this channel; null for a plain retarget.
+     */
+    private var kfOffsets: FloatArray? = null
+    private var kfValues: FloatArray? = null
+
+    /** True while [animateKeyframes] runs, until it settles or another animation replaces it. */
+    val isKeyframed: Boolean get() = kfOffsets != null
+
     /** True while the channel is waiting out a positive delay before its animation begins. */
     val isDelayed: Boolean get() = active && inDelay
 
     fun snapTo(v: Float, velocity: Float = 0f) {
         value = v; target = v; active = false; v0 = 0f; delay = 0L; inDelay = false; carried = velocity
+        kfOffsets = null; kfValues = null
     }
 
     /**
@@ -44,9 +55,33 @@ internal class Channel(initial: Float) {
     fun rebase(delta: Float, now: Long) {
         if (isDelayed) {
             value += delta; from += delta; target += delta
+            kfValues?.let { for (i in it.indices) it[i] += delta }
         } else {
             snapTo(value + delta, velocityAt(now))
         }
+    }
+
+    /**
+     * Runs [values] at [offsets] (ascending, first 0 and last 1, at least two) as one animation:
+     * [s] eases progress from 0 to 1 and the value interpolates linearly between neighbouring frames,
+     * extrapolating when the ease overshoots. While a delay runs, the channel holds its current value,
+     * so a first frame that differs from it applies when the delay ends. The arrays become the
+     * channel's own.
+     */
+    fun animateKeyframes(offsets: FloatArray, values: FloatArray, s: FloatAnimationSpec, now: Long, delayNanos: Long = 0L) {
+        carried = 0f
+        from = value
+        delay = delayNanos.coerceIn(0L, MAX_DELAY_NANOS)
+        v0 = 0f
+        target = values[values.size - 1]
+        spec = s
+        start = now
+        kfOffsets = offsets
+        kfValues = values
+        duration = s.getDurationNanos(0f, 1f, 0f)
+        active = duration > 0L || delay > 0L
+        inDelay = active && delay > 0L
+        if (!active) { value = target; kfOffsets = null; kfValues = null }
     }
 
     /** Shifts [value] and [target] on an idle channel while preserving any carried velocity. */
@@ -59,6 +94,8 @@ internal class Channel(initial: Float) {
     fun animateTo(t: Float, s: FloatAnimationSpec, now: Long, delayNanos: Long = 0L) {
         val vel = if (active) velocityAt(now) else carried
         carried = 0f
+        kfOffsets = null
+        kfValues = null
         from = value
         delay = delayNanos.coerceIn(0L, MAX_DELAY_NANOS)
         // Holding still during a delay brings the channel to rest before the animation starts.
@@ -78,6 +115,17 @@ internal class Channel(initial: Float) {
         if (!active || s == null || start == UNSET || now == UNSET) return 0f
         val elapsed = now - start - delay
         if (elapsed < 0L) return 0f
+        val offsets = kfOffsets
+        val values = kfValues
+        if (offsets != null && values != null) {
+            // Numeric derivative over a millisecond: the frames have no closed-form velocity.
+            val t = elapsed.coerceIn(0L, duration)
+            val t2 = minOf(t + 1_000_000L, duration)
+            if (t2 <= t) return 0f
+            val a = keyframeValue(offsets, values, s.getValueFromNanos(t, 0f, 1f, 0f))
+            val b = keyframeValue(offsets, values, s.getValueFromNanos(t2, 0f, 1f, 0f))
+            return (b - a) / ((t2 - t) / 1_000_000_000f)
+        }
         return s.getVelocityFromNanos(elapsed.coerceIn(0L, duration), from, target, v0)
     }
 
@@ -94,8 +142,16 @@ internal class Channel(initial: Float) {
             value = target
             active = false
             inDelay = false
+            kfOffsets = null
+            kfValues = null
         } else {
-            value = s.getValueFromNanos(elapsed, from, target, v0)
+            val offsets = kfOffsets
+            val values = kfValues
+            value = if (offsets != null && values != null) {
+                keyframeValue(offsets, values, s.getValueFromNanos(elapsed, 0f, 1f, 0f))
+            } else {
+                s.getValueFromNanos(elapsed, from, target, v0)
+            }
             inDelay = false
         }
         return active
@@ -106,6 +162,23 @@ internal class Channel(initial: Float) {
         /** Upper bound on per-channel delay (10 s) so absurd or infinite delays cannot hang the loop. */
         const val MAX_DELAY_NANOS: Long = 10_000_000_000L
     }
+}
+
+/**
+ * The value of piecewise-linear [values] at [offsets] for [progress], extrapolating the first or last
+ * interval when an overshooting ease takes progress outside 0 to 1.
+ */
+internal fun keyframeValue(offsets: FloatArray, values: FloatArray, progress: Float): Float {
+    val last = offsets.size - 1
+    var i = 0
+    if (progress >= offsets[last]) {
+        i = last - 1
+    } else {
+        while (i < last - 1 && progress >= offsets[i + 1]) i++
+    }
+    val span = offsets[i + 1] - offsets[i]
+    if (span <= 0f) return if (progress >= offsets[i + 1]) values[i + 1] else values[i]
+    return values[i] + (values[i + 1] - values[i]) * ((progress - offsets[i]) / span)
 }
 
 /** Float spec for one channel: tween for curves, physical spring for springs. */

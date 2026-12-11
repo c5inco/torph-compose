@@ -28,6 +28,8 @@ val desktopCurrentOsArtifact = buildString {
 kotlin {
     jvmToolchain(17)
     explicitApi()
+    // The engine's own internals, published only so a plugin can delegate to another one.
+    compilerOptions { optIn.add("des.c5inco.torph.compose.InternalTorphApi") }
 
     android {
         namespace = "des.c5inco.torph.compose"

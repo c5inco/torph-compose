@@ -43,6 +43,10 @@ public data class MorphClip(val overflow: Float = 0.25f, val inset: Float = 0.1f
 
 /** Everything that tunes a morph, held on [TextMorphState.options]. */
 public data class MorphOptions(
+    /**
+     * The morph's ease, used as given. `TextMorph` fills it from the first plugin with its own
+     * [MorphPlugin.ease] when its `ease` is null.
+     */
     val ease: MorphEase = MorphEase.Curve(),
     val duration: Duration = 400.milliseconds,
     /** Scale entering/exiting segments between 0.5 and 1. */
@@ -62,4 +66,42 @@ public data class MorphOptions(
     val debug: Boolean = false,
     /** Above this many segments, fall back to word segmentation. */
     val maxSegments: Int = 300,
-)
+    /**
+     * How segments move; see [MorphPlugin]. Null draws this library's default look, tuned by [numbers]
+     * and [scale]. Set, it replaces that look and those two flags: digits are matched by place value
+     * only when a plugin owns [MorphKinds.DIGIT], and text is cut per letter when a plugin sets
+     * [MorphPlugin.letters].
+     */
+    val plugins: List<MorphPlugin>? = null,
+) {
+    // Derived once per options instance: layout reads them on every pass.
+    private var derived = false
+    private var derivedNumbers = false
+    private var derivedLetters = false
+
+    /** Whether digits are segmented by place value: [numbers], or with [plugins] a plugin owning digits. */
+    internal val segmentsNumbers: Boolean get() { derive(); return derivedNumbers }
+
+    /** Whether a plugin asks for plain text a segment per letter. */
+    internal val letters: Boolean get() { derive(); return derivedLetters }
+
+    private fun derive() {
+        if (derived) return
+        val list = plugins
+        if (list == null) {
+            derivedNumbers = numbers
+            derivedLetters = false
+        } else {
+            var owns = false
+            var letters = false
+            for (i in list.indices) {
+                val plugin = list[i]
+                if (plugin.kinds.containsKey(MorphKinds.DIGIT)) owns = true
+                if (plugin.letters) letters = true
+            }
+            derivedNumbers = owns
+            derivedLetters = letters
+        }
+        derived = true
+    }
+}

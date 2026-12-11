@@ -1,0 +1,284 @@
+package des.c5inco.torph.compose
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import des.c5inco.torph.core.DiffResult
+import des.c5inco.torph.core.Segment
+import des.c5inco.torph.core.SegmentKind
+import des.c5inco.torph.core.SimpleSegmenter
+import des.c5inco.torph.plugins.classic
+import des.c5inco.torph.plugins.fade
+import des.c5inco.torph.plugins.numbers
+import des.c5inco.torph.plugins.scale
+import org.junit.Test
+import java.util.Locale
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+
+/** The public plugin contract, through the same pipeline the engine runs. */
+class PluginApiTest {
+    private val duration = 400.milliseconds
+    private val linear = MorphEase.Curve(MorphEasings.Linear)
+    private val cell = Rect(10f, 20f, 30f, 60f) // height 40
+
+    private fun text(id: Long, s: String, index: Int = 0) = Segment(id, s, index, SegmentKind.TEXT)
+
+    @Test
+    fun firstPluginInListOrderWinsAndPassDefersToTheNext() {
+        val picky = morphPlugin("picky") { text { enter { if (segment.text == "x") pass() else from(alpha = 0.1f) } } }
+        val other = morphPlugin("other") { text { enter { from(alpha = 0.2f) } } }
+
+        assertEquals(0.1f, resolve(listOf(picky, other), MorphPhase.ENTER, text(1, "y")).alpha)
+        assertEquals(0.2f, resolve(listOf(picky, other), MorphPhase.ENTER, text(1, "x")).alpha)
+        assertEquals(0.2f, resolve(listOf(other, picky), MorphPhase.ENTER, text(1, "y")).alpha)
+    }
+
+    @Test
+    fun theLastPluginListingAKindOwnsIt() {
+        val first = morphPlugin("first") { kind(MorphKinds.DIGIT) { enter { from(alpha = 0.1f) } } }
+        val second = morphPlugin("second") { kind(MorphKinds.DIGIT) { enter { from(alpha = 0.2f) } } }
+        val digit = Segment(1, "4", 0, SegmentKind.DIGIT, place = 0, group = 0)
+
+        assertEquals(0.2f, resolve(listOf(first, second), MorphPhase.ENTER, digit).alpha)
+        assertEquals(0.1f, resolve(listOf(second, first), MorphPhase.ENTER, digit).alpha)
+    }
+
+    @Test
+    fun fadeListedBeforeNumbersLeavesDigitsAndSymbolsToNumbers() {
+        val rolling = Segment(1, "4", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
+        val plan = resolve(listOf(fade(), numbers()), MorphPhase.ENTER, rolling)
+        assertEquals(40f, plan.offsetY, "an unpaired rolling digit slides a cell into place")
+        assertTrue(plan.clip)
+        assertFalse(plan.hasAlpha)
+
+        // numbers() fades its symbols as fade() fades text: over the middle half, linearly.
+        val symbol = Segment(2, ",", 1, SegmentKind.NUMBER_SYMBOL, group = 0)
+        val symbolPlan = resolve(listOf(fade(), numbers()), MorphPhase.ENTER, symbol)
+        assertEquals(0f, symbolPlan.alpha)
+        assertEquals(100.milliseconds, symbolPlan.alphaDelay)
+        assertEquals(200.milliseconds, symbolPlan.alphaDuration)
+        assertEquals(MorphEase.Curve(MorphEasings.Linear), symbolPlan.alphaEase)
+
+        // fade() alone does not touch digits; classic() owns text too.
+        assertFalse(resolve(listOf(fade()), MorphPhase.ENTER, rolling).handled)
+        val textPlan = resolve(listOf(classic()), MorphPhase.ENTER, text(3, "hi"))
+        assertEquals(0f, textPlan.alpha)
+        assertEquals(100.milliseconds, textPlan.alphaDelay)
+    }
+
+    @Test
+    fun extendingClassicReplacesOnlyTheHooksItSets() {
+        val pop = morphPlugin("pop", extends = classic()) { text { enter { from(scale = 0f) } } }
+        val enter = resolve(listOf(pop), MorphPhase.ENTER, text(1, "a"))
+        assertTrue(enter.hasScale)
+        assertFalse(enter.hasAlpha, "the enter hook set here replaces classic's")
+        val exit = resolve(listOf(pop), MorphPhase.EXIT, text(1, "a"))
+        assertEquals(0f, exit.alpha, "classic's exit is kept")
+        val rolling = Segment(2, "4", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
+        assertEquals(40f, resolve(listOf(pop), MorphPhase.ENTER, rolling).offsetY, "classic's digits are kept")
+    }
+
+    @Test
+    fun decorationsComposePerPropertyAndTheFirstKeyframedTrackWins() {
+        val base = morphPlugin("base") {
+            text { enter { from(offsetX = 5f, rotation = 4f, scaleX = 0.5f, alpha = 0.5f) } }
+        }
+        val decoration = morphPlugin("decoration") {
+            decorate { enter { from(offsetX = 3f, rotation = -1f, scaleX = 0.5f, scaleY = 2f, alpha = 0.5f) } }
+        }
+        val plan = resolve(listOf(base, decoration), MorphPhase.ENTER, text(1, "a"))
+        assertTrue(plan.decorated)
+        assertEquals(8f, plan.offsetX)
+        assertEquals(3f, plan.props[Prop.ROTATION].value)
+        assertEquals(0.25f, plan.props[Prop.SCALE_X].value)
+        assertEquals(2f, plan.props[Prop.SCALE_Y].value)
+        assertEquals(0.25f, plan.alpha)
+
+        val keyframed = morphPlugin("keyframed") {
+            text { enter { keyframes { at(0f, rotation = 10f); at(1f, rotation = 0f) } } }
+        }
+        val spinner = morphPlugin("spinner") { decorate(MorphKinds.TEXT) { enter { from(rotation = 5f) } } }
+        val rotation = resolve(listOf(keyframed, spinner), MorphPhase.ENTER, text(1, "a")).props[Prop.ROTATION]
+        assertTrue(rotation.keyframed)
+        assertEquals(10f, rotation.values[0], "a single value does not add onto keyframes")
+
+        val passing = morphPlugin("passing") { decorate { enter { pass(); from(alpha = 0f) } } }
+        assertFalse(resolve(listOf(base, passing), MorphPhase.ENTER, text(1, "a")).decorated)
+    }
+
+    @Test
+    fun staggerFollowsUpstreamAndATrackDelayOverridesTheHooks() {
+        val plugin = morphPlugin("staggered") {
+            text {
+                enter {
+                    delay = stagger(0.1f)
+                    from(offsetY = 4f)
+                    from(alpha = 0f, delay = 10.milliseconds)
+                }
+            }
+        }
+        // min(0.1, (1/3) / (5 - 1)) = 1/12 of 400 ms per step: the cap binds.
+        val third = resolve(listOf(plugin), MorphPhase.ENTER, text(1, "a"), index = 3, arriving = 5)
+        assertEquals(100L, third.offsetYDelay.inWholeMilliseconds)
+        assertEquals(10.milliseconds, third.alphaDelay)
+        // Two arriving: the step binds.
+        assertEquals(40L, resolve(listOf(plugin), MorphPhase.ENTER, text(1, "a"), index = 1, arriving = 2).offsetYDelay.inWholeMilliseconds)
+        assertEquals(Duration.ZERO, resolve(listOf(plugin), MorphPhase.ENTER, text(1, "a"), index = 0, arriving = 5).offsetYDelay)
+        assertEquals(Duration.ZERO, resolve(listOf(plugin), MorphPhase.ENTER, text(1, "a"), index = 3, arriving = 1).offsetYDelay)
+    }
+
+    @Test
+    fun keyframesRecordFramesPerPropertyWithTheirTiming() {
+        val plugin = morphPlugin("frames") {
+            text {
+                enter {
+                    keyframes(delay = 20.milliseconds, duration = 300.milliseconds, ease = linear) {
+                        at(0f, alpha = 0f)
+                        at(0.5f, alpha = 1f, scaleX = 2f)
+                        at(1f, scaleX = 1f)
+                    }
+                }
+            }
+        }
+        val plan = resolve(listOf(plugin), MorphPhase.ENTER, text(1, "a"))
+        val alpha = plan.props[Prop.ALPHA]
+        assertEquals(2, alpha.frameCount)
+        assertEquals(listOf(0f, 0.5f), alpha.offsets.take(2))
+        assertEquals(listOf(0f, 1f), alpha.values.take(2))
+        val scaleX = plan.props[Prop.SCALE_X]
+        assertEquals(listOf(0.5f, 1f), scaleX.offsets.take(2))
+        assertEquals(listOf(2f, 1f), scaleX.values.take(2))
+        assertEquals(20.milliseconds, scaleX.delay)
+        assertEquals(300.milliseconds, scaleX.duration)
+        assertEquals(linear, scaleX.ease)
+        assertFalse(plan.props[Prop.ROTATION].has)
+
+        val backwards = morphPlugin("backwards") { text { enter { keyframes { at(0.5f, alpha = 1f); at(0.2f, alpha = 0f) } } } }
+        assertFailsWith<IllegalArgumentException> { resolve(listOf(backwards), MorphPhase.ENTER, text(1, "a")) }
+    }
+
+    @Test
+    fun aScopeIsValidOnlyWhileItsHookRuns() {
+        var kept: MotionTrackScope? = null
+        val leaky = morphPlugin("leaky") { text { enter { kept = this } } }
+        resolve(listOf(leaky), MorphPhase.ENTER, text(1, "a"))
+        assertFailsWith<IllegalStateException> { assertNotNull(kept).from(alpha = 0f) }
+    }
+
+    @Test
+    fun deltaFollowsTheNearestStayingNeighbourAsUpstream() {
+        var seen = Offset.Unspecified
+        val probe = morphPlugin("probe") {
+            text {
+                enter { seen = delta }
+                persist { seen = delta }
+                exit { seen = delta }
+            }
+        }
+        val anchors = AnchorDeltas().apply {
+            add(oldTextIndex = 0, newTextIndex = 4, deltaX = 30f, deltaY = 0f)
+            add(oldTextIndex = 10, newTextIndex = 12, deltaX = -15f, deltaY = 2f)
+        }
+        fun seenFor(phase: MorphPhase, textIndex: Int, current: Offset = cell.topLeft): Offset {
+            resolve(listOf(probe), phase, text(1, "a", textIndex), anchors = anchors, current = current)
+            return seen
+        }
+        // Enter: the neighbour before it in the new text, else after it, as old place minus new.
+        assertEquals(Offset(30f, 0f), seenFor(MorphPhase.ENTER, 6))
+        assertEquals(Offset(-15f, 2f), seenFor(MorphPhase.ENTER, 13))
+        assertEquals(Offset(30f, 0f), seenFor(MorphPhase.ENTER, 2))
+        // Exit: the neighbour after it in the old text, else before it, as new place minus old.
+        assertEquals(Offset(15f, -2f), seenFor(MorphPhase.EXIT, 5))
+        assertEquals(Offset(15f, -2f), seenFor(MorphPhase.EXIT, 11))
+        // Persist: where it is minus where it rests.
+        assertEquals(Offset(7f, -3f), seenFor(MorphPhase.PERSIST, 6, current = cell.topLeft + Offset(7f, -3f)))
+    }
+
+    @Test
+    fun builtInFactoriesCompareEqualWhenTheirOptionsDo() {
+        assertEquals(listOf(classic(), fade(), numbers(), scale()), listOf(classic(), fade(), numbers(), scale()))
+        assertEquals(scale(0.5f), scale(0.5f))
+        assertNotEquals(scale(0.5f), scale())
+        val custom = morphPlugin("custom") {}
+        assertEquals(custom, custom)
+        assertNotEquals(custom, morphPlugin("custom") {})
+    }
+
+    @Test
+    fun optionsDeriveNumbersAndLettersFromThePlugins() {
+        assertTrue(MorphOptions().segmentsNumbers)
+        assertFalse(MorphOptions(numbers = false).segmentsNumbers)
+        assertFalse(MorphOptions(plugins = listOf(fade())).segmentsNumbers, "with plugins, only a digit owner matches by place")
+        assertTrue(MorphOptions(numbers = false, plugins = listOf(fade(), numbers())).segmentsNumbers)
+        assertFalse(MorphOptions(plugins = listOf(classic())).letters)
+        assertTrue(MorphOptions(plugins = listOf(classic(), morphPlugin("l") { letters = true })).letters)
+    }
+
+    @Test
+    fun lettersKeepWordsInShapingScriptsWhole() {
+        val text = "Hi مرحبا"
+        val pieces = LetterSegmenter(SimpleSegmenter).graphemes(text, Locale.ROOT).map { text.substring(it.first, it.last + 1) }
+        assertEquals(listOf("H", "i", " ", "مرحبا"), pieces)
+    }
+
+    @Test
+    fun channelKeyframesHoldDuringTheDelayThenInterpolate() {
+        val ch = Channel(7f)
+        val spec = linear.toFloatSpec(200.milliseconds, 0.001f)
+        ch.animateKeyframes(floatArrayOf(0f, 0.5f, 1f), floatArrayOf(0f, 10f, 4f), spec, now = 0L, delayNanos = ms(50))
+        assertTrue(ch.tick(ms(40)))
+        assertEquals(7f, ch.value, "holds where it was during the delay")
+        assertTrue(ch.tick(ms(100)))
+        assertEquals(5f, ch.value, 0.01f) // progress 0.25
+        assertEquals(100f, ch.velocityAt(ms(100)), 1f) // 10 per 100 ms on the first half, per second
+        assertTrue(ch.tick(ms(200)))
+        assertEquals(7f, ch.value, 0.01f) // progress 0.75
+        assertTrue(ch.isKeyframed)
+        assertFalse(ch.tick(ms(260)))
+        assertEquals(4f, ch.value)
+        assertFalse(ch.isKeyframed)
+        // An overshooting ease extrapolates the outer interval.
+        assertEquals(1.6f, keyframeValue(floatArrayOf(0f, 0.5f, 1f), floatArrayOf(0f, 10f, 4f), 1.2f), 0.001f)
+    }
+
+    private fun ms(v: Int): Long = v * 1_000_000L
+
+    private fun resolve(
+        plugins: List<MorphPlugin>,
+        phase: MorphPhase,
+        segment: Segment,
+        index: Int = 0,
+        arriving: Int = 1,
+        leaving: Int = 1,
+        anchors: AnchorDeltas? = null,
+        current: Offset = cell.topLeft,
+    ): MotionTrackPlan {
+        val pipeline = MotionPipeline()
+        val diff = DiffResult(
+            persist = if (phase == MorphPhase.PERSIST) listOf(segment to segment) else emptyList(),
+            enter = if (phase == MorphPhase.ENTER) listOf(segment) else emptyList(),
+            exit = if (phase == MorphPhase.EXIT) listOf(segment) else emptyList(),
+            segments = if (phase == MorphPhase.EXIT) emptyList() else listOf(segment),
+            nextId = segment.id + 1,
+        )
+        pipeline.beginMorph(
+            plugins,
+            MorphPrepareContext("", segment.text, diff, duration, linear),
+            snapshotLookup = { null },
+            em = 20f,
+            anchors = anchors,
+        )
+        try {
+            val plan = pipeline.resolve(phase, segment, cell.topLeft, cell, current, index, arriving, leaving)
+            return MotionTrackPlan().apply { copyFrom(plan) }
+        } finally {
+            pipeline.endMorph()
+        }
+    }
+}

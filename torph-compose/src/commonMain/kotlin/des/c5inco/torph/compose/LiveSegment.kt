@@ -36,6 +36,8 @@ internal class LiveSegment(
     /** Index into [strip] (fractional) of the digit currently at the target position. */
     val stripProgress = Channel(0f)
     var stripRoll: Int = 0
+    /** Rotation, per-axis scale, origin and caret, created only once a plugin declares one of them. */
+    var motion: SegmentMotion? = null
     val width: Float get() = paragraphSlice?.bounds?.width ?: layout.size.width.toFloat()
     val height: Float get() = paragraphSlice?.bounds?.height ?: layout.size.height.toFloat()
 
@@ -101,6 +103,8 @@ internal class LiveSegment(
         active = y.tick(now) || active
         active = alpha.tick(now) || active
         active = scale.tick(now) || active
+        val m = motion
+        if (m != null) active = m.tick(now) || active
         if (stripProgress.tick(now)) {
             active = true
         } else if (strip != null) {
@@ -108,6 +112,48 @@ internal class LiveSegment(
             entering = false
             clip = null
         }
+        return active
+    }
+}
+
+/** The channel animating [Prop] [p], creating [LiveSegment.motion] for a property only it holds. */
+internal fun LiveSegment.channel(p: Int): Channel = when (p) {
+    Prop.OFFSET_X -> x
+    Prop.OFFSET_Y -> y
+    Prop.ALPHA -> alpha
+    Prop.SCALE -> scale
+    else -> {
+        val m = motion ?: SegmentMotion().also { motion = it }
+        when (p) {
+            Prop.SCALE_X -> m.scaleX
+            Prop.SCALE_Y -> m.scaleY
+            Prop.ROTATION -> m.rotation
+            else -> m.caret
+        }
+    }
+}
+
+/** The channel for [p] when it exists, without creating [LiveSegment.motion]. */
+internal fun LiveSegment.channelOrNull(p: Int): Channel? = if (p <= Prop.SCALE || motion != null) channel(p) else null
+
+/** A segment's properties beyond position, alpha and uniform scale. */
+internal class SegmentMotion {
+    val scaleX = Channel(1f)
+    val scaleY = Channel(1f)
+    /** Degrees, clockwise. */
+    val rotation = Channel(0f)
+    /** How visible the caret against the segment's right edge is, from 0 to 1. */
+    val caret = Channel(0f)
+    /** Pivot for scales and rotation, as fractions of the segment's box. */
+    var originX = 0.5f
+    var originY = 0.5f
+    var caretWidth = 0f
+
+    fun tick(now: Long): Boolean {
+        var active = scaleX.tick(now)
+        active = scaleY.tick(now) || active
+        active = rotation.tick(now) || active
+        active = caret.tick(now) || active
         return active
     }
 }

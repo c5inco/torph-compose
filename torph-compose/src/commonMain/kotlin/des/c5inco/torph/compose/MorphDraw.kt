@@ -13,6 +13,8 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
@@ -60,6 +62,7 @@ internal fun TextMorphState.drawLiveSegments(scope: DrawScope) = with(scope) {
     val list = live
     val debug = options.debug
     val clipSpec = options.clip
+    val caretColor = style.color.takeOrElse { Color.Black }
     var i = 0
     val n = list.size
     while (i < n) {
@@ -75,14 +78,9 @@ internal fun TextMorphState.drawLiveSegments(scope: DrawScope) = with(scope) {
             val h = ls.cell.height
             val padY = h * clipSpec.overflow
             val softClip = ls.softClip(x - ls.width * 0.5f, y - padY, x + ls.width * 1.5f, y + h + padY, padY + h * clipSpec.inset)
-            val sc = ls.scale.value
             drawWithSoftClip(softClip) {
-                if (sc == 1f) {
+                withSegmentTransform(ls, x, y, ls.scale.value) {
                     drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha)
-                } else {
-                    scale(sc, sc, pivot = Offset(x + ls.width / 2f, y + ls.height / 2f)) {
-                        drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha)
-                    }
                 }
             }
         } else {
@@ -94,24 +92,61 @@ internal fun TextMorphState.drawLiveSegments(scope: DrawScope) = with(scope) {
                     padY + clip.height * clipSpec.inset,
                 )
                 drawWithSoftClip(softClip) {
-                    drawSegment(ls, x, y, ls.scale.value, alpha)
+                    drawSegment(ls, x, y, ls.scale.value, alpha, caretColor)
                 }
             } else {
-                drawSegment(ls, x, y, ls.scale.value, alpha)
+                drawSegment(ls, x, y, ls.scale.value, alpha, caretColor)
             }
         }
         if (debug) drawDebug(textMeasurer, ls, x, y)
     }
 }
 
-private fun DrawScope.drawSegment(ls: LiveSegment, x: Float, y: Float, sc: Float, alpha: Float) {
-    if (sc == 1f) {
+private fun DrawScope.drawSegment(ls: LiveSegment, x: Float, y: Float, sc: Float, alpha: Float, caretColor: Color) {
+    withSegmentTransform(ls, x, y, sc) {
         drawSegmentContent(ls, x, y, alpha)
-    } else {
-        scale(sc, sc, pivot = Offset(x + ls.width / 2f, y + ls.height / 2f)) {
-            drawSegmentContent(ls, x, y, alpha)
+        val m = ls.motion
+        if (m != null) {
+            val caret = m.caret.value
+            if (caret > 0.001f) {
+                drawRect(
+                    caretColor,
+                    topLeft = Offset(x + ls.width, y),
+                    size = Size(m.caretWidth, ls.height),
+                    alpha = (alpha * caret).coerceIn(0f, 1f),
+                )
+            }
         }
     }
+}
+
+/**
+ * Draws [block] scaled by [sc] about the segment's centre, as the default look always has, or, once
+ * a plugin gave it [LiveSegment.motion], scaled per axis and rotated about its origin.
+ */
+private inline fun DrawScope.withSegmentTransform(ls: LiveSegment, x: Float, y: Float, sc: Float, block: DrawScope.() -> Unit) {
+    val m = ls.motion
+    if (m == null) {
+        if (sc == 1f) {
+            block()
+        } else {
+            scale(sc, sc, pivot = Offset(x + ls.width / 2f, y + ls.height / 2f)) { block() }
+        }
+        return
+    }
+    val sx = sc * m.scaleX.value
+    val sy = sc * m.scaleY.value
+    val degrees = m.rotation.value
+    if (sx == 1f && sy == 1f && degrees == 0f) {
+        block()
+        return
+    }
+    val pivot = Offset(x + ls.width * m.originX, y + ls.height * m.originY)
+    withTransform({
+        // Canvas order: points rotate first, then scale, as CSS `scale(...) rotate(...)` does.
+        scale(sx, sy, pivot)
+        rotate(degrees, pivot)
+    }) { block() }
 }
 
 private fun DrawScope.drawSegmentContent(ls: LiveSegment, x: Float, y: Float, alpha: Float) {

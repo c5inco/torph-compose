@@ -4,10 +4,11 @@ import des.c5inco.torph.core.Segment
 import des.c5inco.torph.core.SegmentKind
 
 /**
- * Built-in fade plugin: entering segments fade from 0 to 1; exiting segments fade to 0.
+ * The default look's fade: entering segments fade from 0 to 1; exiting segments fade to 0.
  *
  * Covers plain text, numeric symbols, and any digit that passes through (e.g. non-rolling digits
- * when a number is unpaired, or all digits when [NumbersPlugin] is disabled).
+ * when a number is unpaired, or all digits when [NumbersPlugin] is disabled). Only the default list
+ * uses it; the public `fade()` is [FadeTextPlugin], which moves plain text only, as upstream's does.
  */
 internal data object FadePlugin : MorphPlugin {
     override val name: String = "fade"
@@ -116,53 +117,57 @@ internal data object NumbersPlugin : MorphPlugin {
 
     override val kinds: Map<String, MotionHooks> = mapOf(
         MorphKinds.DIGIT to MotionHooks(
-            enter = {
-                val roll = segment.roll
-                if (roll == 0) {
-                    pass()
-                } else {
-                    val morphState = state as? NumbersMorphState ?: NumbersMorphState.Empty
-                    val from = morphState.enterPairs[segment.id]
-                    if (from != null) {
-                        val previous = snapshot(from.id)
-                        val activeStrip = previous?.activeStrip
-                        if (previous != null && activeStrip != null && activeStrip.direction == roll) {
-                            // Mid-roll interruption in the same direction: start from the digit
-                            // currently on screen at its exact previous coordinates, keeping
-                            // fractional progress and velocity.
-                            strip(
-                                glyphs = digitSequence(activeStrip.currentGlyph, segment.text, roll),
-                                direction = roll,
-                                fromProgress = activeStrip.fraction,
-                                initialVelocity = activeStrip.velocity,
-                                fromX = previous.x,
-                                fromY = previous.y,
-                                claimedExitId = from.id,
-                            )
-                        } else {
-                            strip(
-                                glyphs = digitSequence(from.text, segment.text, roll),
-                                direction = roll,
-                                claimedExitId = from.id,
-                            )
-                        }
-                    } else {
-                        from(offsetY = roll * cell.height)
-                        clip = true
-                    }
-                }
-            },
-            exit = {
-                val roll = segment.roll
-                if (roll == 0) {
-                    pass()
-                } else {
-                    to(offsetY = -roll * cell.height)
-                    clip = true
-                }
-            },
+            enter = { if (!rollDigitEnter()) pass() },
+            exit = { if (!rollDigitExit()) pass() },
         ),
     )
+
+    /**
+     * Rolls a digit in: into a strip from the digit it pairs with, else sliding into its cell.
+     * Returns false, declaring nothing, for a digit that does not roll.
+     */
+    internal fun MotionTrackScope.rollDigitEnter(): Boolean {
+        val roll = segment.roll
+        if (roll == 0) return false
+        val morphState = state as? NumbersMorphState ?: NumbersMorphState.Empty
+        val from = morphState.enterPairs[segment.id]
+        if (from != null) {
+            val previous = snapshot(from.id)
+            val activeStrip = previous?.activeStrip
+            if (previous != null && activeStrip != null && activeStrip.direction == roll) {
+                // Mid-roll interruption in the same direction: start from the digit currently on
+                // screen at its exact previous coordinates, keeping fractional progress and velocity.
+                strip(
+                    glyphs = digitSequence(activeStrip.currentGlyph, segment.text, roll),
+                    direction = roll,
+                    fromProgress = activeStrip.fraction,
+                    initialVelocity = activeStrip.velocity,
+                    fromX = previous.x,
+                    fromY = previous.y,
+                    claimedExitId = from.id,
+                )
+            } else {
+                strip(
+                    glyphs = digitSequence(from.text, segment.text, roll),
+                    direction = roll,
+                    claimedExitId = from.id,
+                )
+            }
+        } else {
+            from(offsetY = roll * cell.height)
+            clip = true
+        }
+        return true
+    }
+
+    /** Rolls a digit out of its cell; returns false, declaring nothing, for a digit that does not roll. */
+    internal fun MotionTrackScope.rollDigitExit(): Boolean {
+        val roll = segment.roll
+        if (roll == 0) return false
+        to(offsetY = -roll * cell.height)
+        clip = true
+        return true
+    }
 
     private class NumbersMorphState(
         val enterPairs: Map<Long, Segment>,
@@ -205,97 +210,75 @@ internal fun defaultPlugins(numbers: Boolean, scale: Boolean): List<MorphPlugin>
     else -> PLUGINS_FADE_ONLY
 }
 
+private val LinearEase: MorphEase = MorphEase.Curve(MorphEasings.Linear)
+
 /**
- * Internal DSL builder shaped for Phase 2's public `morphPlugin(name, extends) { ... }` API.
- * When [extends] is given, hooks merge hook-by-hook so overriding one phase keeps the rest.
+ * Upstream torph's fade for an arriving segment: it slides with its neighbours ([MotionTrackScope.delta])
+ * over the whole morph and fades in over its middle half, linearly.
  */
-internal fun morphPlugin(
-    name: String,
-    extends: MorphPlugin? = null,
-    block: MorphPluginBuilder.() -> Unit,
-): MorphPlugin {
-    val builder = MorphPluginBuilder(name, extends)
-    builder.block()
-    return builder.build()
+internal fun MotionTrackScope.fadeIn() {
+    val d = delta
+    from(offsetX = d.x, offsetY = d.y)
+    from(alpha = 0f, delay = duration * 0.25, duration = duration * 0.5, ease = LinearEase)
 }
 
-internal class MorphPluginBuilder(
-    private val name: String,
-    private val base: MorphPlugin?,
-) {
-    var ease: MorphEase? = base?.ease
-    private var prepareFn: ((MorphPrepareContext) -> Any?)? = base?.let { b -> { ctx -> b.prepare(ctx) } }
-    private var pairedFn: ((Any?) -> Map<Long, Long>)? = base?.let { b -> { s -> b.pairedEntries(s) } }
-    private val kinds = LinkedHashMap<String, MotionHooks>().apply { base?.kinds?.let(::putAll) }
-    private val animate = LinkedHashMap<String, MotionHooks>().apply { base?.animate?.let(::putAll) }
-    private val decorate = LinkedHashMap<String, MotionHooks>().apply { base?.decorate?.let(::putAll) }
+/** Upstream torph's fade for a leaving segment: it slides with its neighbours and fades out over the first quarter. */
+internal fun MotionTrackScope.fadeOut() {
+    val d = delta
+    to(offsetX = d.x, offsetY = d.y)
+    to(alpha = 0f, duration = duration * 0.25, ease = LinearEase)
+}
 
-    /** Set once this builder adds hooks or state of its own, which may read snapshots. */
-    private var customized = false
+private val UpstreamFadeHooks = MotionHooks(enter = { fadeIn() }, exit = { fadeOut() })
 
-    fun prepare(block: (MorphPrepareContext) -> Any?) {
-        prepareFn = block
-        pairedFn = null
-        customized = true
-    }
+/** `fade()`: plain text fades in where it lands and out where it leaves, sliding with its neighbours. */
+internal data object FadeTextPlugin : MorphPlugin {
+    override val name: String = "fade"
+    override val animate: Map<String, MotionHooks> = mapOf(MorphKinds.TEXT to UpstreamFadeHooks)
+}
 
-    fun text(block: MotionHooksBuilder.() -> Unit) = animate(MorphKinds.TEXT, block)
+/**
+ * `numbers()`: owns digits and number symbols. Digits match by place value and roll (an odometer strip
+ * when paired), a digit that does not roll and a symbol fade as [FadeTextPlugin] fades text.
+ */
+internal data object NumbersOwnerPlugin : MorphPlugin {
+    override val name: String = "numbers"
 
-    fun animate(kind: String, block: MotionHooksBuilder.() -> Unit) {
-        animate[kind] = mergeHooks(animate[kind], block)
-    }
+    override fun prepare(context: MorphPrepareContext): Any? = NumbersPlugin.prepare(context)
+    override fun pairedEntries(state: Any?): Map<Long, Long> = NumbersPlugin.pairedEntries(state)
+    override fun needsSnapshots(state: Any?): Boolean = NumbersPlugin.needsSnapshots(state)
 
-    fun kind(kind: String, block: MotionHooksBuilder.() -> Unit) {
-        kinds[kind] = mergeHooks(kinds[kind], block)
-    }
-
-    fun decorate(kind: String = MorphKinds.ANY, block: MotionHooksBuilder.() -> Unit) {
-        decorate[kind] = mergeHooks(decorate[kind], block)
-    }
-
-    private fun mergeHooks(existing: MotionHooks?, block: MotionHooksBuilder.() -> Unit): MotionHooks {
-        customized = true
-        val builder = MotionHooksBuilder(existing)
-        builder.block()
-        return builder.build()
-    }
-
-    internal fun build(): MorphPlugin = BuiltMorphPlugin(
-        name = name,
-        ease = ease,
-        kinds = kinds.toMap(),
-        animate = animate.toMap(),
-        decorate = decorate.toMap(),
-        prepareFn = prepareFn,
-        pairedFn = pairedFn,
-        snapshotsFn = if (customized) null else base?.let { b -> { s -> b.needsSnapshots(s) } },
+    override val kinds: Map<String, MotionHooks> = mapOf(
+        MorphKinds.DIGIT to MotionHooks(
+            enter = { if (!with(NumbersPlugin) { rollDigitEnter() }) fadeIn() },
+            exit = { if (!with(NumbersPlugin) { rollDigitExit() }) fadeOut() },
+        ),
+        MorphKinds.SYMBOL to UpstreamFadeHooks,
     )
 }
 
-internal class MotionHooksBuilder(existing: MotionHooks? = null) {
-    private var enterHook: MotionHook? = existing?.enter
-    private var persistHook: MotionHook? = existing?.persist
-    private var exitHook: MotionHook? = existing?.exit
+/**
+ * `classic()`: [NumbersOwnerPlugin] with the fade as plain text's own kind, as upstream builds it, so
+ * a plugin extending it keeps whichever text hooks it does not set.
+ */
+internal data object ClassicPlugin : MorphPlugin {
+    override val name: String = "classic"
 
-    fun enter(block: MotionHook) { enterHook = block }
-    fun persist(block: MotionHook) { persistHook = block }
-    fun exit(block: MotionHook) { exitHook = block }
+    override fun prepare(context: MorphPrepareContext): Any? = NumbersOwnerPlugin.prepare(context)
+    override fun pairedEntries(state: Any?): Map<Long, Long> = NumbersOwnerPlugin.pairedEntries(state)
+    override fun needsSnapshots(state: Any?): Boolean = NumbersOwnerPlugin.needsSnapshots(state)
 
-    internal fun build(): MotionHooks = MotionHooks(enterHook, persistHook, exitHook)
+    override val kinds: Map<String, MotionHooks> = NumbersOwnerPlugin.kinds + (MorphKinds.TEXT to UpstreamFadeHooks)
 }
 
-private class BuiltMorphPlugin(
-    override val name: String,
-    override val ease: MorphEase?,
-    override val kinds: Map<String, MotionHooks>,
-    override val animate: Map<String, MotionHooks>,
-    override val decorate: Map<String, MotionHooks>,
-    private val prepareFn: ((MorphPrepareContext) -> Any?)?,
-    private val pairedFn: ((Any?) -> Map<Long, Long>)?,
-    /** The base's answer while the builder added nothing of its own; null means always capture. */
-    private val snapshotsFn: ((Any?) -> Boolean)?,
-) : MorphPlugin {
-    override fun prepare(context: MorphPrepareContext): Any? = prepareFn?.invoke(context)
-    override fun pairedEntries(state: Any?): Map<Long, Long> = pairedFn?.invoke(state) ?: emptyMap()
-    override fun needsSnapshots(state: Any?): Boolean = snapshotsFn?.invoke(state) ?: true
+/** `scale(from)`: plain text grows from [from] as it arrives and shrinks to it as it leaves, alongside what moves it. */
+internal data class ScaleTextPlugin(val from: Float) : MorphPlugin {
+    override val name: String = "scale"
+
+    override val decorate: Map<String, MotionHooks> = mapOf(
+        MorphKinds.TEXT to MotionHooks(
+            enter = { if (from != 1f) from(scale = from) else pass() },
+            exit = { if (from != 1f) to(scale = from) else pass() },
+        ),
+    )
 }
