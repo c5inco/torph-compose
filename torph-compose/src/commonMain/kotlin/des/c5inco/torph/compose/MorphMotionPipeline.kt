@@ -815,9 +815,11 @@ internal class MotionPipeline {
         }
     }
 
+    /** Whether a plugin list and its hook tables are held from an earlier plugin morph. */
+    val holdsPlugins: Boolean get() = activePluginsRef != null
+
     /** Lets go of the last plugin list, its hook tables and the morph's ease, once plugins are off. */
     fun releasePlugins() {
-        if (activePluginsRef == null) return
         activePluginsRef = null
         resolvedPlugins = emptyArray()
         kindTables = emptyArray()

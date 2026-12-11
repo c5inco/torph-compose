@@ -201,11 +201,6 @@ public class TextMorphState internal constructor(
     private var morphLeaving = 0
     /** Plugins for tests, ahead of [MorphOptions.plugins] and the default look. */
     internal var pluginsOverride: List<MorphPlugin>? = null
-
-    /** Lets go of the last plugins' hooks once [options] turn plugins off, unless tests override them. */
-    internal fun releasePlugins() {
-        if (pluginsOverride == null) motionPipeline.releasePlugins()
-    }
     /** How far each staying segment's resting place moved in the morph being set up. */
     private val anchorDeltas = AnchorDeltas()
     /** One em of the text being morphed, in pixels, while a morph is set up. */
@@ -237,6 +232,9 @@ public class TextMorphState internal constructor(
     /** Called from the layout modifier. Applies pending text changes and returns the size to occupy. */
     internal fun measure(constraints: Constraints, direction: LayoutDirection): IntSize {
         val opts = options
+        // Plugins switched off, however the options were set: let go of their hooks, even with no
+        // text change or a snapped one. One field check while nothing is held.
+        if (motionPipeline.holdsPlugins && opts.plugins == null && pluginsOverride == null) motionPipeline.releasePlugins()
         val maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth else Constraints.Infinity
         val key = LayoutKey(
             text, style, maxWidth, direction, opts.segmentation, opts.segmentsNumbers, opts.letters, opts.locale, opts.maxSegments,

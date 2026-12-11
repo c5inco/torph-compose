@@ -249,11 +249,13 @@ class PluginEngineTest {
     @Test
     fun switchingPluginsOffLeavesALongTweenRunning() {
         val slowTurn = morphPlugin("slow-turn") {
-            text { enter { from(rotation = 30f, duration = 1000.milliseconds) } }
+            text { enter { from(rotation = 30f, duration = 1000.milliseconds, ease = MorphEase.Curve(MorphEasings.Linear)) } }
         }
         interruptPluginMorphWithDefault(slowTurn) { frame, twin ->
             // A restart over the morph's 400 ms from frame 4 would be at rest by about frame 30.
-            if (frame == 32) assertTrue("'world' still turns: ${twin.motion!!.rotation.value}", twin.motion!!.rotation.value > 0.05f)
+            // Linear from frame 2, so frame 32 is 480 ms into 1000 ms: 30 * (1 - 0.48) = 15.6.
+            // A tween shortened in both twins fails here.
+            if (frame == 32) assertEquals("'world' still turns, on time", 15.6f, twin.motion!!.rotation.value, 0.01f)
         }
     }
 
@@ -319,16 +321,27 @@ class PluginEngineTest {
     @Test
     fun aPluginExtendingFadeAndReusingClassicDigitsContinuesAnInterruptedRoll() = interruptRollUnder(extends = fade())
 
+    @Test
+    fun aPluginInheritingClassicStateFromItsBaseContinuesAnInterruptedRoll() {
+        // A hand-written base that prepares classic()'s state but asks for no snapshots itself.
+        val classicState = object : MorphPlugin {
+            override val name: String = "classic-state"
+            override fun prepare(context: MorphPrepareContext): Any? = classic().prepare(context)
+        }
+        interruptRollUnder(extends = classicState, ownPrepare = false)
+    }
+
     /**
-     * A plugin, on [extends] or alone, whose own prepare and digit hooks are classic()'s rolls 1 to 5,
-     * is interrupted with 9 mid-roll, and must continue from the digit on screen rather than from 5.
+     * A plugin, on [extends] or alone, whose digit hooks are classic()'s and whose state is too, from its
+     * own prepare or else its base's, rolls 1 to 5, is interrupted with 9 mid-roll, and must continue
+     * from the digit on screen rather than from 5.
      */
-    private fun interruptRollUnder(extends: MorphPlugin?) {
+    private fun interruptRollUnder(extends: MorphPlugin?, ownPrepare: Boolean = true) {
         val base = classic()
         val digitEnter = base.kinds.getValue(MorphKinds.DIGIT).enter!!
         val digitExit = base.kinds.getValue(MorphKinds.DIGIT).exit!!
         val ownDigits = morphPlugin("own-digits", extends = extends) {
-            prepare { base.prepare(it) }
+            if (ownPrepare) prepare { base.prepare(it) }
             kind(MorphKinds.DIGIT) {
                 enter { digitEnter(this) }
                 exit { digitExit(this) }
@@ -366,6 +379,39 @@ class PluginEngineTest {
             // The setup frame rolls on first, so the strip may start one digit later, but never back at 5.
             val first = rolling.strip!!.first().layoutInput.text.text
             assertTrue("the new roll starts from the digit on screen ($shown or later), not '$first'", first >= shown && first < "5")
+        }
+    }
+
+    @Test
+    fun aPluginListSwitchedOffAndBackOnRunsItsHooksAgain() {
+        val seen = ArrayList<String>()
+        val rise = morphPlugin("rise") { text { enter { seen += segment.text.trim(); from(offsetY = 20f) } } }
+        val list = listOf(rise)
+        var text by mutableStateOf("Hello")
+        var plugins by mutableStateOf<List<MorphPlugin>?>(list)
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(text = text, state = state, style = TextStyle(fontSize = fontSize), respectReducedMotion = false, plugins = plugins)
+        }
+        rule.mainClock.advanceTimeByFrame()
+        text = "Hello world"
+        repeat(60) { rule.mainClock.advanceTimeByFrame() }
+        rule.runOnIdle { assertTrue("the hook ran: $seen", "world" in seen) }
+
+        // Off with no text change, then back on with the very same list instance.
+        plugins = null
+        repeat(5) { rule.mainClock.advanceTimeByFrame() }
+        plugins = list
+        repeat(5) { rule.mainClock.advanceTimeByFrame() }
+        seen.clear()
+        text = "Hello world again"
+        repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        rule.runOnIdle {
+            assertTrue("the hook ran again: $seen", "again" in seen)
+            val again = state.live.single { !it.exiting && it.segment.text.trim() == "again" }
+            assertTrue("'again' rises into place: ${again.y.value} to ${again.y.target}", again.y.active && again.y.value - again.y.target > 1f)
         }
     }
 

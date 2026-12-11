@@ -472,7 +472,9 @@ public class MorphPluginBuilder internal constructor(
                 decorate = readingState(decorate, ownDecorate, StateHalf.Inherited),
                 prepareFn = { ctx -> b.prepare(ctx) },
                 pairedFn = { s -> b.pairedEntries(s) },
-                snapshotsFn = { s -> b.needsSnapshots(s) },
+                // Its new hooks may hand an inherited classic() roll state to classic()'s digit hooks,
+                // which read snapshots even when the base asks for none.
+                snapshotsFn = { s -> b.needsSnapshots(s) || NumbersPlugin.needsSnapshots(s) },
             )
         }
         return BuiltMorphPlugin(
@@ -583,8 +585,8 @@ private class BuiltMorphPlugin(
     private val pairedFn: ((Any?) -> Map<Long, Long>)?,
     /**
      * Always true with its own prepare, whose state may be a built-in plugin's that the plugin's
-     * hooks hand to that plugin's; else the base's answer, or none without a base, as public hooks
-     * cannot read snapshots otherwise.
+     * hooks hand to that plugin's; else the base's answer, or a classic() roll state's that needs
+     * them, or none without a base, as public hooks cannot read snapshots otherwise.
      */
     private val snapshotsFn: ((Any?) -> Boolean)?,
 ) : MorphPlugin {
