@@ -5,9 +5,11 @@ import androidx.benchmark.macro.junit4.BaselineProfileRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Until
+import org.junit.ClassRule
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.junit.rules.TestRule
 
 /**
  * Generates the Baseline Profile shipped in `:torph-compose` by driving every demo screen, so
@@ -21,6 +23,11 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class BaselineProfileGenerator {
+    companion object {
+        // A zero animator scale would profile only the snap path, skipping every plugin hook.
+        @ClassRule @JvmField val deviceState: TestRule = BenchmarkDeviceState()
+    }
+
     @get:Rule
     val rule = BaselineProfileRule()
 
@@ -62,20 +69,19 @@ class BaselineProfileGenerator {
         visit("Scripts") { Thread.sleep(3_000) }
         // The default look skips the motion pipeline, so only plugins exercise it.
         visit("Plugins") {
-            repeat(2) {
-                repeat(3) {
-                    device.findObjects(By.text("Next")).forEach { it.click() }
-                    Thread.sleep(900)
-                }
+            // Advance all samples together, including the price carry and classic counter.
+            device.wait(Until.findObject(By.checkable(true)), 5_000).click()
+            Thread.sleep(5_000)
+            repeat(4) {
                 device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 4, 20)
-                Thread.sleep(500)
+                Thread.sleep(2_300)
             }
         }
     }
 
     private fun MacrobenchmarkScope.visit(screen: String, block: MacrobenchmarkScope.() -> Unit) {
         device.wait(Until.hasObject(By.text(screen)), 5_000)
-        device.findObject(By.text(screen))?.click() ?: return
+        checkNotNull(device.findObject(By.text(screen))) { "Missing demo screen: $screen" }.click()
         Thread.sleep(800)
         block()
         device.pressBack()
