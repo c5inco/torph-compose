@@ -564,6 +564,8 @@ public class TextMorphState internal constructor(
                     density = density,
                     anchors = anchorDeltas,
                 )
+                val ink = motionPipeline.slotInk
+                if (ink.isNotEmpty()) motionPipeline.mask = SlotMask.measure(full, morphEm, ink, opts.clip)
                 // Internal test overrides (pluginsOverride) may call the internal snapshot() helper.
                 if (motionPipeline.needsSnapshots() || pluginsOverride != null) {
                     // Freeze pre-morph state before any hook or persist/exit mutation runs.
@@ -599,7 +601,11 @@ public class TextMorphState internal constructor(
             height.animateTo(newSize.height, moveSpec, now, 0L)
         }
 
-        if (fullHandoff != null) {
+        // A stationary copy of the old paragraph ghosts over a moving slot for the first 64 ms.
+        if (plugins != null && (fullHandoff != null || handoffSource != null) && live.any { it.motion?.slot != null }) {
+            handoffSource = null
+            handoffProgress.snapTo(1f)
+        } else if (fullHandoff != null) {
             val handoffMs = if (opts.ease is MorphEase.Spring) 64 else opts.duration.inWholeMilliseconds.coerceIn(0, 64).toInt()
             if (handoffMs > 0) {
                 handoffSource = fullHandoff
@@ -807,6 +813,11 @@ public class TextMorphState internal constructor(
             rebasePersisting(ls, new, full, now)
             ls.cell = cell
             if (ls.strip == null) { ls.entering = false; ls.clip = null }
+            val motion = ls.motion
+            if (motion?.slot != null) {
+                motion.slotLeft = cell.left - target.x
+                motion.slotTop = cell.top - target.y
+            }
             // A rebase shifts value and target together, so the old resting place keeps its offset
             // from the value. A segment still heading where it rests, with the same text, skips its hook.
             if (abs(ls.x.value + restOffsetX - target.x) >= STILL_PX ||
@@ -835,7 +846,7 @@ public class TextMorphState internal constructor(
             for (s in exits) {
                 val ls = byId[s.id] ?: continue
                 if (s.id in candidatePairedExits) claimableExitIds.add(s.id)
-                else if (s.kind != SegmentKind.NEWLINE && ls.alpha.value > INVISIBLE_ALPHA) provisionalLeaving++
+                else if (s.kind != SegmentKind.NEWLINE && ls.visibleForExit()) provisionalLeaving++
             }
             for (e in enters.indices) {
                 val new = enters[e]
@@ -893,7 +904,7 @@ public class TextMorphState internal constructor(
                     pairedSince++
                     // Its exit leaves the count only if it was counted: visible when ranked.
                     val exit = byId[pre.advertisedExit]
-                    if (exit != null && exit.alpha.value > INVISIBLE_ALPHA) exitsClaimedSince++
+                    if (exit != null && exit.visibleForExit()) exitsClaimedSince++
                 }
             }
             if (pairedSince > 0) rankEntersAndExits(enters, exits, byId, preselected)
@@ -920,6 +931,7 @@ public class TextMorphState internal constructor(
                 settleSlide(ls.x, target.x, moveSpec, now)
                 settleSlide(ls.y, target.y, moveSpec, now)
                 for (p in Prop.ALPHA until Prop.COUNT) {
+                    if (ls.motion?.slot != null && (p == Prop.ALPHA || p >= Prop.MOVER_X)) continue
                     val ch = ls.channelOrNull(p) ?: continue
                     settleToRest(ch, Prop.rest(p), fadeSpec, now)
                 }
@@ -1010,8 +1022,10 @@ public class TextMorphState internal constructor(
     private fun claimPair(pre: PreselectedEnter, plan: MotionTrackPlan): Boolean {
         pre.plan.copyFrom(plan)
         val claimed = plan.strip?.claimedExitId
-        pre.paired = claimed != null && claimed == pre.advertisedExit && claimed in claimableExitIds
-        if (pre.paired) claimedExitIds.add(pre.advertisedExit)
+        pre.paired = claimed != null && claimed in claimableExitIds &&
+            (claimed == pre.advertisedExit || motionPipeline.advertisedAlternative(pre.id, claimed)) &&
+            claimedExitIds.add(claimed)
+        if (pre.paired) pre.advertisedExit = checkNotNull(claimed)
         return pre.paired
     }
 
@@ -1037,11 +1051,20 @@ public class TextMorphState internal constructor(
         for (i in exits.indices) {
             val s = exits[i]
             val ls = byId[s.id]
-            val counted = s.kind != SegmentKind.NEWLINE && ls != null && ls.alpha.value > INVISIBLE_ALPHA &&
+            val counted = s.kind != SegmentKind.NEWLINE && ls != null && ls.visibleForExit() &&
                 !(pairedAny && s.id in claimedExitIds)
             exitRanks[i] = if (counted) 1 else -1
         }
         morphLeaving = rankInReadingOrder(exits.size, exitRanks) { exits[it].index }
+    }
+
+    private fun LiveSegment.visibleForExit(): Boolean {
+        if (alpha.value <= INVISIBLE_ALPHA) return false
+        val m = motion ?: return true
+        val mask = m.slot ?: return true
+        // A delayed arrival still outside its window has not shown any ink yet.
+        return !(m.moverY.isDelayed && abs(m.moverY.value) >= mask.clear(cell.height) ||
+            m.moverX.isDelayed && abs(m.moverX.value) >= cell.width)
     }
 
     /**
@@ -1143,6 +1166,7 @@ public class TextMorphState internal constructor(
             }
             val rest = Prop.rest(p)
             if (!t.has) {
+                if (ls.motion?.slot != null && (p == Prop.ALPHA || p >= Prop.MOVER_X)) continue
                 val ch = ls.channelOrNull(p) ?: continue
                 settleToRest(ch, rest, fadeSpec, now)
                 continue
@@ -1157,7 +1181,7 @@ public class TextMorphState internal constructor(
                 ch.animateTo(rest, spec, now, t.delay.inWholeNanoseconds)
             }
         }
-        applyExtendedSetup(ls, plan)
+        applyExtendedSetup(ls, plan, target)
         if (plan.clip) ls.clip = cell
     }
 
@@ -1215,10 +1239,16 @@ public class TextMorphState internal constructor(
     }
 
     /** Applies a plan's origin and sizes its caret, creating the segment's extra channels only when needed. */
-    private fun applyExtendedSetup(ls: LiveSegment, plan: MotionTrackPlan) {
-        if (!plan.needsExtendedMotion) return
+    private fun applyExtendedSetup(ls: LiveSegment, plan: MotionTrackPlan, target: Offset) {
+        if (!plan.needsExtendedMotion && !(plan.slot && plan.strip != null)) return
         ls.channel(Prop.CARET) // creates ls.motion
         val m = ls.motion!!
+        if (plan.slot || plan.mask and ((1 shl Prop.MOVER_X) or (1 shl Prop.MOVER_Y)) != 0) {
+            m.slot = if (plan.hardClip) SlotMask.Hard else motionPipeline.mask
+            m.slotLeft = ls.cell.left - target.x
+            m.slotTop = ls.cell.top - target.y
+            m.removeOnFade = plan.removeOnFade
+        }
         // A plan that sets no origin turns about the centre, as its scope's origin said.
         m.originX = if (plan.originSet) plan.origin.pivotFractionX else 0.5f
         m.originY = if (plan.originSet) plan.origin.pivotFractionY else 0.5f
@@ -1304,7 +1334,7 @@ public class TextMorphState internal constructor(
                 ch.animateTo(rest, spec, now, t.delay.inWholeNanoseconds)
             }
         }
-        applyExtendedSetup(ls, plan)
+        applyExtendedSetup(ls, plan, target)
         stripTrack?.let { applyStripTrack(ls, it, plan, fadeSpec, opts, now) }
     }
 
@@ -1318,6 +1348,7 @@ public class TextMorphState internal constructor(
         now: Long,
     ) {
         if (plan.clip) ls.clip = ls.cell
+        val rest = Offset(ls.x.target, ls.y.target)
         forEachProp(plan.mask) { p ->
             val t = plan.props[p]
             if (!t.has) return@forEachProp
@@ -1336,7 +1367,7 @@ public class TextMorphState internal constructor(
                 ch.animateTo(t.value, spec, now, t.delay.inWholeNanoseconds)
             }
         }
-        applyExtendedSetup(ls, plan)
+        applyExtendedSetup(ls, plan, rest)
     }
 
     private fun applyStripTrack(

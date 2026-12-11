@@ -10,8 +10,7 @@ import kotlin.time.Duration
 
 /**
  * Marks engine internals that are public only so a plugin can delegate to another plugin, as the
- * plugins in `torph-plugins` delegate to `classic()`. They change without notice: digit pairing
- * becomes slots in a later version.
+ * plugins in `torph-plugins` delegate to `classic()`. They change without notice.
  */
 @RequiresOptIn(
     message = "Engine internals, public only so a plugin can delegate to another one. They change without notice.",
@@ -78,6 +77,10 @@ public class MotionHooks(
     public val persist: MotionHook? = null,
     /** Runs for a leaving segment. */
     public val exit: MotionHook? = null,
+    /** Mask the mover inside the segment's box. Set on an owned kind or on `animate.text`. */
+    public val slot: Boolean = false,
+    /** Glyphs the mask must clear. Null uses figures and common affixes; empty uses a hard cell clip. */
+    public val ink: String? = null,
 ) {
     internal fun forPhase(phase: MorphPhase): MotionHook? = when (phase) {
         MorphPhase.ENTER -> enter
@@ -122,6 +125,9 @@ public interface MorphPlugin {
      */
     public val letters: Boolean get() = false
 
+    /** First non-null motion kind wins. Does not change segmentation or matching. */
+    public val classify: ((Segment) -> String?)? get() = null
+
     /** Hooks for kinds this plugin owns, such as [MorphKinds.DIGIT]. */
     public val kinds: Map<String, MotionHooks> get() = emptyMap()
 
@@ -141,7 +147,7 @@ public interface MorphPlugin {
 
     /**
      * Entering segment id to the exiting segment id this plugin rolls into one strip, as
-     * `numbers()` pairs digits. Engine internals: slots replace it.
+     * `odometer()` pairs digits.
      */
     @InternalTorphApi
     public fun pairedEntries(state: Any?): Map<Long, Long> = emptyMap()
@@ -190,6 +196,9 @@ public interface MotionTrackScope {
     /** The segment's cell: its horizontal extent and its line's height. */
     public val cell: Rect
 
+    /** Vertical travel in pixels needed to clear the slot, including both fade margins. */
+    public val lineClear: Float
+
     /** Where the segment is on screen now. An arriving segment is at [target]. */
     public val currentPosition: Offset
 
@@ -211,7 +220,7 @@ public interface MotionTrackScope {
      * staying and moved, or leaving. Digits that roll into a paired strip are not counted. A leaving
      * segment not yet visible, such as a letter still waiting to arrive when a morph is interrupted, is
      * not counted either: its hooks see index -1. An arriving segment's enter hook runs once, with its
-     * final index. One exception: a digit hook that hands its digit to `numbers()`, by [pass] or by
+     * final index. One exception: a digit hook that hands its digit to `odometer()`, by [pass] or by
      * running the built-in digit hook itself, which then rolls it into a paired strip, has read an
      * index and counts that still include that digit and the one it rolls from. Hooks that run after
      * it see corrected values.
@@ -264,7 +273,8 @@ public interface MotionTrackScope {
      * Where properties start on enter and persist, before they move to rest. Unset (NaN) properties
      * are not declared. [rotation] is in degrees; [caret] is how visible a text-coloured bar 0.06 em
      * wide against the segment's right edge is, from 0 to 1. [delay], [ease] and [duration] override
-     * the hook's.
+     * the hook's. [moverX] and [moverY] translate the contents in pixels inside a slot, independently
+     * of the outer offsets. On exit their destinations are relative to the box, not the current mover.
      */
     public fun from(
         offsetX: Float = Float.NaN,
@@ -275,6 +285,8 @@ public interface MotionTrackScope {
         scaleY: Float = Float.NaN,
         rotation: Float = Float.NaN,
         caret: Float = Float.NaN,
+        moverX: Float = Float.NaN,
+        moverY: Float = Float.NaN,
         delay: Duration? = null,
         ease: MorphEase? = null,
         duration: Duration? = null,
@@ -290,6 +302,8 @@ public interface MotionTrackScope {
         scaleY: Float = Float.NaN,
         rotation: Float = Float.NaN,
         caret: Float = Float.NaN,
+        moverX: Float = Float.NaN,
+        moverY: Float = Float.NaN,
         delay: Duration? = null,
         ease: MorphEase? = null,
         duration: Duration? = null,
@@ -342,6 +356,8 @@ public interface MorphKeyframes {
         scaleY: Float = Float.NaN,
         rotation: Float = Float.NaN,
         caret: Float = Float.NaN,
+        moverX: Float = Float.NaN,
+        moverY: Float = Float.NaN,
     )
 }
 
@@ -387,6 +403,11 @@ public class MorphPluginBuilder internal constructor(
     /** See [MorphPlugin.letters]. */
     public var letters: Boolean = base?.letters ?: false
 
+    private var classifier = base?.classify
+
+    /** Assign a motion kind to a segment, or return null to defer to the next plugin. */
+    public fun classify(block: (Segment) -> String?) { classifier = block }
+
     /** This plugin's own [prepare], when set. */
     private var ownPrepare: ((MorphPrepareContext) -> Any?)? = null
     // The base's maps, read once: a getter may build new hooks on every read.
@@ -401,7 +422,7 @@ public class MorphPluginBuilder internal constructor(
 
     /**
      * See [MorphPlugin.prepare]. Hooks set here read the result as their state. With `extends`, the
-     * hooks kept from the base plugin still read the base's own state, so `classic()`'s digits still
+     * hooks kept from the base plugin still read the base's own state, so `odometer()`'s digits still
      * roll.
      */
     public fun prepare(block: (MorphPrepareContext) -> Any?) {
@@ -449,6 +470,7 @@ public class MorphPluginBuilder internal constructor(
                 base = b,
                 ease = ease,
                 letters = letters,
+                classify = classifier,
                 kinds = readingState(kinds, ownKinds, StateHalf.Split),
                 animate = readingState(animate, ownAnimate, StateHalf.Split),
                 decorate = readingState(decorate, ownDecorate, StateHalf.Split),
@@ -467,12 +489,13 @@ public class MorphPluginBuilder internal constructor(
                 base = b,
                 ease = ease,
                 letters = letters,
+                classify = classifier,
                 kinds = readingState(kinds, ownKinds, StateHalf.Inherited),
                 animate = readingState(animate, ownAnimate, StateHalf.Inherited),
                 decorate = readingState(decorate, ownDecorate, StateHalf.Inherited),
                 prepareFn = { ctx -> b.prepare(ctx) },
                 pairedFn = { s -> b.pairedEntries(s) },
-                // Its new hooks may hand an inherited classic() roll state to classic()'s digit hooks,
+                // Its new hooks may hand an inherited odometer() roll state to odometer()'s digit hooks,
                 // which read snapshots even when the base asks for none.
                 snapshotsFn = { s -> b.needsSnapshots(s) || NumbersPlugin.needsSnapshots(s) },
             )
@@ -483,6 +506,7 @@ public class MorphPluginBuilder internal constructor(
             base = null,
             ease = ease,
             letters = letters,
+            classify = classifier,
             kinds = kinds.toMap(),
             animate = animate.toMap(),
             decorate = decorate.toMap(),
@@ -530,6 +554,7 @@ private fun readingState(
             reading(h.enter, fromBase = set and (1 shl MorphPhase.ENTER.ordinal) == 0, half),
             reading(h.persist, fromBase = set and (1 shl MorphPhase.PERSIST.ordinal) == 0, half),
             reading(h.exit, fromBase = set and (1 shl MorphPhase.EXIT.ordinal) == 0, half),
+            h.slot, h.ink,
         )
     }
     return out
@@ -550,6 +575,10 @@ private fun reading(hook: MotionHook?, fromBase: Boolean, half: StateHalf): Moti
 
 /** Receiver of a kind's block in [MorphPluginBuilder]: sets that kind's hooks. */
 public class MotionHooksBuilder internal constructor(existing: MotionHooks? = null) {
+    /** See [MotionHooks.slot]. */
+    public var slot: Boolean = existing?.slot ?: false
+    /** See [MotionHooks.ink]. */
+    public var ink: String? = existing?.ink
     private var enterHook: MotionHook? = existing?.enter
     private var persistHook: MotionHook? = existing?.persist
     private var exitHook: MotionHook? = existing?.exit
@@ -567,7 +596,7 @@ public class MotionHooksBuilder internal constructor(existing: MotionHooks? = nu
     /** See [MotionHooks.exit]. */
     public fun exit(block: MotionHook) { exitHook = block; setPhases = setPhases or (1 shl MorphPhase.EXIT.ordinal) }
 
-    internal fun build(): MotionHooks = MotionHooks(enterHook, persistHook, exitHook)
+    internal fun build(): MotionHooks = MotionHooks(enterHook, persistHook, exitHook, slot, ink)
 }
 
 @OptIn(InternalTorphApi::class)
@@ -578,6 +607,7 @@ private class BuiltMorphPlugin(
     private val base: MorphPlugin?,
     override val ease: MorphEase?,
     override val letters: Boolean,
+    override val classify: ((Segment) -> String?)?,
     override val kinds: Map<String, MotionHooks>,
     override val animate: Map<String, MotionHooks>,
     override val decorate: Map<String, MotionHooks>,
@@ -585,7 +615,7 @@ private class BuiltMorphPlugin(
     private val pairedFn: ((Any?) -> Map<Long, Long>)?,
     /**
      * Always true with its own prepare, whose state may be a built-in plugin's that the plugin's
-     * hooks hand to that plugin's; else the base's answer, or a classic() roll state's that needs
+     * hooks hand to that plugin's; else the base's answer, or an odometer() roll state's that needs
      * them, or none without a base, as public hooks cannot read snapshots otherwise.
      */
     private val snapshotsFn: ((Any?) -> Boolean)?,

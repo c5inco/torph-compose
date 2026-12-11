@@ -3,7 +3,6 @@ package des.c5inco.torph.plugins
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
-import des.c5inco.torph.compose.InternalTorphApi
 import des.c5inco.torph.compose.MorphEase
 import des.c5inco.torph.compose.MorphPlugin
 import des.c5inco.torph.compose.morphPlugin
@@ -19,11 +18,7 @@ public fun wave(height: TextUnit = 0.6.em, stagger: Float = 0.12f): MorphPlugin 
 // Built once: `listOf(wave())` inline would otherwise rebuild it on every recomposition.
 private val DefaultWave: MorphPlugin by lazy { WavePlugin(0.6.em, 0.12f) }
 
-@OptIn(InternalTorphApi::class)
-private data class WavePlugin(val height: TextUnit, val stagger: Float) : MorphPlugin by buildWave(height, stagger) {
-    // Its own hooks read no pre-morph state: only classic()'s rolling digits do.
-    override fun needsSnapshots(state: Any?): Boolean = classic().needsSnapshots(state)
-}
+private data class WavePlugin(val height: TextUnit, val stagger: Float) : MorphPlugin by buildWave(height, stagger)
 
 // Speeds up like a drop.
 private val Fall = MorphEase.Curve(CubicBezierEasing(0.4f, 0f, 1f, 1f))

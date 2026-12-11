@@ -3,7 +3,6 @@ package des.c5inco.torph.plugins
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
-import des.c5inco.torph.compose.InternalTorphApi
 import des.c5inco.torph.compose.MorphPlugin
 import des.c5inco.torph.compose.morphPlugin
 
@@ -18,11 +17,7 @@ public fun squash(stretch: Float = 0.5f, hop: TextUnit = 0.6.em): MorphPlugin =
 // Built once: `listOf(squash())` inline would otherwise rebuild it on every recomposition.
 private val DefaultSquash: MorphPlugin by lazy { SquashPlugin(0.5f, 0.6.em) }
 
-@OptIn(InternalTorphApi::class)
-private data class SquashPlugin(val stretch: Float, val hop: TextUnit) : MorphPlugin by buildSquash(stretch, hop) {
-    // Its own hooks read no pre-morph state: only classic()'s rolling digits do.
-    override fun needsSnapshots(state: Any?): Boolean = classic().needsSnapshots(state)
-}
+private data class SquashPlugin(val stretch: Float, val hop: TextUnit) : MorphPlugin by buildSquash(stretch, hop)
 
 // Squashes pivot on the baseline, so letters land on the line rather than shrinking into the air.
 private val Baseline = TransformOrigin(0.5f, 1f)

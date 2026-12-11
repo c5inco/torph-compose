@@ -14,6 +14,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import des.c5inco.torph.core.SegmentKind
 import des.c5inco.torph.core.Segmentation
 import des.c5inco.torph.plugins.classic
+import des.c5inco.torph.plugins.odometer
 import des.c5inco.torph.plugins.squash
 import des.c5inco.torph.plugins.typewriter
 import des.c5inco.torph.plugins.wave
@@ -174,7 +175,7 @@ class PluginEngineContractTest {
 
     @Test
     fun aLatePairLeavesTheCountsTheLaterDigitHooksSee() {
-        // "12" to "34": the hook for "3" hands it to classic(), which rolls it from "1"; "4" stays its own.
+        // "12" to "34": the hook for "3" hands it to odometer(), which rolls it from "1"; "4" stays its own.
         data class Seen(val text: String, val index: Int, val arriving: Int, val leaving: Int)
         val primary = ArrayList<Seen>()
         val decorated = ArrayList<Seen>()
@@ -191,7 +192,7 @@ class PluginEngineContractTest {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             state = rememberTextMorphState()
-            TextMorph(text = text, state = state, style = style, respectReducedMotion = false, plugins = listOf(picky, classic()))
+            TextMorph(text = text, state = state, style = style, respectReducedMotion = false, plugins = listOf(picky, odometer()))
         }
         rule.mainClock.advanceTimeByFrame()
         text = "34"

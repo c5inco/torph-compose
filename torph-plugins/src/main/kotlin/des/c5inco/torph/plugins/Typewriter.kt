@@ -1,6 +1,5 @@
 package des.c5inco.torph.plugins
 
-import des.c5inco.torph.compose.InternalTorphApi
 import des.c5inco.torph.compose.MorphPlugin
 import des.c5inco.torph.compose.morphPlugin
 import kotlin.time.Duration
@@ -18,11 +17,7 @@ public fun typewriter(keystroke: Duration = 45.milliseconds): MorphPlugin =
 // Built once: `listOf(typewriter())` inline would otherwise rebuild it on every recomposition.
 private val DefaultTypewriter: MorphPlugin by lazy { TypewriterPlugin(45.milliseconds) }
 
-@OptIn(InternalTorphApi::class)
-private data class TypewriterPlugin(val keystroke: Duration) : MorphPlugin by buildTypewriter(keystroke) {
-    // Its own hooks read no pre-morph state: only classic()'s rolling digits do.
-    override fun needsSnapshots(state: Any?): Boolean = classic().needsSnapshots(state)
-}
+private data class TypewriterPlugin(val keystroke: Duration) : MorphPlugin by buildTypewriter(keystroke)
 
 private fun buildTypewriter(keystroke: Duration): MorphPlugin = morphPlugin("typewriter", extends = classic()) {
     letters = true

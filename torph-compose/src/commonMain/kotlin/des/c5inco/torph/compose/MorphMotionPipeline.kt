@@ -35,10 +35,12 @@ internal object Prop {
     const val SCALE_Y: Int = 5
     const val ROTATION: Int = 6
     const val CARET: Int = 7
-    const val COUNT: Int = 8
+    const val MOVER_X: Int = 8
+    const val MOVER_Y: Int = 9
+    const val COUNT: Int = 10
 
     /** Offsets, rotation and the caret rest at 0 and add when composed; the rest rest at 1 and multiply. */
-    fun additive(p: Int): Boolean = p == OFFSET_X || p == OFFSET_Y || p == ROTATION || p == CARET
+    fun additive(p: Int): Boolean = isPosition(p) || p >= ROTATION
     fun rest(p: Int): Float = if (additive(p)) 0f else 1f
     fun isPosition(p: Int): Boolean = p == OFFSET_X || p == OFFSET_Y
 
@@ -50,11 +52,13 @@ internal object Prop {
         SCALE_X -> "scaleX"
         SCALE_Y -> "scaleY"
         ROTATION -> "rotation"
-        else -> "caret"
+        CARET -> "caret"
+        MOVER_X -> "moverX"
+        else -> "moverY"
     }
 
     /** Bits of the properties only [LiveSegment.motion] holds. */
-    const val EXTENDED_MASK: Int = (1 shl SCALE_X) or (1 shl SCALE_Y) or (1 shl ROTATION) or (1 shl CARET)
+    const val EXTENDED_MASK: Int = (1 shl COUNT) - (1 shl SCALE_X)
 }
 
 /** Runs [block] for each property whose bit is set in [mask], lowest first. */
@@ -224,6 +228,7 @@ internal class MotionContext {
     var kind: String = MorphKinds.TEXT
     var target: Offset = Offset.Zero
     var cell: Rect = Rect.Zero
+    var lineClear = 0f
     var currentPosition: Offset = Offset.Zero
     /** A staying segment's `currentPosition - target`. */
     var persistDelta: Offset = Offset.Zero
@@ -284,6 +289,7 @@ internal class TrackDeclaration(val context: MotionContext) : MotionTrackScope {
     /** True only while a hook runs on this scope. */
     var running: Boolean = false
     var passed: Boolean = false
+    var removeOnFade = false
     var discarded: Boolean = false
 
     val props: Array<PropTrack> = Array(Prop.COUNT) { PropTrack(UNSET_DURATION, Prop.rest(it)) }
@@ -339,6 +345,8 @@ internal class TrackDeclaration(val context: MotionContext) : MotionTrackScope {
             scaleY: Float,
             rotation: Float,
             caret: Float,
+            moverX: Float,
+            moverY: Float,
         ) {
             check(running && collecting) { "A MorphKeyframes is valid only while its keyframes block runs" }
             require(offset in 0f..1f) { "A keyframe's offset must be from 0 to 1, was $offset" }
@@ -352,6 +360,8 @@ internal class TrackDeclaration(val context: MotionContext) : MotionTrackScope {
             frame(Prop.SCALE_Y, offset, scaleY)
             frame(Prop.ROTATION, offset, rotation)
             frame(Prop.CARET, offset, caret)
+            frame(Prop.MOVER_X, offset, moverX)
+            frame(Prop.MOVER_Y, offset, moverY)
         }
     }
 
@@ -361,6 +371,7 @@ internal class TrackDeclaration(val context: MotionContext) : MotionTrackScope {
     override val kind: String get() = context.kind
     override val target: Offset get() = context.target
     override val cell: Rect get() = context.cell
+    override val lineClear: Float get() = context.lineClear
     override val currentPosition: Offset get() = context.currentPosition
     override val delta: Offset get() = context.delta
     override val was: String? get() = context.was
@@ -396,6 +407,7 @@ internal class TrackDeclaration(val context: MotionContext) : MotionTrackScope {
         running = false
         collecting = false
         passed = false
+        removeOnFade = false
         discarded = false
         delayValue = Duration.ZERO
         trackEaseValue = null
@@ -422,13 +434,15 @@ internal class TrackDeclaration(val context: MotionContext) : MotionTrackScope {
         scaleY: Float,
         rotation: Float,
         caret: Float,
+        moverX: Float,
+        moverY: Float,
         delay: Duration?,
         ease: MorphEase?,
         duration: Duration?,
     ) {
         checkRunning()
         if (context.phase == MorphPhase.EXIT) return
-        record(offsetX, offsetY, alpha, scale, scaleX, scaleY, rotation, caret, delay, ease, duration)
+        record(offsetX, offsetY, alpha, scale, scaleX, scaleY, rotation, caret, moverX, moverY, delay, ease, duration)
     }
 
     override fun to(
@@ -440,13 +454,15 @@ internal class TrackDeclaration(val context: MotionContext) : MotionTrackScope {
         scaleY: Float,
         rotation: Float,
         caret: Float,
+        moverX: Float,
+        moverY: Float,
         delay: Duration?,
         ease: MorphEase?,
         duration: Duration?,
     ) {
         checkRunning()
         if (context.phase != MorphPhase.EXIT) return
-        record(offsetX, offsetY, alpha, scale, scaleX, scaleY, rotation, caret, delay, ease, duration)
+        record(offsetX, offsetY, alpha, scale, scaleX, scaleY, rotation, caret, moverX, moverY, delay, ease, duration)
     }
 
     private fun record(
@@ -458,6 +474,8 @@ internal class TrackDeclaration(val context: MotionContext) : MotionTrackScope {
         scaleY: Float,
         rotation: Float,
         caret: Float,
+        moverX: Float,
+        moverY: Float,
         delay: Duration?,
         ease: MorphEase?,
         duration: Duration?,
@@ -472,6 +490,8 @@ internal class TrackDeclaration(val context: MotionContext) : MotionTrackScope {
         set(Prop.SCALE_Y, scaleY, d, ease, dur)
         set(Prop.ROTATION, rotation, d, ease, dur)
         set(Prop.CARET, caret, d, ease, dur)
+        set(Prop.MOVER_X, moverX, d, ease, dur)
+        set(Prop.MOVER_Y, moverY, d, ease, dur)
     }
 
     internal fun setDirect(p: Int, v: Float, delay: Duration = UNSET_DURATION, ease: MorphEase? = null, duration: Duration = UNSET_DURATION) {
@@ -619,6 +639,9 @@ internal class MotionTrackPlan {
     var decorated: Boolean = false
     var discarded: Boolean = false
     var clip: Boolean = false
+    var slot: Boolean = false
+    var hardClip: Boolean = false
+    var removeOnFade: Boolean = false
 
     val props: Array<PropTrack> = Array(Prop.COUNT) { PropTrack(Duration.ZERO, Prop.rest(it)) }
     /** Bit per property in [props] that holds a track. */
@@ -673,6 +696,9 @@ internal class MotionTrackPlan {
         decorated = false
         discarded = false
         clip = false
+        slot = false
+        hardClip = false
+        removeOnFade = false
         forEachProp(mask) { props[it].reset() }
         mask = 0
         originSet = false; origin = TransformOrigin.Center
@@ -685,6 +711,9 @@ internal class MotionTrackPlan {
         decorated = other.decorated
         discarded = other.discarded
         clip = other.clip
+        slot = other.slot
+        hardClip = other.hardClip
+        removeOnFade = other.removeOnFade
         forEachProp(mask and other.mask.inv()) { props[it].reset() }
         forEachProp(other.mask) { props[it].copyFrom(other.props[it]) }
         mask = other.mask
@@ -700,6 +729,7 @@ internal class MotionTrackPlan {
             decorated = true
         } else {
             handled = true
+            removeOnFade = decl.removeOnFade
             if (decl.discarded) {
                 discarded = true
                 return
@@ -785,6 +815,12 @@ internal class MotionPipeline {
     private var animateTables: Array<Map<String, MotionHooks>> = emptyArray()
     private var decorateTables: Array<Map<String, MotionHooks>> = emptyArray()
     private var kindOwnerIndices: Map<String, Int> = emptyMap()
+    private var slots: Map<String, MotionHooks> = emptyMap()
+    private var classifiers: List<(Segment) -> String?> = emptyList()
+    var slotInk: String = ""
+        private set
+    var mask: SlotMask = SlotMask.Hard
+    private val alternatePairs = HashMap<Long, MutableSet<Long>>()
     private var pluginStates: Array<Any?> = emptyArray()
 
     internal val hasActiveSnapshotLookup: Boolean get() = context.snapshotLookup != null
@@ -826,6 +862,9 @@ internal class MotionPipeline {
         animateTables = emptyArray()
         decorateTables = emptyArray()
         kindOwnerIndices = emptyMap()
+        slots = emptyMap()
+        classifiers = emptyList()
+        slotInk = ""
         pluginStates = emptyArray()
         // A custom easing may hold on to plugin state too.
         context.ease = MorphEase.Curve()
@@ -844,6 +883,8 @@ internal class MotionPipeline {
     }
 
     fun endMorph() {
+        alternatePairs.clear()
+        mask = SlotMask.Hard
         context.clear()
         declaration.reset()
         plan.reset()
@@ -863,10 +904,16 @@ internal class MotionPipeline {
         for (i in resolvedPlugins.indices) {
             val pairs = resolvedPlugins[i].pairedEntries(pluginStates[i])
             if (pairs.isEmpty()) continue
-            outPairs.putAll(pairs)
+            for ((entry, exit) in pairs) {
+                val first = outPairs[entry]
+                if (first == null) outPairs[entry] = exit
+                else if (first != exit) alternatePairs.getOrPut(entry) { HashSet() }.add(exit)
+            }
             outExitIds.addAll(pairs.values)
         }
     }
+
+    fun advertisedAlternative(entry: Long, exit: Long): Boolean = alternatePairs[entry]?.contains(exit) == true
 
     /** A plan no hook touched: a staying line break just slides. */
     fun emptyPlan(): MotionTrackPlan {
@@ -948,6 +995,7 @@ internal class MotionPipeline {
     ): MotionTrackPlan {
         setContext(phase, segment, target, cell, currentPosition, index, arriving, leaving, was = null)
         plan.copyFrom(primary)
+        context.lineClear = if (plan.slot && !plan.hardClip) mask.clear(cell.height) else cell.height
         runDecorations()
         return plan
     }
@@ -965,7 +1013,8 @@ internal class MotionPipeline {
     ) {
         context.phase = phase
         context.segment = segment
-        context.kind = segment.kind.toKindKey()
+        context.kind = classifiers.firstNotNullOfOrNull { it(segment) } ?: segment.kind.toKindKey()
+        require(context.kind != MorphKinds.ANY) { "* is reserved for decorations" }
         context.target = target
         context.cell = cell
         context.currentPosition = currentPosition
@@ -983,6 +1032,11 @@ internal class MotionPipeline {
     private fun runPrimary(from: Int = 0, probe: Boolean = false): Int {
         val phase = context.phase
         val kind = context.kind
+        val slot = slots[kind]
+        plan.slot = slot != null
+        plan.hardClip = slot?.ink == ""
+        val h = context.cell.height
+        context.lineClear = if (plan.slot && !plan.hardClip) mask.clear(h) else h
         val ownerIndex = kindOwnerIndices[kind] ?: -1
         for (i in from until resolvedPlugins.size) {
             val hook = animateTables[i][kind]?.forPhase(phase)
@@ -1045,6 +1099,18 @@ internal class MotionPipeline {
         animateTables = animateArr
         decorateTables = decorateArr
         kindOwnerIndices = owners ?: emptyMap()
+        classifiers = copied.mapNotNull { it.classify }
+        slots = buildMap {
+            for ((kind, i) in kindOwnerIndices) {
+                val hooks = kindsArr[i].getValue(kind)
+                if (hooks.slot) put(kind, hooks)
+            }
+            for (table in animateArr) {
+                val text = table[MorphKinds.TEXT] ?: continue
+                if (text.slot) { put(MorphKinds.TEXT, text); break }
+            }
+        }
+        slotInk = slots.values.map { it.ink ?: "0123456789\$€£¥%,." }.distinct().joinToString("")
         // Last, so a getter that throws leaves the list to be rebuilt on the next morph.
         activePluginsRef = plugins
     }

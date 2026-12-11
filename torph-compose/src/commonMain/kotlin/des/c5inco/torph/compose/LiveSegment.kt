@@ -103,14 +103,18 @@ internal class LiveSegment(
         active = y.tick(now) || active
         active = alpha.tick(now) || active
         active = scale.tick(now) || active
-        val m = motion
-        if (m != null) active = m.tick(now) || active
         if (stripProgress.tick(now)) {
             active = true
         } else if (strip != null) {
             strip = null
             entering = false
             clip = null
+        }
+        val m = motion
+        if (m != null) {
+            if (m.removeOnFade && !alpha.active && alpha.value == 0f) return false
+            active = m.tick(now) || active
+            if (!m.moverX.active && !m.moverY.active && !exiting && strip == null) m.slot = null
         }
         return active
     }
@@ -128,7 +132,9 @@ internal fun LiveSegment.channel(p: Int): Channel = when (p) {
             Prop.SCALE_X -> m.scaleX
             Prop.SCALE_Y -> m.scaleY
             Prop.ROTATION -> m.rotation
-            else -> m.caret
+            Prop.CARET -> m.caret
+            Prop.MOVER_X -> m.moverX
+            else -> m.moverY
         }
     }
 }
@@ -138,6 +144,12 @@ internal fun LiveSegment.channelOrNull(p: Int): Channel? = if (p <= Prop.SCALE |
 
 /** A segment's properties beyond position, alpha and uniform scale. */
 internal class SegmentMotion {
+    val moverX = Channel(0f)
+    val moverY = Channel(0f)
+    var slot: SlotMask? = null
+    var removeOnFade = false
+    var slotLeft = 0f
+    var slotTop = 0f
     val scaleX = Channel(1f)
     val scaleY = Channel(1f)
     /** Degrees, clockwise. */
@@ -154,6 +166,8 @@ internal class SegmentMotion {
         active = scaleY.tick(now) || active
         active = rotation.tick(now) || active
         active = caret.tick(now) || active
+        active = moverX.tick(now) || active
+        active = moverY.tick(now) || active
         return active
     }
 }

@@ -8,6 +8,7 @@ import des.c5inco.torph.core.Segment
 import des.c5inco.torph.core.SegmentKind
 import des.c5inco.torph.core.SimpleSegmenter
 import des.c5inco.torph.plugins.classic
+import des.c5inco.torph.plugins.odometer
 import org.junit.Test
 import java.util.Locale
 import kotlin.test.assertEquals
@@ -108,9 +109,9 @@ class PluginContractTest {
     }
 
     @Test
-    fun ownStateOnAPluginExtendingClassicKeepsClassicsDigitRoll() {
+    fun ownStateOnAPluginExtendingOdometerKeepsItsDigitRoll() {
         var seen: Any? = "unset"
-        val stateful = morphPlugin("stateful", extends = classic()) {
+        val stateful = morphPlugin("stateful", extends = odometer()) {
             prepare { "mine" }
             text { enter { seen = state; from(alpha = 0f) } }
         }
@@ -123,9 +124,9 @@ class PluginContractTest {
         try {
             val pairs = HashMap<Long, Long>()
             pipeline.collectCandidatePairs(pairs, HashSet())
-            assertEquals(mapOf(2L to 1L), pairs, "classic still pairs the digits")
+            assertEquals(mapOf(2L to 1L), pairs, "odometer still pairs the digits")
             val roll = pipeline.resolve(MorphPhase.ENTER, new, cell.topLeft, cell, cell.topLeft, 0, 1, 0)
-            assertEquals(listOf("3", "4"), roll.strip?.glyphs, "classic's digit hook reads classic's state")
+            assertEquals(listOf("3", "4"), roll.strip?.glyphs, "odometer's digit hook reads its own state")
             pipeline.resolve(MorphPhase.ENTER, word, cell.topLeft, cell, cell.topLeft, 0, 1, 0)
             assertEquals("mine", seen, "the plugin's own hooks read its own state")
         } finally {
@@ -223,7 +224,7 @@ class PluginContractTest {
     @Test
     fun chainedExtendsGivesEveryHookItsOwnLevelsState() {
         val seen = HashMap<String, Any?>()
-        val middle = morphPlugin("middle", extends = classic()) {
+        val middle = morphPlugin("middle", extends = odometer()) {
             prepare { "middle" }
             text { enter { seen["middle enter"] = state; from(alpha = 0f) } }
         }
@@ -256,7 +257,7 @@ class PluginContractTest {
         assertEquals("own", seen["grandchild persist"])
     }
 
-    /** Morphs "3 a" to "4 b" through [plugin]'s hooks; returns the glyphs classic's digit roll declared. */
+    /** Morphs "3 a" to "4 b" through [plugin]'s hooks; returns the glyphs odometer's digit roll declared. */
     private fun runChain(plugin: MorphPlugin): List<String>? {
         val old = Segment(1, "3", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
         val new = Segment(2, "4", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
@@ -268,7 +269,7 @@ class PluginContractTest {
         try {
             val pairs = HashMap<Long, Long>()
             pipeline.collectCandidatePairs(pairs, HashSet())
-            assertEquals(mapOf(2L to 1L), pairs, "classic still pairs the digits")
+            assertEquals(mapOf(2L to 1L), pairs, "odometer still pairs the digits")
             pipeline.resolve(MorphPhase.ENTER, word, cell.topLeft, cell, cell.topLeft, 0, 1, 1)
             pipeline.resolve(MorphPhase.EXIT, gone, cell.topLeft, cell, cell.topLeft, 0, 1, 1)
             pipeline.resolve(MorphPhase.PERSIST, word, cell.topLeft, cell, cell.topLeft + Offset(5f, 0f), 0, 1, 1)
@@ -336,9 +337,9 @@ class PluginContractTest {
     fun aPluginThatPairsCapturesSnapshotsUnlessItSaysOtherwise() {
         val delegating = object : MorphPlugin {
             override val name = "delegating"
-            override val kinds = classic().kinds
-            override fun prepare(context: MorphPrepareContext): Any? = classic().prepare(context)
-            override fun pairedEntries(state: Any?): Map<Long, Long> = classic().pairedEntries(state)
+            override val kinds = odometer().kinds
+            override fun prepare(context: MorphPrepareContext): Any? = odometer().prepare(context)
+            override fun pairedEntries(state: Any?): Map<Long, Long> = odometer().pairedEntries(state)
         }
         val old = Segment(1, "3", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
         val new = Segment(2, "4", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)

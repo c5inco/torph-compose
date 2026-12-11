@@ -1,7 +1,6 @@
 package des.c5inco.torph.plugins
 
 import androidx.compose.animation.core.CubicBezierEasing
-import des.c5inco.torph.compose.InternalTorphApi
 import des.c5inco.torph.compose.MorphEase
 import des.c5inco.torph.compose.MorphPlugin
 import des.c5inco.torph.compose.morphPlugin
@@ -17,11 +16,7 @@ public fun inflate(overshoot: Float = 0.2f, stagger: Float = 0.1f): MorphPlugin 
 // Built once: `listOf(inflate())` inline would otherwise rebuild it on every recomposition.
 private val DefaultInflate: MorphPlugin by lazy { InflatePlugin(0.2f, 0.1f) }
 
-@OptIn(InternalTorphApi::class)
-private data class InflatePlugin(val overshoot: Float, val stagger: Float) : MorphPlugin by buildInflate(overshoot, stagger) {
-    // Its own hooks read no pre-morph state: only classic()'s rolling digits do.
-    override fun needsSnapshots(state: Any?): Boolean = classic().needsSnapshots(state)
-}
+private data class InflatePlugin(val overshoot: Float, val stagger: Float) : MorphPlugin by buildInflate(overshoot, stagger)
 
 private val Inflating = MorphEase.Curve(CubicBezierEasing(0.3f, 0.7f, 0.4f, 1f))
 

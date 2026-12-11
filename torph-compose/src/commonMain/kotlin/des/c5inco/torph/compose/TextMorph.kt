@@ -111,8 +111,8 @@ public fun TextMorph(
 /**
  * Numeric overload: formats [value] in [locale] (grouping on) and morphs the result, with exactly
  * [decimals] fraction digits, or up to 3 when it is null, as torph does. Equivalent to
- * `TextMorph(formatNumber(value, decimals, locale))`. With [plugins] set, digits roll only when one
- * of them owns digits, such as `numbers()` or `classic()`.
+ * `TextMorph(formatNumber(value, decimals, locale))`. With [plugins] set, `numbers()` and `classic()`
+ * slide digits behind a mask. Use `odometer()` to roll through intermediate digits.
  */
 @Composable
 public fun TextMorph(

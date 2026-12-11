@@ -41,7 +41,7 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 implementation("des.c5inco.torph:torph-compose:0.2.0") // brings :torph-core
-implementation("des.c5inco.torph:torph-plugins:0.2.0") // optional: typewriter(), wave(), squash(), inflate()
+implementation("des.c5inco.torph:torph-plugins:0.2.0") // optional: mask(), slot(), typewriter(), wave(), squash(), inflate()
 ```
 
 Run `./gradlew torphCoordinates` to print the current coordinates, or pass `-PVERSION_NAME=0.3.0-SNAPSHOT` to `publishLocal`.
@@ -73,8 +73,8 @@ Note:
 | Module | What | Depends on |
 | --- | --- | --- |
 | `:torph-core` | Pure Kotlin/JVM: segmentation, place-value number matching, diff, spring math. Unit-tested. | nothing |
-| `:torph-compose` | Kotlin Multiplatform library (Android + Desktop JVM): `TextMorph`, `rememberTextMorphState`, `Modifier.textMorph`, easing helpers, the plugin API (`morphPlugin`) and `classic()`, `fade()`, `numbers()`, `scale()`. | core, Compose foundation/animation/ui-text |
-| `:torph-plugins` | Android library: plugins from torph's catalogue, `typewriter()`, `wave()`, `squash()` and `inflate()` so far. | compose |
+| `:torph-compose` | Kotlin Multiplatform library (Android + Desktop JVM): `TextMorph`, `rememberTextMorphState`, `Modifier.textMorph`, easing helpers, the plugin API (`morphPlugin`) and `classic()`, `fade()`, `numbers()`, `odometer()`, `scale()`. | core, Compose foundation/animation/ui-text |
+| `:torph-plugins` | Android library: `mask()`, `slot()`, `typewriter()`, `wave()`, `squash()` and `inflate()` from torph's catalogue. | compose |
 | `:demo` | Material 3 app mirroring torph.lochie.me: Playground, Numbers, Typing, Multi-line, Scripts, Plugins, Interruption, Debug, Perf. | compose, plugins, Material 3 |
 
 ## API
@@ -122,7 +122,8 @@ As in torph 0.2, plugins decide how segments move. Leave `plugins` unset for thi
 ```kotlin
 import des.c5inco.torph.plugins.*
 
-TextMorph(text, plugins = listOf(classic(), scale()))   // torph's fade, this library's digit roll, and a 0.95 scale
+TextMorph(text, plugins = listOf(classic(), scale()))   // masked digits, fading text and a 0.95 scale
+TextMorph(price, plugins = listOf(odometer()))          // turn through intermediate digits
 TextMorph(text, plugins = listOf(wave()))               // from torph-plugins
 
 // Your own, on top of classic(): hooks declare tracks, and the engine runs and interrupts them.
@@ -136,7 +137,9 @@ val pop = morphPlugin("pop", extends = classic()) {
 
 For each segment, the first plugin in the list with a hook for its kind moves it, and `pass()` hands it on. `decorate` hooks run alongside. A hook sets where properties start (`from`), end (`to`) or pass through (`keyframes`): offsets, alpha, scale, per-axis scale with an `origin`, rotation, and a caret. Built-in and catalogue plugins compare equal when their options do, so a new list on every recomposition changes nothing; give a plugin you build with `morphPlugin` a `key`, or remember it.
 
-`classic()` and `numbers()` fade text as torph 0.2 does, but roll digits like an odometer rather than through upstream's masked slots, which are not ported yet, so the catalogue plugins built on `classic()` move digits this way too. A leaving segment no plugin handles disappears at once, before decorations run.
+`numbers()` slides digits from above and symbols from below, with a fade. `classic()` adds a fade for plain text. `mask()` and `slot()` keep those digits and slide words through soft and hard windows respectively. A leaving segment no plugin handles disappears at once, before decorations run.
+
+Use `classify { if (it.text == "NEW") "badge" else null }` inside `morphPlugin` to route existing segments to `kind("badge")` hooks without changing matching. The first non-null classification wins. Set `slot = true` on the kind and use `from(moverY = lineClear)` to move its contents separately from the box. `ink` supplies representative glyphs for the fade margins; `ink = ""` clips at the box edges.
 
 ### Clipping rolling digits
 
@@ -166,7 +169,7 @@ TextMorph(value = count, clip = MorphClip(overflow = -0.1f, inset = 0.2f))
 | `className`, `style`, `as` | `modifier`, `style: TextStyle`, `color` | Compose styling parameters. |
 | Container size always animates | `sizeMode`: `Animate` (default) or `Snap` | `Snap` skips the per-frame layout pass for fixed-size slots. |
 | Rolling digits clip at the line box (`0.15em` fade) | `clip: MorphClip` (`Default` overflows by `0.25` line height; `MorphClip.lineBox()` matches upstream) | Preserves this port's default look while offering `lineBox()` and `window()`. |
-| `plugins`, `key` | `plugins: List<MorphPlugin>?`; `extends = classic()` for `{ ...classic() }`; equal options instead of `key` | Hooks declare property tracks rather than calling `element.animate`. `words`, `caseless`, slots and the rest of the catalogue are not ported yet. |
+| `plugins`, `key` | `plugins: List<MorphPlugin>?`; `extends = classic()` for `{ ...classic() }`; equal options instead of `key` | Hooks declare property tracks rather than calling `element.animate`. `words`, `caseless` and the rest of the catalogue are not ported yet. |
 | `segmentText`, `diffSegments`, number helpers | `segmentText`, `diffSegments`, `findNumericWords` in `torph-core` | Kotlin signatures. |
 
 ## How it works

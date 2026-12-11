@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import des.c5inco.torph.core.SegmentKind
 import des.c5inco.torph.plugins.classic
+import des.c5inco.torph.plugins.odometer
 import des.c5inco.torph.plugins.fade
 import des.c5inco.torph.plugins.inflate
 import des.c5inco.torph.plugins.scale
@@ -316,28 +317,28 @@ class PluginEngineTest {
     }
 
     @Test
-    fun aStandalonePluginReusingClassicDigitsContinuesAnInterruptedRoll() = interruptRollUnder(extends = null)
+    fun aStandalonePluginReusingOdometerDigitsContinuesAnInterruptedRoll() = interruptRollUnder(extends = null)
 
     @Test
-    fun aPluginExtendingFadeAndReusingClassicDigitsContinuesAnInterruptedRoll() = interruptRollUnder(extends = fade())
+    fun aPluginExtendingFadeAndReusingOdometerDigitsContinuesAnInterruptedRoll() = interruptRollUnder(extends = fade())
 
     @Test
-    fun aPluginInheritingClassicStateFromItsBaseContinuesAnInterruptedRoll() {
-        // A hand-written base that prepares classic()'s state but asks for no snapshots itself.
-        val classicState = object : MorphPlugin {
-            override val name: String = "classic-state"
-            override fun prepare(context: MorphPrepareContext): Any? = classic().prepare(context)
+    fun aPluginInheritingOdometerStateFromItsBaseContinuesAnInterruptedRoll() {
+        // A hand-written base that prepares odometer()'s state but asks for no snapshots itself.
+        val rollState = object : MorphPlugin {
+            override val name: String = "roll-state"
+            override fun prepare(context: MorphPrepareContext): Any? = odometer().prepare(context)
         }
-        interruptRollUnder(extends = classicState, ownPrepare = false)
+        interruptRollUnder(extends = rollState, ownPrepare = false)
     }
 
     /**
-     * A plugin, on [extends] or alone, whose digit hooks are classic()'s and whose state is too, from its
+     * A plugin, on [extends] or alone, whose digit hooks are odometer()'s and whose state is too, from its
      * own prepare or else its base's, rolls 1 to 5, is interrupted with 9 mid-roll, and must continue
      * from the digit on screen rather than from 5.
      */
     private fun interruptRollUnder(extends: MorphPlugin?, ownPrepare: Boolean = true) {
-        val base = classic()
+        val base = odometer()
         val digitEnter = base.kinds.getValue(MorphKinds.DIGIT).enter!!
         val digitExit = base.kinds.getValue(MorphKinds.DIGIT).exit!!
         val ownDigits = morphPlugin("own-digits", extends = extends) {

@@ -125,8 +125,7 @@ internal data object NumbersPlugin : MorphPlugin {
      * Rolls a digit in: into a strip from the digit it pairs with, else sliding into its cell.
      * Returns false, declaring nothing, for a digit that does not roll.
      */
-    internal fun MotionTrackScope.rollDigitEnter(): Boolean {
-        val roll = segment.roll
+    internal fun MotionTrackScope.rollDigitEnter(roll: Int = segment.roll, wheel: Boolean = false): Boolean {
         if (roll == 0) return false
         val morphState = state as? NumbersMorphState ?: NumbersMorphState.Empty
         val from = morphState.enterPairs[segment.id]
@@ -149,9 +148,14 @@ internal data object NumbersPlugin : MorphPlugin {
                 strip(
                     glyphs = digitSequence(from.text, segment.text, roll),
                     direction = roll,
+                    fromX = if (wheel && previous != null) previous.x else Float.NaN,
+                    fromY = if (wheel && previous != null) previous.y else Float.NaN,
                     claimedExitId = from.id,
                 )
             }
+        } else if (wheel) {
+            strip(digitSequence("0", segment.text, roll), roll)
+            from(alpha = 0f, duration = duration / 2, ease = LinearEase)
         } else {
             from(offsetY = roll * cell.height)
             clip = true
@@ -247,24 +251,44 @@ internal data object FadeTextPlugin : MorphPlugin {
     override val animate: Map<String, MotionHooks> = mapOf(MorphKinds.TEXT to UpstreamFadeHooks)
 }
 
-/**
- * `numbers()`: owns digits and number symbols. Digits match by place value and roll (an odometer strip
- * when paired), a digit that does not roll and a symbol fade as [FadeTextPlugin] fades text.
- */
-internal data object NumbersOwnerPlugin : MorphPlugin {
-    override val name: String = "numbers"
+/** The old diff still supplies the figure's direction and place, until cutting moves to plugins. */
+internal data class OdometerPlugin(val trend: Int) : MorphPlugin by NumbersPlugin {
+    override val name: String = "odometer"
+    override val classify: (Segment) -> String? = { if (it.kind == SegmentKind.NUMBER_SYMBOL) MorphKinds.TEXT else null }
 
-    override fun prepare(context: MorphPrepareContext): Any? = NumbersPlugin.prepare(context)
-    override fun pairedEntries(state: Any?): Map<Long, Long> = NumbersPlugin.pairedEntries(state)
-    override fun needsSnapshots(state: Any?): Boolean = NumbersPlugin.needsSnapshots(state)
+    private fun direction(segment: Segment): Int = if (trend != 0) trend else if (segment.roll < 0) -1 else 1
 
     override val kinds: Map<String, MotionHooks> = mapOf(
+        MorphKinds.TEXT to UpstreamFadeHooks,
         MorphKinds.DIGIT to MotionHooks(
-            enter = StripHook { if (!with(NumbersPlugin) { rollDigitEnter() }) fadeIn() },
-            exit = { if (!with(NumbersPlugin) { rollDigitExit() }) fadeOut() },
+            slot = true,
+            enter = StripHook { with(NumbersPlugin) { rollDigitEnter(direction(segment), wheel = true) } },
+            exit = {
+                to(moverY = -direction(segment) * cell.height, alpha = 0f, duration = duration / 2, ease = LinearEase)
+            },
         ),
-        MorphKinds.SYMBOL to UpstreamFadeHooks,
     )
+}
+
+/** Only the outer slot follows the neighbour. The inner slide never contributes to a later delta. */
+internal data object NumbersOwnerPlugin : MorphPlugin {
+    override val name: String = "numbers"
+    private val hooks = MotionHooks(
+        slot = true,
+        enter = {
+            val d = delta
+            from(offsetX = d.x, offsetY = d.y, moverY = if (kind == MorphKinds.DIGIT) -lineClear else lineClear)
+            from(alpha = 0f, duration = duration * 0.25, ease = LinearEase)
+        },
+        persist = { slide() },
+        exit = {
+            val d = delta
+            to(offsetX = d.x, offsetY = d.y, moverY = lineClear)
+            to(alpha = 0f, duration = duration * 0.45, ease = LinearEase)
+            (this as TrackDeclaration).removeOnFade = true
+        },
+    )
+    override val kinds: Map<String, MotionHooks> = mapOf(MorphKinds.DIGIT to hooks, MorphKinds.SYMBOL to hooks)
 }
 
 /**
@@ -273,10 +297,6 @@ internal data object NumbersOwnerPlugin : MorphPlugin {
  */
 internal data object ClassicPlugin : MorphPlugin {
     override val name: String = "classic"
-
-    override fun prepare(context: MorphPrepareContext): Any? = NumbersOwnerPlugin.prepare(context)
-    override fun pairedEntries(state: Any?): Map<Long, Long> = NumbersOwnerPlugin.pairedEntries(state)
-    override fun needsSnapshots(state: Any?): Boolean = NumbersOwnerPlugin.needsSnapshots(state)
 
     override val kinds: Map<String, MotionHooks> = NumbersOwnerPlugin.kinds + (MorphKinds.TEXT to UpstreamFadeHooks)
 }

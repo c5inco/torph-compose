@@ -74,6 +74,13 @@ internal fun TextMorphState.drawLiveSegments(scope: DrawScope) = with(scope) {
         val y = ls.y.value
         val strip = ls.strip
         if (strip != null) {
+            if (ls.motion?.slot != null) {
+                withSegmentTransform(ls, x, y, ls.scale.value) {
+                    drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha)
+                }
+                if (debug) drawDebug(textMeasurer, ls, x, y)
+                continue
+            }
             val h = ls.cell.height
             val padY = h * clipSpec.overflow
             val softClip = ls.softClip(x - ls.width * 0.5f, y - padY, x + ls.width * 1.5f, y + h + padY, padY + h * clipSpec.inset)
@@ -138,7 +145,7 @@ private inline fun DrawScope.withSegmentTransform(ls: LiveSegment, x: Float, y: 
     val sy = sc * m.scaleY.value
     val degrees = m.rotation.value
     if (sx == 1f && sy == 1f && degrees == 0f) {
-        block()
+        withMover(ls, m, x, y, block)
         return
     }
     val pivot = Offset(x + ls.width * m.originX, y + ls.height * m.originY)
@@ -146,7 +153,34 @@ private inline fun DrawScope.withSegmentTransform(ls: LiveSegment, x: Float, y: 
         // Canvas order: points rotate first, then scale, as CSS `scale(...) rotate(...)` does.
         scale(sx, sy, pivot)
         rotate(degrees, pivot)
-    }) { block() }
+    }) { withMover(ls, m, x, y, block) }
+}
+
+/** The mask follows only the outer box. Cache its gradient in box-local coordinates. */
+private inline fun DrawScope.withMover(ls: LiveSegment, m: SegmentMotion, x: Float, y: Float, block: DrawScope.() -> Unit) {
+    val mask = m.slot
+    if (mask == null) {
+        block()
+        return
+    }
+    val h = ls.cell.height
+    val pad = if (mask === SlotMask.Hard || m.moverX.active) 0f else ls.width * 0.5f
+    val left = m.slotLeft - pad
+    val right = m.slotLeft + ls.cell.width + pad
+    val top = m.slotTop - mask.top(h)
+    val bottom = m.slotTop + h + mask.bottom(h)
+    val band = mask.band(h)
+    translate(x, y) {
+        clipRect(left, top, right, bottom) {
+            if (band <= 0f) {
+                translate(m.moverX.value - x, m.moverY.value - y, block)
+            } else {
+                drawWithSoftClip(ls.softClip(left, top, right, bottom, band)) {
+                    translate(m.moverX.value - x, m.moverY.value - y, block)
+                }
+            }
+        }
+    }
 }
 
 private fun DrawScope.drawSegmentContent(ls: LiveSegment, x: Float, y: Float, alpha: Float) {

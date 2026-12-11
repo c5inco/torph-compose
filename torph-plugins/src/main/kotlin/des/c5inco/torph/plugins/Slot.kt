@@ -1,0 +1,27 @@
+package des.c5inco.torph.plugins
+
+import des.c5inco.torph.compose.MorphPlugin
+import des.c5inco.torph.compose.morphPlugin
+
+public enum class SlotDirection { Up, Down }
+
+/** Old text leaves one edge of its cell as the new text enters the other, without fading. */
+public fun slot(direction: SlotDirection = SlotDirection.Up): MorphPlugin = slots.getValue(direction)
+
+private val slots = SlotDirection.entries.associateWith { direction ->
+    val sign = if (direction == SlotDirection.Up) 1f else -1f
+    morphPlugin("slot", extends = classic(), key = direction) {
+        text {
+            slot = true
+            ink = ""
+            enter {
+                val d = delta
+                from(offsetX = d.x, offsetY = d.y, moverY = sign * cell.height)
+            }
+            exit {
+                val d = delta
+                to(offsetX = d.x, offsetY = d.y, moverY = -sign * cell.height)
+            }
+        }
+    }
+}

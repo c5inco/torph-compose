@@ -22,7 +22,12 @@ import des.c5inco.torph.demo.Gap
 import des.c5inco.torph.demo.SectionTitle
 import des.c5inco.torph.demo.Stage
 import des.c5inco.torph.demo.ToggleRow
+import des.c5inco.torph.plugins.classic
 import des.c5inco.torph.plugins.inflate
+import des.c5inco.torph.plugins.mask
+import des.c5inco.torph.plugins.numbers
+import des.c5inco.torph.plugins.odometer
+import des.c5inco.torph.plugins.slot
 import des.c5inco.torph.plugins.squash
 import des.c5inco.torph.plugins.typewriter
 import des.c5inco.torph.plugins.wave
@@ -40,7 +45,48 @@ private class PluginDemo(
     val plugin: () -> MorphPlugin,
 )
 
+private val prices = listOf("$1,299", "$1,300", "$1,450", "$998")
+
 private val demos = listOf(
+    PluginDemo(
+        name = "numbers",
+        blurb = "Digits drop in from above. Separators rise from below.",
+        values = prices,
+        duration = 700.milliseconds,
+        code = "TextMorph(text, duration = 700.milliseconds, plugins = listOf(numbers()))",
+        plugin = { numbers() },
+    ),
+    PluginDemo(
+        name = "odometer",
+        blurb = "Each place turns through the digits between the two prices.",
+        values = prices,
+        duration = 700.milliseconds,
+        code = "TextMorph(text, duration = 700.milliseconds, plugins = listOf(odometer()))",
+        plugin = { odometer() },
+    ),
+    PluginDemo(
+        name = "classic",
+        blurb = "Count up through 100. Text fades and digits slide.",
+        values = (98..105).map { "$it views" },
+        code = "TextMorph(text, plugins = listOf(classic()))",
+        plugin = { classic() },
+    ),
+    PluginDemo(
+        name = "mask",
+        blurb = "Old words clear the line before new ones rise into view.",
+        values = listOf("The wallet for\neveryday money", "The wallet for\neveryday savings",
+            "The account for\nyour savings", "The account for\nyour whole family"),
+        duration = 700.milliseconds,
+        code = "TextMorph(text, duration = 700.milliseconds, plugins = listOf(mask()))",
+        plugin = { mask() },
+    ),
+    PluginDemo(
+        name = "slot",
+        blurb = "One word rolls out as the next rolls in, with no fade.",
+        values = listOf("Status: Online", "Status: Away", "Status: Busy"),
+        code = "TextMorph(text, plugins = listOf(slot()))",
+        plugin = { slot() },
+    ),
     PluginDemo(
         name = "typewriter",
         blurb = "Old text backspaces from the end, then the new text types in, caret and all.",
@@ -75,7 +121,7 @@ private val demos = listOf(
 @Composable
 fun PluginsScreen() {
     var auto by rememberSaveable { mutableStateOf(false) }
-    Caption("Plugins from torph-plugins, with the values torph.lochie.me/plugins shows. Tap Next to morph.")
+    Caption("Compare built-ins and catalogue plugins. Tap Next to morph.")
     ToggleRow("advance every 2 s", auto) { auto = it }
     for (demo in demos) PluginSection(demo, auto)
     CodeBlock(
@@ -108,7 +154,7 @@ private fun PluginSection(demo: PluginDemo, auto: Boolean) {
     SectionTitle(demo.name)
     Caption(demo.blurb)
     Gap()
-    Stage(64) {
+    Stage(if ('\n' in demo.values.first()) 104 else 64) {
         TextMorph(
             text = demo.values[index],
             style = MaterialTheme.typography.headlineMedium,

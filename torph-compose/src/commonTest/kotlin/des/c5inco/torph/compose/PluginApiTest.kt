@@ -53,16 +53,17 @@ class PluginApiTest {
     fun fadeListedBeforeNumbersLeavesDigitsAndSymbolsToNumbers() {
         val rolling = Segment(1, "4", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
         val plan = resolve(listOf(fade(), numbers()), MorphPhase.ENTER, rolling)
-        assertEquals(40f, plan.offsetY, "an unpaired rolling digit slides a cell into place")
-        assertTrue(plan.clip)
-        assertFalse(plan.hasAlpha)
+        assertEquals(-40f, plan.props[Prop.MOVER_Y].value)
+        assertTrue(plan.slot)
+        assertEquals(100.milliseconds, plan.alphaDuration)
 
-        // numbers() fades its symbols as fade() fades text: over the middle half, linearly.
+        // Symbols arrive from below with the same first-quarter fade as digits.
         val symbol = Segment(2, ",", 1, SegmentKind.NUMBER_SYMBOL, group = 0)
         val symbolPlan = resolve(listOf(fade(), numbers()), MorphPhase.ENTER, symbol)
         assertEquals(0f, symbolPlan.alpha)
-        assertEquals(100.milliseconds, symbolPlan.alphaDelay)
-        assertEquals(200.milliseconds, symbolPlan.alphaDuration)
+        assertEquals(40f, symbolPlan.props[Prop.MOVER_Y].value)
+        assertEquals(Duration.ZERO, symbolPlan.alphaDelay)
+        assertEquals(100.milliseconds, symbolPlan.alphaDuration)
         assertEquals(MorphEase.Curve(MorphEasings.Linear), symbolPlan.alphaEase)
 
         // fade() alone does not touch digits; classic() owns text too.
@@ -81,7 +82,7 @@ class PluginApiTest {
         val exit = resolve(listOf(pop), MorphPhase.EXIT, text(1, "a"))
         assertEquals(0f, exit.alpha, "classic's exit is kept")
         val rolling = Segment(2, "4", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
-        assertEquals(40f, resolve(listOf(pop), MorphPhase.ENTER, rolling).offsetY, "classic's digits are kept")
+        assertEquals(-40f, resolve(listOf(pop), MorphPhase.ENTER, rolling).props[Prop.MOVER_Y].value, "classic's digits are kept")
     }
 
     @Test
