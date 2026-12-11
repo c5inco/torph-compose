@@ -60,6 +60,17 @@ class BaselineProfileGenerator {
             Thread.sleep(700)
         }
         visit("Scripts") { Thread.sleep(3_000) }
+        // The default look skips the motion pipeline, so only plugins exercise it.
+        visit("Plugins") {
+            repeat(2) {
+                repeat(3) {
+                    device.findObjects(By.text("Next")).forEach { it.click() }
+                    Thread.sleep(900)
+                }
+                device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 4, 20)
+                Thread.sleep(500)
+            }
+        }
     }
 
     private fun MacrobenchmarkScope.visit(screen: String, block: MacrobenchmarkScope.() -> Unit) {
