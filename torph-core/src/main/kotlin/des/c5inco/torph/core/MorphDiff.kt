@@ -1542,7 +1542,7 @@ internal fun diffMorphWithMetrics(
             val prevSep = oldSepByOffset[charOffset]
             if (prevSep != null && prevSep.text == sep && !alloc.has(prevSep.id)) {
                 alloc.reserve(prevSep.id)
-                segments.add(prevSep)
+                segments.add(if (prevSep.kind == null) prevSep else prevSep.copy(kind = null))
             } else {
                 val base = if (isLineBreakText(sep)) "newline-$charOffset" else "space-$charOffset"
                 segments.add(MorphSegment(id = alloc.take(base, held), text = sep, index = charOffset))

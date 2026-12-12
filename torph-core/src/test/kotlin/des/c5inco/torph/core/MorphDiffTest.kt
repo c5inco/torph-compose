@@ -343,6 +343,13 @@ class MorphDiffTest {
     // ── diff.test.ts: separators at edges ──
 
     @Test
+    fun `a plain separator keeps the id but not the previous cutter's kind`() {
+        val old = seg("a b").map { if (it.text == " ") it.copy(kind = "custom") else it }
+        val space = diff(old, "a c").segments.single { it.text == " " }
+        assertEquals(old[1].copy(kind = null), space)
+    }
+
+    @Test
     fun `preserves leading and trailing separators and allocates unique IDs`() {
         val edgeCases = listOf(
             "\nHello world",
