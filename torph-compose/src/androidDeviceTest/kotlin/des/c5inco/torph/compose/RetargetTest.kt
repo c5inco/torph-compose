@@ -1,8 +1,11 @@
 package des.c5inco.torph.compose
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.translate
@@ -337,7 +340,53 @@ class RetargetTest {
         assertArrayEquals(reference, pixels())
     }
 
+    @Test fun defaultWheelIncomingRowIsOpaque() = checkDefaultPair(0.25f)
+    @Test fun defaultWheelOutgoingRowIsOpaque() = checkDefaultPair(0.75f)
+
+    private fun checkDefaultPair(progress: Float) = start(listOf(odometer())) {
+        state.style = state.style.copy(color = Color.Black)
+        change("4"); change("5")
+        val wheel = state.live.single()
+        wheel.stripProgress.snapTo(progress)
+        val actual = pixels()
+        // A finite two-row strip paints both rows at the box's full opacity.
+        wheel.strip = wheel.strip!!.toList()
+        assertArrayEquals(pixels(), actual)
+    }
+
+    @Test fun wideWheelKeepsShadowFromOutsideRow() = start(listOf(odometer())) {
+        state.style = state.style.copy(color = Color.Black, shadow = Shadow(Color.Red, Offset(0f, 80f), 1f))
+        state.options = state.options.copy(clip = MorphClip(overflow = 0.8f))
+        change("1"); change("5")
+        val wheel = state.live.single()
+        wheel.stripProgress.snapTo(2f)
+        val before = pixels()
+        val strip = wheel.strip as WheelStrip
+        // Only row zero changes. Its glyph is two cells up, but its shadow reaches the mask.
+        val digits = List(10) { if (it == 1) strip.row(7) else strip.row(it - 1) }
+        wheel.strip = WheelStrip(1, strip.size, digits, 1)
+        assertFalse(before.contentEquals(pixels()))
+    }
+
+    @Test fun silentEnterDoesNotAcquireAnExitFade() = checkSilentHistory(false)
+    @Test fun silentPersistDoesNotAcquireAnExitFade() = checkSilentHistory(true)
+
+    private fun checkSilentHistory(persist: Boolean) = start(listOf(morphPlugin("silent") {
+        kind("silent") {}
+        whole { value, _ -> if (value.isEmpty()) emptyList() else listOf(MorphSegment("same", value, kind = "silent")) }
+    })) {
+        change(""); change("x")
+        val box = state.live.single()
+        if (persist) {
+            change("y")
+            assertSame(box, state.live.single())
+        }
+        change("", listOf(fade()))
+        assertFalse(box in state.live)
+    }
+
     @Test fun wideWheelSettlesWithoutDroppingInk() = start(listOf(odometer())) {
+        state.style = state.style.copy(color = Color.Black)
         state.options = state.options.copy(clip = MorphClip(overflow = 0.8f))
         change("1"); change("5")
         val wheel = state.live.single()
@@ -351,6 +400,22 @@ class RetargetTest {
         val delta = before.indices.sumOf { abs((before[it] ushr 24) - (after[it] ushr 24)) }
         val ink = after.sumOf { it ushr 24 }
         assertTrue("delta=$delta ink=$ink", ink > 0 && delta < ink * 0.02)
+    }
+
+    @Test fun wideWheelApproachesRestFromBothSides() = start(listOf(odometer())) {
+        state.style = state.style.copy(color = Color.Black)
+        state.options = state.options.copy(clip = MorphClip(overflow = 0.8f))
+        change("1"); change("5")
+        val wheel = state.live.single()
+        wheel.stripProgress.snapTo(4f)
+        val rest = pixels()
+        val ink = rest.sumOf { it ushr 24 }
+        for (progress in listOf(3.9999f, 4.0001f)) {
+            wheel.stripProgress.snapTo(progress)
+            val near = pixels()
+            val delta = near.indices.sumOf { abs((near[it] ushr 24) - (rest[it] ushr 24)) }
+            assertTrue("progress=$progress delta=$delta ink=$ink", ink > 0 && delta < ink * 0.02)
+        }
     }
 
     @Test fun wideWheelShowsBothBandsUp() = checkBands("1", "5", true)

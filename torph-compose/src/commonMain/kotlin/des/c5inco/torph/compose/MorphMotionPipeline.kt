@@ -853,11 +853,14 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
 
     private var activePluginsRef: List<MorphPlugin>? = null
     private var resolvedPlugins: Array<MorphPlugin> = emptyArray()
+    private var kindHooks: Array<Map<String, MotionHooks>> = emptyArray()
+    private var animationHooks: Array<Map<String, MotionHooks>> = emptyArray()
+    private var decorationHooks: Array<Map<String, MotionHooks>> = emptyArray()
     private var runTables: Array<RunHooks?> = emptyArray()
     private var pluginsChanged = false
     private var classifiers: List<(MorphSegment) -> String?> = emptyList()
     private val classified = HashMap<String, String?>()
-    val resolvedKind: String get() = context.kind
+    val resolvedKind: String? get() = initialMotionKind(context.kind)
     var slotLayout: TextLayoutResult? = null
     var slotBaseline: Float = 0f
     private var pluginStates: Array<Any?> = emptyArray()
@@ -897,7 +900,7 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
         }
     }
 
-    /** A snapped box has no dispatch history. A silent cutter tag alone is not motion. */
+    /** Snapped and animated boxes both remember a kind only if it owns motion in some phase. */
     fun initialMotionKind(kind: String?): String? = kind?.takeIf { tables[it]?.any { phase -> phase.primary.isNotEmpty() } == true }
 
     /** Whether a plugin list and its hook tables are held from an earlier plugin morph. */
@@ -907,6 +910,9 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
     fun releasePlugins() {
         activePluginsRef = null
         resolvedPlugins = emptyArray()
+        kindHooks = emptyArray()
+        animationHooks = emptyArray()
+        decorationHooks = emptyArray()
         tables = emptyMap()
         runTables = emptyArray()
         classifiers = emptyList()
@@ -1124,6 +1130,18 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
         return true
     }
 
+    private fun Map<String, MotionHooks>.sameShape(other: Map<String, MotionHooks>): Boolean {
+        if (this === other) return true
+        if (size != other.size) return false
+        for ((kind, hooks) in this) {
+            val next = other[kind] ?: return false
+            if (hooks.slot != next.slot || (hooks.enter == null) != (next.enter == null) ||
+                (hooks.persist == null) != (next.persist == null) || (hooks.exit == null) != (next.exit == null)
+            ) return false
+        }
+        return true
+    }
+
     fun install(plugins: List<MorphPlugin>) {
         if (activePluginsRef === plugins) return
         val reuse = activePluginsRef == plugins
@@ -1138,9 +1156,12 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
         val decorateArr = Array(count) { copied[it].decorate }
         val runsArr = Array(count) { copied[it].runs }
         val newClassifiers = copied.mapNotNull { it.classify }
-        if (reuse) {
-            // Equal plugins promise the same dispatch shape, but their hooks may close over
-            // the fresh instance. Stage every binding before publishing any of them.
+        val rebind = reuse && copied.indices.all { i ->
+            kindHooks[i].sameShape(kindsArr[i]) && animationHooks[i].sameShape(animateArr[i]) &&
+                decorationHooks[i].sameShape(decorateArr[i])
+        }
+        if (rebind) {
+            // Hooks may close over the fresh instance. Stage every binding before publishing any.
             val bindings = ArrayList<Pair<Call, MotionHook>>()
             for ((kind, phases) in tables) for (phase in MorphPhase.entries) {
                 val dispatch = phases[phase.ordinal]
@@ -1159,6 +1180,9 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
             tables = compile(kindsArr, animateArr, decorateArr)
         }
         resolvedPlugins = copied
+        kindHooks = kindsArr
+        animationHooks = animateArr
+        decorationHooks = decorateArr
         runTables = runsArr
         classifiers = newClassifiers
         activePluginsRef = plugins

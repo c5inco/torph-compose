@@ -4,6 +4,7 @@ import android.os.Debug
 import android.util.Log
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.translate
@@ -21,15 +22,16 @@ class WheelAllocationTest {
     @get:Rule val rule = createComposeRule()
 
     @Test fun defaultWindow() = measure(MorphClip.Default)
+    @Test fun tabularWindow() = measure(MorphClip.Default, "'tnum'")
     @Test fun wideWindow() = measure(MorphClip(overflow = 0.8f))
 
     // Sample repeated draws on one canvas to isolate row painting from the frame scheduler.
-    private fun measure(clip: MorphClip) {
+    private fun measure(clip: MorphClip, features: String? = null) {
         lateinit var state: TextMorphState
         rule.mainClock.autoAdvance = false
         rule.setContent { state = rememberTextMorphState() }
         rule.runOnIdle {
-            state.style = TextStyle(fontSize = 16.sp)
+            state.style = TextStyle(fontSize = 16.sp, color = Color.Black, fontFeatureSettings = features)
             state.options = MorphOptions(plugins = listOf(odometer()), clip = clip)
             for (digit in listOf("1", "5")) {
                 state.text = digit
@@ -42,7 +44,7 @@ class WheelAllocationTest {
                 translate(60f, 80f) {
                     fun frames(count: Int) {
                         repeat(count) {
-                            wheel.stripProgress.snapTo(1f + (it % 128 + 0.5f) / 64f)
+                            wheel.stripProgress.snapTo((it % 256) / 64f)
                             state.drawLiveSegments(this)
                         }
                     }
@@ -50,12 +52,15 @@ class WheelAllocationTest {
                     Runtime.getRuntime().gc()
                     val samples = LongArray(5) {
                         val before = Debug.getRuntimeStat("art.gc.bytes-allocated").toLong()
-                        frames(2048)
-                        (Debug.getRuntimeStat("art.gc.bytes-allocated").toLong() - before) / 2048
+                        frames(4096)
+                        (Debug.getRuntimeStat("art.gc.bytes-allocated").toLong() - before) / 4096
                     }
                     samples.sort()
-                    Log.i("WheelAllocation", "overflow=${clip.overflow} bytes/frame=${samples.contentToString()}")
-                    assertTrue("allocated ${samples[2]} bytes per wheel frame", samples[2] < 256)
+                    Log.i("WheelAllocation", "overflow=${clip.overflow} features=$features bytes/frame=${samples.contentToString()}")
+                    // Average the middle samples so one noisy allocation block doesn't fail a roll.
+                    val bytes = (samples[1] + samples[2] + samples[3]) / 3
+                    val limit = if (clip == MorphClip.Default) 80 + 4 else 256
+                    assertTrue("allocated $bytes bytes per wheel frame", bytes <= limit)
                 }
             }
         }

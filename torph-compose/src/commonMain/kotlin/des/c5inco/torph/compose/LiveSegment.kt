@@ -2,7 +2,6 @@ package des.c5inco.torph.compose
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextLayoutResult
 import des.c5inco.torph.core.MorphSegment
 import des.c5inco.torph.core.Segment
@@ -22,11 +21,9 @@ internal class WheelStrip(
     val rowHeight = digits.maxOf { it.size.height }
     val above = digits.maxOf { it.firstBaseline }
     val below = digits.maxOf { it.size.height - it.firstBaseline }
-    val plainDigits = digits.all { it.firstBaseline == above && it.size.height == rowHeight } &&
-        digits.first().layoutInput.style.run {
-            shadow == null && textDecoration == null && drawStyle == null && baselineShift == null &&
-                fontFeatureSettings == null && background == Color.Unspecified
-        }
+    private val shadow = digits.first().layoutInput.style.shadow
+    val shadowAbove = shadow?.let { maxOf(0f, 3f * it.blurRadius - it.offset.y) } ?: 0f
+    val shadowBelow = shadow?.let { maxOf(0f, 3f * it.blurRadius + it.offset.y) } ?: 0f
 
     // A stationary box has only one glyph. Bring the other rows in over half a cell and
     // fade them back out at the destination, carrying their opacity across a reversal.

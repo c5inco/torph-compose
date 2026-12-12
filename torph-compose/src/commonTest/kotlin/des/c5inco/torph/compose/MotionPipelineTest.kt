@@ -820,6 +820,26 @@ class MotionPipelineTest {
         }
     }
 
+    @Test fun equalPluginCanDropAHook() = checkChangedDeclaration(true, false)
+    @Test fun equalPluginCanAddAHook() = checkChangedDeclaration(false, true)
+    @Test fun equalPluginCanChangeSlot() = checkChangedDeclaration(true, true)
+
+    private fun checkChangedDeclaration(before: Boolean, after: Boolean) {
+        val pipeline = MotionPipeline()
+        val segment = MorphSegment("1", "a", kind = "badge")
+        fun resolve(present: Boolean, ink: SlotInk) = resolveSingle(pipeline, listOf(morphPlugin("badge", key = 1) {
+            kind("badge") {
+                slot = ink
+                if (present) enter { from(alpha = 0f) }
+            }
+        }), MorphPhase.ENTER, segment)
+        val originalInk = if (before == after) SlotInk.Hard else SlotInk.Figures
+        assertEquals(before, resolve(before, originalInk).handled)
+        val changed = resolve(after, SlotInk.Figures)
+        assertEquals(after, changed.handled)
+        if (after) assertEquals(SlotInk.Figures, changed.ink)
+    }
+
     private fun resolveSingle(
         pipeline: MotionPipeline,
         plugins: List<MorphPlugin>,

@@ -18,7 +18,6 @@ internal class SlotMask(
     private val below: Float,
     private val fade: Float,
     private val clip: MorphClip?,
-    val digitBounds: Rect? = null,
 ) {
     fun top(h: Float, baseline: Float): Float = clip?.let { h * it.overflow } ?: ceil(maxOf(0f, above + fade - baseline))
     fun bottom(h: Float, baseline: Float): Float = clip?.let { h * it.overflow } ?: ceil(maxOf(0f, below + fade + baseline - h))
@@ -76,15 +75,7 @@ internal class SlotMaskCache {
             val bounds = Rect()
             paint.getTextBounds(glyphs, 0, glyphs.length, bounds)
             if (masks.size == 8) masks.remove(masks.keys.first())
-            val above = -bounds.top.toFloat()
-            val below = bounds.bottom.toFloat()
-            val digits = if (ink == SlotInk.Figures) {
-                // Punctuation can extend much lower than any digit. Keep a pixel for subpixel placement.
-                paint.getTextBounds(glyphs, 0, 10, bounds)
-                bounds.inset(0, -1)
-                bounds
-            } else null
-            SlotMask(above, below, 0.15f * em, null, digits).also { masks[key] = it }
+            SlotMask(-bounds.top.toFloat(), bounds.bottom.toFloat(), 0.15f * em, null).also { masks[key] = it }
         }
         lastKey = key
         lastMask = mask
