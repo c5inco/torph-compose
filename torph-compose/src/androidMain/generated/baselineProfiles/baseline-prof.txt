@@ -130,6 +130,7 @@ PLdes/c5inco/torph/compose/FadeTextPlugin;->getFold()Lkotlin/jvm/functions/Funct
 PLdes/c5inco/torph/compose/FadeTextPlugin;->getKinds()Ljava/util/Map;
 PLdes/c5inco/torph/compose/FadeTextPlugin;->getLetters()Z
 PLdes/c5inco/torph/compose/FadeTextPlugin;->getMaxShift()Ljava/lang/Integer;
+PLdes/c5inco/torph/compose/FadeTextPlugin;->getName()Ljava/lang/String;
 PLdes/c5inco/torph/compose/FadeTextPlugin;->getRuns()Ldes/c5inco/torph/compose/RunHooks;
 PLdes/c5inco/torph/compose/FadeTextPlugin;->prepare(Ldes/c5inco/torph/compose/MorphPrepareContext;)Ljava/lang/Object;
 PLdes/c5inco/torph/compose/FadeTextPlugin;->touches(Ljava/lang/String;)Ljava/lang/Boolean;
@@ -146,6 +147,7 @@ PLdes/c5inco/torph/compose/GroupsPlugin;->getFold()Lkotlin/jvm/functions/Functio
 PLdes/c5inco/torph/compose/GroupsPlugin;->getKinds()Ljava/util/Map;
 PLdes/c5inco/torph/compose/GroupsPlugin;->getLetters()Z
 PLdes/c5inco/torph/compose/GroupsPlugin;->getMaxShift()Ljava/lang/Integer;
+PLdes/c5inco/torph/compose/GroupsPlugin;->getName()Ljava/lang/String;
 PLdes/c5inco/torph/compose/GroupsPlugin;->getRuns()Ldes/c5inco/torph/compose/RunHooks;
 PLdes/c5inco/torph/compose/GroupsPlugin;->prepare(Ldes/c5inco/torph/compose/MorphPrepareContext;)Ljava/lang/Object;
 PLdes/c5inco/torph/compose/GroupsPlugin;->runs$lambda$0(Ljava/util/List;Ldes/c5inco/torph/compose/MorphPhase;)Z
@@ -173,7 +175,7 @@ PLdes/c5inco/torph/compose/IcuSegmenter$Iterators;->getGrapheme()Landroid/icu/te
 HSPLdes/c5inco/torph/compose/IcuSegmenter$Iterators;->getWord()Landroid/icu/text/BreakIterator;
 Ldes/c5inco/torph/compose/IcuSegmenter$pluginCuts$1;
 HSPLdes/c5inco/torph/compose/IcuSegmenter$pluginCuts$1;-><init>(Ldes/c5inco/torph/compose/IcuSegmenter;)V
-HPLdes/c5inco/torph/compose/IcuSegmenter$pluginCuts$1;->graphemes(Ljava/lang/String;Ljava/util/Locale;)Ljava/util/List;
+PLdes/c5inco/torph/compose/IcuSegmenter$pluginCuts$1;->graphemes(Ljava/lang/String;Ljava/util/Locale;)Ljava/util/List;
 PLdes/c5inco/torph/compose/IcuSegmenter$pluginCuts$1;->words(Ljava/lang/String;Ljava/util/Locale;)Ljava/util/List;
 Ldes/c5inco/torph/compose/LiveSegment;
 HSPLdes/c5inco/torph/compose/LiveSegment;-><clinit>()V
@@ -460,18 +462,20 @@ Ldes/c5inco/torph/compose/MotionPipeline;
 HSPLdes/c5inco/torph/compose/MotionPipeline;-><clinit>()V
 HSPLdes/c5inco/torph/compose/MotionPipeline;-><init>(Lkotlin/jvm/functions/Function2;)V
 PLdes/c5inco/torph/compose/MotionPipeline;->access$lineClear(Ldes/c5inco/torph/compose/MotionPipeline;)F
-PLdes/c5inco/torph/compose/MotionPipeline;->beginMorph$default(Ldes/c5inco/torph/compose/MotionPipeline;Ljava/util/List;Ldes/c5inco/torph/compose/MorphPrepareContext;Lkotlin/jvm/functions/Function1;FLandroidx/compose/ui/unit/Density;Ldes/c5inco/torph/compose/AnchorDeltas;Ljava/util/List;ILjava/lang/Object;)V
-HPLdes/c5inco/torph/compose/MotionPipeline;->beginMorph(Ljava/util/List;Ldes/c5inco/torph/compose/MorphPrepareContext;Lkotlin/jvm/functions/Function1;FLandroidx/compose/ui/unit/Density;Ldes/c5inco/torph/compose/AnchorDeltas;Ljava/util/List;)V
+PLdes/c5inco/torph/compose/MotionPipeline;->beginMorph$default(Ldes/c5inco/torph/compose/MotionPipeline;Ljava/util/List;Ldes/c5inco/torph/compose/MorphPrepareContext;Lkotlin/jvm/functions/Function1;FLandroidx/compose/ui/unit/Density;Ldes/c5inco/torph/compose/AnchorDeltas;ZILjava/lang/Object;)V
+PLdes/c5inco/torph/compose/MotionPipeline;->beginMorph(Ljava/util/List;Ldes/c5inco/torph/compose/MorphPrepareContext;Lkotlin/jvm/functions/Function1;FLandroidx/compose/ui/unit/Density;Ldes/c5inco/torph/compose/AnchorDeltas;Z)V
 PLdes/c5inco/torph/compose/MotionPipeline;->claimRun(Ljava/util/List;Ldes/c5inco/torph/compose/MorphPhase;)I
+PLdes/c5inco/torph/compose/MotionPipeline;->compile([Ljava/util/Map;[Ljava/util/Map;[Ljava/util/Map;)Ljava/util/Map;
 HPLdes/c5inco/torph/compose/MotionPipeline;->dispatch()Ldes/c5inco/torph/compose/MotionPipeline$Dispatch;
 PLdes/c5inco/torph/compose/MotionPipeline;->endMorph()V
 PLdes/c5inco/torph/compose/MotionPipeline;->getHasRunHooks()Z
 HSPLdes/c5inco/torph/compose/MotionPipeline;->getHoldsPlugins()Z
 PLdes/c5inco/torph/compose/MotionPipeline;->getResolvedKind()Ljava/lang/String;
-HPLdes/c5inco/torph/compose/MotionPipeline;->kindOf(Ldes/c5inco/torph/core/MorphSegment;)Ljava/lang/String;
+PLdes/c5inco/torph/compose/MotionPipeline;->initialMotionKind(Ljava/lang/String;)Ljava/lang/String;
+PLdes/c5inco/torph/compose/MotionPipeline;->install(Ljava/util/List;)V
+PLdes/c5inco/torph/compose/MotionPipeline;->kindOf(Ldes/c5inco/torph/core/MorphSegment;)Ljava/lang/String;
 PLdes/c5inco/torph/compose/MotionPipeline;->lineBreakPlan()Ldes/c5inco/torph/compose/MotionTrackPlan;
 PLdes/c5inco/torph/compose/MotionPipeline;->lineClear()F
-PLdes/c5inco/torph/compose/MotionPipeline;->rebuildResolvedPlugins(Ljava/util/List;)V
 PLdes/c5inco/torph/compose/MotionPipeline;->resolve-LxQYjwU$default(Ldes/c5inco/torph/compose/MotionPipeline;Ldes/c5inco/torph/compose/MorphPhase;Ldes/c5inco/torph/core/MorphSegment;JLandroidx/compose/ui/geometry/Rect;JIIILjava/lang/String;Ldes/c5inco/torph/compose/StripSnapshot;Ljava/lang/String;ILjava/lang/Object;)Ldes/c5inco/torph/compose/MotionTrackPlan;
 HPLdes/c5inco/torph/compose/MotionPipeline;->resolve-LxQYjwU(Ldes/c5inco/torph/compose/MorphPhase;Ldes/c5inco/torph/core/MorphSegment;JLandroidx/compose/ui/geometry/Rect;JIIILjava/lang/String;Ldes/c5inco/torph/compose/StripSnapshot;Ljava/lang/String;)Ldes/c5inco/torph/compose/MotionTrackPlan;
 PLdes/c5inco/torph/compose/MotionPipeline;->resolveRunMember-0Y1ZIj0$default(Ldes/c5inco/torph/compose/MotionPipeline;ILdes/c5inco/torph/compose/MorphPhase;Ldes/c5inco/torph/core/MorphSegment;JLandroidx/compose/ui/geometry/Rect;JIILandroidx/compose/ui/geometry/Rect;Ljava/util/List;Ljava/util/List;Ljava/lang/String;ILjava/lang/Object;)Ldes/c5inco/torph/compose/MotionTrackPlan;
@@ -483,7 +487,8 @@ PLdes/c5inco/torph/compose/MotionPipeline;->runRunHook(Lkotlin/jvm/functions/Fun
 HPLdes/c5inco/torph/compose/MotionPipeline;->setContext-x70uItw(Ldes/c5inco/torph/compose/MorphPhase;Ldes/c5inco/torph/core/MorphSegment;JLandroidx/compose/ui/geometry/Rect;JIIILjava/lang/String;Ldes/c5inco/torph/compose/StripSnapshot;)V
 PLdes/c5inco/torph/compose/MotionPipeline;->setSlotBaseline(F)V
 PLdes/c5inco/torph/compose/MotionPipeline;->setSlotLayout(Landroidx/compose/ui/text/TextLayoutResult;)V
-PLdes/c5inco/torph/compose/MotionPipeline$Call;-><init>(ILkotlin/jvm/functions/Function1;Ldes/c5inco/torph/compose/SlotInk;Z)V
+PLdes/c5inco/torph/compose/MotionPipeline$Call;-><init>(ILkotlin/jvm/functions/Function1;Ldes/c5inco/torph/compose/SlotInk;ZZ)V
+PLdes/c5inco/torph/compose/MotionPipeline$Call;-><init>(ILkotlin/jvm/functions/Function1;Ldes/c5inco/torph/compose/SlotInk;ZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 PLdes/c5inco/torph/compose/MotionPipeline$Call;->getForeign()Z
 PLdes/c5inco/torph/compose/MotionPipeline$Call;->getHook()Lkotlin/jvm/functions/Function1;
 PLdes/c5inco/torph/compose/MotionPipeline$Call;->getIndex()I
@@ -615,7 +620,7 @@ Ldes/c5inco/torph/compose/PropTrack;
 HSPLdes/c5inco/torph/compose/PropTrack;-><clinit>()V
 HSPLdes/c5inco/torph/compose/PropTrack;-><init>(JF)V
 HSPLdes/c5inco/torph/compose/PropTrack;-><init>(JFLkotlin/jvm/internal/DefaultConstructorMarker;)V
-PLdes/c5inco/torph/compose/PropTrack;->addFrame(FF)V
+HPLdes/c5inco/torph/compose/PropTrack;->addFrame(FF)V
 PLdes/c5inco/torph/compose/PropTrack;->getDelay-UwyO8pc()J
 PLdes/c5inco/torph/compose/PropTrack;->getDuration-UwyO8pc()J
 PLdes/c5inco/torph/compose/PropTrack;->getEase()Ldes/c5inco/torph/compose/MorphEase;
@@ -656,7 +661,6 @@ PLdes/c5inco/torph/compose/RunHooksBuilder;->enter(Lkotlin/jvm/functions/Functio
 PLdes/c5inco/torph/compose/RunHooksBuilder;->exit(Lkotlin/jvm/functions/Function1;)V
 PLdes/c5inco/torph/compose/RunHooksBuilder;->getSetPhases$des_c5inco_torph_torph_compose()I
 Ldes/c5inco/torph/compose/RunTrackScope;
-Ldes/c5inco/torph/compose/SegmentMotion;
 PLdes/c5inco/torph/compose/SegmentMotion;-><clinit>()V
 HPLdes/c5inco/torph/compose/SegmentMotion;-><init>()V
 PLdes/c5inco/torph/compose/SegmentMotion;->ensureSlot()Ldes/c5inco/torph/compose/SlotMotion;
@@ -665,8 +669,8 @@ PLdes/c5inco/torph/compose/SegmentMotion;->getCaretWidth()F
 PLdes/c5inco/torph/compose/SegmentMotion;->getOriginX()F
 PLdes/c5inco/torph/compose/SegmentMotion;->getOriginY()F
 PLdes/c5inco/torph/compose/SegmentMotion;->getRemoveOnFade()Z
-HPLdes/c5inco/torph/compose/SegmentMotion;->getRotation()Ldes/c5inco/torph/compose/Channel;
-HPLdes/c5inco/torph/compose/SegmentMotion;->getScaleX()Ldes/c5inco/torph/compose/Channel;
+PLdes/c5inco/torph/compose/SegmentMotion;->getRotation()Ldes/c5inco/torph/compose/Channel;
+PLdes/c5inco/torph/compose/SegmentMotion;->getScaleX()Ldes/c5inco/torph/compose/Channel;
 PLdes/c5inco/torph/compose/SegmentMotion;->getScaleY()Ldes/c5inco/torph/compose/Channel;
 HPLdes/c5inco/torph/compose/SegmentMotion;->getSlot()Ldes/c5inco/torph/compose/SlotMotion;
 PLdes/c5inco/torph/compose/SegmentMotion;->setCaretWidth(F)V
@@ -690,7 +694,6 @@ PLdes/c5inco/torph/compose/SlotInk$Glyphs;->hashCode()I
 PLdes/c5inco/torph/compose/SlotInk$Hard;-><clinit>()V
 PLdes/c5inco/torph/compose/SlotInk$Hard;-><init>()V
 PLdes/c5inco/torph/compose/SlotInk$Hard;->equals(Ljava/lang/Object;)Z
-Ldes/c5inco/torph/compose/SlotMask;
 PLdes/c5inco/torph/compose/SlotMask;-><clinit>()V
 PLdes/c5inco/torph/compose/SlotMask;-><init>(FFFLdes/c5inco/torph/compose/MorphClip;)V
 PLdes/c5inco/torph/compose/SlotMask;->access$getHard$cp()Ldes/c5inco/torph/compose/SlotMask;
@@ -698,7 +701,6 @@ PLdes/c5inco/torph/compose/SlotMask;->band(F)F
 HPLdes/c5inco/torph/compose/SlotMask;->bottom(FF)F
 PLdes/c5inco/torph/compose/SlotMask;->clear(FF)F
 HPLdes/c5inco/torph/compose/SlotMask;->top(FF)F
-Ldes/c5inco/torph/compose/SlotMask$Companion;
 PLdes/c5inco/torph/compose/SlotMask$Companion;-><init>()V
 PLdes/c5inco/torph/compose/SlotMask$Companion;-><init>(Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 PLdes/c5inco/torph/compose/SlotMask$Companion;->getHard()Ldes/c5inco/torph/compose/SlotMask;
@@ -711,7 +713,6 @@ PLdes/c5inco/torph/compose/SlotMaskCache$Key;->getEm()F
 PLdes/c5inco/torph/compose/SlotMaskCache$Key;->getFace()Landroid/graphics/Typeface;
 PLdes/c5inco/torph/compose/SlotMaskCache$Key;->getInk()Ldes/c5inco/torph/compose/SlotInk;
 PLdes/c5inco/torph/compose/SlotMaskCache$Key;->hashCode()I
-Ldes/c5inco/torph/compose/SlotMotion;
 PLdes/c5inco/torph/compose/SlotMotion;-><clinit>()V
 PLdes/c5inco/torph/compose/SlotMotion;-><init>()V
 PLdes/c5inco/torph/compose/SlotMotion;->getBaseline()F
@@ -721,14 +722,13 @@ PLdes/c5inco/torph/compose/SlotMotion;->getMask()Ldes/c5inco/torph/compose/SlotM
 PLdes/c5inco/torph/compose/SlotMotion;->getMoverX()Ldes/c5inco/torph/compose/Channel;
 PLdes/c5inco/torph/compose/SlotMotion;->getMoverY()Ldes/c5inco/torph/compose/Channel;
 PLdes/c5inco/torph/compose/SlotMotion;->getSlotLeft()F
-HPLdes/c5inco/torph/compose/SlotMotion;->getSlotTop()F
-HPLdes/c5inco/torph/compose/SlotMotion;->getSoftClip()Ldes/c5inco/torph/compose/SoftClip;
+PLdes/c5inco/torph/compose/SlotMotion;->getSlotTop()F
+PLdes/c5inco/torph/compose/SlotMotion;->getSoftClip()Ldes/c5inco/torph/compose/SoftClip;
 PLdes/c5inco/torph/compose/SlotMotion;->place-Uv8p0NA(Ldes/c5inco/torph/compose/LiveSegment;J)V
 PLdes/c5inco/torph/compose/SlotMotion;->setHorizontal(Z)V
 PLdes/c5inco/torph/compose/SlotMotion;->setInk(Ldes/c5inco/torph/compose/SlotInk;)V
 PLdes/c5inco/torph/compose/SlotMotion;->setMask(Ldes/c5inco/torph/compose/SlotMask;)V
 PLdes/c5inco/torph/compose/SlotMotion;->setSoftClip(Ldes/c5inco/torph/compose/SoftClip;)V
-Ldes/c5inco/torph/compose/SoftClip;
 PLdes/c5inco/torph/compose/SoftClip;-><clinit>()V
 PLdes/c5inco/torph/compose/SoftClip;-><init>(Landroidx/compose/ui/geometry/Rect;FLandroidx/compose/ui/graphics/Brush;)V
 PLdes/c5inco/torph/compose/SoftClip;->getBounds()Landroidx/compose/ui/geometry/Rect;
@@ -838,7 +838,7 @@ HSPLdes/c5inco/torph/compose/TextMorphState;->getOptions()Ldes/c5inco/torph/comp
 HSPLdes/c5inco/torph/compose/TextMorphState;->getStyle()Landroidx/compose/ui/text/TextStyle;
 HSPLdes/c5inco/torph/compose/TextMorphState;->getText()Ljava/lang/String;
 HSPLdes/c5inco/torph/compose/TextMorphState;->getUseParagraphFragments$des_c5inco_torph_torph_compose()Z
-PLdes/c5inco/torph/compose/TextMorphState;->hasVisibleTransform(Ldes/c5inco/torph/compose/LiveSegment;)Z
+HPLdes/c5inco/torph/compose/TextMorphState;->hasVisibleTransform(Ldes/c5inco/torph/compose/LiveSegment;)Z
 HSPLdes/c5inco/torph/compose/TextMorphState;->isAnimating()Z
 PLdes/c5inco/torph/compose/TextMorphState;->makeLiveSegment-F0iM_J4$default(Ldes/c5inco/torph/compose/TextMorphState;Ldes/c5inco/torph/core/Segment;Landroidx/compose/ui/text/TextLayoutResult;Landroidx/compose/ui/geometry/Rect;JFFILjava/lang/Object;)Ldes/c5inco/torph/compose/LiveSegment;
 HSPLdes/c5inco/torph/compose/TextMorphState;->makeLiveSegment-F0iM_J4(Ldes/c5inco/torph/core/Segment;Landroidx/compose/ui/text/TextLayoutResult;Landroidx/compose/ui/geometry/Rect;JFF)Ldes/c5inco/torph/compose/LiveSegment;
@@ -872,7 +872,7 @@ HSPLdes/c5inco/torph/compose/TextMorphState;->settleToRest(Ldes/c5inco/torph/com
 PLdes/c5inco/torph/compose/TextMorphState;->slotMask(Landroidx/compose/ui/text/TextLayoutResult;Ldes/c5inco/torph/compose/SlotInk;)Ldes/c5inco/torph/compose/SlotMask;
 PLdes/c5inco/torph/compose/TextMorphState;->snapToLayout-12SF9DM(Landroidx/compose/ui/text/TextLayoutResult;JZ)V
 HSPLdes/c5inco/torph/compose/TextMorphState;->startMorph-QfoU1oo(Ldes/c5inco/torph/core/DiffResult;Landroidx/compose/ui/text/TextLayoutResult;JLdes/c5inco/torph/compose/MorphOptions;Landroidx/compose/ui/text/TextLayoutResult;)V
-HPLdes/c5inco/torph/compose/TextMorphState;->startPluginMorph-yUIJbm0(Ldes/c5inco/torph/core/MorphDiffResult;Ljava/util/List;Ljava/util/Map;Ljava/util/List;Ljava/util/List;Landroidx/compose/ui/text/TextLayoutResult;JLdes/c5inco/torph/compose/MorphOptions;Landroidx/compose/ui/text/TextLayoutResult;Ljava/lang/String;Ljava/lang/String;)V
+HPLdes/c5inco/torph/compose/TextMorphState;->startPluginMorph-yUIJbm0(Ldes/c5inco/torph/core/MorphDiffResult;Ljava/util/List;Ljava/util/Map;Ljava/util/List;ZLandroidx/compose/ui/text/TextLayoutResult;JLdes/c5inco/torph/compose/MorphOptions;Landroidx/compose/ui/text/TextLayoutResult;Ljava/lang/String;Ljava/lang/String;)V
 HSPLdes/c5inco/torph/compose/TextMorphState;->tick(J)Z
 PLdes/c5inco/torph/compose/TextMorphState;->visibleForExit(Ldes/c5inco/torph/compose/LiveSegment;)Z
 Ldes/c5inco/torph/compose/TextMorphState$$ExternalSyntheticLambda3;
@@ -1002,7 +1002,6 @@ PLdes/c5inco/torph/compose/TrackDeclaration;->recordStrip-spdTnYs(Ljava/util/Lis
 HPLdes/c5inco/torph/compose/TrackDeclaration;->reset()V
 HPLdes/c5inco/torph/compose/TrackDeclaration;->set-9FOwzTI(IFJLdes/c5inco/torph/compose/MorphEase;J)V
 PLdes/c5inco/torph/compose/TrackDeclaration;->setDelay-LRDsOJo(J)V
-PLdes/c5inco/torph/compose/TrackDeclaration;->setDirect-9FOwzTI$torph_compose$default(Ldes/c5inco/torph/compose/TrackDeclaration;IFJLdes/c5inco/torph/compose/MorphEase;JILjava/lang/Object;)V
 PLdes/c5inco/torph/compose/TrackDeclaration;->setDirect-9FOwzTI$des_c5inco_torph_torph_compose(IFJLdes/c5inco/torph/compose/MorphEase;J)V
 PLdes/c5inco/torph/compose/TrackDeclaration;->setIgnoreUnslottedMover(Z)V
 PLdes/c5inco/torph/compose/TrackDeclaration;->setMask(I)V
@@ -1022,10 +1021,7 @@ HSPLdes/c5inco/torph/compose/TrackDeclaration$collector$1;-><init>(Ldes/c5inco/t
 HPLdes/c5inco/torph/compose/TrackDeclaration$collector$1;->at(FFFFFFFFFFF)V
 PLdes/c5inco/torph/compose/WheelStrip;-><clinit>()V
 PLdes/c5inco/torph/compose/WheelStrip;-><init>(IILjava/util/List;I)V
-PLdes/c5inco/torph/compose/WheelStrip;->get(I)Landroidx/compose/ui/text/TextLayoutResult;
-PLdes/c5inco/torph/compose/WheelStrip;->getRowHeight()I
 PLdes/c5inco/torph/compose/WheelStrip;->getSize()I
-PLdes/c5inco/torph/compose/WheelStrip;->getVisibleBounds()Landroid/graphics/Rect;
 PLdes/c5inco/torph/compose/WheelStrip;->row(I)Landroidx/compose/ui/text/TextLayoutResult;
 PLdes/c5inco/torph/core/CellBudget;-><init>(J)V
 PLdes/c5inco/torph/core/CellBudget;->consume(J)V
@@ -1119,10 +1115,11 @@ PLdes/c5inco/torph/core/MorphDiffKt;->joinedTextEquals(Ljava/util/List;Ljava/lan
 PLdes/c5inco/torph/core/MorphDiffKt;->lcsIndices$default(Ljava/util/List;Ljava/util/List;Ldes/c5inco/torph/core/CellBudget;JILjava/lang/Object;)Lkotlin/Pair;
 HPLdes/c5inco/torph/core/MorphDiffKt;->lcsIndices(Ljava/util/List;Ljava/util/List;Ldes/c5inco/torph/core/CellBudget;J)Lkotlin/Pair;
 PLdes/c5inco/torph/core/MorphDiffKt;->matchesDefaultGraphemeIds(Ljava/util/List;)Z
+PLdes/c5inco/torph/core/MorphDiffKt;->pluginIds$default(Ldes/c5inco/torph/core/MorphCutter;Ldes/c5inco/torph/core/IdAllocator;Ljava/util/Set;Ljava/util/Map;Ljava/util/Set;Ljava/util/Set;ILjava/lang/Object;)Lkotlin/jvm/functions/Function1;
 PLdes/c5inco/torph/core/MorphDiffKt;->pluginIds$lambda$0$0(Ljava/lang/String;)Ljava/util/concurrent/atomic/AtomicLong;
 PLdes/c5inco/torph/core/MorphDiffKt;->pluginIds$lambda$0$1(Lkotlin/jvm/functions/Function1;Ljava/lang/Object;)Ljava/util/concurrent/atomic/AtomicLong;
 PLdes/c5inco/torph/core/MorphDiffKt;->pluginIds$lambda$0(Ldes/c5inco/torph/core/MorphCutter;Ljava/lang/String;Ljava/util/Set;Ljava/util/Map;Ldes/c5inco/torph/core/IdAllocator;Ljava/util/Set;Ljava/lang/String;Ljava/util/Set;Ljava/lang/String;)Ljava/lang/String;
-PLdes/c5inco/torph/core/MorphDiffKt;->pluginIds(Ldes/c5inco/torph/core/MorphCutter;Ldes/c5inco/torph/core/IdAllocator;Ljava/util/Set;Ljava/util/Map;Ljava/util/Set;Ljava/util/Set;)Lkotlin/jvm/functions/Function1;
+HPLdes/c5inco/torph/core/MorphDiffKt;->pluginIds(Ldes/c5inco/torph/core/MorphCutter;Ldes/c5inco/torph/core/IdAllocator;Ljava/util/Set;Ljava/util/Map;Ljava/util/Set;Ljava/util/Set;)Lkotlin/jvm/functions/Function1;
 PLdes/c5inco/torph/core/MorphDiffKt;->segmentMorphWithoutWhole$claimOf(Ljava/util/HashMap;Ljava/util/List;Ldes/c5inco/torph/core/ClaimContext;Ljava/lang/String;)Ldes/c5inco/torph/core/MorphCutter;
 PLdes/c5inco/torph/core/MorphDiffKt;->segmentMorphWithoutWhole$default(Ljava/lang/String;Ljava/util/Locale;Ldes/c5inco/torph/core/Segmenter;Ljava/util/List;Ljava/util/Set;Ljava/lang/Integer;Ldes/c5inco/torph/core/CellBudget;Ldes/c5inco/torph/core/IdAllocator;Ljava/util/Map;ILjava/lang/Object;)Ljava/util/List;
 PLdes/c5inco/torph/core/MorphDiffKt;->segmentMorphWithoutWhole$emitSeparators(Lkotlin/jvm/internal/Ref$IntRef;Ljava/util/ArrayList;Ldes/c5inco/torph/core/IdAllocator;Ljava/util/Set;Ljava/util/List;)V
@@ -1140,7 +1137,7 @@ PLdes/c5inco/torph/core/MorphDiffKt$$ExternalSyntheticLambda0;-><init>(Ldes/c5in
 PLdes/c5inco/torph/core/MorphDiffKt$$ExternalSyntheticLambda0;->invoke(Ljava/lang/Object;)Ljava/lang/Object;
 PLdes/c5inco/torph/core/MorphDiffKt$$ExternalSyntheticLambda2;-><init>(Lkotlin/jvm/internal/Ref$ObjectRef;Ldes/c5inco/torph/core/WordGroup;Ljava/util/LinkedHashMap;Ldes/c5inco/torph/core/Segmenter;Ljava/util/Locale;Ldes/c5inco/torph/core/IdAllocator;Ljava/util/HashSet;Ljava/util/HashSet;Ljava/util/HashMap;Ljava/util/HashSet;)V
 PLdes/c5inco/torph/core/MorphDiffKt$$ExternalSyntheticLambda2;->invoke()Ljava/lang/Object;
-PLdes/c5inco/torph/core/MorphDiffKt$$ExternalSyntheticLambda4;-><init>(Lkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/List;Ldes/c5inco/torph/core/MorphCutter;)V
+PLdes/c5inco/torph/core/MorphDiffKt$$ExternalSyntheticLambda4;-><init>(Lkotlin/jvm/internal/Ref$BooleanRef;Ljava/util/List;Ldes/c5inco/torph/core/IdAllocator;Lkotlin/jvm/functions/Function1;)V
 PLdes/c5inco/torph/core/MorphDiffKt$$ExternalSyntheticLambda5;-><init>(Ldes/c5inco/torph/core/WordGroup;Lkotlin/jvm/internal/Ref$ObjectRef;Ldes/c5inco/torph/core/Segmenter;Ljava/util/Locale;Ldes/c5inco/torph/core/IdAllocator;Ljava/util/Set;Ljava/util/HashSet;Ljava/util/HashMap;)V
 PLdes/c5inco/torph/core/MorphDiffKt$$ExternalSyntheticLambda6;-><init>()V
 PLdes/c5inco/torph/core/MorphDiffKt$$ExternalSyntheticLambda6;->invoke(Ljava/lang/Object;)Ljava/lang/Object;
@@ -1970,6 +1967,7 @@ PLdes/c5inco/torph/plugins/InflatePlugin;->getFold()Lkotlin/jvm/functions/Functi
 PLdes/c5inco/torph/plugins/InflatePlugin;->getKinds()Ljava/util/Map;
 PLdes/c5inco/torph/plugins/InflatePlugin;->getLetters()Z
 PLdes/c5inco/torph/plugins/InflatePlugin;->getMaxShift()Ljava/lang/Integer;
+PLdes/c5inco/torph/plugins/InflatePlugin;->getName()Ljava/lang/String;
 PLdes/c5inco/torph/plugins/InflatePlugin;->getRuns()Ldes/c5inco/torph/compose/RunHooks;
 PLdes/c5inco/torph/plugins/InflatePlugin;->prepare(Ldes/c5inco/torph/compose/MorphPrepareContext;)Ljava/lang/Object;
 PLdes/c5inco/torph/plugins/InflatePlugin;->whole(Ljava/lang/String;Ldes/c5inco/torph/core/WholeContext;)Ljava/util/List;
@@ -2118,6 +2116,7 @@ PLdes/c5inco/torph/plugins/SquashPlugin;->getFold()Lkotlin/jvm/functions/Functio
 PLdes/c5inco/torph/plugins/SquashPlugin;->getKinds()Ljava/util/Map;
 PLdes/c5inco/torph/plugins/SquashPlugin;->getLetters()Z
 PLdes/c5inco/torph/plugins/SquashPlugin;->getMaxShift()Ljava/lang/Integer;
+PLdes/c5inco/torph/plugins/SquashPlugin;->getName()Ljava/lang/String;
 PLdes/c5inco/torph/plugins/SquashPlugin;->getRuns()Ldes/c5inco/torph/compose/RunHooks;
 PLdes/c5inco/torph/plugins/SquashPlugin;->prepare(Ldes/c5inco/torph/compose/MorphPrepareContext;)Ljava/lang/Object;
 PLdes/c5inco/torph/plugins/SquashPlugin;->whole(Ljava/lang/String;Ldes/c5inco/torph/core/WholeContext;)Ljava/util/List;
@@ -2174,6 +2173,7 @@ PLdes/c5inco/torph/plugins/TypewriterPlugin;->getFold()Lkotlin/jvm/functions/Fun
 PLdes/c5inco/torph/plugins/TypewriterPlugin;->getKinds()Ljava/util/Map;
 PLdes/c5inco/torph/plugins/TypewriterPlugin;->getLetters()Z
 PLdes/c5inco/torph/plugins/TypewriterPlugin;->getMaxShift()Ljava/lang/Integer;
+PLdes/c5inco/torph/plugins/TypewriterPlugin;->getName()Ljava/lang/String;
 PLdes/c5inco/torph/plugins/TypewriterPlugin;->getRuns()Ldes/c5inco/torph/compose/RunHooks;
 PLdes/c5inco/torph/plugins/TypewriterPlugin;->prepare(Ldes/c5inco/torph/compose/MorphPrepareContext;)Ljava/lang/Object;
 PLdes/c5inco/torph/plugins/TypewriterPlugin;->whole(Ljava/lang/String;Ldes/c5inco/torph/core/WholeContext;)Ljava/util/List;
@@ -2222,6 +2222,7 @@ PLdes/c5inco/torph/plugins/WavePlugin;->getFold()Lkotlin/jvm/functions/Function1
 PLdes/c5inco/torph/plugins/WavePlugin;->getKinds()Ljava/util/Map;
 PLdes/c5inco/torph/plugins/WavePlugin;->getLetters()Z
 PLdes/c5inco/torph/plugins/WavePlugin;->getMaxShift()Ljava/lang/Integer;
+PLdes/c5inco/torph/plugins/WavePlugin;->getName()Ljava/lang/String;
 PLdes/c5inco/torph/plugins/WavePlugin;->getRuns()Ldes/c5inco/torph/compose/RunHooks;
 PLdes/c5inco/torph/plugins/WavePlugin;->prepare(Ldes/c5inco/torph/compose/MorphPrepareContext;)Ljava/lang/Object;
 PLdes/c5inco/torph/plugins/WavePlugin;->touches(Ljava/lang/String;)Ljava/lang/Boolean;
