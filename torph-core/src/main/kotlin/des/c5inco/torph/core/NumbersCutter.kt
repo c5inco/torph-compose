@@ -47,6 +47,7 @@ public fun numericSkeleton(word: String): String {
  * Intentionally strict so identifiers like `"v1.2.3"` and dates like `"2024-01-01"` stay plain text.
  */
 public fun isNumericWord(word: String): Boolean {
+    if (!hasDigit(word)) return false
     var start = 0
     var end = word.length
 

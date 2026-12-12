@@ -249,6 +249,10 @@ private fun isSpacingOrEnclosingBreakChar(cp: Int): Boolean {
 private fun containsComplexScript(text: String, start: Int = 0, end: Int = text.length): Boolean {
     var i = start
     while (i < end) {
+        if (text[i] < '\u0080') {
+            i++
+            continue
+        }
         val cp = text.codePointAt(i)
         if (cp == 0x0640 || cp == 0x180A || cp == 0x180E) return true
         val type = Character.getType(cp)
@@ -643,9 +647,16 @@ private fun tryWhole(
 ): List<MorphSegment>? {
     if (plugins.isEmpty()) return null
     for (plugin in plugins) {
-        val alloc = IdAllocator()
-        for (seg in previous) alloc.reserve(seg.id)
-        val cut = plugin.whole(value, WholeContext(locale, previous, pluginIds(plugin, alloc)))
+        // Most cutters decline whole() without minting an id. Reserve the old ids only on demand.
+        var ids: ((String?) -> String)? = null
+        val cut = plugin.whole(value, WholeContext(locale, previous) { base ->
+            val allocate = ids ?: run {
+                val alloc = IdAllocator()
+                for (seg in previous) alloc.reserve(seg.id)
+                pluginIds(plugin, alloc).also { ids = it }
+            }
+            allocate(base)
+        })
         if (cut != null && validateWholeCut(value, cut, locale, segmenter)) return stampOffsets(cut, 0)
     }
     return null
@@ -980,6 +991,29 @@ private fun charSimilarityKeys(
     val minLen = minOf(ak.size, bk.size)
     val maxLen = maxOf(ak.size, bk.size)
     if (minLen == 0 || minLen.toDouble() / maxLen <= MIN_SIMILARITY) return 0.0
+    // Affinity only needs the length. Keep the same prefix and cell charge as lcsIndices;
+    // leave its budget-exhaustion and long-key paths to the general matcher.
+    if (maxLen <= 32) {
+        var prefix = 0
+        while (prefix < minLen && ak[prefix] == bk[prefix]) prefix++
+        if (prefix == minLen) return prefix.toDouble() / maxLen
+        val cols = bk.size - prefix + 1
+        val cells = (ak.size - prefix + 1L) * cols
+        if (cells <= budget.remaining) {
+            budget.consume(cells)
+            val row = IntArray(cols)
+            for (i in prefix until ak.size) {
+                var diagonal = 0
+                val a = ak[i]
+                for (j in 1 until cols) {
+                    val above = row[j]
+                    row[j] = if (a == bk[prefix + j - 1]) diagonal + 1 else maxOf(above, row[j - 1])
+                    diagonal = above
+                }
+            }
+            return (prefix + row.last()).toDouble() / maxLen
+        }
+    }
     val (matched, _) = lcsIndices(ak, bk, budget = budget)
     return matched.size.toDouble() / maxLen
 }
@@ -1397,6 +1431,7 @@ internal fun diffMorphWithMetrics(
     val newGaps = gapIndices(newWordStrings.size, newMatched)
 
     if (oldUnmatched.size.toLong() * newUnmatched.size.toLong() <= MAX_MORPH_PAIRINGS) {
+        var gapStart = 0
         for (ni in newUnmatched) {
             val newWord = newWordStrings[ni]
             val newClaimed = claimOf(newWord) != null
@@ -1404,9 +1439,12 @@ internal fun diffMorphWithMetrics(
             var bestOi = -1
             var bestSim = MIN_SIMILARITY
 
-            for (oi in oldUnmatched) {
+            // Both unmatched lists are in reading order. Only compare words in this LCS gap.
+            while (gapStart < oldUnmatched.size && oldGaps[oldUnmatched[gapStart]] < newGaps[ni]) gapStart++
+            for (k in gapStart until oldUnmatched.size) {
+                val oi = oldUnmatched[k]
+                if (oldGaps[oi] != newGaps[ni]) break
                 if (usedOld[oi]) continue
-                if (oldGaps[oi] != newGaps[ni]) continue
                 val oldWord = oldWordStrings[oi]
                 // Never character-morph words whose scripts need contextual shaping.
                 if (blockNew || (!newClaimed && oldComplex[oi])) continue
@@ -1472,8 +1510,7 @@ internal fun diffMorphWithMetrics(
     }
 
     // Cursor position applies only when the new text has a single claimed word overall.
-    val claimedWordCount = newWordStrings.count { claimOf(it) != null }
-    val effectiveCursor = if (claimedWordCount == 1) cursorIndex else null
+    val effectiveCursor = cursorIndex?.takeIf { newWordStrings.count { claimOf(it) != null } == 1 }
 
     val splits = LinkedHashMap<String, List<MorphSegment>>()
     val cuts = HashMap<Int, List<MorphSegment>>()
@@ -1502,15 +1539,14 @@ internal fun diffMorphWithMetrics(
 
     fun pushSeparators(seps: List<String>) {
         for (sep in seps) {
-            val base = if (isLineBreakText(sep)) "newline-$charOffset" else "space-$charOffset"
             val prevSep = oldSepByOffset[charOffset]
-            val id = if (prevSep != null && prevSep.text == sep && !alloc.has(prevSep.id)) {
+            if (prevSep != null && prevSep.text == sep && !alloc.has(prevSep.id)) {
                 alloc.reserve(prevSep.id)
-                prevSep.id
+                segments.add(prevSep)
             } else {
-                alloc.take(base, held)
+                val base = if (isLineBreakText(sep)) "newline-$charOffset" else "space-$charOffset"
+                segments.add(MorphSegment(id = alloc.take(base, held), text = sep, index = charOffset))
             }
-            segments.add(MorphSegment(id = id, text = sep, index = charOffset))
             charOffset += sep.length
         }
     }
@@ -1743,7 +1779,9 @@ private fun buildDiffResult(
         if (seg.id !in keptIds) exit.add(seg)
     }
 
-    val (replaces, replacedBy) = computeReplacements(effectiveOld, exit, segments, enter)
+    val (replaces, replacedBy) = if (exit.isEmpty() || enter.isEmpty()) {
+        emptyMap<String, MorphSegment>() to emptyMap()
+    } else computeReplacements(effectiveOld, segments, keptIds)
 
     return MorphDiffResult(
         persist = persist,
@@ -1758,21 +1796,14 @@ private fun buildDiffResult(
 
 private fun computeReplacements(
     before: List<MorphSegment>,
-    exit: List<MorphSegment>,
     after: List<MorphSegment>,
-    enter: List<MorphSegment>,
+    keptIds: Set<String>,
 ): Pair<Map<String, MorphSegment>, Map<String, MorphSegment>> {
-    if (exit.isEmpty() || enter.isEmpty()) {
-        return emptyMap<String, MorphSegment>() to emptyMap()
-    }
-    val leavingIds = exit.mapTo(HashSet(exit.size * 2)) { it.id }
-    val arrivingIds = enter.mapTo(HashSet(enter.size * 2)) { it.id }
-
-    fun gaps(order: List<MorphSegment>, movingIds: Set<String>): HashMap<String, ArrayList<MorphSegment>> {
+    fun gaps(order: List<MorphSegment>): HashMap<String, ArrayList<MorphSegment>> {
         val byGap = HashMap<String, ArrayList<MorphSegment>>()
         var gap = ""
         for (seg in order) {
-            if (seg.id !in movingIds) {
+            if (seg.id in keptIds) {
                 gap = seg.id
             } else {
                 byGap.getOrPut(gap) { ArrayList() }.add(seg)
@@ -1781,8 +1812,8 @@ private fun computeReplacements(
         return byGap
     }
 
-    val wasByGap = gaps(before, leavingIds)
-    val arrByGap = gaps(after, arrivingIds)
+    val wasByGap = gaps(before)
+    val arrByGap = gaps(after)
     val replaces = HashMap<String, MorphSegment>()
     val replacedBy = HashMap<String, MorphSegment>()
 
