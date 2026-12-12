@@ -121,7 +121,7 @@ class Phase4bEngineTest {
         rule.runOnIdle {
             val entering = state.live.filter { !it.exiting }
             assertEquals(5, entering.size)
-            assertTrue("5-box replacement is not claimed as a run", decorationSawInRun.all { !it })
+            assertEquals(List(5) { false }, decorationSawInRun)
             assertEquals(1f, entering.first().scale.value, 0.01f)
         }
     }
@@ -152,9 +152,21 @@ class Phase4bEngineTest {
             assertTrue(state.live.any { !it.exiting && abs((it.motion?.originX ?: 0.5f) - 0.5f) > 0.2f })
         }
 
-        // Interrupt mid-motion with a short 2-box replacement ("mn") so "ghijkl" exits as a run
-        // while "mn" enters via fade(), then replace "mn" with "op" (non-run fade).
+        val pivot = rule.runOnIdle { state.live.single { it.segment.text == "l" }.motion!!.originX }
+        text = "ghijk"
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle {
+            val last = state.live.single { it.exiting && it.segment.text == "l" }
+            assertTrue(last.scale.value < 1f)
+            assertEquals(pivot, last.motion!!.originX, 0f)
+        }
+        rule.mainClock.advanceTimeBy(500)
         text = "mn"
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle {
+            val settled = state.live.single { it.exiting && it.segment.text == "g" }
+            assertEquals(0.5f, settled.motion!!.originX, 0f)
+        }
         rule.mainClock.advanceTimeBy(80)
         text = "op"
         rule.mainClock.advanceTimeBy(600)
@@ -166,13 +178,7 @@ class Phase4bEngineTest {
     }
 
     @Test
-    fun odometerBridgeGapsAreClosedEndToEnd() {
-        // Gap 1: third-party DIGIT/SYMBOL owner ahead of odometer() does not split odometer's figure.
-        val thirdPartyDigit = morphPlugin("third-party-digit") {
-            kind(MorphKinds.DIGIT) { enter { from(alpha = 0.2f) } }
-            kind(MorphKinds.SYMBOL) { enter { from(alpha = 0.3f) } }
-        }
-        // Gap 2: custom plugin extending odometer() with its own prepare keeps wheel rolling intact.
+    fun wrappedWheelClaimsFiguresAheadOfCompetingNumbersCutter() {
         val wrappedWheel = morphPlugin("wrapped-wheel", extends = odometer()) {
             prepare { "custom-state" }
         }
@@ -189,7 +195,7 @@ class Phase4bEngineTest {
                 duration = 400.milliseconds,
                 ease = linear,
                 respectReducedMotion = false,
-                plugins = listOf(thirdPartyDigit, wrappedWheel),
+                plugins = listOf(wrappedWheel, numbers()),
             )
         }
         rule.mainClock.advanceTimeByFrame()
@@ -209,7 +215,7 @@ class Phase4bEngineTest {
         rule.mainClock.advanceTimeBy(500)
         rule.waitForIdle()
 
-        // Gap 3: disappearing figure ("$998" -> "") sends all places in the same direction.
+        // A disappearing figure sends all places in the same direction.
         text = ""
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
@@ -256,6 +262,9 @@ class Phase4bEngineTest {
             assertEquals(MorphKinds.DIGIT, entering3.morphSegment?.kind)
             assertNull("numbers() does not install an odometer strip", entering3.strip)
             assertNotNull("numbers() uses figure slot", entering3.motion?.slot)
+            val leaving = state.live.filter { it.exiting }
+            assertEquals(setOf("2", "9"), leaving.map { it.segment.text }.toSet())
+            assertTrue(leaving.all { it.strip != null && !it.stripProgress.active && it.alpha.target == 0f })
         }
 
         // Switch back mid-motion to odometer() while changing to "408".
@@ -443,15 +452,17 @@ class Phase4bEngineTest {
         rule.mainClock.advanceTimeByFrame()
 
         // "world" starts whole; changing it to "worlds" splits "world" into letters and appends "s".
+        val old = rule.runOnIdle { state.layoutResult!! }
         text = "hello worlds"
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
             val activeTexts = state.live.filter { !it.exiting }.sortedBy { it.segment.index }.map { it.segment.text }
             assertEquals(listOf("hello", " ", "w", "o", "r", "l", "d", "s"), activeTexts)
-            // Split children keep monotonically increasing x coordinates.
-            val w = state.live.single { !it.exiting && it.segment.text == "w" }
-            val d = state.live.single { !it.exiting && it.segment.text == "d" }
-            assertTrue("split children laid out left to right", d.x.value > w.x.value)
+            for (i in 6..10) {
+                val child = state.live.single { !it.exiting && it.segment.index == i }
+                assertEquals(old.getBoundingBox(i).left, child.x.value, 0.01f)
+                assertEquals(old.firstBaseline, child.y.value + child.paragraphSlice!!.baseline, 0.01f)
+            }
         }
         rule.mainClock.advanceTimeBy(500)
         rule.runOnIdle {

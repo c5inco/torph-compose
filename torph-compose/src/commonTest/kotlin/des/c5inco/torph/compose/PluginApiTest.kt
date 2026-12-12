@@ -31,6 +31,15 @@ class PluginApiTest {
     private fun text(id: Long, s: String, index: Int = 0) = MorphSegment(id.toString(), s, index)
 
     @Test
+    fun anOrphanedWheelFadesEvenWhenTheNewListOnlyMovesDigits() {
+        val wheel = MorphSegment("wheel", "7", kind = MorphKinds.WHEEL_UP)
+        val plan = resolve(listOf(numbers()), MorphPhase.EXIT, wheel)
+        assertTrue(plan.handled)
+        assertEquals(0f, plan.alpha)
+        assertFalse(resolve(listOf(numbers()), MorphPhase.EXIT, text(1, "x")).handled)
+    }
+
+    @Test
     fun firstPluginInListOrderWinsAndPassDefersToTheNext() {
         val picky = morphPlugin("picky") { text { enter { if (segment.text == "x") pass() else from(alpha = 0.1f) } } }
         val other = morphPlugin("other") { text { enter { from(alpha = 0.2f) } } }

@@ -35,6 +35,31 @@ class Phase4bUnitTest {
     private val linear = MorphEase.Curve(MorphEasings.Linear)
     private val cell = Rect(0f, 0f, 20f, 40f)
 
+    @Test fun autoTrendUsesLocaleDecimalAndGroupingSymbols() {
+        val plugins = listOf(odometer())
+        for ((from, to) in listOf("1.450" to "998", "1.234.567" to "998.000", "1,95" to "1,8")) {
+            val old = segmentMorph(from, Locale.GERMANY, MorphSegmenter, plugins)
+            val diff = diffMorph(old, to, Locale.GERMANY, MorphSegmenter, plugins)
+            assertEquals(setOf(MorphKinds.WHEEL_DOWN), diff.segments.mapNotNull { it.kind }.toSet(), from)
+        }
+    }
+
+    @Test fun lettersKeepSafeWordBreaksAfterSpacingMarks() {
+        assertEquals(listOf("का", "नाम"), suppliedWords("कानाम", listOf(0..1, 2..4)))
+    }
+
+    @Test fun lettersKeepUnreportedGraphemesAroundShapingWords() {
+        assertEquals(listOf("!", "नाम", "?"), suppliedWords("!नाम?", listOf(1..3)))
+    }
+
+    private fun suppliedWords(value: String, ranges: List<IntRange>): List<String> {
+        val segmenter = object : des.c5inco.torph.core.Segmenter by MorphSegmenter {
+            override fun words(text: String, locale: Locale) = ranges
+        }
+        val letters = morphPlugin("letters") { letters = true }
+        return segmentMorph(value, Locale.ROOT, segmenter, listOf(letters)).map { it.text }
+    }
+
     @Test
     fun movedWordsKeepTheirSharedMotionAcrossReplacedSpaces() {
         val plugins = listOf(squash())

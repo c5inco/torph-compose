@@ -669,10 +669,16 @@ private fun graphemeAwareRuns(
 ): List<IntRange> {
     val gRanges = segmenter.graphemes(text, locale)
     if (gRanges.isEmpty() || !containsComplexScript(text)) return gRanges
+    val supplied = segmenter.words(text, locale)
+    val boundary = graphemeBoundaryMask(text, gRanges)
+    val words = if (supplied.all { boundary[it.first] && boundary[it.last + 1] && !isWordExtender(text.codePointAt(it.first)) }) {
+        supplied
+    } else wordAwareRuns(text, locale, segmenter)
     // Protect the entire word, including adjacent Latin letters in a mixed-script word.
     val out = ArrayList<IntRange>(gRanges.size)
     var k = 0
-    for (word in wordAwareRuns(text, locale, segmenter)) {
+    for (word in words) {
+        while (k < gRanges.size && gRanges[k].last < word.first) out.add(gRanges[k++])
         val protect = containsComplexScript(text, word.first, word.last + 1)
         if (protect) out.add(word)
         while (k < gRanges.size && gRanges[k].first <= word.last) {
@@ -680,6 +686,7 @@ private fun graphemeAwareRuns(
             k++
         }
     }
+    while (k < gRanges.size) out.add(gRanges[k++])
     return out
 }
 

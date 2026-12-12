@@ -49,6 +49,7 @@ private val wheels = OdometerTrend.entries.associateWith {
 /**
  * Each place turns through the intermediate digits on `"wheel-up"` and `"wheel-down"` slots, with
  * affixes as plain text. New places turn from zero.
+ * Extensions hook `MorphKinds.WHEEL_UP` and `MorphKinds.WHEEL_DOWN` for digits, not `MorphKinds.DIGIT`.
  */
 public fun odometer(trend: OdometerTrend = OdometerTrend.Auto): MorphPlugin = wheels.getValue(trend)
 

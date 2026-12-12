@@ -433,7 +433,7 @@ class MotionPipelineTest {
     }
 
     @Test
-    fun odometerContinuesMidRollStripAndResetsOnReversal() {
+    fun odometerContinuesVisiblePairAndVelocityOnReversal() {
         val oldDigit = MorphSegment("d0", "8", 0, MorphKinds.WHEEL_UP)
         val newDigit = MorphSegment("d0", "2", 0, MorphKinds.WHEEL_UP)
         val diff = MorphDiffResult(listOf(PersistedSegment(oldDigit, newDigit)), emptyList(), emptyList(), listOf(newDigit), emptyMap(), emptyMap(), emptyMap())
@@ -455,7 +455,7 @@ class MotionPipelineTest {
         assertEquals(4.2f, strip.initialVelocity)
         pipeline.endMorph()
 
-        // Opposite-direction interruption: starts fresh strip from oldDigit.text ("8") downward to "2".
+        // Reverse the same visible pair across the zero boundary.
         val downOld = oldDigit.copy(kind = MorphKinds.WHEEL_DOWN)
         val downNew = newDigit.copy(kind = MorphKinds.WHEEL_DOWN)
         val downDiff = MorphDiffResult(listOf(PersistedSegment(downOld, downNew)), emptyList(), emptyList(), listOf(downNew), emptyMap(), emptyMap(), emptyMap())
@@ -469,9 +469,10 @@ class MotionPipelineTest {
             activeStrip = StripSnapshot(currentGlyph = "9", fraction = 0.35f, velocity = 4.2f, direction = 1),
         )
         val revStrip = assertNotNull(reversed.strip)
-        assertEquals(listOf("8", "7", "6", "5", "4", "3", "2"), revStrip.glyphs)
+        assertEquals(listOf("0", "9", "8", "7", "6", "5", "4", "3", "2"), revStrip.glyphs)
         assertEquals(-1, revStrip.direction)
-        assertEquals(0f, revStrip.fromProgress)
+        assertEquals(0.65f, revStrip.fromProgress)
+        assertEquals(-4.2f, revStrip.initialVelocity)
         pipeline.endMorph()
     }
 

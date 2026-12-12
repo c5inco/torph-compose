@@ -976,7 +976,15 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
         context.runRects = emptyList()
         context.runSegments = emptyList()
         plan.reset()
+        // A previous cutter's kind can outlive its owner when the plugin list changes.
+        val kind = context.kind
+        val orphan = phase != MorphPhase.ENTER && kind != MorphKinds.TEXT && kind !in kindOwnerIndices &&
+            animateTables.none { kind in it } && decorateTables.none { kind in it }
+        if (orphan) context.kind = MorphKinds.TEXT
         runPrimary()
+        if (orphan && phase == MorphPhase.EXIT && !plan.handled && !plan.discarded) {
+            runHook({ fadeOut() }, null, isDecoration = false)
+        }
         runDecorations()
         return plan
     }

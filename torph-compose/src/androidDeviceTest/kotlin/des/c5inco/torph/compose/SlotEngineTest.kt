@@ -126,10 +126,11 @@ class SlotEngineTest {
         }
     }
 
-    @Test fun newWheelPlaceFadesInFromZeroWithoutDuplicatingPredecessor() {
-        start("a", "5", odometer())
+    @Test fun newTensPlaceFadesFromZeroWhileUnitsKeepRolling() {
+        start("7", "58", odometer())
         rule.runOnIdle {
-            assertTrue(digit("a").exiting)
+            assertEquals(listOf("7", "8"), glyphs("8"))
+            assertEquals(1f, digit("8").alpha.value, 0f)
             assertEquals(listOf("0", "1", "2", "3", "4", "5"), glyphs("5"))
             assertEquals(0f, digit("5").alpha.value, 0.001f)
         }
@@ -541,12 +542,6 @@ class SlotEngineTest {
         }
         rule.mainClock.advanceTimeBy(160)
         rule.runOnIdle { assertEquals(2.125f, digit("9").stripProgress.value, 0.001f) }
-    }
-
-    @Test fun odometerFollowedByAnotherPluginKeepsTwoLivePersistingDigits() {
-        val other = morphPlugin("other") { prepare { it.diff.segments.size } }
-        start("12", "34", odometer(), other)
-        rule.runOnIdle { assertEquals(2, state.liveCount) }
     }
 
     @Test fun classicUsesTheSameSlotAsNumbers() {

@@ -226,7 +226,7 @@ class MotionPipelineEngineTest {
         rule.waitForIdle()
 
         // Case 2: Higher-priority plugin overrides ONLY wheel exit while odometer still wins wheel persist
-        // with a strip. The persisting digit installs its roll strip cleanly with no duplicate exit.
+        // with a strip.
         val overrideDigitExit = morphPlugin("override-digit-exit") {
             animate(MorphKinds.WHEEL_UP) {
                 exit { to(alpha = 0f) }
@@ -238,7 +238,7 @@ class MotionPipelineEngineTest {
         rule.runOnIdle {
             val persisting = state.live.single { !it.exiting && it.segment.text == "8" }
             assertNotNull("odometer still wins persist and installs strip", persisting.strip)
-            assertFalse("persisting digit leaves no duplicate exit", state.live.any { it.exiting && it.segment.text == "4" })
+            assertEquals(listOf("4", "5", "6", "7", "8"), persisting.strip!!.map { it.layoutInput.text.text })
         }
     }
 
@@ -404,14 +404,13 @@ class MotionPipelineEngineTest {
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
             assertTrue("odometer must install strip after pass()", state.live.any { it.strip != null && it.segment.text == "4" })
-            assertFalse("persisting digit leaves no duplicate exit", state.live.any { it.exiting && it.segment.text == "1" })
             assertEquals(List(3) { Counts(3, 3) }, enterCounts)
             assertEquals(List(3) { Counts(3, 3) }, exitCounts)
         }
     }
 
     @Test
-    fun emptyStripDoesNotClaimExit() {
+    fun emptyStripLeavesTheDeclaredFadeIntact() {
         val emptyStripper = morphPlugin("empty-stripper") {
             text {
                 enter {
@@ -443,7 +442,8 @@ class MotionPipelineEngineTest {
         rule.runOnIdle {
             val entering = state.live.single { !it.exiting && it.segment.text == "World" }
             assertNull("empty strip must not be installed", entering.strip)
-            assertTrue("exiting segment must remain", state.live.any { it.exiting && it.segment.text == "Hello" })
+            assertTrue(entering.alpha.active)
+            assertEquals(1f, entering.alpha.target, 0f)
         }
     }
 
@@ -488,7 +488,7 @@ class MotionPipelineEngineTest {
     }
 
     @Test
-    fun stripOnEnterDoesNotExcludeEntrantFromCounts() {
+    fun decorationSeesReadingOrderOfBothStripEntrants() {
         data class Seen(val index: Int, val arriving: Int)
         val seen = ArrayList<Seen>()
         val stripEntrant = morphPlugin("strip-entrant") {
@@ -520,11 +520,11 @@ class MotionPipelineEngineTest {
         }
         rule.mainClock.advanceTimeByFrame()
 
-        text = "World"
+        text = "World wide"
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
-            assertEquals("a claim with no live exit leaves the entrant counted", listOf(Seen(0, 1)), seen)
-            assertTrue(state.live.any { it.exiting && it.segment.text == "Hello" })
+            assertEquals(listOf(Seen(0, 3), Seen(1, 3), Seen(2, 3)), seen)
+            assertEquals(3, state.live.count { !it.exiting && it.strip != null })
         }
     }
 

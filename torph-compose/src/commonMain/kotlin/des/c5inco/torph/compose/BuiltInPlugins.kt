@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import des.c5inco.torph.core.ClaimContext
 import des.c5inco.torph.core.MorphCutter
 import des.c5inco.torph.core.MorphSegment
+import des.c5inco.torph.core.NumberSymbols
 import des.c5inco.torph.core.NumbersCutter
 import des.c5inco.torph.core.SegmentContext
 import des.c5inco.torph.core.hasDigit
@@ -53,11 +54,11 @@ internal data class ScalePlugin(
 }
 
 /** Every digit from [from] to [to] moving in [roll] direction (wrapping 9 -> 0), in [to]'s script. */
-internal fun digitSequence(from: String, to: String, roll: Int): List<String> {
+internal fun digitSequence(from: String, to: String, roll: Int, fullTurn: Boolean = false): List<String> {
     val a = Character.getNumericValue(from[0]).coerceIn(0, 9)
     val b = Character.getNumericValue(to[0]).coerceIn(0, 9)
     val zero = to[0] - b
-    val steps = if (roll > 0) (b - a + 10) % 10 else (a - b + 10) % 10
+    val steps = if (fullTurn) 10 else ((b - a) * roll + 10) % 10
     val out = ArrayList<String>(steps + 1)
     for (k in 0..steps) {
         val d = if (roll > 0) (a + k) % 10 else (a - k + 10) % 10
@@ -182,15 +183,18 @@ private fun splitOdometerParts(text: String): Triple<List<String>, List<String>,
     )
 }
 
-private fun figureNumericValue(text: String): Double {
+private fun figureNumericValue(text: String, symbols: NumberSymbols): Double {
     val match = ODOMETER_PARTS.matchEntire(text) ?: return 0.0
     val before = match.groupValues[1]
     val core = match.groupValues[2]
     val cleaned = buildString(core.length) {
-        for (c in core) if (c in '0'..'9' || c == '.') append(c)
+        for (c in core) when (c) {
+            in '0'..'9' -> append(c)
+            symbols.decimalSeparator -> append('.')
+        }
     }
     val n = cleaned.toDoubleOrNull() ?: 0.0
-    val negative = before.any { it == '-' || it == '\u2212' || it == '(' }
+    val negative = before.any { it == symbols.minusSign || it == '-' || it == '\u2212' || it == '(' }
     return if (negative) -n else n
 }
 
@@ -223,7 +227,7 @@ internal data class OdometerPlugin(val trend: Int) : MorphPlugin {
     override fun segment(word: String, context: SegmentContext): List<MorphSegment> {
         val previous = context.previous ?: emptyList()
         val prevText = if (previous.isEmpty()) "" else buildString { for (s in previous) append(s.text) }
-        val kind = directionKind(prevText, word)
+        val kind = directionKind(prevText, word, NumberSymbols.forLocale(context.locale))
         val (nextBefore, nextCore, nextAfter) = splitOdometerParts(word)
         val perChar = previous.isNotEmpty() && previous.all { it.text.codePointCount(0, it.text.length) == 1 }
         val (oldBefore, oldCore, oldAfter) = if (perChar) splitOdometerParts(prevText) else Triple(emptyList(), emptyList(), emptyList())
@@ -328,10 +332,10 @@ internal data class OdometerPlugin(val trend: Int) : MorphPlugin {
         return if (exitDirs.isEmpty()) null else OdometerExitDirs(exitDirs)
     }
 
-    private fun directionKind(from: String, to: String): String = when (trend) {
+    private fun directionKind(from: String, to: String, symbols: NumberSymbols): String = when (trend) {
         1 -> MorphKinds.WHEEL_UP
         -1 -> MorphKinds.WHEEL_DOWN
-        else -> if (from.isEmpty() || figureNumericValue(to) >= figureNumericValue(from)) {
+        else -> if (from.isEmpty() || figureNumericValue(to, symbols) >= figureNumericValue(from, symbols)) {
             MorphKinds.WHEEL_UP
         } else {
             MorphKinds.WHEEL_DOWN
@@ -356,12 +360,18 @@ internal data class OdometerPlugin(val trend: Int) : MorphPlugin {
             if (prev != null && prev != segment.text && isAsciiDigit(prev) && isAsciiDigit(segment.text)) {
                 val dir = wheelDirectionFromKind(kind) ?: if (trend < 0) -1 else 1
                 val active = activeStrip()
-                if (active != null && active.direction == dir) {
+                if (active != null) {
+                    // Reversing swaps the two visible rows, including across the 9/0 seam.
+                    val reverse = active.direction != dir
+                    val swap = reverse && active.fraction > 0f
+                    val first = if (swap) ((active.currentGlyph.toInt() + active.direction + 10) % 10).toString()
+                        else active.currentGlyph
+                    val fraction = if (swap) 1f - active.fraction else active.fraction
                     strip(
-                        glyphs = digitSequence(active.currentGlyph, segment.text, dir),
+                        glyphs = digitSequence(first, segment.text, dir, fullTurn = first == segment.text && fraction > 0f),
                         direction = dir,
-                        fromProgress = active.fraction,
-                        initialVelocity = active.velocity,
+                        fromProgress = fraction,
+                        initialVelocity = if (reverse) -active.velocity else active.velocity,
                     )
                 } else {
                     strip(digitSequence(prev, segment.text, dir), dir)
