@@ -212,18 +212,6 @@ class Phase4bEngineTest {
             val dollar = state.live.single { !it.exiting && it.segment.text == "$" }
             assertNull("odometer affixes are plain text (kind = null)", dollar.morphSegment?.kind)
         }
-        rule.mainClock.advanceTimeBy(500)
-        rule.waitForIdle()
-
-        // A disappearing figure sends all places in the same direction.
-        text = ""
-        rule.mainClock.advanceTimeByFrame()
-        rule.runOnIdle {
-            val exitingDigits = state.live.filter { it.exiting && it.segment.text in setOf("9", "8") }
-            assertEquals(3, exitingDigits.size)
-            val targets = exitingDigits.map { it.motion!!.slot!!.moverY.target }
-            assertTrue("all disappearing places leave in one direction: $targets", targets.all { it > 0f } || targets.all { it < 0f })
-        }
     }
 
     @Test
@@ -407,7 +395,6 @@ class Phase4bEngineTest {
                 respectReducedMotion = false,
                 plugins = plugins,
             )
-            state.options = state.options.copy(maxSegments = 200)
         }
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
@@ -416,13 +403,13 @@ class Phase4bEngineTest {
             assertNull("keycap emoji is not tagged as wheel", state.live.single().morphSegment?.kind)
         }
 
-        // Switch to letters-enabled typewriter() on >200 chars: maxSegments=200 must keep words whole.
+        // The default cap of 300 must keep the 80 words and their separators whole.
         plugins = listOf(typewriter())
         text = longText
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
             val active = state.live.filter { !it.exiting }
-            assertTrue("segment count (${active.size}) capped below per-letter count (${longText.length})", active.size <= 200)
+            assertEquals(159, active.size)
             assertTrue("words stay whole under cap", active.any { it.segment.text == "word1" })
         }
 

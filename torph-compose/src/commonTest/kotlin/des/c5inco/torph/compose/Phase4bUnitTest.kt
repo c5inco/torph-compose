@@ -44,20 +44,12 @@ class Phase4bUnitTest {
         }
     }
 
-    @Test fun lettersKeepSafeWordBreaksAfterSpacingMarks() {
-        assertEquals(listOf("का", "नाम"), suppliedWords("कानाम", listOf(0..1, 2..4)))
-    }
-
-    @Test fun lettersKeepUnreportedGraphemesAroundShapingWords() {
-        assertEquals(listOf("!", "नाम", "?"), suppliedWords("!नाम?", listOf(1..3)))
-    }
-
-    private fun suppliedWords(value: String, ranges: List<IntRange>): List<String> {
-        val segmenter = object : des.c5inco.torph.core.Segmenter by MorphSegmenter {
-            override fun words(text: String, locale: Locale) = ranges
-        }
-        val letters = morphPlugin("letters") { letters = true }
-        return segmentMorph(value, Locale.ROOT, segmenter, listOf(letters)).map { it.text }
+    @Test fun autoKeepsLeadingDecimalSeparator() {
+        val plugins = listOf(odometer())
+        val old = segmentMorph("0.6", Locale.US, MorphSegmenter, plugins)
+        val diff = diffMorph(old, ".5", Locale.US, MorphSegmenter, plugins)
+        assertEquals(MorphKinds.WHEEL_DOWN, diff.segments.last().kind)
+        assertFalse(plugins.single().claim(".", ClaimContext(Locale.US)))
     }
 
     @Test

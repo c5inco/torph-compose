@@ -10,6 +10,7 @@ import des.c5inco.torph.core.segmentMorph
 import des.c5inco.torph.plugins.classic
 import des.c5inco.torph.plugins.fade
 import des.c5inco.torph.plugins.numbers
+import des.c5inco.torph.plugins.odometer
 import des.c5inco.torph.plugins.scale
 import org.junit.Test
 import java.util.Locale
@@ -31,9 +32,36 @@ class PluginApiTest {
     private fun text(id: Long, s: String, index: Int = 0) = MorphSegment(id.toString(), s, index)
 
     @Test
+    fun unhandledClassifierDoesNotInheritTextHooks() {
+        val plugin = morphPlugin("silent", extends = fade()) {
+            classify { "silent" }
+            text { persist { from(alpha = 0.2f) } }
+        }
+        assertFalse(resolve(listOf(plugin), MorphPhase.EXIT, text(1, "x")).handled)
+        assertFalse(resolve(listOf(plugin), MorphPhase.PERSIST, text(1, "x")).handled)
+    }
+
+    @Test
+    fun previouslySilentKindStillDisappearsOnListChange() {
+        val old = morphPlugin("silent") { kind("silent") {} }
+        val segment = text(1, "x").copy(kind = "silent")
+        assertFalse(resolve(listOf(fade()), MorphPhase.EXIT, segment, previous = listOf(old)).handled)
+    }
+
+    @Test
+    fun decorationAndOtherPhaseDoNotOwnWheelExit() {
+        val wheel = MorphSegment("wheel", "7", kind = MorphKinds.WHEEL_UP)
+        val plugin = morphPlugin("partial", extends = fade()) {
+            animate(MorphKinds.WHEEL_UP) { persist { slide() } }
+            decorate(MorphKinds.WHEEL_UP) { enter { } }
+        }
+        assertEquals(0f, resolve(listOf(plugin), MorphPhase.EXIT, wheel, previous = listOf(odometer())).alpha)
+    }
+
+    @Test
     fun anOrphanedWheelFadesEvenWhenTheNewListOnlyMovesDigits() {
         val wheel = MorphSegment("wheel", "7", kind = MorphKinds.WHEEL_UP)
-        val plan = resolve(listOf(numbers()), MorphPhase.EXIT, wheel)
+        val plan = resolve(listOf(numbers()), MorphPhase.EXIT, wheel, previous = listOf(odometer()))
         assertTrue(plan.handled)
         assertEquals(0f, plan.alpha)
         assertFalse(resolve(listOf(numbers()), MorphPhase.EXIT, text(1, "x")).handled)
@@ -270,6 +298,7 @@ class PluginApiTest {
         leaving: Int = 1,
         anchors: AnchorDeltas? = null,
         current: Offset = cell.topLeft,
+        previous: List<MorphPlugin> = plugins,
     ): MotionTrackPlan {
         val pipeline = MotionPipeline()
         val diff = MorphDiffResult(
@@ -287,6 +316,7 @@ class PluginApiTest {
             snapshotLookup = { null },
             em = 20f,
             anchors = anchors,
+            previousPlugins = previous,
         )
         try {
             val plan = pipeline.resolve(phase, segment, cell.topLeft, cell, current, index, arriving, leaving)

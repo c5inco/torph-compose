@@ -43,6 +43,129 @@ class RetargetTest {
         state.measure(Constraints(), LayoutDirection.Ltr)
     }
 
+    private fun springRoll(from: String, to: String) {
+        start(listOf(odometer())) {
+            state.options = state.options.copy(ease = MorphEase.Spring())
+            change(from); change(to)
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeBy(160)
+    }
+
+    @Test fun recutKeepsDownwardWheelAndItsChannels() {
+        springRoll("9", "1")
+        rule.runOnIdle {
+            val wheel = state.live.single()
+            val progress = wheel.stripProgress
+            val value = progress.value
+            val velocity = progress.velocityAt(state.lastFrameNanos)
+            assertTrue(velocity > 0f)
+            val x = wheel.x.value
+            change("1", listOf(odometer(OdometerTrend.Up)))
+            assertSame(wheel, state.live.single())
+            assertEquals(MorphKinds.WHEEL_UP, wheel.morphSegment!!.kind)
+            assertEquals(x, wheel.x.value, 0f)
+            assertEquals(value, progress.value, 0f)
+            assertEquals(velocity, progress.velocityAt(state.lastFrameNanos), 0.001f)
+        }
+    }
+
+    @Test fun idleRecutKeepsLiveBox() = start(listOf(odometer(OdometerTrend.Down))) {
+        state.deferInitialPreparation = false
+        change("7")
+        val wheel = state.live.single()
+        change("7", listOf(odometer(OdometerTrend.Up)))
+        assertSame(wheel, state.live.single())
+        assertEquals(MorphKinds.WHEEL_UP, wheel.morphSegment!!.kind)
+        assertFalse(state.isAnimating)
+    }
+
+    @Test fun recutSuppliesPreviousToNewCutter() = start(listOf(odometer())) {
+        change("8"); change("3")
+        val old = state.live.single().morphSegment!!
+        var previous: List<MorphSegment>? = null
+        val cutter = morphPlugin("custom") {
+            claim { _, _ -> true }
+            segment { word, ctx -> previous = ctx.previous; listOf(MorphSegment(ctx.id(), word, kind = "new")) }
+        }
+        change("3", listOf(cutter))
+        assertEquals(listOf(old), previous)
+        assertEquals(old.id, state.live.single { !it.exiting }.morphSegment!!.id)
+    }
+
+    @Test fun simultaneousEditRecutsUnchangedWords() = start(listOf(fade())) {
+        change("keep one")
+        change("keep two", listOf(morphPlugin("letters", extends = fade()) { letters = true }))
+        assertEquals("keep two".map { it.toString() }, state.segments.map { it.text })
+        change("keep six", listOf(fade()))
+        assertEquals(listOf("keep", " ", "six"), state.segments.map { it.text })
+    }
+
+    @Test fun autoKeepsApproachingTarget() = start(listOf(odometer())) {
+        change("10"); change("19")
+        val wheel = state.live.single { it.segment.index == 1 }
+        wheel.stripProgress.snapTo(4.4f)
+        change("17")
+        assertEquals(1, wheel.stripRoll)
+        assertEquals("4567", wheel.strip!!.joinToString("") { it.layoutInput.text.text })
+        assertEquals(0.4f, wheel.stripProgress.value, 0.001f)
+    }
+
+    @Test fun autoStopsOnNextVisibleGlyph() = start(listOf(odometer())) {
+        change("1"); change("5")
+        val wheel = state.live.single()
+        wheel.stripProgress.snapTo(2.4f)
+        change("4")
+        assertEquals("34", wheel.strip!!.joinToString("") { it.layoutInput.text.text })
+    }
+
+    @Test fun springReversesAgainBeforeRowZero() {
+        springRoll("0", "9")
+        val wheel = rule.runOnIdle { state.live.single() }
+        val progress = wheel.stripProgress
+        rule.runOnIdle {
+            val velocity = progress.velocityAt(state.lastFrameNanos)
+            assertTrue(velocity > 0f)
+            change("2")
+            assertEquals(-velocity, progress.velocityAt(state.lastFrameNanos), 0.01f)
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle {
+            val signed = progress.value
+            val carried = progress.velocityAt(state.lastFrameNanos)
+            assertTrue("progress=$signed velocity=$carried", signed in -0.99f..-0.01f && carried < 0f)
+            val before = pixels()
+            change("8")
+            assertEquals("signed=$signed velocity=$carried", -signed, progress.value, 0.001f)
+            assertEquals(-carried, progress.velocityAt(state.lastFrameNanos), 0.01f)
+            assertEquals("67", wheel.strip!!.take(2).joinToString("") { it.layoutInput.text.text })
+            assertArrayEquals(before, pixels())
+        }
+    }
+
+    @Test fun changedGroupExtentPreservesFirstFrame() = start(listOf(classic())) {
+        change("abcdefgh"); change("ijklmnop")
+        state.live.filterNot { it.exiting }.forEach { it.alpha.snapTo(0.8f); it.scale.snapTo(0.65f) }
+        val before = pixels()
+        change("iQRSTUVW")
+        val after = pixels()
+        val delta = before.indices.sumOf { abs((before[it] ushr 24) - (after[it] ushr 24)) }
+        android.util.Log.i("SplitFrames", "changed extent delta=$delta")
+        assertTrue("delta=$delta", delta < before.sumOf { it ushr 24 } * 0.02)
+    }
+
+    @Test fun wordModeCapsClaimedFigures() = start(listOf(numbers())) {
+        state.options = state.options.copy(segmentation = Segmentation.WORD)
+        change("9".repeat(301))
+        assertEquals(1, state.segments.size)
+    }
+
+    @Test fun longParagraphKeepsWheelWhenAlreadyOverCap() = start(listOf(odometer())) {
+        val prefix = "word ".repeat(151)
+        change(prefix + "12"); change(prefix + "13")
+        assertNotNull(state.live.single { !it.exiting && it.segment.text == "3" }.strip)
+    }
+
     @Test fun reverseRollKeepsBothVisibleDigits() = start(listOf(odometer())) {
         change("1"); change("5")
         state.live.single().stripProgress.snapTo(2.4f)
@@ -137,15 +260,22 @@ class RetargetTest {
     }
 
     @Test fun listAndPathChangesKeepLiveMotion() = start(listOf(fade())) {
-        change("one day"); change("two days")
+        change("one d"); change("longer d")
+        val survivor = state.live.single { !it.exiting && it.segment.text == "d" }
+        survivor.x.offsetBy(19f)
+        val x = survivor.x.value
+        fun checkPosition() {
+            assertSame(survivor, state.live.single { !it.exiting && it.segment.text == "d" })
+            assertEquals(x, survivor.x.value, 0.01f)
+        }
         val letters = morphPlugin("letters", extends = fade()) { letters = true }
-        change("two days", listOf(letters))
-        assertTrue(state.isAnimating)
+        change("longer d", listOf(letters))
+        checkPosition()
         assertTrue(state.segments.all { it.text.length == 1 })
-        change("two days", null)
-        assertTrue(state.isAnimating)
-        change("two days", listOf(fade()))
-        assertTrue(state.isAnimating)
+        change("longer d", null)
+        checkPosition()
+        change("longer d", listOf(fade()))
+        checkPosition()
     }
 
     @Test fun ordinaryExitKeepsActiveGroupPivot() = start(listOf(classic())) {

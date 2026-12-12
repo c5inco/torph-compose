@@ -234,11 +234,12 @@ private fun DrawScope.drawSegmentContent(ls: LiveSegment, x: Float, y: Float, al
 private fun DrawScope.drawStrip(ls: LiveSegment, strip: List<TextLayoutResult>, progress: Float, x: Float, y: Float, alpha: Float) {
     val h = ls.cell.height
     val centerX = x + ls.width / 2f
-    val first = (progress - 1f).toInt().coerceAtLeast(0)
-    val last = (progress + 2f).toInt().coerceAtMost(strip.size - 1)
+    val wheel = strip as? WheelStrip
+    val first = if (wheel != null) kotlin.math.floor(progress).toInt() else (progress - 1f).toInt().coerceAtLeast(0)
+    val last = if (wheel != null) first + 1 else (progress + 2f).toInt().coerceAtMost(strip.size - 1)
     var k = first
     while (k <= last) {
-        val layout = strip[k]
+        val layout = wheel?.row(k) ?: strip[k]
         val slice = ls.paragraphSlice
         val dy = y + (slice?.baseline?.minus(layout.firstBaseline) ?: 0f) + ls.stripRoll * (k - progress) * h
         val dx = if (slice == null) centerX - layout.size.width / 2f

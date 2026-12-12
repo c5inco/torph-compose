@@ -38,7 +38,6 @@ import des.c5inco.torph.core.SegmentKind
 import des.c5inco.torph.core.SegmentOptions
 import des.c5inco.torph.core.Segmentation
 import des.c5inco.torph.core.Segmenter
-import des.c5inco.torph.core.WholeContext
 import des.c5inco.torph.core.diffMorph
 import des.c5inco.torph.core.diffSegments
 import des.c5inco.torph.core.segmentMorph
@@ -50,6 +49,8 @@ import java.text.Bidi
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.time.Duration
 
 /** Segment layouts kept across text changes: a few screens of distinct words. */
@@ -457,7 +458,7 @@ public class TextMorphState internal constructor(
             val result = try {
                 morphTrace("Morph:diff") {
                     val old = if (textChanged) previousMorphSegments else emptyList()
-                    runMorphDiff(old, key.text, opts, plugins, recut = prev?.plugins != plugins && key.text == lastLaidOutText)
+                    runMorphDiff(old, key.text, opts, plugins, recut = prev?.plugins != plugins)
                 }
             } catch (failure: Throwable) {
                 // A failed cutter has not committed any new segments. Retry even on an identical measure.
@@ -495,6 +496,19 @@ public class TextMorphState internal constructor(
             }
             segments = newSegments
             bridgeByMorphId = map
+            if (prev != null && prev.plugins != plugins && prev.text == key.text && result.isEmpty &&
+                !isAnimating && !opts.snap && prev.style == key.style && prev.maxWidth == key.maxWidth &&
+                prev.direction == key.direction && prev.locale == key.locale) {
+                // A kind-only change needs neither a new layout nor a new animation generation.
+                val updated = result.segments.associateBy { it.id }
+                for (ls in preparedLive) {
+                    val id = checkNotNull(ls.morphSegment).id
+                    ls.segment = map.getValue(id)
+                    ls.morphSegment = updated.getValue(id)
+                }
+                deferredLayout = deferred
+                return
+            }
         }
 
         val layoutText = if (onPluginPath) lastLaidOutText else key.text
@@ -554,7 +568,7 @@ public class TextMorphState internal constructor(
         }
 
         startPluginMorph(
-            morphDiff, previousMorphSegments, bridgeByMorphId!!, plugins,
+            morphDiff, previousMorphSegments, bridgeByMorphId!!, plugins, prev.plugins,
             full, newSize, opts, fullHandoff, fromText = prev.text, toText = key.text,
         )
         if (diag) {
@@ -579,32 +593,12 @@ public class TextMorphState internal constructor(
         plugins: List<MorphPlugin>,
         recut: Boolean,
     ): MorphDiffResult {
-        fun cut(cutters: List<MorphCutter>): MorphDiffResult {
-            // Core reuses the entire old side for identical text. Let real whole hooks go first,
-            // then force a fresh cut and retain live ids only for unchanged boxes.
-            val effective = if (!recut || old.isEmpty()) cutters else cutters + object : MorphCutter {
-                override val name = "recut"
-                override fun whole(value: String, context: WholeContext): List<MorphSegment> {
-                    val withoutWhole = cutters.map { cutter ->
-                        object : MorphCutter by cutter {
-                            override fun whole(value: String, context: WholeContext): List<MorphSegment>? = null
-                        }
-                    }
-                    val fresh = diffMorph(emptyList(), value, opts.locale, segmenter, withoutWhole, opts.cursorIndex)
-                    val previous = old.associateBy { it.index }
-                    return fresh.segments.map { part ->
-                        val before = previous[part.index]
-                        if (before != null && before.text == part.text && before.kind == part.kind) before
-                        else part.copy(id = context.id())
-                    }
-                }
-            }
-            return diffMorph(old, newText, opts.locale, segmenter, effective, opts.cursorIndex)
-        }
+        fun cut(cutters: List<MorphCutter>): MorphDiffResult =
+            diffMorph(old, newText, opts.locale, segmenter, cutters, opts.cursorIndex, recut)
         val segMode = opts.segmentation
         val maxSegs = opts.maxSegments
         if (segMode == Segmentation.WORD) {
-            return cut(wordCapCutters(plugins, newText, opts))
+            return capWords(old, cut(wordCapCutters(plugins, newText, opts)), opts)
         }
         val baseCutters: List<MorphCutter> = if (segMode == Segmentation.GRAPHEME && plugins.none { it.letters }) {
             plugins + LettersFallbackCutter
@@ -625,8 +619,19 @@ public class TextMorphState internal constructor(
 
     private fun capWords(old: List<MorphSegment>, result: MorphDiffResult, opts: MorphOptions): MorphDiffResult {
         if (opts.maxSegments <= 0 || result.segments.size <= opts.maxSegments) return result
+        // If even one box per word plus separators exceeds the budget, dropping claims
+        // cannot bring the paragraph under the cap. Keep its figures working.
+        var minimum = 0
+        var inWord = false
+        for (part in result.segments) {
+            val separator = part.isNewline || part.text == " " || part.text == "\u00a0"
+            if (separator || !inWord) minimum++
+            if (minimum > opts.maxSegments) return result
+            inWord = !separator
+        }
         // Cut the rendered text, never re-run a transforming whole() hook.
-        return diffMorph(old, result.text, opts.locale, segmenter, listOf(WholeWordFallbackCutter), opts.cursorIndex)
+        val fallback = diffMorph(old, result.text, opts.locale, segmenter, listOf(WholeWordFallbackCutter), opts.cursorIndex, recut = true)
+        return if (fallback.segments.size < result.segments.size) fallback else result
     }
 
     private fun wordCapCutters(plugins: List<MorphPlugin>, value: String, opts: MorphOptions): List<MorphCutter> {
@@ -851,6 +856,7 @@ public class TextMorphState internal constructor(
         previousMorphSegments: List<MorphSegment>,
         bridgeByMorphId: Map<String, Segment>,
         plugins: List<MorphPlugin>,
+        previousPlugins: List<MorphPlugin>?,
         full: TextLayoutResult,
         newSize: Size,
         opts: MorphOptions,
@@ -883,6 +889,7 @@ public class TextMorphState internal constructor(
                 em = morphEm,
                 density = density,
                 anchors = anchorDeltas,
+                previousPlugins = previousPlugins,
             )
             motionPipeline.slotLayout = full
             if (diff.splits.isNotEmpty()) {
@@ -1538,7 +1545,7 @@ public class TextMorphState internal constructor(
             ls.y.rebase(oldBaseline - replacement.baseline, now)
             ls.layout = full
             ls.paragraphSlice = replacement
-            if (refreshStrip) ls.strip = ls.strip?.map {
+            if (refreshStrip) ls.strip = ls.strip?.refreshLayouts {
                 cachedSegmentLayout(it.layoutInput.text.text, if (useBidiSelectionBounds) LayoutDirection.Ltr else direction)
             }
         } else if (slice != null || ls.layout.multiParagraph.intrinsics.hasStaleResolvedFonts ||
@@ -1557,9 +1564,12 @@ public class TextMorphState internal constructor(
                 ls.y.rebase(ls.layout.firstBaseline - replacement.firstBaseline, now)
             }
             ls.layout = replacement
-            ls.strip = ls.strip?.map { cachedSegmentLayout(it.layoutInput.text.text, direction) }
+            ls.strip = ls.strip?.refreshLayouts { cachedSegmentLayout(it.layoutInput.text.text, direction) }
         }
     }
+
+    private fun List<TextLayoutResult>.refreshLayouts(layout: (TextLayoutResult) -> TextLayoutResult) =
+        if (this is WheelStrip) refresh(layout) else map(layout)
 
     /** Slides a position channel to [t], unless it is still waiting out a delay toward the same place. */
     private fun settleSlide(ch: Channel, t: Float, spec: FloatAnimationSpec, now: Long) {
@@ -1587,6 +1597,7 @@ public class TextMorphState internal constructor(
         now: Long,
     ) {
         val transformed = ls.hasVisibleTransform()
+        if (transformed && plan.originSet) ls.compensatePivot(plan, now)
         val slideSpec = if (plan.hasSlide) {
             resolveChannelSpec(plan.slideEase, plan.slideDuration, moveSpec, opts, morphDuration, 0.5f)
         } else moveSpec
@@ -1695,8 +1706,22 @@ public class TextMorphState internal constructor(
     }
 
     private fun LiveSegment.hasVisibleTransform(): Boolean {
+        if (scale.value != 1f) return true
         val m = motion ?: return false
-        return scale.value != 1f || m.scaleX.value != 1f || m.scaleY.value != 1f || m.rotation.value != 0f
+        return m.scaleX.value != 1f || m.scaleY.value != 1f || m.rotation.value != 0f
+    }
+
+    private fun LiveSegment.compensatePivot(plan: MotionTrackPlan, now: Long) {
+        val m = motion
+        val dx = width * (plan.origin.pivotFractionX - (m?.originX ?: 0.5f))
+        val dy = height * (plan.origin.pivotFractionY - (m?.originY ?: 0.5f))
+        if (dx == 0f && dy == 0f) return
+        // drawLiveSegments rotates first, then scales. Offset the translation from changing pivots.
+        val radians = Math.toRadians((m?.rotation?.value ?: 0f).toDouble())
+        val c = cos(radians).toFloat()
+        val s = sin(radians).toFloat()
+        x.rebase((dx * c - dy * s) * scale.value * (m?.scaleX?.value ?: 1f) - dx, now)
+        y.rebase((dx * s + dy * c) * scale.value * (m?.scaleY?.value ?: 1f) - dy, now)
     }
 
     /** Applies a plan's origin and sizes its caret, creating the segment's extra channels only when needed. */
@@ -1825,6 +1850,11 @@ public class TextMorphState internal constructor(
         if (plan.clip) ls.clip = ls.cell
         val transformed = ls.hasVisibleTransform()
         val rest = Offset(ls.x.target, ls.y.target)
+        if (transformed && plan.originSet) {
+            ls.compensatePivot(plan, now)
+            if (!plan.props[Prop.OFFSET_X].has) ls.x.animateTo(rest.x, moveSpec, now)
+            if (!plan.props[Prop.OFFSET_Y].has) ls.y.animateTo(rest.y, moveSpec, now)
+        }
         forEachProp(plan.mask) { p ->
             val t = plan.props[p]
             if (!t.has) return@forEachProp
@@ -1854,12 +1884,14 @@ public class TextMorphState internal constructor(
         opts: MorphOptions,
         now: Long,
     ) {
-        val layouts = materializeStrip(stripTrack.glyphs)
+        val glyphs = stripTrack.glyphs
         ls.stripRoll = stripTrack.direction
-        ls.strip = layouts
+        ls.strip = if (ls.morphSegment?.kind == MorphKinds.WHEEL_UP || ls.morphSegment?.kind == MorphKinds.WHEEL_DOWN) {
+            WheelStrip(glyphs.first().toInt(), glyphs.size, materializeStrip(DIGITS), stripTrack.direction)
+        } else materializeStrip(glyphs)
         ls.stripProgress.snapTo(stripTrack.fromProgress, stripTrack.initialVelocity)
         val spec = resolveChannelSpec(plan.stripEase, plan.stripDuration, fadeSpec, opts, morphDuration, 0.001f)
-        ls.stripProgress.animateTo((layouts.size - 1).toFloat(), spec, now, plan.stripDelay.inWholeNanoseconds)
+        ls.stripProgress.animateTo(glyphs.lastIndex.toFloat(), spec, now, plan.stripDelay.inWholeNanoseconds)
     }
 
     private fun slotMask(layout: TextLayoutResult, ink: SlotInk): SlotMask =
@@ -2241,6 +2273,8 @@ public class TextMorphState internal constructor(
 
     // endregion
 }
+
+private val DIGITS = (0..9).map { it.toString() }
 
 private object LettersFallbackCutter : MorphCutter {
     override val name: String = "torph-letters-fallback"

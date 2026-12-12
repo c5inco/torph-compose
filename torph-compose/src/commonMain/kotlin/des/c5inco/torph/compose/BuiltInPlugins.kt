@@ -188,6 +188,7 @@ private fun figureNumericValue(text: String, symbols: NumberSymbols): Double {
     val before = match.groupValues[1]
     val core = match.groupValues[2]
     val cleaned = buildString(core.length) {
+        if (before.endsWith(symbols.decimalSeparator)) append("0.")
         for (c in core) when (c) {
             in '0'..'9' -> append(c)
             symbols.decimalSeparator -> append('.')
@@ -358,9 +359,14 @@ internal data class OdometerPlugin(val trend: Int) : MorphPlugin {
             slide()
             val prev = was
             if (prev != null && prev != segment.text && isAsciiDigit(prev) && isAsciiDigit(segment.text)) {
-                val dir = wheelDirectionFromKind(kind) ?: if (trend < 0) -1 else 1
+                var dir = wheelDirectionFromKind(kind) ?: if (trend < 0) -1 else 1
                 val active = activeStrip()
                 if (active != null) {
+                    // Auto compares targets, but the visible wheel can still be approaching this digit.
+                    if (trend == 0 && active.direction != dir) {
+                        val ahead = ((segment.text.toInt() - active.currentGlyph.toInt()) * active.direction + 10) % 10
+                        if (ahead in 1..active.remainingRows) dir = active.direction
+                    }
                     // Reversing swaps the two visible rows, including across the 9/0 seam.
                     val reverse = active.direction != dir
                     val swap = reverse && active.fraction > 0f

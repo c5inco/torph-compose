@@ -70,6 +70,7 @@ internal data class StripSnapshot(
     val fraction: Float,
     val velocity: Float,
     val direction: Int,
+    val remainingRows: Int = 0,
 )
 
 /** Read-only frozen pre-morph screen state of a live segment from the previous morph. */
@@ -825,6 +826,7 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
     private var decorateTables: Array<Map<String, MotionHooks>> = emptyArray()
     private var runTables: Array<RunHooks?> = emptyArray()
     private var kindOwnerIndices: Map<String, Int> = emptyMap()
+    private var retiredCandidates: Set<String> = emptySet()
     private var classifiers: List<(MorphSegment) -> String?> = emptyList()
     private val classified = HashMap<String, String>()
     var slotLayout: TextLayoutResult? = null
@@ -847,7 +849,19 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
         em: Float = 0f,
         density: Density? = null,
         anchors: AnchorDeltas? = null,
+        previousPlugins: List<MorphPlugin>? = plugins,
     ) {
+        retiredCandidates = when {
+            previousPlugins == plugins -> emptySet()
+            previousPlugins == null -> setOf(MorphKinds.DIGIT, MorphKinds.SYMBOL)
+            else -> buildSet {
+                val owned = mutableSetOf<String>()
+                for (plugin in previousPlugins.asReversed()) {
+                    for ((kind, hooks) in plugin.animate) if (hooks.hasMotion()) add(kind)
+                    for ((kind, hooks) in plugin.kinds) if (owned.add(kind) && hooks.hasMotion()) add(kind)
+                }
+            }
+        }
         if (activePluginsRef !== plugins) {
             rebuildResolvedPlugins(plugins)
         }
@@ -865,6 +879,8 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
             pluginStates[i] = resolvedPlugins[i].prepare(prepareContext)
         }
     }
+
+    private fun MotionHooks.hasMotion() = enter != null || persist != null || exit != null
 
     /** Whether a plugin list and its hook tables are held from an earlier plugin morph. */
     val holdsPlugins: Boolean get() = activePluginsRef != null
@@ -888,6 +904,7 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
     }
 
     fun endMorph() {
+        retiredCandidates = emptySet()
         classified.clear()
         slotLayout = null
         context.clear()
@@ -978,8 +995,9 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
         plan.reset()
         // A previous cutter's kind can outlive its owner when the plugin list changes.
         val kind = context.kind
-        val orphan = phase != MorphPhase.ENTER && kind != MorphKinds.TEXT && kind !in kindOwnerIndices &&
-            animateTables.none { kind in it } && decorateTables.none { kind in it }
+        val orphan = phase != MorphPhase.ENTER && kind != MorphKinds.TEXT && kind in retiredCandidates &&
+            kindOwnerIndices[kind]?.let { kindTables[it][kind]?.forPhase(phase) } == null &&
+            animateTables.none { it[kind]?.forPhase(phase) != null }
         if (orphan) context.kind = MorphKinds.TEXT
         runPrimary()
         if (orphan && phase == MorphPhase.EXIT && !plan.handled && !plan.discarded) {

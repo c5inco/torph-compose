@@ -5,6 +5,22 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.text.TextLayoutResult
 import des.c5inco.torph.core.MorphSegment
 import des.c5inco.torph.core.Segment
+import kotlin.math.floor
+
+/** A spring can carry a wheel beyond either end of its scheduled rows. */
+internal class WheelStrip(
+    private val firstDigit: Int,
+    override val size: Int,
+    private val digits: List<TextLayoutResult>,
+    private val direction: Int,
+) : AbstractList<TextLayoutResult>() {
+    override fun get(index: Int): TextLayoutResult {
+        if (index !in indices) throw IndexOutOfBoundsException(index.toString())
+        return row(index)
+    }
+    fun row(index: Int) = digits[Math.floorMod(firstDigit + index * direction, 10)]
+    fun refresh(layout: (TextLayoutResult) -> TextLayoutResult) = WheelStrip(firstDigit, size, digits.map(layout), direction)
+}
 
 /**
  * One drawn segment. All animation state is plain fields ([Channel]s) advanced by the state's frame
@@ -52,22 +68,20 @@ internal class LiveSegment(
     private var frozenY: Float = 0f
     private var frozenAlpha: Float = 1f
     private var frozenScale: Float = 1f
-    private var frozenStripGlyph: String? = null
-    private var frozenStripFraction: Float = 0f
-    private var frozenStripVelocity: Float = 0f
-    private var frozenStripDirection: Int = 0
+    private var frozenStrip: StripSnapshot? = null
 
     /** Snapshot of the currently active glyph strip on this segment, or null if none is running. */
     fun activeStripSnapshot(now: Long): StripSnapshot? {
         val activeStrip = strip
         if (activeStrip == null || activeStrip.isEmpty()) return null
-        val pos = stripProgress.value.coerceIn(0f, (activeStrip.size - 1).toFloat())
-        val cur = pos.toInt()
+        val pos = if (activeStrip is WheelStrip) stripProgress.value else stripProgress.value.coerceIn(0f, activeStrip.lastIndex.toFloat())
+        val cur = floor(pos).toInt()
         return StripSnapshot(
-            currentGlyph = activeStrip[cur].layoutInput.text.text,
+            currentGlyph = (if (activeStrip is WheelStrip) activeStrip.row(cur) else activeStrip[cur]).layoutInput.text.text,
             fraction = pos - cur,
             velocity = stripProgress.velocityAt(now),
             direction = stripRoll,
+            remainingRows = activeStrip.lastIndex - cur,
         )
     }
 
@@ -78,40 +92,24 @@ internal class LiveSegment(
         frozenY = y.value
         frozenAlpha = alpha.value
         frozenScale = scale.value
-        val activeStrip = strip
-        if (activeStrip != null && activeStrip.isNotEmpty()) {
-            val pos = stripProgress.value.coerceIn(0f, (activeStrip.size - 1).toFloat())
-            val cur = pos.toInt()
-            frozenStripGlyph = activeStrip[cur].layoutInput.text.text
-            frozenStripFraction = pos - cur
-            frozenStripVelocity = stripProgress.velocityAt(now)
-            frozenStripDirection = stripRoll
-        } else {
-            frozenStripGlyph = null
-            frozenStripFraction = 0f
-            frozenStripVelocity = 0f
-            frozenStripDirection = 0
-        }
+        frozenStrip = activeStripSnapshot(now)
     }
 
     fun clearFrozenSnapshot() {
         hasFrozenSnapshot = false
         frozenSegment = null
-        frozenStripGlyph = null
+        frozenStrip = null
     }
 
     fun toSegmentSnapshot(): SegmentSnapshot? {
         val seg = frozenSegment ?: return null
-        val glyph = frozenStripGlyph
         return SegmentSnapshot(
             segment = seg,
             x = frozenX,
             y = frozenY,
             alpha = frozenAlpha,
             scale = frozenScale,
-            activeStrip = if (glyph != null) {
-                StripSnapshot(glyph, frozenStripFraction, frozenStripVelocity, frozenStripDirection)
-            } else null,
+            activeStrip = frozenStrip,
         )
     }
 
