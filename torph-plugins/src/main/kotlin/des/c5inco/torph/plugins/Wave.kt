@@ -27,6 +27,11 @@ private fun buildWave(height: TextUnit, step: Float): MorphPlugin = morphPlugin(
     // Underdamped, so each letter lands with a little bounce.
     ease = MorphEase.Spring(stiffness = 320f, damping = 14f)
     letters = true
+    runs {
+        claim { _, _ -> true }
+        enter(null)
+        exit(null)
+    }
     text {
         enter {
             val d = delta

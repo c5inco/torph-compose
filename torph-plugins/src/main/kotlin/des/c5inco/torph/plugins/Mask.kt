@@ -58,6 +58,11 @@ private data class MaskOptions(
 
     fun build() = morphPlugin("mask", extends = classic(), key = this) {
         letters = split
+        runs {
+            claim { _, _ -> true }
+            enter(null)
+            exit(null)
+        }
         prepare { change ->
             val selected = pick?.invoke(change) ?: side
             val edge = when {

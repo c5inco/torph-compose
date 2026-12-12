@@ -2,10 +2,13 @@ package des.c5inco.torph.compose
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import des.c5inco.torph.core.DiffResult
-import des.c5inco.torph.core.Segment
-import des.c5inco.torph.core.SegmentKind
+import des.c5inco.torph.core.MorphDiffResult
+import des.c5inco.torph.core.MorphSegment
+import des.c5inco.torph.core.PersistedSegment
+import des.c5inco.torph.plugins.OdometerTrend
 import des.c5inco.torph.plugins.classic
+import des.c5inco.torph.plugins.groups
+import des.c5inco.torph.plugins.numbers
 import des.c5inco.torph.plugins.odometer
 import des.c5inco.torph.plugins.fade
 import org.junit.Test
@@ -133,7 +136,7 @@ class MotionPipelineTest {
             text { enter { from(alpha = 0.25f) } }
         }
         val pipeline = MotionPipeline()
-        val seg = Segment(1L, "hi", 0, SegmentKind.TEXT)
+        val seg = MorphSegment("1", "hi", 0)
 
         // Empty hook without pass() wins and blocks fallback.
         val emptyPlan = resolveSingle(pipeline, listOf(emptyHandler, fallback), MorphPhase.ENTER, seg)
@@ -165,7 +168,7 @@ class MotionPipelineTest {
             }
         }
         val pipeline = MotionPipeline()
-        val digit = Segment(1L, "5", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
+        val digit = MorphSegment("1", "5", 0, MorphKinds.DIGIT)
 
         val enterPlan = resolveSingle(pipeline, listOf(plugin), MorphPhase.ENTER, digit)
         assertTrue(enterPlan.hasAlpha)
@@ -180,7 +183,7 @@ class MotionPipelineTest {
     @Test
     fun bareEngineReceivesUnhandledPlanWhenNoPluginMatches() {
         val pipeline = MotionPipeline()
-        val seg = Segment(1L, "a", 0, SegmentKind.TEXT)
+        val seg = MorphSegment("1", "a", 0)
         for (phase in MorphPhase.entries) {
             val plan = resolveSingle(pipeline, emptyList(), phase, seg)
             assertFalse(plan.handled)
@@ -203,7 +206,7 @@ class MotionPipelineTest {
             }
         }
         val pipeline = MotionPipeline()
-        val seg = Segment(1L, "word", 0, SegmentKind.TEXT)
+        val seg = MorphSegment("1", "word", 0)
         val plan = resolveSingle(pipeline, listOf(base, dec), MorphPhase.ENTER, seg)
 
         assertTrue(plan.handled)
@@ -245,7 +248,7 @@ class MotionPipelineTest {
             }
         }
         val pipeline = MotionPipeline()
-        val seg = Segment(1L, "word", 0, SegmentKind.TEXT)
+        val seg = MorphSegment("1", "word", 0)
 
         val enterPlan = resolveSingle(pipeline, listOf(base, dec), MorphPhase.ENTER, seg)
         // offsetY was animated by both: values add (30f), winning hook's timing survives.
@@ -275,7 +278,7 @@ class MotionPipelineTest {
             decorate(MorphKinds.ANY) { exit { to(scale = 0.5f) } }
         }
         val pipeline = MotionPipeline()
-        val seg = Segment(1L, "bye", 0, SegmentKind.TEXT)
+        val seg = MorphSegment("1", "bye", 0)
         val plan = resolveSingle(pipeline, listOf(discarder, FadePlugin, decorator), MorphPhase.EXIT, seg)
 
         assertTrue(plan.handled)
@@ -317,7 +320,7 @@ class MotionPipelineTest {
             }
         }
         val pipeline = MotionPipeline()
-        val seg = Segment(1L, "x", 0, SegmentKind.TEXT)
+        val seg = MorphSegment("1", "x", 0)
 
         val enterPlan = resolveSingle(pipeline, listOf(plugin), MorphPhase.ENTER, seg)
         assertFalse(enterPlan.discarded)
@@ -350,7 +353,7 @@ class MotionPipelineTest {
             }
         }
         val pipeline = MotionPipeline()
-        val seg = Segment(1L, "hi", 0, SegmentKind.TEXT)
+        val seg = MorphSegment("1", "hi", 0)
 
         val enterPlan = resolveSingle(pipeline, listOf(extended), MorphPhase.ENTER, seg)
         assertTrue(enterPlan.hasAlpha)
@@ -369,167 +372,130 @@ class MotionPipelineTest {
     // region Built-in plugins parity
 
     @Test
-    fun builtInDefaultPluginsMatchLegacyBehaviorForTextSymbolsAndDigits() {
-        val plugins = defaultPlugins(numbers = true, scale = true)
+    fun builtInClassicPluginsHandleTextSymbolsAndDigits() {
+        val plugins = listOf(classic())
         val pipeline = MotionPipeline()
 
-        // Plain text: fade + 0.5x scale.
-        val textSeg = Segment(1L, "hello", 0, SegmentKind.TEXT)
+        // Plain text: fade without scale.
+        val textSeg = MorphSegment("1", "hello", 0)
         val textEnter = resolveSingle(pipeline, plugins, MorphPhase.ENTER, textSeg)
         assertEquals(0f, textEnter.alpha)
-        assertEquals(0.5f, textEnter.scale)
+        assertFalse(textEnter.hasScale)
         assertFalse(textEnter.clip)
         assertNull(textEnter.strip)
 
-        // Number symbol: fade + 0.5x scale.
-        val symSeg = Segment(2L, "$", 0, SegmentKind.NUMBER_SYMBOL, place = 0, group = 0)
-        val symExit = resolveSingle(pipeline, plugins, MorphPhase.EXIT, symSeg)
-        assertEquals(0f, symExit.alpha)
-        assertEquals(0.5f, symExit.scale)
-        assertFalse(symExit.clip)
+        // Number symbol: slotted slide from below with fade.
+        val symSeg = MorphSegment("2", "$", 0, MorphKinds.SYMBOL)
+        val symEnter = resolveSingle(pipeline, plugins, MorphPhase.ENTER, symSeg)
+        assertTrue(symEnter.slot)
+        assertEquals(0f, symEnter.alpha)
+        assertEquals(sampleCell.height, symEnter.props[Prop.MOVER_Y].value)
 
-        // Non-rolling digit (roll == 0, unpaired number): NumbersPlugin passes to Fade + Legacy Scale.
-        val staticDigit = Segment(3L, "7", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 0)
-        val staticEnter = resolveSingle(pipeline, plugins, MorphPhase.ENTER, staticDigit)
-        assertTrue(staticEnter.hasAlpha)
-        assertEquals(0f, staticEnter.alpha)
-        assertTrue(staticEnter.hasScale)
-        assertEquals(0.5f, staticEnter.scale)
-        assertFalse(staticEnter.clip)
-        assertNull(staticEnter.strip)
-
-        // Turning numbers=false scales even a previously rolled digit (roll != 0) on exit.
-        val noNumbersPlugins = defaultPlugins(numbers = false, scale = true)
-        val rolledDigit = Segment(4L, "4", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
-        val rolledExit = resolveSingle(pipeline, noNumbersPlugins, MorphPhase.EXIT, rolledDigit)
-        assertTrue(rolledExit.hasAlpha)
-        assertEquals(0f, rolledExit.alpha)
-        assertTrue(rolledExit.hasScale)
-        assertEquals(0.5f, rolledExit.scale)
+        // Digit: slotted slide from above with fade.
+        val digitSeg = MorphSegment("3", "7", 0, MorphKinds.DIGIT)
+        val digitEnter = resolveSingle(pipeline, plugins, MorphPhase.ENTER, digitSeg)
+        assertTrue(digitEnter.slot)
+        assertEquals(0f, digitEnter.alpha)
+        assertEquals(-sampleCell.height, digitEnter.props[Prop.MOVER_Y].value)
     }
 
     @Test
-    fun numbersPluginPairsDigitsIntoOdometerStripAndRecordsClaimedExitId() {
-        val oldDigit = Segment(10L, "1", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
-        val newDigit = Segment(11L, "4", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
-        val diff = DiffResult(
-            persist = emptyList(),
-            enter = listOf(newDigit),
-            exit = listOf(oldDigit),
+    fun odometerRollsPersistingDigitThroughIntermediateGlyphs() {
+        val oldDigit = MorphSegment("d0", "1", 0, MorphKinds.WHEEL_UP)
+        val newDigit = MorphSegment("d0", "4", 0, MorphKinds.WHEEL_UP)
+        val diff = MorphDiffResult(
+            persist = listOf(PersistedSegment(oldDigit, newDigit)),
+            enter = emptyList(),
+            exit = emptyList(),
             segments = listOf(newDigit),
-            nextId = 12L,
+            splits = emptyMap(),
+            replaces = emptyMap(),
+            replacedBy = emptyMap(),
         )
         val pipeline = MotionPipeline()
-        val plugins = defaultPlugins(numbers = true, scale = true)
         pipeline.beginMorph(
-            plugins,
+            listOf(odometer()),
             MorphPrepareContext("1", "4", diff, defaultDuration, linearEase),
-            snapshotLookup = { id ->
-                if (id == oldDigit.id) SegmentSnapshot(oldDigit, 10f, 20f, 1f, 1f, null) else null
-            },
+            snapshotLookup = { null },
         )
 
-        val enterPlan = pipeline.resolve(MorphPhase.ENTER, newDigit, Offset(10f, 20f), sampleCell, Offset(10f, 20f), 0, 1, 1)
-        assertTrue(enterPlan.handled)
-        assertFalse(enterPlan.hasAlpha)
-        assertFalse(enterPlan.hasScale)
-        val strip = assertNotNull(enterPlan.strip)
+        val persistPlan = pipeline.resolve(
+            MorphPhase.PERSIST, newDigit, Offset(10f, 20f), sampleCell, Offset(10f, 20f), 0, 0, 0,
+            was = oldDigit.text,
+        )
+        assertTrue(persistPlan.handled)
+        assertTrue(persistPlan.slot)
+        val strip = assertNotNull(persistPlan.strip)
         assertEquals(listOf("1", "2", "3", "4"), strip.glyphs)
         assertEquals(1, strip.direction)
         assertEquals(0f, strip.fromProgress)
-        assertEquals(oldDigit.id, strip.claimedExitId)
-        assertTrue(strip.fromX.isNaN())
-        assertTrue(strip.fromY.isNaN())
         pipeline.endMorph()
     }
 
     @Test
-    fun numbersPluginContinuesMidRollStripWithExactOriginAndResetsOnReversal() {
-        val oldDigit = Segment(10L, "8", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
-        val newDigit = Segment(11L, "2", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
-        val diff = DiffResult(emptyList(), listOf(newDigit), listOf(oldDigit), listOf(newDigit), 12L)
+    fun odometerContinuesMidRollStripAndResetsOnReversal() {
+        val oldDigit = MorphSegment("d0", "8", 0, MorphKinds.WHEEL_UP)
+        val newDigit = MorphSegment("d0", "2", 0, MorphKinds.WHEEL_UP)
+        val diff = MorphDiffResult(listOf(PersistedSegment(oldDigit, newDigit)), emptyList(), emptyList(), listOf(newDigit), emptyMap(), emptyMap(), emptyMap())
         val pipeline = MotionPipeline()
-        val plugins = defaultPlugins(numbers = true, scale = true)
 
-        // Same-direction interruption while displaying between '9' and '0' at fractional origin 0.1f.
+        // Same-direction interruption while displaying between '9' and '0'.
         pipeline.beginMorph(
-            plugins,
+            listOf(odometer(OdometerTrend.Up)),
             MorphPrepareContext("8", "2", diff, defaultDuration, linearEase),
-            snapshotLookup = {
-                SegmentSnapshot(
-                    segment = oldDigit,
-                    x = 0.1f,
-                    y = 15.3f,
-                    alpha = 1f,
-                    scale = 1f,
-                    activeStrip = StripSnapshot(currentGlyph = "9", fraction = 0.35f, velocity = 4.2f, direction = 1),
-                )
-            },
         )
-        val sameDir = pipeline.resolve(MorphPhase.ENTER, newDigit, Offset(1000f, 20f), sampleCell, Offset(1000f, 20f), 0, 1, 1)
+        val sameDir = pipeline.resolve(
+            MorphPhase.PERSIST, newDigit, Offset(1000f, 20f), sampleCell, Offset(1000f, 20f), 0, 0, 0,
+            was = oldDigit.text,
+            activeStrip = StripSnapshot(currentGlyph = "9", fraction = 0.35f, velocity = 4.2f, direction = 1),
+        )
         val strip = assertNotNull(sameDir.strip)
         assertEquals(listOf("9", "0", "1", "2"), strip.glyphs)
         assertEquals(0.35f, strip.fromProgress)
         assertEquals(4.2f, strip.initialVelocity)
-        assertEquals(0.1f, strip.fromX)
-        assertEquals(15.3f, strip.fromY)
-        assertEquals(oldDigit.id, strip.claimedExitId)
         pipeline.endMorph()
 
         // Opposite-direction interruption: starts fresh strip from oldDigit.text ("8") downward to "2".
-        val downOld = oldDigit.copy(roll = -1)
-        val downNew = newDigit.copy(roll = -1)
-        val downDiff = DiffResult(emptyList(), listOf(downNew), listOf(downOld), listOf(downNew), 12L)
+        val downOld = oldDigit.copy(kind = MorphKinds.WHEEL_DOWN)
+        val downNew = newDigit.copy(kind = MorphKinds.WHEEL_DOWN)
+        val downDiff = MorphDiffResult(listOf(PersistedSegment(downOld, downNew)), emptyList(), emptyList(), listOf(downNew), emptyMap(), emptyMap(), emptyMap())
         pipeline.beginMorph(
-            plugins,
+            listOf(odometer(OdometerTrend.Down)),
             MorphPrepareContext("8", "2", downDiff, defaultDuration, linearEase),
-            snapshotLookup = {
-                SegmentSnapshot(
-                    segment = downOld,
-                    x = 0.1f,
-                    y = 15.3f,
-                    alpha = 1f,
-                    scale = 1f,
-                    activeStrip = StripSnapshot(currentGlyph = "9", fraction = 0.35f, velocity = 4.2f, direction = 1),
-                )
-            },
         )
-        val reversed = pipeline.resolve(MorphPhase.ENTER, downNew, Offset(1000f, 20f), sampleCell, Offset(1000f, 20f), 0, 1, 1)
+        val reversed = pipeline.resolve(
+            MorphPhase.PERSIST, downNew, Offset(1000f, 20f), sampleCell, Offset(1000f, 20f), 0, 0, 0,
+            was = downOld.text,
+            activeStrip = StripSnapshot(currentGlyph = "9", fraction = 0.35f, velocity = 4.2f, direction = 1),
+        )
         val revStrip = assertNotNull(reversed.strip)
         assertEquals(listOf("8", "7", "6", "5", "4", "3", "2"), revStrip.glyphs)
         assertEquals(-1, revStrip.direction)
         assertEquals(0f, revStrip.fromProgress)
-        assertTrue(revStrip.fromX.isNaN())
         pipeline.endMorph()
     }
 
     @Test
-    fun numbersPluginSlidesAndClipsUnpairedRollingDigitsWithoutScale() {
-        val enterTens = Segment(20L, "1", 0, SegmentKind.DIGIT, place = 1, group = 0, roll = 1)
-        val exitTens = Segment(21L, "1", 0, SegmentKind.DIGIT, place = 1, group = 0, roll = -1)
+    fun odometerEntersNewPlaceFromZeroAndExitsLostPlaceInFigureDirection() {
+        val enterTens = MorphSegment("d1", "3", 0, MorphKinds.WHEEL_UP)
+        val exitTens = MorphSegment("d2", "1", 0, MorphKinds.WHEEL_DOWN)
         val pipeline = MotionPipeline()
-        val plugins = defaultPlugins(numbers = true, scale = true)
 
-        val enterPlan = resolveSingle(pipeline, plugins, MorphPhase.ENTER, enterTens)
-        assertTrue(enterPlan.clip)
-        assertTrue(enterPlan.hasOffsetY)
-        assertEquals(sampleCell.height, enterPlan.offsetY)
-        assertFalse(enterPlan.hasAlpha)
-        assertFalse(enterPlan.hasScale)
-        assertNull(enterPlan.strip)
+        val enterPlan = resolveSingle(pipeline, listOf(odometer(OdometerTrend.Up)), MorphPhase.ENTER, enterTens)
+        assertTrue(enterPlan.slot)
+        assertEquals(listOf("0", "1", "2", "3"), assertNotNull(enterPlan.strip).glyphs)
+        assertEquals(0f, enterPlan.alpha)
 
-        val exitPlan = resolveSingle(pipeline, plugins, MorphPhase.EXIT, exitTens)
-        assertTrue(exitPlan.clip)
-        assertTrue(exitPlan.hasOffsetY)
-        assertEquals(sampleCell.height, exitPlan.offsetY) // -(-1) * height
-        assertFalse(exitPlan.hasAlpha)
-        assertFalse(exitPlan.hasScale)
+        val exitPlan = resolveSingle(pipeline, listOf(odometer(OdometerTrend.Down)), MorphPhase.EXIT, exitTens)
+        assertTrue(exitPlan.slot)
+        assertEquals(sampleCell.height, exitPlan.props[Prop.MOVER_Y].value) // -(-1) * height
+        assertEquals(0f, exitPlan.alpha)
     }
 
     @Test
     fun digitSequencePreservesScriptAcrossWrap() {
-        assertEquals(listOf("٨", "٩", "٠", "١"), NumbersPlugin.digitSequence("٨", "١", roll = 1))
-        assertEquals(listOf("1", "0", "9"), NumbersPlugin.digitSequence("1", "9", roll = -1))
+        assertEquals(listOf("٨", "٩", "٠", "١"), digitSequence("٨", "١", roll = 1))
+        assertEquals(listOf("1", "0", "9"), digitSequence("1", "9", roll = -1))
     }
 
     @Test
@@ -548,7 +514,7 @@ class MotionPipelineTest {
             }
         }
         val pipeline = MotionPipeline()
-        val digit = Segment(1L, "5", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
+        val digit = MorphSegment("1", "5", 0, MorphKinds.DIGIT)
 
         val plan = resolveSingle(pipeline, listOf(samePluginFallback, nextPlugin), MorphPhase.ENTER, digit)
         assertTrue(plan.handled)
@@ -589,7 +555,7 @@ class MotionPipelineTest {
             }
         }
         val pipeline = MotionPipeline()
-        val seg = Segment(1L, "word", 0, SegmentKind.TEXT)
+        val seg = MorphSegment("1", "word", 0)
 
         val planFromSlide = resolveSingle(pipeline, listOf(primarySlideOnly, dec), MorphPhase.PERSIST, seg)
         assertEquals(12f, planFromSlide.offsetX)
@@ -614,10 +580,13 @@ class MotionPipelineTest {
     }
 
     @Test
-    fun stripIsEnterOnlyIgnoresEmptyGlyphsAndIgnoresDecorations() {
+    fun stripIsEnterAndPersistOnlyIgnoresEmptyGlyphsAndIgnoresDecorations() {
         val persistStrip = morphPlugin("persist-strip") {
             text {
                 persist {
+                    strip(listOf("a", "b"), direction = 1)
+                }
+                exit {
                     strip(listOf("a", "b"), direction = 1)
                 }
             }
@@ -625,22 +594,25 @@ class MotionPipelineTest {
         val emptyStrip = morphPlugin("empty-strip") {
             text {
                 enter {
-                    strip(emptyList(), direction = 1, claimedExitId = 99L)
+                    strip(emptyList(), direction = 1)
                 }
             }
         }
         val decorationStrip = morphPlugin("dec-strip") {
             decorate(MorphKinds.TEXT) {
                 enter {
-                    strip(listOf("a", "b"), direction = 1, claimedExitId = 99L)
+                    strip(listOf("a", "b"), direction = 1)
                 }
             }
         }
         val pipeline = MotionPipeline()
-        val seg = Segment(1L, "a", 0, SegmentKind.TEXT)
+        val seg = MorphSegment("1", "a", 0)
 
         val persistPlan = resolveSingle(pipeline, listOf(persistStrip), MorphPhase.PERSIST, seg)
-        assertNull(persistPlan.strip, "strip() must be enter-only")
+        assertEquals(listOf("a", "b"), assertNotNull(persistPlan.strip).glyphs, "strip() is allowed on persist for rolling wheels")
+
+        val exitPlan = resolveSingle(pipeline, listOf(persistStrip), MorphPhase.EXIT, seg)
+        assertNull(exitPlan.strip, "strip() must be ignored on exit")
 
         val emptyPlan = resolveSingle(pipeline, listOf(emptyStrip), MorphPhase.ENTER, seg)
         assertNull(emptyPlan.strip, "empty strip glyphs must be ignored")
@@ -696,8 +668,8 @@ class MotionPipelineTest {
         }
 
         val pipeline = MotionPipeline()
-        val seg = Segment(1L, "hi", 0, SegmentKind.TEXT)
-        val diff = DiffResult(emptyList(), listOf(seg), emptyList(), listOf(seg), 2L)
+        val seg = MorphSegment("1", "hi", 0)
+        val diff = MorphDiffResult(emptyList(), listOf(seg), emptyList(), listOf(seg), emptyMap(), emptyMap(), emptyMap())
         val prep = MorphPrepareContext("", "hi", diff, defaultDuration, linearEase)
 
         val first = CountingPlugin("same")
@@ -735,7 +707,7 @@ class MotionPipelineTest {
                 }
             }
         }
-        val plan = resolveSingle(MotionPipeline(), listOf(plugin), MorphPhase.ENTER, Segment(1L, "b", 0, SegmentKind.TEXT))
+        val plan = resolveSingle(MotionPipeline(), listOf(plugin), MorphPhase.ENTER, MorphSegment("1", "b", 0))
         scratch.clear()
         assertEquals(listOf("a", "b"), assertNotNull(plan.strip).glyphs)
     }
@@ -756,7 +728,7 @@ class MotionPipelineTest {
                 }
         }
         val pipeline = MotionPipeline()
-        val seg = Segment(1L, "hi", 0, SegmentKind.TEXT)
+        val seg = MorphSegment("1", "hi", 0)
         assertEquals(0.1f, resolveSingle(pipeline, listOf(old), MorphPhase.ENTER, seg).alpha)
 
         val flakyList = listOf(flaky)
@@ -767,47 +739,23 @@ class MotionPipelineTest {
     }
 
     @Test
-    fun builtPluginNeedsNoSnapshotsWhenItsBaseNeedsNone() {
-        assertFalse(morphPlugin("plain-fade", extends = FadePlugin) {}.needsSnapshots(null))
-        assertFalse(morphPlugin("custom-fade", extends = FadePlugin) { text { enter { from(alpha = 0f) } } }.needsSnapshots(null))
-        assertFalse(morphPlugin("no-base") {}.needsSnapshots(null))
-    }
-
-    @Test
-    fun builtPluginOnOdometerNeedsSnapshotsWhenDigitsPair() {
-        val oldDigit = Segment(10L, "1", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
-        val newDigit = Segment(11L, "4", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
-        val diff = DiffResult(persist = emptyList(), enter = listOf(newDigit), exit = listOf(oldDigit), segments = listOf(newDigit), nextId = 12L)
-        val context = MorphPrepareContext("1", "4", diff, defaultDuration, linearEase)
-        val pop = morphPlugin("pop", extends = odometer()) { text { enter { from(scale = 0f) } } }
-        assertTrue(pop.needsSnapshots(pop.prepare(context)))
-        val counted = morphPlugin("counted", extends = odometer()) { prepare { it.diff.enter.size } }
-        assertTrue(counted.needsSnapshots(counted.prepare(context)))
-    }
-
-    @Test
-    fun builtPluginWithItsOwnPrepareAlwaysNeedsSnapshots() {
-        // Its state may be a built-in plugin's, read by that plugin's hooks, whatever its base says.
-        val diff = DiffResult(persist = emptyList(), enter = emptyList(), exit = emptyList(), segments = emptyList(), nextId = 0L)
-        val context = MorphPrepareContext("", "", diff, defaultDuration, linearEase)
-        val standalone = morphPlugin("own") { prepare { classic().prepare(it) } }
-        assertTrue(standalone.needsSnapshots(standalone.prepare(context)))
-        val onFade = morphPlugin("on-fade", extends = fade()) { prepare { classic().prepare(it) } }
-        assertTrue(onFade.needsSnapshots(onFade.prepare(context)))
+    fun builtPluginInheritsCuttersAndRunsFromBase() {
+        val child = morphPlugin("child", extends = classic()) {}
+        assertTrue(child.claim("$42", des.c5inco.torph.core.ClaimContext(java.util.Locale.US)))
+        assertNotNull(child.runs?.enter)
+        assertNotNull(child.runs?.exit)
     }
 
     @Test
     fun builtInPluginsSupportStructuralEquality() {
         assertEquals(ScalePlugin(from = 0.5f), ScalePlugin(from = 0.5f))
         assertNotEquals(ScalePlugin(from = 0.5f), ScalePlugin(from = 0.95f))
-        assertEquals(
-            defaultPlugins(numbers = true, scale = true),
-            listOf(NumbersPlugin, FadePlugin, ScalePlugin.LegacyWithNumbers),
-        )
-        assertEquals(
-            defaultPlugins(numbers = false, scale = true),
-            listOf(FadePlugin, ScalePlugin.LegacyWithoutNumbers),
-        )
+        assertEquals(classic(), classic())
+        assertEquals(numbers(), numbers())
+        assertEquals(groups(), groups())
+        assertEquals(fade(), fade())
+        assertEquals(odometer(OdometerTrend.Up), odometer(OdometerTrend.Up))
+        assertNotEquals(odometer(OdometerTrend.Up), odometer(OdometerTrend.Down))
     }
 
     // endregion
@@ -816,17 +764,19 @@ class MotionPipelineTest {
         pipeline: MotionPipeline,
         plugins: List<MorphPlugin>,
         phase: MorphPhase,
-        segment: Segment,
+        segment: MorphSegment,
         index: Int = 0,
         arriving: Int = if (phase == MorphPhase.ENTER) 1 else 0,
         leaving: Int = if (phase == MorphPhase.EXIT) 1 else 0,
     ): MotionTrackPlan {
-        val diff = DiffResult(
-            persist = if (phase == MorphPhase.PERSIST) listOf(segment to segment) else emptyList(),
+        val diff = MorphDiffResult(
+            persist = if (phase == MorphPhase.PERSIST) listOf(PersistedSegment(segment, segment)) else emptyList(),
             enter = if (phase == MorphPhase.ENTER) listOf(segment) else emptyList(),
             exit = if (phase == MorphPhase.EXIT) listOf(segment) else emptyList(),
             segments = if (phase == MorphPhase.EXIT) emptyList() else listOf(segment),
-            nextId = segment.id + 1,
+            splits = emptyMap(),
+            replaces = emptyMap(),
+            replacedBy = emptyMap(),
         )
         pipeline.beginMorph(
             plugins,

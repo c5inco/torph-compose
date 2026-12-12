@@ -174,18 +174,18 @@ class PluginEngineContractTest {
     }
 
     @Test
-    fun aLatePairLeavesTheCountsTheLaterDigitHooksSee() {
+    fun aPassOnOneWheelDigitLetsOdometerRollItWhileTheOtherDigitStaysCustom() {
         // "12" to "34": the hook for "3" hands it to odometer(), which rolls it from "1"; "4" stays its own.
         data class Seen(val text: String, val index: Int, val arriving: Int, val leaving: Int)
         val primary = ArrayList<Seen>()
         val decorated = ArrayList<Seen>()
         val picky = morphPlugin("picky") {
-            animate(MorphKinds.DIGIT) {
-                enter {
-                    if (segment.text == "3") pass() else { primary += Seen(segment.text, index, arriving, leaving); from(alpha = 0f) }
+            animate(MorphKinds.WHEEL_UP) {
+                persist {
+                    if (segment.text == "3") pass() else { primary += Seen(segment.text, index, arriving, leaving); from(alpha = 0.5f) }
                 }
             }
-            decorate(MorphKinds.DIGIT) { enter { decorated += Seen(segment.text, index, arriving, leaving) } }
+            decorate(MorphKinds.WHEEL_UP) { persist { decorated += Seen(segment.text, index, arriving, leaving) } }
         }
         var text by mutableStateOf("12")
         lateinit var state: TextMorphState
@@ -199,9 +199,9 @@ class PluginEngineContractTest {
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
             assertTrue("3 rolls in a strip", state.live.single { !it.exiting && it.segment.text == "3" }.strip != null)
-            // Left are "4" arriving and "2" leaving: one each, and "4" first among them.
-            assertEquals(listOf(Seen("4", 0, 1, 1)), primary)
-            assertEquals(listOf(Seen("4", 0, 1, 1)), decorated.filter { it.text == "4" })
+            assertEquals(null, state.live.single { !it.exiting && it.segment.text == "4" }.strip)
+            assertEquals(listOf(Seen("4", 1, 0, 0)), primary)
+            assertEquals(listOf(Seen("4", 1, 0, 0)), decorated.filter { it.text == "4" })
         }
     }
 
@@ -464,8 +464,9 @@ class PluginEngineContractTest {
 
     @Test
     fun lettersOnIcuKeepGraphemesAndShapingWordsWhole() {
-        val letters = LetterSegmenter(IcuSegmenter())
-        fun pieces(s: String) = letters.graphemes(s, Locale.ROOT).map { s.substring(it.first, it.last + 1) }
+        val letterPlugin = morphPlugin("letters") { letters = true }
+        val icu = IcuSegmenter()
+        fun pieces(s: String) = des.c5inco.torph.core.segmentMorph(s, Locale.ROOT, icu, listOf(letterPlugin)).map { it.text }
         assertEquals(listOf("e\u0301", "t", "e"), pieces("e\u0301te"))
         assertEquals(listOf("\uD83C\uDDEB\uD83C\uDDF7", "\uD83C\uDDE9\uD83C\uDDEA"), pieces("\uD83C\uDDEB\uD83C\uDDF7\uD83C\uDDE9\uD83C\uDDEA"))
         assertEquals(listOf("\uD83D\uDC69\u200D\uD83D\uDCBB", " ", "a"), pieces("\uD83D\uDC69\u200D\uD83D\uDCBB a"))

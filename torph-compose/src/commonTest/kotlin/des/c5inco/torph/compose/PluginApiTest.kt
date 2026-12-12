@@ -2,10 +2,11 @@ package des.c5inco.torph.compose
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import des.c5inco.torph.core.DiffResult
-import des.c5inco.torph.core.Segment
-import des.c5inco.torph.core.SegmentKind
-import des.c5inco.torph.core.SimpleSegmenter
+import des.c5inco.torph.core.MorphDiffResult
+import des.c5inco.torph.core.MorphSegment
+import des.c5inco.torph.core.MorphSegmenter
+import des.c5inco.torph.core.PersistedSegment
+import des.c5inco.torph.core.segmentMorph
 import des.c5inco.torph.plugins.classic
 import des.c5inco.torph.plugins.fade
 import des.c5inco.torph.plugins.numbers
@@ -27,7 +28,7 @@ class PluginApiTest {
     private val linear = MorphEase.Curve(MorphEasings.Linear)
     private val cell = Rect(10f, 20f, 30f, 60f) // height 40
 
-    private fun text(id: Long, s: String, index: Int = 0) = Segment(id, s, index, SegmentKind.TEXT)
+    private fun text(id: Long, s: String, index: Int = 0) = MorphSegment(id.toString(), s, index)
 
     @Test
     fun firstPluginInListOrderWinsAndPassDefersToTheNext() {
@@ -43,7 +44,7 @@ class PluginApiTest {
     fun theLastPluginListingAKindOwnsIt() {
         val first = morphPlugin("first") { kind(MorphKinds.DIGIT) { enter { from(alpha = 0.1f) } } }
         val second = morphPlugin("second") { kind(MorphKinds.DIGIT) { enter { from(alpha = 0.2f) } } }
-        val digit = Segment(1, "4", 0, SegmentKind.DIGIT, place = 0, group = 0)
+        val digit = MorphSegment("1", "4", 0, MorphKinds.DIGIT)
 
         assertEquals(0.2f, resolve(listOf(first, second), MorphPhase.ENTER, digit).alpha)
         assertEquals(0.1f, resolve(listOf(second, first), MorphPhase.ENTER, digit).alpha)
@@ -51,14 +52,14 @@ class PluginApiTest {
 
     @Test
     fun fadeListedBeforeNumbersLeavesDigitsAndSymbolsToNumbers() {
-        val rolling = Segment(1, "4", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
+        val rolling = MorphSegment("1", "4", 0, MorphKinds.DIGIT)
         val plan = resolve(listOf(fade(), numbers()), MorphPhase.ENTER, rolling)
         assertEquals(-40f, plan.props[Prop.MOVER_Y].value)
         assertTrue(plan.slot)
         assertEquals(100.milliseconds, plan.alphaDuration)
 
         // Symbols arrive from below with the same first-quarter fade as digits.
-        val symbol = Segment(2, ",", 1, SegmentKind.NUMBER_SYMBOL, group = 0)
+        val symbol = MorphSegment("2", ",", 1, MorphKinds.SYMBOL)
         val symbolPlan = resolve(listOf(fade(), numbers()), MorphPhase.ENTER, symbol)
         assertEquals(0f, symbolPlan.alpha)
         assertEquals(40f, symbolPlan.props[Prop.MOVER_Y].value)
@@ -81,7 +82,7 @@ class PluginApiTest {
         assertFalse(enter.hasAlpha, "the enter hook set here replaces classic's")
         val exit = resolve(listOf(pop), MorphPhase.EXIT, text(1, "a"))
         assertEquals(0f, exit.alpha, "classic's exit is kept")
-        val rolling = Segment(2, "4", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
+        val rolling = MorphSegment("2", "4", 0, MorphKinds.DIGIT)
         assertEquals(-40f, resolve(listOf(pop), MorphPhase.ENTER, rolling).props[Prop.MOVER_Y].value, "classic's digits are kept")
     }
 
@@ -224,7 +225,8 @@ class PluginApiTest {
     @Test
     fun lettersKeepWordsInShapingScriptsWhole() {
         val text = "Hi مرحبا"
-        val pieces = LetterSegmenter(SimpleSegmenter).graphemes(text, Locale.ROOT).map { text.substring(it.first, it.last + 1) }
+        val letterPlugin = morphPlugin("letters") { letters = true }
+        val pieces = segmentMorph(text, Locale.ROOT, MorphSegmenter, listOf(letterPlugin)).map { it.text }
         assertEquals(listOf("H", "i", " ", "مرحبا"), pieces)
     }
 
@@ -253,7 +255,7 @@ class PluginApiTest {
     private fun resolve(
         plugins: List<MorphPlugin>,
         phase: MorphPhase,
-        segment: Segment,
+        segment: MorphSegment,
         index: Int = 0,
         arriving: Int = 1,
         leaving: Int = 1,
@@ -261,12 +263,14 @@ class PluginApiTest {
         current: Offset = cell.topLeft,
     ): MotionTrackPlan {
         val pipeline = MotionPipeline()
-        val diff = DiffResult(
-            persist = if (phase == MorphPhase.PERSIST) listOf(segment to segment) else emptyList(),
+        val diff = MorphDiffResult(
+            persist = if (phase == MorphPhase.PERSIST) listOf(PersistedSegment(segment, segment)) else emptyList(),
             enter = if (phase == MorphPhase.ENTER) listOf(segment) else emptyList(),
             exit = if (phase == MorphPhase.EXIT) listOf(segment) else emptyList(),
             segments = if (phase == MorphPhase.EXIT) emptyList() else listOf(segment),
-            nextId = segment.id + 1,
+            splits = emptyMap(),
+            replaces = emptyMap(),
+            replacedBy = emptyMap(),
         )
         pipeline.beginMorph(
             plugins,

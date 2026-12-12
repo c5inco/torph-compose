@@ -190,16 +190,16 @@ class MotionPipelineEngineTest {
     }
 
     @Test
-    fun digitOverrideOnlyDiscardsExitWhenWinningEnterInstallsStrip() {
-        // Case 1: Higher-priority plugin overrides digit.enter with fade (no strip) ahead of NumbersPlugin.
-        // The exiting digit must NOT be discarded by NumbersPlugin.
-        val overrideDigitEnter = morphPlugin("override-digit-enter") {
-            animate(MorphKinds.DIGIT) {
-                enter { from(alpha = 0f) }
+    fun onlyTheWinningWheelPersistHookInstallsAStrip() {
+        // Case 1: Higher-priority plugin overrides wheel persist (handles it with simple alpha fade).
+        // The persisting digit must NOT install an odometer strip.
+        val overrideDigitPersist = morphPlugin("override-digit-persist") {
+            animate(MorphKinds.WHEEL_UP) {
+                persist { from(alpha = 0.5f) }
             }
         }
         var text by mutableStateOf("1")
-        var plugins by mutableStateOf<List<MorphPlugin>>(listOf(overrideDigitEnter, NumbersPlugin, FadePlugin))
+        var plugins by mutableStateOf<List<MorphPlugin>>(listOf(overrideDigitPersist, des.c5inco.torph.plugins.odometer(), FadePlugin))
         lateinit var state: TextMorphState
         rule.mainClock.autoAdvance = false
         rule.setContent {
@@ -219,33 +219,32 @@ class MotionPipelineEngineTest {
         text = "4"
         repeat(3) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
-            val entering = state.live.single { !it.exiting && it.segment.text == "4" }
-            assertNull("overridden enter must not install a strip", entering.strip)
-            assertTrue("exiting digit must remain because no strip claimed it", state.live.any { it.exiting && it.segment.text == "1" })
+            val persisting = state.live.single { !it.exiting && it.segment.text == "4" }
+            assertNull("overridden persist must not install a strip", persisting.strip)
         }
         rule.mainClock.advanceTimeBy(1000)
         rule.waitForIdle()
 
-        // Case 2: Higher-priority plugin overrides ONLY digit.exit while NumbersPlugin still wins digit.enter
-        // with a strip. The exiting digit MUST be discarded so it is not drawn twice.
+        // Case 2: Higher-priority plugin overrides ONLY wheel exit while odometer still wins wheel persist
+        // with a strip. The persisting digit installs its roll strip cleanly with no duplicate exit.
         val overrideDigitExit = morphPlugin("override-digit-exit") {
-            animate(MorphKinds.DIGIT) {
+            animate(MorphKinds.WHEEL_UP) {
                 exit { to(alpha = 0f) }
             }
         }
-        plugins = listOf(overrideDigitExit, NumbersPlugin, FadePlugin)
+        plugins = listOf(overrideDigitExit, des.c5inco.torph.plugins.odometer(), FadePlugin)
         text = "8"
         repeat(3) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
-            val entering = state.live.single { !it.exiting && it.segment.text == "8" }
-            assertNotNull("NumbersPlugin still wins enter and installs strip", entering.strip)
-            assertFalse("claimed exiting digit must be discarded despite exit override", state.live.any { it.exiting && it.segment.text == "4" })
+            val persisting = state.live.single { !it.exiting && it.segment.text == "8" }
+            assertNotNull("odometer still wins persist and installs strip", persisting.strip)
+            assertFalse("persisting digit leaves no duplicate exit", state.live.any { it.exiting && it.segment.text == "4" })
         }
     }
 
     @Test
     fun snapshotReadsFrozenPreMorphStateAfterPersistMutations() {
-        var helloId = -1L
+        var helloId = ""
         var observedSnapshotX = Float.NaN
         var observedSnapshotAlpha = Float.NaN
         val observer = morphPlugin("snapshot-observer") {
@@ -284,7 +283,7 @@ class MotionPipelineEngineTest {
         var preMorphX = 0f
         rule.runOnIdle {
             val hello = state.live.single { it.segment.text == "Hello" }
-            helloId = hello.id
+            helloId = hello.morphSegment!!.id
             preMorphX = hello.x.value
         }
 
@@ -298,7 +297,7 @@ class MotionPipelineEngineTest {
     }
 
     @Test
-    fun staggerIndicesFollowReadingOrderAndExcludePairedStripDigits() {
+    fun staggerIndicesFollowReadingOrderAndExcludePersistingDigits() {
         data class Entry(val text: String, val index: Int, val arriving: Int, val leaving: Int)
         val entered = ArrayList<Entry>()
         val exited = ArrayList<Entry>()
@@ -316,12 +315,12 @@ class MotionPipelineEngineTest {
             text(hooks)
             animate(MorphKinds.SYMBOL, hooks)
         }
-        var text by mutableStateOf("Hello $1 world")
+        var text by mutableStateOf("Hello +1 world")
         lateinit var state: TextMorphState
         rule.mainClock.autoAdvance = false
         rule.setContent {
             state = rememberTextMorphState()
-            state.pluginsOverride = listOf(NumbersPlugin, recorder)
+            state.pluginsOverride = listOf(recorder, des.c5inco.torph.plugins.odometer())
             TextMorph(
                 text = text,
                 state = state,
@@ -333,27 +332,29 @@ class MotionPipelineEngineTest {
         }
         rule.mainClock.advanceTimeByFrame()
 
-        text = "Goodbye €4 earth"
+        text = "Goodbye 4% earth"
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
-            // Diff emits the numeric group ("€", "4" / "$", "1") before text runs ("Goodbye"/"Hello",
-            // "earth"/"world"). Reading order must place "€"/"$" at index 1 between the words,
-            // while excluding paired strip digit "4"/"1" from arriving/leaving counts (both = 3).
+            // Both separators change offset. The rolling digit persists and has no enter/exit rank.
             val enteredByIndex = entered.sortedBy { it.index }
             val exitedByIndex = exited.sortedBy { it.index }
             assertEquals(
                 listOf(
-                    Entry("Goodbye", 0, 3, 3),
-                    Entry("€", 1, 3, 3),
-                    Entry("earth", 2, 3, 3),
+                    Entry("Goodbye", 0, 5, 5),
+                    Entry(" ", 1, 5, 5),
+                    Entry("%", 2, 5, 5),
+                    Entry(" ", 3, 5, 5),
+                    Entry("earth", 4, 5, 5),
                 ),
                 enteredByIndex,
             )
             assertEquals(
                 listOf(
-                    Entry("Hello", 0, 3, 3),
-                    Entry("$", 1, 3, 3),
-                    Entry("world", 2, 3, 3),
+                    Entry("Hello", 0, 5, 5),
+                    Entry(" ", 1, 5, 5),
+                    Entry("+", 2, 5, 5),
+                    Entry(" ", 3, 5, 5),
+                    Entry("world", 4, 5, 5),
                 ),
                 exitedByIndex,
             )
@@ -361,13 +362,13 @@ class MotionPipelineEngineTest {
     }
 
     @Test
-    fun passingPluginAheadOfNumbersKeepsEnterAndExitCountsEqualAndClaimsExit() {
+    fun passingPluginAheadOfOdometerKeepsEnterAndExitCountsEqual() {
         data class Counts(val arriving: Int, val leaving: Int)
         val enterCounts = ArrayList<Counts>()
         val exitCounts = ArrayList<Counts>()
         val passingDigit = morphPlugin("passing-digit") {
-            animate(MorphKinds.DIGIT) {
-                enter { pass() }
+            animate(MorphKinds.WHEEL_UP) {
+                persist { pass() }
             }
         }
         val recorder = morphPlugin("count-recorder") {
@@ -387,7 +388,7 @@ class MotionPipelineEngineTest {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             state = rememberTextMorphState()
-            state.pluginsOverride = listOf(passingDigit, NumbersPlugin, recorder)
+            state.pluginsOverride = listOf(passingDigit, recorder, des.c5inco.torph.plugins.odometer())
             TextMorph(
                 text = text,
                 state = state,
@@ -402,20 +403,19 @@ class MotionPipelineEngineTest {
         text = "Goodbye 4 earth"
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
-            assertTrue("NumbersPlugin must install strip after pass()", state.live.any { it.strip != null && it.segment.text == "4" })
-            assertFalse("claimed exit must be discarded", state.live.any { it.exiting && it.segment.text == "1" })
-            assertEquals(listOf(Counts(2, 2), Counts(2, 2)), enterCounts)
-            assertEquals(listOf(Counts(2, 2), Counts(2, 2)), exitCounts)
+            assertTrue("odometer must install strip after pass()", state.live.any { it.strip != null && it.segment.text == "4" })
+            assertFalse("persisting digit leaves no duplicate exit", state.live.any { it.exiting && it.segment.text == "1" })
+            assertEquals(List(3) { Counts(3, 3) }, enterCounts)
+            assertEquals(List(3) { Counts(3, 3) }, exitCounts)
         }
     }
 
     @Test
     fun emptyStripDoesNotClaimExit() {
-        var exitIdToClaim = -1L
         val emptyStripper = morphPlugin("empty-stripper") {
             text {
                 enter {
-                    strip(emptyList(), direction = 1, claimedExitId = exitIdToClaim)
+                    strip(emptyList(), direction = 1)
                     from(alpha = 0f)
                 }
                 exit { to(alpha = 0f) }
@@ -437,16 +437,13 @@ class MotionPipelineEngineTest {
             )
         }
         rule.mainClock.advanceTimeByFrame()
-        rule.runOnIdle {
-            exitIdToClaim = state.live.single { it.segment.text == "Hello" }.id
-        }
 
         text = "World"
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
             val entering = state.live.single { !it.exiting && it.segment.text == "World" }
             assertNull("empty strip must not be installed", entering.strip)
-            assertTrue("exiting segment must not be claimed by an empty strip", state.live.any { it.exiting && it.segment.text == "Hello" })
+            assertTrue("exiting segment must remain", state.live.any { it.exiting && it.segment.text == "Hello" })
         }
     }
 
@@ -491,24 +488,17 @@ class MotionPipelineEngineTest {
     }
 
     @Test
-    fun advertisedClaimOfNonLiveExitDoesNotExcludeEntrant() {
-        val bogusExitId = 999_999L
+    fun stripOnEnterDoesNotExcludeEntrantFromCounts() {
         data class Seen(val index: Int, val arriving: Int)
         val seen = ArrayList<Seen>()
-        val pairsWithNothing = object : MorphPlugin {
-            override val name: String = "pairs-with-nothing"
-            override fun prepare(context: MorphPrepareContext): Any = context.diff.enter.associate { it.id to bogusExitId }
-            @Suppress("UNCHECKED_CAST")
-            override fun pairedEntries(state: Any?): Map<Long, Long> = state as Map<Long, Long>
-            override val animate: Map<String, MotionHooks> = mapOf(
-                MorphKinds.TEXT to MotionHooks(
-                    enter = {
-                        strip(listOf("x", "y"), direction = 1, claimedExitId = bogusExitId)
-                        from(alpha = 0f)
-                    },
-                    exit = { to(alpha = 0f) },
-                ),
-            )
+        val stripEntrant = morphPlugin("strip-entrant") {
+            text {
+                enter {
+                    strip(listOf("x", "y"), direction = 1)
+                    from(alpha = 0f)
+                }
+                exit { to(alpha = 0f) }
+            }
         }
         val recorder = morphPlugin("index-recorder") {
             decorate(MorphKinds.TEXT) { enter { seen += Seen(index, arriving) } }
@@ -518,7 +508,7 @@ class MotionPipelineEngineTest {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             state = rememberTextMorphState()
-            state.pluginsOverride = listOf(pairsWithNothing, recorder)
+            state.pluginsOverride = listOf(stripEntrant, recorder)
             TextMorph(
                 text = text,
                 state = state,

@@ -3,10 +3,11 @@ package des.c5inco.torph.compose
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
-import des.c5inco.torph.core.DiffResult
-import des.c5inco.torph.core.Segment
-import des.c5inco.torph.core.SegmentKind
-import des.c5inco.torph.core.SimpleSegmenter
+import des.c5inco.torph.core.MorphDiffResult
+import des.c5inco.torph.core.MorphSegment
+import des.c5inco.torph.core.MorphSegmenter
+import des.c5inco.torph.core.PersistedSegment
+import des.c5inco.torph.core.segmentMorph
 import des.c5inco.torph.plugins.classic
 import des.c5inco.torph.plugins.odometer
 import org.junit.Test
@@ -24,7 +25,7 @@ class PluginContractTest {
     private val linear = MorphEase.Curve(MorphEasings.Linear)
     private val cell = Rect(10f, 20f, 30f, 60f)
 
-    private fun text(id: Long, s: String, index: Int = 0) = Segment(id, s, index, SegmentKind.TEXT)
+    private fun text(id: Long, s: String, index: Int = 0) = MorphSegment(id.toString(), s, index)
 
     @Test
     fun aSpringLastsAsLongAsUpstreamsComputeDurationSays() {
@@ -115,18 +116,15 @@ class PluginContractTest {
             prepare { "mine" }
             text { enter { seen = state; from(alpha = 0f) } }
         }
-        val old = Segment(1, "3", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
-        val new = Segment(2, "4", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
+        val old = MorphSegment("d0", "3", 0, MorphKinds.WHEEL_UP)
+        val new = MorphSegment("d0", "4", 0, MorphKinds.WHEEL_UP)
         val word = text(3, "a", 2)
-        val diff = DiffResult(emptyList(), listOf(new, word), listOf(old), listOf(new, word), nextId = 4)
+        val diff = MorphDiffResult(listOf(PersistedSegment(old, new)), listOf(word), emptyList(), listOf(new, word), emptyMap(), emptyMap(), emptyMap())
         val pipeline = MotionPipeline()
         pipeline.beginMorph(listOf(stateful), MorphPrepareContext("3", "4 a", diff, duration, linear), snapshotLookup = { null }, em = 20f)
         try {
-            val pairs = HashMap<Long, Long>()
-            pipeline.collectCandidatePairs(pairs, HashSet())
-            assertEquals(mapOf(2L to 1L), pairs, "odometer still pairs the digits")
-            val roll = pipeline.resolve(MorphPhase.ENTER, new, cell.topLeft, cell, cell.topLeft, 0, 1, 0)
-            assertEquals(listOf("3", "4"), roll.strip?.glyphs, "odometer's digit hook reads its own state")
+            val roll = pipeline.resolve(MorphPhase.PERSIST, new, cell.topLeft, cell, cell.topLeft, 0, 1, 0, was = old.text)
+            assertEquals(listOf("3", "4"), roll.strip?.glyphs, "odometer's digit hook rolls persisting digits")
             pipeline.resolve(MorphPhase.ENTER, word, cell.topLeft, cell, cell.topLeft, 0, 1, 0)
             assertEquals("mine", seen, "the plugin's own hooks read its own state")
         } finally {
@@ -259,21 +257,18 @@ class PluginContractTest {
 
     /** Morphs "3 a" to "4 b" through [plugin]'s hooks; returns the glyphs odometer's digit roll declared. */
     private fun runChain(plugin: MorphPlugin): List<String>? {
-        val old = Segment(1, "3", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
-        val new = Segment(2, "4", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
+        val old = MorphSegment("d0", "3", 0, MorphKinds.WHEEL_UP)
+        val new = MorphSegment("d0", "4", 0, MorphKinds.WHEEL_UP)
         val gone = text(3, "a", 2)
         val word = text(4, "b", 2)
-        val diff = DiffResult(emptyList(), listOf(new, word), listOf(old, gone), listOf(new, word), nextId = 5)
+        val diff = MorphDiffResult(listOf(PersistedSegment(old, new)), listOf(word), listOf(gone), listOf(new, word), emptyMap(), emptyMap(), emptyMap())
         val pipeline = MotionPipeline()
         pipeline.beginMorph(listOf(plugin), MorphPrepareContext("3 a", "4 b", diff, duration, linear), snapshotLookup = { null }, em = 20f)
         try {
-            val pairs = HashMap<Long, Long>()
-            pipeline.collectCandidatePairs(pairs, HashSet())
-            assertEquals(mapOf(2L to 1L), pairs, "odometer still pairs the digits")
             pipeline.resolve(MorphPhase.ENTER, word, cell.topLeft, cell, cell.topLeft, 0, 1, 1)
             pipeline.resolve(MorphPhase.EXIT, gone, cell.topLeft, cell, cell.topLeft, 0, 1, 1)
             pipeline.resolve(MorphPhase.PERSIST, word, cell.topLeft, cell, cell.topLeft + Offset(5f, 0f), 0, 1, 1)
-            return pipeline.resolve(MorphPhase.ENTER, new, cell.topLeft, cell, cell.topLeft, 0, 1, 1).strip?.glyphs
+            return pipeline.resolve(MorphPhase.PERSIST, new, cell.topLeft, cell, cell.topLeft, 0, 1, 1, was = old.text).strip?.glyphs
         } finally {
             pipeline.endMorph()
         }
@@ -333,21 +328,25 @@ class PluginContractTest {
     }
 
     @Test
-    @OptIn(InternalTorphApi::class)
-    fun aPluginThatPairsCapturesSnapshotsUnlessItSaysOtherwise() {
-        val delegating = object : MorphPlugin {
-            override val name = "delegating"
-            override val kinds = odometer().kinds
-            override fun prepare(context: MorphPrepareContext): Any? = odometer().prepare(context)
-            override fun pairedEntries(state: Any?): Map<Long, Long> = odometer().pairedEntries(state)
+    fun odometerPersistsAndContinuesAnActiveRollWithoutBridgePairing() {
+        val old = MorphSegment("d0", "8", 0, MorphKinds.WHEEL_UP)
+        val new = MorphSegment("d0", "2", 0, MorphKinds.WHEEL_UP)
+        val diff = MorphDiffResult(listOf(PersistedSegment(old, new)), emptyList(), emptyList(), listOf(new), emptyMap(), emptyMap(), emptyMap())
+        val pipeline = MotionPipeline()
+        pipeline.beginMorph(listOf(odometer()), MorphPrepareContext("8", "2", diff, duration, linear), em = 20f)
+        try {
+            val active = StripSnapshot(currentGlyph = "9", fraction = 0.4f, velocity = 3.5f, direction = 1)
+            val plan = pipeline.resolve(
+                MorphPhase.PERSIST, new, cell.topLeft, cell, cell.topLeft, 0, 0, 0,
+                was = old.text, activeStrip = active,
+            )
+            val strip = assertNotNull(plan.strip)
+            assertEquals(listOf("9", "0", "1", "2"), strip.glyphs)
+            assertEquals(0.4f, strip.fromProgress)
+            assertEquals(3.5f, strip.initialVelocity)
+        } finally {
+            pipeline.endMorph()
         }
-        val old = Segment(1, "3", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
-        val new = Segment(2, "4", 0, SegmentKind.DIGIT, place = 0, group = 0, roll = 1)
-        val diff = DiffResult(emptyList(), listOf(new), listOf(old), listOf(new), nextId = 3)
-        val state = delegating.prepare(MorphPrepareContext("3", "4", diff, duration, linear))
-        assertTrue(delegating.needsSnapshots(state), "an interrupted roll needs the pre-morph strip")
-        val nothing = DiffResult(emptyList(), emptyList(), emptyList(), emptyList(), nextId = 3)
-        assertTrue(!delegating.needsSnapshots(delegating.prepare(MorphPrepareContext("", "", nothing, duration, linear))))
     }
 
     @Test
@@ -360,18 +359,20 @@ class PluginContractTest {
     }
 
     private fun letters(s: String): List<String> =
-        LetterSegmenter(SimpleSegmenter).graphemes(s, Locale.ROOT).map { s.substring(it.first, it.last + 1) }.also { pieces ->
+        segmentMorph(s, Locale.ROOT, MorphSegmenter, listOf(morphPlugin("letters") { letters = true })).map { it.text }.also { pieces ->
             assertTrue(pieces.joinToString("") == s, "the pieces cover the text: $pieces")
         }
 
-    private fun resolve(plugins: List<MorphPlugin>, phase: MorphPhase, segment: Segment): MotionTrackPlan {
+    private fun resolve(plugins: List<MorphPlugin>, phase: MorphPhase, segment: MorphSegment): MotionTrackPlan {
         val pipeline = MotionPipeline()
-        val diff = DiffResult(
-            persist = if (phase == MorphPhase.PERSIST) listOf(segment to segment) else emptyList(),
+        val diff = MorphDiffResult(
+            persist = if (phase == MorphPhase.PERSIST) listOf(PersistedSegment(segment, segment)) else emptyList(),
             enter = if (phase == MorphPhase.ENTER) listOf(segment) else emptyList(),
             exit = if (phase == MorphPhase.EXIT) listOf(segment) else emptyList(),
             segments = if (phase == MorphPhase.EXIT) emptyList() else listOf(segment),
-            nextId = segment.id + 1,
+            splits = emptyMap(),
+            replaces = emptyMap(),
+            replacedBy = emptyMap(),
         )
         pipeline.beginMorph(plugins, MorphPrepareContext("", segment.text, diff, duration, linear), snapshotLookup = { null }, em = 20f)
         try {

@@ -76,7 +76,7 @@ class SlotEngineTest {
         rule.mainClock.advanceTimeBy(240)
         rule.runOnIdle {
             val exit = morphPlugin("exit") {
-                kind(MorphKinds.DIGIT) { exit { clip = true; to(offsetY = -cell.height) } }
+                kind(MorphKinds.WHEEL_UP) { exit { clip = true; to(offsetY = -cell.height) } }
             }
             state.options = state.options.copy(plugins = listOf(exit))
             change("")
@@ -107,14 +107,14 @@ class SlotEngineTest {
 
     @Test fun alphaOnlyExitInstallsWindowOnAnUnslottedWheel() {
         val plugin = morphPlugin("reuse", extends = odometer()) {
-            kind(MorphKinds.DIGIT) { slot = null }
+            kind(MorphKinds.WHEEL_UP) { slot = null }
         }
         start("1", "5", plugin)
         rule.mainClock.advanceTimeBy(240)
         rule.runOnIdle {
             assertNull(digit("5").motion?.slot)
             val exit = morphPlugin("exit") {
-                kind(MorphKinds.DIGIT) { slot = SlotInk.Figures; exit { to(alpha = 0f) } }
+                kind(MorphKinds.WHEEL_UP) { slot = SlotInk.Figures; exit { to(alpha = 0f) } }
             }
             state.options = state.options.copy(plugins = listOf(exit))
             change("")
@@ -126,13 +126,11 @@ class SlotEngineTest {
         }
     }
 
-    @Test fun rejectedWheelFadesInWithoutDuplicatingItsPredecessor() {
-        val wheel = object : MorphPlugin by odometer() {
-            override fun pairedEntries(state: Any?) = emptyMap<Long, Long>()
-        }
-        start("1", "5", wheel)
+    @Test fun newWheelPlaceFadesInFromZeroWithoutDuplicatingPredecessor() {
+        start("a", "5", odometer())
         rule.runOnIdle {
-            assertTrue(digit("1").exiting)
+            assertTrue(digit("a").exiting)
+            assertEquals(listOf("0", "1", "2", "3", "4", "5"), glyphs("5"))
             assertEquals(0f, digit("5").alpha.value, 0.001f)
         }
         rule.mainClock.advanceTimeBy(160)
@@ -151,7 +149,15 @@ class SlotEngineTest {
     }
 
     @Test fun extendedWheelFirstOwnsTheFigure() = wheelFigure(morphPlugin("wheel", extends = odometer()) {}, numbers())
-    @Test fun wheelAffixDoesNotEnterThroughMasksTextSlot() = wheelFigure(odometer(), mask())
+
+    @Test fun wheelAffixFollowsMasksTextSlotAsPlainText() {
+        start("1", "3%", odometer(), mask())
+        rule.mainClock.advanceTimeBy(320)
+        rule.runOnIdle {
+            assertEquals(listOf("1", "2", "3"), glyphs("3"))
+            assertNotNull(digit("%").motion?.slot)
+        }
+    }
 
     private fun wheelFigure(first: MorphPlugin, second: MorphPlugin) {
         start("1", "3%", first, second)
@@ -312,10 +318,17 @@ class SlotEngineTest {
 
     @Test fun reusedWheelExitsWithOnlyTheVisibleStripInsideTheCell() {
         val wheel = odometer()
-        val hooks = wheel.kinds.getValue(MorphKinds.DIGIT)
+        val hooks = wheel.kinds.getValue(MorphKinds.WHEEL_UP)
         val reuse = morphPlugin("reuse") {
             prepare { wheel.prepare(it) }
-            kind(MorphKinds.DIGIT) { enter(hooks.enter!!); exit(hooks.exit!!) }
+            claim { word, ctx -> wheel.claim(word, ctx) }
+            segment { word, ctx -> wheel.segment(word, ctx) }
+            affinity { a, b -> wheel.affinity(a, b) }
+            kind(MorphKinds.WHEEL_UP) {
+                enter(hooks.enter!!)
+                persist(hooks.persist!!)
+                exit(hooks.exit!!)
+            }
         }
         start("1", "5", reuse)
         rule.mainClock.advanceTimeBy(240)
@@ -331,45 +344,14 @@ class SlotEngineTest {
         }
     }
 
-    @Test fun competingEntriesCannotBothDrawOneExit() = competingEntries(true)
-    @Test fun unadvertisedEntryCannotDrawAnotherEntriesExit() = competingEntries(false)
-
-    private fun competingEntries(advertiseBoth: Boolean) {
-        val counts = mutableListOf<Pair<Int, Int>>()
-        val competing = object : MorphPlugin by classic() {
-            private var exit = 0L
-            override fun prepare(context: MorphPrepareContext): Any {
-                exit = context.diff.exit.single().id
-                return context.diff.enter.take(if (advertiseBoth) 2 else 1).map { it.id }
-            }
-            override fun pairedEntries(state: Any?) = (state as List<*>).associate { it as Long to exit }
-            override val animate = mapOf(MorphKinds.DIGIT to MotionHooks(enter = StripHook {
-                strip(listOf("1", segment.text), 1, fromX = -80f, claimedExitId = exit)
-            }))
-            override val decorate = mapOf("*" to MotionHooks(enter = { counts += arriving to leaving }))
-        }
-        start("1", "34", competing)
-        rule.runOnIdle {
-            assertEquals(listOf("1", "3"), glyphs("3"))
-            assertNull(glyphs("4"))
-            assertEquals(digit("4").cell.left, digit("4").x.value, 1f)
-            assertEquals(listOf(1 to 0, 1 to 0), counts)
-        }
-    }
-
-    @Test fun alternatePairWinsAfterPassWithoutReclassifying() = alternatePair(passFirst = true)
-    @Test fun alternatePairWinsDuringProbe() = alternatePair(passFirst = false)
-
-    private fun alternatePair(passFirst: Boolean) {
+    @Test fun passingPluginAheadOfOdometerDefersWithoutReclassifying() {
         val calls = mutableListOf<String>()
         val counts = mutableListOf<Pair<Int, Int>>()
         val other = object : MorphPlugin {
             override val name = "other"
-            override val classify: (des.c5inco.torph.core.Segment) -> String? = { calls += it.text; null }
-            override fun prepare(context: MorphPrepareContext) = context.diff.enter.first().id to context.diff.exit.last().id
-            override fun pairedEntries(state: Any?) = (state as Pair<*, *>).let { mapOf(it.first as Long to it.second as Long) }
-            override val animate = if (passFirst) mapOf(MorphKinds.DIGIT to MotionHooks(enter = { pass() })) else emptyMap()
-            override val decorate = mapOf("*" to MotionHooks(enter = { counts += arriving to leaving }))
+            override val classify: (des.c5inco.torph.core.MorphSegment) -> String? = { calls += it.text; null }
+            override val animate = mapOf(MorphKinds.WHEEL_UP to MotionHooks(persist = { pass() }))
+            override val decorate = mapOf("*" to MotionHooks(persist = { counts += arriving to leaving }))
         }
         start("12", "34", other, odometer())
         rule.runOnIdle {
@@ -561,15 +543,8 @@ class SlotEngineTest {
         rule.runOnIdle { assertEquals(2.125f, digit("9").stripProgress.value, 0.001f) }
     }
 
-    @Test fun winningStripClaimsItsOwnPairDespiteALaterAdvertisement() {
-        val other = object : MorphPlugin {
-            override val name = "other"
-            override fun prepare(context: MorphPrepareContext) = context.diff.enter.first().id to context.diff.exit.last().id
-            override fun pairedEntries(state: Any?): Map<Long, Long> {
-                val pair = state as Pair<*, *>
-                return mapOf(pair.first as Long to pair.second as Long)
-            }
-        }
+    @Test fun odometerFollowedByAnotherPluginKeepsTwoLivePersistingDigits() {
+        val other = morphPlugin("other") { prepare { it.diff.segments.size } }
         start("12", "34", odometer(), other)
         rule.runOnIdle { assertEquals(2, state.liveCount) }
     }

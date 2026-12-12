@@ -3,6 +3,7 @@ package des.c5inco.torph.compose
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.text.TextLayoutResult
+import des.c5inco.torph.core.MorphSegment
 import des.c5inco.torph.core.Segment
 
 /**
@@ -19,6 +20,8 @@ internal class LiveSegment(
 ) {
     /** Stable across a persist: the diff hands the new segment the old id. */
     val id: Long get() = segment.id
+    /** The new-diff segment on the plugin path; null on the default (`plugins == null`) path. */
+    var morphSegment: MorphSegment? = null
     val x = Channel(initial.x)
     val y = Channel(initial.y)
     val alpha = Channel(initialAlpha)
@@ -44,7 +47,7 @@ internal class LiveSegment(
     // Frozen pre-morph snapshot fields stored inline so snapshot capture allocates no maps or boxed ids.
     var hasFrozenSnapshot: Boolean = false
         private set
-    private var frozenSegment: Segment? = null
+    private var frozenSegment: MorphSegment? = null
     private var frozenX: Float = 0f
     private var frozenY: Float = 0f
     private var frozenAlpha: Float = 1f
@@ -54,9 +57,23 @@ internal class LiveSegment(
     private var frozenStripVelocity: Float = 0f
     private var frozenStripDirection: Int = 0
 
+    /** Snapshot of the currently active glyph strip on this segment, or null if none is running. */
+    fun activeStripSnapshot(now: Long): StripSnapshot? {
+        val activeStrip = strip
+        if (activeStrip == null || activeStrip.isEmpty()) return null
+        val pos = stripProgress.value.coerceIn(0f, (activeStrip.size - 1).toFloat())
+        val cur = pos.toInt()
+        return StripSnapshot(
+            currentGlyph = activeStrip[cur].layoutInput.text.text,
+            fraction = pos - cur,
+            velocity = stripProgress.velocityAt(now),
+            direction = stripRoll,
+        )
+    }
+
     fun captureFrozenSnapshot(now: Long) {
         hasFrozenSnapshot = true
-        frozenSegment = segment
+        frozenSegment = morphSegment
         frozenX = x.value
         frozenY = y.value
         frozenAlpha = alpha.value
@@ -191,6 +208,28 @@ internal class SegmentMotion {
         active = rotation.tick(now) || active
         active = caret.tick(now) || active
         return active
+    }
+
+    /** Copies extended motion channels and slot state from [other] for a split child segment. */
+    fun copyFrom(other: SegmentMotion, child: LiveSegment) {
+        removeOnFade = other.removeOnFade
+        scaleX.copyFrom(other.scaleX)
+        scaleY.copyFrom(other.scaleY)
+        rotation.copyFrom(other.rotation)
+        caret.copyFrom(other.caret)
+        originX = other.originX
+        originY = other.originY
+        caretWidth = other.caretWidth
+        val otherSlot = other.slot
+        if (otherSlot != null) {
+            val s = ensureSlot()
+            s.ink = otherSlot.ink
+            s.moverX.copyFrom(otherSlot.moverX)
+            s.moverY.copyFrom(otherSlot.moverY)
+            s.mask = otherSlot.mask
+            s.horizontal = otherSlot.horizontal
+            s.place(child, Offset(child.x.target, child.y.target))
+        }
     }
 }
 

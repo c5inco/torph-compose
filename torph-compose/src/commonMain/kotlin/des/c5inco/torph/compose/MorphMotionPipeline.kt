@@ -8,8 +8,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
-import des.c5inco.torph.core.Segment
-import des.c5inco.torph.core.SegmentKind
+import des.c5inco.torph.core.MorphSegment
 import kotlin.math.abs
 import kotlin.time.Duration
 
@@ -18,13 +17,6 @@ private const val REST_TOLERANCE = 1e-4f
 
 /** Sentinel for an unset [Duration] without boxing. */
 internal val UNSET_DURATION: Duration = -Duration.INFINITE
-
-internal fun SegmentKind.toKindKey(): String = when (this) {
-    SegmentKind.TEXT -> MorphKinds.TEXT
-    SegmentKind.DIGIT -> MorphKinds.DIGIT
-    SegmentKind.NUMBER_SYMBOL -> MorphKinds.SYMBOL
-    SegmentKind.NEWLINE -> MorphKinds.TEXT
-}
 
 /** The animated properties a hook declares, as indices into a plan's tracks. */
 internal object Prop {
@@ -82,7 +74,7 @@ internal data class StripSnapshot(
 
 /** Read-only frozen pre-morph screen state of a live segment from the previous morph. */
 internal data class SegmentSnapshot(
-    val segment: Segment,
+    val segment: MorphSegment,
     val x: Float,
     val y: Float,
     val alpha: Float,
@@ -95,8 +87,6 @@ internal data class SegmentSnapshot(
  *
  * When [fromX] / [fromY] are specified (not `Float.NaN`), the segment starts at those exact
  * coordinates and animates to its target, avoiding floating-point round-trip drift.
- * When [claimedExitId] is non-null, the engine discards that exiting segment once this strip
- * is installed by the winning `enter` plan.
  */
 internal class StripTrack(
     val glyphs: List<String>,
@@ -105,7 +95,6 @@ internal class StripTrack(
     val initialVelocity: Float = 0f,
     val fromX: Float = Float.NaN,
     val fromY: Float = Float.NaN,
-    val claimedExitId: Long? = null,
 )
 
 /**
@@ -199,7 +188,6 @@ internal class AnchorDeltas {
             java.util.Arrays.sort(byNew, 0, size)
             sorted = true
         }
-        // First key at or past t; a staying segment never shares an arriving or leaving one's offset.
         var lo = 0
         var hi = size
         while (lo < hi) {
@@ -222,8 +210,8 @@ internal class AnchorDeltas {
  */
 internal class MotionContext {
     var phase: MorphPhase = MorphPhase.ENTER
-    private var _segment: Segment? = null
-    var segment: Segment
+    private var _segment: MorphSegment? = null
+    var segment: MorphSegment
         get() = checkNotNull(_segment) { "MotionContext.segment is only valid during a hook call" }
         set(value) { _segment = value }
     var kind: String = MorphKinds.TEXT
@@ -238,23 +226,32 @@ internal class MotionContext {
     var index: Int = 0
     var arriving: Int = 0
     var leaving: Int = 0
+    var inRun: Boolean = false
+    var runBounds: Rect = Rect.Zero
+    var runRects: List<Rect> = emptyList()
+    var runSegments: List<MorphSegment> = emptyList()
     var duration: Duration = Duration.ZERO
     var ease: MorphEase = MorphEase.Curve()
     var state: Any? = null
     var em: Float = 0f
     var density: Density = UnitDensity
+    var activeStrip: StripSnapshot? = null
 
-    internal var snapshotLookup: ((Long) -> SegmentSnapshot?)? = null
+    internal var snapshotLookup: ((String) -> SegmentSnapshot?)? = null
 
     val delta: Offset
-        get() = when (phase) {
-            MorphPhase.PERSIST -> persistDelta
-            MorphPhase.ENTER -> anchors?.forEnter(segment.index) ?: Offset.Zero
-            MorphPhase.EXIT -> anchors?.forExit(segment.index) ?: Offset.Zero
+        get() = if (inRun) {
+            Offset.Zero
+        } else {
+            when (phase) {
+                MorphPhase.PERSIST -> persistDelta
+                MorphPhase.ENTER -> anchors?.forEnter(segment.index) ?: Offset.Zero
+                MorphPhase.EXIT -> anchors?.forExit(segment.index) ?: Offset.Zero
+            }
         }
 
     /** Frozen pre-morph screen state of a live segment from the previous morph, if present. */
-    fun snapshot(id: Long): SegmentSnapshot? = snapshotLookup?.invoke(id)
+    fun snapshot(id: String): SegmentSnapshot? = snapshotLookup?.invoke(id)
 
     fun toPx(unit: TextUnit): Float = when {
         unit.isEm -> unit.value * em
@@ -275,7 +272,12 @@ internal class MotionContext {
         index = 0
         arriving = 0
         leaving = 0
+        inRun = false
+        runBounds = Rect.Zero
+        runRects = emptyList()
+        runSegments = emptyList()
         state = null
+        activeStrip = null
         snapshotLookup = null
         density = UnitDensity
     }
@@ -286,7 +288,8 @@ internal class MotionContext {
 }
 
 /** Reusable per-hook accumulator so hook calls allocate nothing beyond what they declare. */
-internal class TrackDeclaration(val context: MotionContext) : MotionTrackScope {
+@OptIn(InternalTorphApi::class)
+internal class TrackDeclaration(val context: MotionContext) : RunTrackScope {
     /** True only while a hook runs on this scope. */
     var running: Boolean = false
     var passed: Boolean = false
@@ -373,7 +376,7 @@ internal class TrackDeclaration(val context: MotionContext) : MotionTrackScope {
 
     // Hooks read their segment through the context the pipeline fills before each call.
     override val phase: MorphPhase get() = context.phase
-    override val segment: Segment get() = context.segment
+    override val segment: MorphSegment get() = context.segment
     override val kind: String get() = context.kind
     override val target: Offset get() = context.target
     override val cell: Rect get() = context.cell
@@ -384,6 +387,10 @@ internal class TrackDeclaration(val context: MotionContext) : MotionTrackScope {
     override val index: Int get() = context.index
     override val arriving: Int get() = context.arriving
     override val leaving: Int get() = context.leaving
+    override val inRun: Boolean get() = context.inRun
+    override val runBounds: Rect get() = context.runBounds
+    override val runRects: List<Rect> get() = context.runRects
+    override val runSegments: List<MorphSegment> get() = context.runSegments
     override val duration: Duration get() = context.duration
     override val ease: MorphEase get() = context.ease
     override val state: Any? get() = context.state
@@ -542,8 +549,6 @@ internal class TrackDeclaration(val context: MotionContext) : MotionTrackScope {
         forEachProp(mask) { p ->
             val t = props[p]
             if (t.stamp != call || t.frameCount == 0) return@forEachProp
-            // Enter and persist end at rest: a segment left away from it would rest elsewhere in one
-            // renderer than the other, and mislead the next morph's deltas. Rounding is forgiven.
             val last = t.frameCount - 1
             if (context.phase != MorphPhase.EXIT && t.offsets[last] >= 1f) {
                 val rest = Prop.rest(p)
@@ -578,15 +583,13 @@ internal class TrackDeclaration(val context: MotionContext) : MotionTrackScope {
         initialVelocity: Float,
         fromX: Float,
         fromY: Float,
-        claimedExitId: Long?,
         delay: Duration,
         ease: MorphEase?,
         duration: Duration,
     ) {
         checkRunning()
-        if (context.phase != MorphPhase.ENTER || glyphs.isEmpty()) return
-        // Copied: a plugin may reuse its list, and a preselected strip is installed later.
-        strip = StripTrack(glyphs.toList(), direction, fromProgress, initialVelocity, fromX, fromY, claimedExitId)
+        if (context.phase == MorphPhase.EXIT || glyphs.isEmpty()) return
+        strip = StripTrack(glyphs.toList(), direction, fromProgress, initialVelocity, fromX, fromY)
         stripDelay = delay
         stripEase = ease
         stripDuration = duration
@@ -613,9 +616,9 @@ internal class TrackDeclaration(val context: MotionContext) : MotionTrackScope {
 }
 
 /**
- * Declares a glyph strip track that scrolls through [glyphs] in [direction] (`+1` or `-1`), as the
- * built-in digit roll does. Applies on primary `enter` hooks only; ignored on `persist`, `exit`,
- * decorations, and when [glyphs] is empty. Internal until slots generalise it.
+ * Declares a glyph strip track that scrolls through [glyphs] in [direction] (`+1` or `-1`), as
+ * `odometer()` does. Applies on primary `enter` and `persist` hooks only; ignored on `exit`,
+ * decorations, and when [glyphs] is empty.
  */
 internal fun MotionTrackScope.strip(
     glyphs: List<String>,
@@ -624,27 +627,23 @@ internal fun MotionTrackScope.strip(
     initialVelocity: Float = 0f,
     fromX: Float = Float.NaN,
     fromY: Float = Float.NaN,
-    claimedExitId: Long? = null,
     delay: Duration = UNSET_DURATION,
     ease: MorphEase? = null,
     duration: Duration = UNSET_DURATION,
 ) {
     (this as TrackDeclaration).recordStrip(
-        glyphs, direction, fromProgress, initialVelocity, fromX, fromY, claimedExitId, delay, ease, duration,
+        glyphs, direction, fromProgress, initialVelocity, fromX, fromY, delay, ease, duration,
     )
 }
 
+/** Current active glyph strip on a persisting segment, or null if none is running. */
+internal fun MotionTrackScope.activeStrip(): StripSnapshot? = (this as TrackDeclaration).context.activeStrip
+
 /** Frozen pre-morph screen state of a live segment from the previous morph, if present. */
-internal fun MotionTrackScope.snapshot(id: Long): SegmentSnapshot? = (this as TrackDeclaration).context.snapshot(id)
+internal fun MotionTrackScope.snapshot(id: String): SegmentSnapshot? = (this as TrackDeclaration).context.snapshot(id)
 
 /**
  * Merged track plan for one segment (winning motion hook plus any matching decorations).
- *
- * Offsets, rotation and the caret compose additively, alpha and scales multiplicatively, and clip
- * ORs. When a decoration animates a property already declared by the winning hook (or an earlier
- * decoration), the values compose and the earlier (winning hook's) timing applies. A keyframed
- * property does not compose: the first track for it wins. [TrackDeclaration.discarded] is ignored
- * when merging a decoration.
  */
 internal class MotionTrackPlan {
     var handled: Boolean = false
@@ -763,7 +762,6 @@ internal class MotionTrackPlan {
             if (!d.has) return@forEachProp
             val t = props[p]
             if (t.has) {
-                // The first keyframed track for a property wins; single values compose.
                 if (t.keyframed || d.keyframed) return@forEachProp
                 t.value = if (Prop.additive(p)) t.value + d.value else t.value * d.value
                 return@forEachProp
@@ -804,16 +802,17 @@ internal class MotionTrackPlan {
 }
 
 /**
- * Resolves motion hooks and decorations for a list of [MorphPlugin]s.
+ * Resolves motion hooks, run hooks, and decorations for a list of [MorphPlugin]s.
  *
  * Lookup order matches upstream torph:
- * 1. First plugin in list order that has an `animate[kind]` or owned `kinds[kind]` hook handles
- *    the segment (even if it declares no tracks, which means "handled, no motion"), unless that
- *    hook calls [MotionTrackScope.pass] to defer to the next plugin and then to the bare engine.
- * 2. Unless the winning hook called [MotionTrackScope.discard], every plugin's `decorate[kind]`
- *    and `decorate["*"]` hooks run in list order and compose with the winning tracks.
+ * 1. Contiguous replaced runs are offered to `runs.claim` in list order; the first claiming plugin
+ *    either moves the run or hands it back to per-segment hooks when it has no hook for that side.
+ * 2. For individual segments, the first plugin in list order that has an `animate[kind]` or owned
+ *    `kinds[kind]` hook (last plugin listing `kind` in `kinds` owns it) handles the segment, unless
+ *    it calls [MotionTrackScope.pass] to defer to the next plugin.
+ * 3. Unless discarded or an unhandled exit, every plugin's `decorate[kind]` and `decorate["*"]`
+ *    hooks run in list order and compose with the winning tracks.
  */
-@OptIn(InternalTorphApi::class)
 internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotInk) -> SlotMask)? = null) {
     private val context = MotionContext()
     private val declaration = TrackDeclaration(context)
@@ -824,20 +823,27 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
     private var kindTables: Array<Map<String, MotionHooks>> = emptyArray()
     private var animateTables: Array<Map<String, MotionHooks>> = emptyArray()
     private var decorateTables: Array<Map<String, MotionHooks>> = emptyArray()
+    private var runTables: Array<RunHooks?> = emptyArray()
     private var kindOwnerIndices: Map<String, Int> = emptyMap()
-    private var classifiers: List<(Segment) -> String?> = emptyList()
-    private val classified = HashMap<Long, String>()
+    private var classifiers: List<(MorphSegment) -> String?> = emptyList()
+    private val classified = HashMap<String, String>()
     var slotLayout: TextLayoutResult? = null
     var slotBaseline: Float = 0f
-    private val alternatePairs = HashMap<Long, MutableSet<Long>>()
     private var pluginStates: Array<Any?> = emptyArray()
 
     internal val hasActiveSnapshotLookup: Boolean get() = context.snapshotLookup != null
 
+    /** True when at least one active plugin defines [MorphPlugin.runs]. */
+    val hasRunHooks: Boolean
+        get() {
+            for (i in runTables.indices) if (runTables[i] != null) return true
+            return false
+        }
+
     fun beginMorph(
         plugins: List<MorphPlugin>,
         prepareContext: MorphPrepareContext,
-        snapshotLookup: ((Long) -> SegmentSnapshot?)? = null,
+        snapshotLookup: ((String) -> SegmentSnapshot?)? = null,
         em: Float = 0f,
         density: Density? = null,
         anchors: AnchorDeltas? = null,
@@ -870,56 +876,25 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
         kindTables = emptyArray()
         animateTables = emptyArray()
         decorateTables = emptyArray()
+        runTables = emptyArray()
         kindOwnerIndices = emptyMap()
         classifiers = emptyList()
         pluginStates = emptyArray()
-        // A custom easing may hold on to plugin state too.
         context.ease = MorphEase.Curve()
     }
 
-    fun setSnapshotLookup(snapshotLookup: ((Long) -> SegmentSnapshot?)?) {
+    fun setSnapshotLookup(snapshotLookup: ((String) -> SegmentSnapshot?)?) {
         context.snapshotLookup = snapshotLookup
-    }
-
-    fun needsSnapshots(): Boolean {
-        val count = resolvedPlugins.size
-        for (i in 0 until count) {
-            if (resolvedPlugins[i].needsSnapshots(pluginStates[i])) return true
-        }
-        return false
     }
 
     fun endMorph() {
         classified.clear()
         slotLayout = null
-        alternatePairs.clear()
         context.clear()
         declaration.reset()
         plan.reset()
         pluginStates.fill(null)
     }
-
-    /**
-     * Collects the enter and exit segment IDs every plugin's [MorphPlugin.pairedEntries] advertises,
-     * so the engine can resolve those enter hooks (honouring `pass()`) before computing `arriving`
-     * and `leaving` counts.
-     */
-    fun collectCandidatePairs(outPairs: MutableMap<Long, Long>, outExitIds: MutableSet<Long>) {
-        outPairs.clear()
-        outExitIds.clear()
-        for (i in resolvedPlugins.indices) {
-            val pairs = resolvedPlugins[i].pairedEntries(pluginStates[i])
-            if (pairs.isEmpty()) continue
-            for ((entry, exit) in pairs) {
-                val first = outPairs[entry]
-                if (first == null) outPairs[entry] = exit
-                else if (first != exit) alternatePairs.getOrPut(entry) { HashSet() }.add(exit)
-            }
-            outExitIds.addAll(pairs.values)
-        }
-    }
-
-    fun advertisedAlternative(entry: Long, exit: Long): Boolean = alternatePairs[entry]?.contains(exit) == true
 
     /** A plan no hook touched: a staying line break just slides. */
     fun emptyPlan(): MotionTrackPlan {
@@ -937,9 +912,55 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
         return plan
     }
 
+    /**
+     * Offers [run] to plugins' [MorphPlugin.runs] in list order. Returns the index of the claiming
+     * plugin when it also provides a hook for [phase], or -1 when unclaimed or handed back.
+     */
+    fun claimRun(run: List<MorphSegment>, phase: MorphPhase): Int {
+        for (i in runTables.indices) {
+            val hooks = runTables[i] ?: continue
+            if (hooks.claim(run, phase)) {
+                return if (hooks.forPhase(phase) != null) i else -1
+            }
+        }
+        return -1
+    }
+
+    /** Resolves one member of a run claimed by [pluginIndex], then runs all decorations for it. */
+    fun resolveRunMember(
+        pluginIndex: Int,
+        phase: MorphPhase,
+        segment: MorphSegment,
+        target: Offset,
+        cell: Rect,
+        currentPosition: Offset,
+        index: Int,
+        runSize: Int,
+        runBounds: Rect,
+        runRects: List<Rect>,
+        runSegments: List<MorphSegment>,
+        was: String? = null,
+    ): MotionTrackPlan {
+        val arriving = if (phase == MorphPhase.ENTER) runSize else 0
+        val leaving = if (phase == MorphPhase.EXIT) runSize else 0
+        setContext(phase, segment, target, cell, currentPosition, index, arriving, leaving, was, activeStrip = null)
+        context.inRun = true
+        context.runBounds = runBounds
+        context.runRects = runRects
+        context.runSegments = runSegments
+        plan.reset()
+        context.lineClear = cell.height
+        val hook = runTables[pluginIndex]?.forPhase(phase)
+        if (hook != null) {
+            runRunHook(hook, pluginStates[pluginIndex])
+        }
+        runDecorations()
+        return plan
+    }
+
     fun resolve(
         phase: MorphPhase,
-        segment: Segment,
+        segment: MorphSegment,
         target: Offset,
         cell: Rect,
         currentPosition: Offset,
@@ -947,68 +968,22 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
         arriving: Int,
         leaving: Int,
         was: String? = null,
+        activeStrip: StripSnapshot? = null,
     ): MotionTrackPlan {
-        setContext(phase, segment, target, cell, currentPosition, index, arriving, leaving, was)
+        setContext(phase, segment, target, cell, currentPosition, index, arriving, leaving, was, activeStrip)
+        context.inRun = false
+        context.runBounds = Rect.Zero
+        context.runRects = emptyList()
+        context.runSegments = emptyList()
         plan.reset()
         runPrimary()
         runDecorations()
         return plan
     }
 
-    /**
-     * The pairing step's probe for an arriving [segment] a plugin advertised a pair for: runs its
-     * primary hooks in list order only while they are [StripHook]s, which read no index or count, so
-     * no public hook sees a provisional one. Returns -1 when a strip hook moved the segment or no hook
-     * did, with the plan in [probedPlan]; else the list position of the first public hook, for
-     * [resolvePrimaryFrom] to run once the indices are final.
-     */
-    fun probeEnter(segment: Segment, target: Offset, cell: Rect, currentPosition: Offset, arriving: Int, leaving: Int): Int {
-        setContext(MorphPhase.ENTER, segment, target, cell, currentPosition, index = -1, arriving, leaving, was = null)
-        plan.reset()
-        return runPrimary(from = 0, probe = true)
-    }
-
-    /** The plan [probeEnter] left, until the next call. */
-    fun probedPlan(): MotionTrackPlan = plan
-
-    /** Runs an arriving [segment]'s primary hooks from list position [from] on, without decorations. */
-    fun resolvePrimaryFrom(
-        from: Int,
-        segment: Segment,
-        target: Offset,
-        cell: Rect,
-        index: Int,
-        arriving: Int,
-        leaving: Int,
-    ): MotionTrackPlan {
-        setContext(MorphPhase.ENTER, segment, target, cell, target, index, arriving, leaving, was = null)
-        plan.reset()
-        runPrimary(from)
-        return plan
-    }
-
-    /** Runs decorations on top of a primary plan from the pairing step, with final indices. */
-    fun decorate(
-        primary: MotionTrackPlan,
-        phase: MorphPhase,
-        segment: Segment,
-        target: Offset,
-        cell: Rect,
-        currentPosition: Offset,
-        index: Int,
-        arriving: Int,
-        leaving: Int,
-    ): MotionTrackPlan {
-        setContext(phase, segment, target, cell, currentPosition, index, arriving, leaving, was = null)
-        plan.copyFrom(primary)
-        context.lineClear = lineClear()
-        runDecorations()
-        return plan
-    }
-
     private fun setContext(
         phase: MorphPhase,
-        segment: Segment,
+        segment: MorphSegment,
         target: Offset,
         cell: Rect,
         currentPosition: Offset,
@@ -1016,6 +991,7 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
         arriving: Int,
         leaving: Int,
         was: String?,
+        activeStrip: StripSnapshot?,
     ) {
         context.phase = phase
         context.segment = segment
@@ -1029,10 +1005,16 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
         context.index = index
         context.arriving = arriving
         context.leaving = leaving
+        context.activeStrip = activeStrip
     }
 
-    private fun kindOf(segment: Segment): String = if (classifiers.isEmpty()) segment.kind.toKindKey()
-        else classified.getOrPut(segment.id) { classifiers.firstNotNullOfOrNull { it(segment) } ?: segment.kind.toKindKey() }
+    private fun kindOf(segment: MorphSegment): String = if (classifiers.isEmpty()) {
+        segment.kind ?: MorphKinds.TEXT
+    } else {
+        classified.getOrPut(segment.id) {
+            classifiers.firstNotNullOfOrNull { it(segment) } ?: segment.kind ?: MorphKinds.TEXT
+        }
+    }
 
     private fun lineClear(): Float {
         val cell = context.cell
@@ -1047,27 +1029,22 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
      * Primary motion hook: per plugin, select at most one hook (`animate` over owned `kinds`), so
      * pass() always defers to the next plugin (never to `kinds` on the same plugin).
      */
-    private fun runPrimary(from: Int = 0, probe: Boolean = false): Int {
+    private fun runPrimary() {
         val phase = context.phase
         val kind = context.kind
         val ownerIndex = kindOwnerIndices[kind] ?: -1
         val owner = if (ownerIndex >= 0) kindTables[ownerIndex][kind] else null
-        for (i in from until resolvedPlugins.size) {
+        for (i in resolvedPlugins.indices) {
             val animation = animateTables[i][kind]
             val override = animation?.forPhase(phase)
             val hook = override ?: (if (ownerIndex == i) owner?.forPhase(phase) else null) ?: continue
-            // A probe stops at a public hook: it runs later, once, with its final index.
-            if (probe && hook !is StripHook) return i
-            // Text animations supply their own window. For a custom kind the owner supplies it
-            // even to an earlier animate override, which may be reused under a different owner.
             val useOwner = override == null || (kind != MorphKinds.TEXT && owner != null)
             plan.ink = if (useOwner) owner?.slot else animation?.slot
             context.lineClear = lineClear()
-            if (runHook(hook, pluginStates[i], isDecoration = false, foreignSlot = useOwner && i != ownerIndex)) return -1
+            if (runHook(hook, pluginStates[i], isDecoration = false, foreignSlot = useOwner && i != ownerIndex)) return
         }
         plan.ink = if (kind == MorphKinds.TEXT) null else owner?.slot
         context.lineClear = lineClear()
-        return -1
     }
 
     /**
@@ -1088,13 +1065,25 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
         }
     }
 
+    private fun runRunHook(hook: RunMotionHook, pluginState: Any?) {
+        context.state = pluginState
+        declaration.reset()
+        declaration.slotted = false
+        declaration.ignoreUnslottedMover = false
+        declaration.running = true
+        declaration.hook()
+        declaration.running = false
+        if (!declaration.passed) {
+            plan.merge(declaration, isDecoration = false)
+        }
+    }
+
     private fun runHook(hook: MotionHook, pluginState: Any?, isDecoration: Boolean, foreignSlot: Boolean = false): Boolean {
         context.state = pluginState
         declaration.reset()
         declaration.slotted = plan.slot
         declaration.ignoreUnslottedMover = isDecoration || foreignSlot
         declaration.running = true
-        // A hook that throws aborts the morph, and endMorph's reset clears the flag then.
         declaration.hook()
         declaration.running = false
         if (declaration.passed) return false
@@ -1103,28 +1092,18 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
     }
 
     private fun rebuildResolvedPlugins(plugins: List<MorphPlugin>) {
-        // Until cutting moves to plugins, one figure has one owner. A later wheel must not
-        // reclassify affixes or advertise pairs for a figure an earlier plugin already took.
         val count = plugins.size
         val copied = plugins.toTypedArray()
-        var figureOwner: MorphPlugin? = null
-        val kindsArr = Array(count) { i ->
-            val plugin = copied[i]
-            if (plugin.isWheel && figureOwner != null) copied[i] = OdometerText(plugin)
-            val kinds = copied[i].kinds
-            if (figureOwner == null && MorphKinds.DIGIT in kinds) figureOwner = plugin
-            kinds
-        }
+        val kindsArr = Array(count) { copied[it].kinds }
         val animateArr = Array(count) { copied[it].animate }
         val decorateArr = Array(count) { copied[it].decorate }
+        val runsArr = Array(count) { copied[it].runs }
         var owners: HashMap<String, Int>? = null
         for (i in 0 until count) {
             val table = kindsArr[i]
             if (table.isEmpty()) continue
             val map = owners ?: HashMap<String, Int>().also { owners = it }
             for (kind in table.keys) {
-                if (kind == MorphKinds.DIGIT && figureOwner?.isWheel == true && copied[i] !== figureOwner) continue
-                if (copied[i] is OdometerText && kind in map) continue
                 map[kind] = i
             }
         }
@@ -1134,6 +1113,7 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
         kindTables = kindsArr
         animateTables = animateArr
         decorateTables = decorateArr
+        runTables = runsArr
         kindOwnerIndices = owners ?: emptyMap()
         classifiers = newClassifiers
         activePluginsRef = plugins
@@ -1141,11 +1121,7 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
 }
 
 /**
- * Resolves a channel's [FloatAnimationSpec], reusing [defaultSpec] when no override is set. A track
- * with an ease but no duration runs over [morphDuration], the duration hooks see. A track that sets a
- * duration under a spring runs the spring's curve squeezed into that duration, as upstream turns a
- * spring into a timed curve; without a duration the spring runs live. Only plugins set durations, so
- * the default look never takes that branch.
+ * Resolves a channel's [FloatAnimationSpec], reusing [defaultSpec] when no override is set.
  */
 internal fun resolveChannelSpec(
     easeOverride: MorphEase?,
@@ -1164,16 +1140,20 @@ internal fun resolveChannelSpec(
     return ease.toFloatSpec(duration, threshold)
 }
 
-/**
- * A hook that may install a strip, as the built-in digit roll does. The pairing step runs it before
- * indices are final (it reads neither index nor counts); every other hook runs once, after.
- */
-internal class StripHook(private val hook: MotionHook) : (MotionTrackScope) -> Unit {
-    override fun invoke(scope: MotionTrackScope): Unit = scope.hook()
-}
-
 /** Runs [hook] on this scope with [state] as its [MotionTrackScope.state], then restores it. */
 internal fun MotionTrackScope.withState(state: Any?, hook: MotionHook) {
+    val context = (this as TrackDeclaration).context
+    val previous = context.state
+    context.state = state
+    try {
+        hook()
+    } finally {
+        context.state = previous
+    }
+}
+
+/** Runs [hook] on this run scope with [state] as its [MotionTrackScope.state], then restores it. */
+internal fun RunTrackScope.withRunState(state: Any?, hook: RunMotionHook) {
     val context = (this as TrackDeclaration).context
     val previous = context.state
     context.state = state

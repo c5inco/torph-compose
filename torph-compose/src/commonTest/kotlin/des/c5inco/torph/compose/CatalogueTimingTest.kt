@@ -2,9 +2,8 @@ package des.c5inco.torph.compose
 
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.ui.geometry.Rect
-import des.c5inco.torph.core.DiffResult
-import des.c5inco.torph.core.Segment
-import des.c5inco.torph.core.SegmentKind
+import des.c5inco.torph.core.MorphDiffResult
+import des.c5inco.torph.core.MorphSegment
 import des.c5inco.torph.plugins.inflate
 import des.c5inco.torph.plugins.squash
 import des.c5inco.torph.plugins.typewriter
@@ -130,13 +129,15 @@ class CatalogueTimingTest {
         duration: Duration = 400.milliseconds,
         ease: MorphEase = curve,
     ): MotionTrackPlan {
-        val segment = Segment(1, "a", 0, SegmentKind.TEXT)
-        val diff = DiffResult(
+        val segment = MorphSegment("1", "a", 0)
+        val diff = MorphDiffResult(
             persist = emptyList(),
             enter = if (phase == MorphPhase.ENTER) listOf(segment) else emptyList(),
             exit = if (phase == MorphPhase.EXIT) listOf(segment) else emptyList(),
             segments = if (phase == MorphPhase.EXIT) emptyList() else listOf(segment),
-            nextId = 2,
+            splits = emptyMap(),
+            replaces = emptyMap(),
+            replacedBy = emptyMap(),
         )
         val pipeline = MotionPipeline()
         pipeline.beginMorph(listOf(plugin), MorphPrepareContext("", "a", diff, duration, ease), snapshotLookup = { null }, em = 20f)

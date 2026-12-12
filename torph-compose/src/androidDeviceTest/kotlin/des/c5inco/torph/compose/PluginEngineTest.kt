@@ -339,13 +339,21 @@ class PluginEngineTest {
      */
     private fun interruptRollUnder(extends: MorphPlugin?, ownPrepare: Boolean = true) {
         val base = odometer()
-        val digitEnter = base.kinds.getValue(MorphKinds.DIGIT).enter!!
-        val digitExit = base.kinds.getValue(MorphKinds.DIGIT).exit!!
+        val wheel = base.kinds.getValue(MorphKinds.WHEEL_UP)
         val ownDigits = morphPlugin("own-digits", extends = extends) {
             if (ownPrepare) prepare { base.prepare(it) }
-            kind(MorphKinds.DIGIT) {
-                enter { digitEnter(this) }
-                exit { digitExit(this) }
+            claim { word, ctx -> base.claim(word, ctx) }
+            segment { word, ctx -> base.segment(word, ctx) }
+            affinity { a, b -> base.affinity(a, b) }
+            kind(MorphKinds.WHEEL_UP) {
+                enter { wheel.enter!!(this) }
+                persist { wheel.persist!!(this) }
+                exit { wheel.exit!!(this) }
+            }
+            kind(MorphKinds.WHEEL_DOWN) {
+                enter { wheel.enter!!(this) }
+                persist { wheel.persist!!(this) }
+                exit { wheel.exit!!(this) }
             }
         }
         var text by mutableStateOf("1")

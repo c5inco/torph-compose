@@ -22,7 +22,10 @@ import des.c5inco.torph.demo.Gap
 import des.c5inco.torph.demo.SectionTitle
 import des.c5inco.torph.demo.Stage
 import des.c5inco.torph.demo.ToggleRow
+import des.c5inco.torph.plugins.caseless
 import des.c5inco.torph.plugins.classic
+import des.c5inco.torph.plugins.fade
+import des.c5inco.torph.plugins.groups
 import des.c5inco.torph.plugins.inflate
 import des.c5inco.torph.plugins.mask
 import des.c5inco.torph.plugins.numbers
@@ -31,6 +34,7 @@ import des.c5inco.torph.plugins.slot
 import des.c5inco.torph.plugins.squash
 import des.c5inco.torph.plugins.typewriter
 import des.c5inco.torph.plugins.wave
+import des.c5inco.torph.plugins.words
 import kotlinx.coroutines.delay
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -42,7 +46,7 @@ private class PluginDemo(
     val values: List<String>,
     val duration: Duration = 400.milliseconds,
     val code: String,
-    val plugin: () -> MorphPlugin,
+    val plugins: () -> List<MorphPlugin>,
 )
 
 private val prices = listOf("$1,299", "$1,300", "$1,450", "$998")
@@ -54,7 +58,7 @@ private val demos = listOf(
         values = prices,
         duration = 700.milliseconds,
         code = "TextMorph(text, duration = 700.milliseconds, plugins = listOf(numbers()))",
-        plugin = { numbers() },
+        plugins = { listOf(numbers()) },
     ),
     PluginDemo(
         name = "odometer",
@@ -62,14 +66,36 @@ private val demos = listOf(
         values = prices,
         duration = 700.milliseconds,
         code = "TextMorph(text, duration = 700.milliseconds, plugins = listOf(odometer()))",
-        plugin = { odometer() },
+        plugins = { listOf(odometer()) },
     ),
     PluginDemo(
         name = "classic",
         blurb = "Count up through 100. Text fades and digits slide.",
         values = (98..105).map { "$it views" },
         code = "TextMorph(text, plugins = listOf(classic()))",
-        plugin = { classic() },
+        plugins = { listOf(classic()) },
+    ),
+    PluginDemo(
+        name = "groups",
+        blurb = "A replaced run of six or more boxes collapses and arrives as one shape.",
+        values = listOf("SUNLIGHT", "FEEDBACK"),
+        duration = 600.milliseconds,
+        code = "TextMorph(text, plugins = listOf(groups(), fade()))",
+        plugins = { listOf(groups(), fade()) },
+    ),
+    PluginDemo(
+        name = "words",
+        blurb = "Each day shares letters with the last; words() swaps the whole word instead.",
+        values = listOf("Ship it Monday", "Ship it Tuesday", "Ship it Thursday", "Ship it Sunday"),
+        code = "TextMorph(text, plugins = listOf(words()))",
+        plugins = { listOf(words()) },
+    ),
+    PluginDemo(
+        name = "caseless",
+        blurb = "Only the case changes, so every letter keeps its box and pops in place.",
+        values = listOf("hello world", "Hello World", "HELLO WORLD"),
+        code = "TextMorph(text, plugins = listOf(caseless()))",
+        plugins = { listOf(caseless()) },
     ),
     PluginDemo(
         name = "mask",
@@ -78,28 +104,28 @@ private val demos = listOf(
             "The account for\nyour savings", "The account for\nyour whole family"),
         duration = 700.milliseconds,
         code = "TextMorph(text, duration = 700.milliseconds, plugins = listOf(mask()))",
-        plugin = { mask() },
+        plugins = { listOf(mask()) },
     ),
     PluginDemo(
         name = "slot",
         blurb = "One word rolls out as the next rolls in, with no fade.",
         values = listOf("Status: Online", "Status: Away", "Status: Busy"),
         code = "TextMorph(text, plugins = listOf(slot()))",
-        plugin = { slot() },
+        plugins = { listOf(slot()) },
     ),
     PluginDemo(
         name = "typewriter",
         blurb = "Old text backspaces from the end, then the new text types in, caret and all.",
         values = listOf("Hello", "Hello world", "Goodbye world"),
         code = "TextMorph(text, plugins = listOf(typewriter()))",
-        plugin = { typewriter() },
+        plugins = { listOf(typewriter()) },
     ),
     PluginDemo(
         name = "wave",
         blurb = "Letter by letter, text drops in with a bounce and falls away under its own weight.",
         values = listOf("Hello", "Howdy", "Hi there"),
         code = "TextMorph(text, plugins = listOf(wave()))",
-        plugin = { wave() },
+        plugins = { listOf(wave()) },
     ),
     PluginDemo(
         name = "squash",
@@ -107,14 +133,14 @@ private val demos = listOf(
         values = listOf("Red Green Blue", "Blue Red Green", "Green Blue", "Red Green Blue"),
         duration = 700.milliseconds,
         code = "TextMorph(text, duration = 700.milliseconds, plugins = listOf(squash()))",
-        plugin = { squash() },
+        plugins = { listOf(squash()) },
     ),
     PluginDemo(
         name = "inflate",
         blurb = "Letter by letter, text inflates in past full size and settles; old text swells and pops away.",
         values = listOf("Party time", "Pop!", "Let's go"),
         code = "TextMorph(text, plugins = listOf(inflate()))",
-        plugin = { inflate() },
+        plugins = { listOf(inflate()) },
     ),
 )
 
@@ -161,7 +187,7 @@ private fun PluginSection(demo: PluginDemo, auto: Boolean) {
             color = MaterialTheme.colorScheme.onSurface,
             duration = demo.duration,
             // A new list each recomposition compares equal, so it never restarts a morph.
-            plugins = listOf(demo.plugin()),
+            plugins = demo.plugins(),
         )
     }
     Gap()

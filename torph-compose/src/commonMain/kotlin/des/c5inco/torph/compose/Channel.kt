@@ -87,6 +87,30 @@ internal class Channel(initial: Float) {
         if (!active) { value = target; kfOffsets = null; kfValues = null }
     }
 
+    /** Copies every field from [other], optionally shifting value/target/keyframes by [shift]. */
+    fun copyFrom(other: Channel, shift: Float = 0f) {
+        value = other.value + shift
+        target = other.target + shift
+        active = other.active
+        from = other.from + shift
+        v0 = other.v0
+        start = other.start
+        delay = other.delay
+        duration = other.duration
+        spec = other.spec
+        carried = other.carried
+        inDelay = other.inDelay
+        val oOffsets = other.kfOffsets
+        val oValues = other.kfValues
+        if (oOffsets != null && oValues != null) {
+            kfOffsets = oOffsets.copyOf()
+            kfValues = if (shift == 0f) oValues.copyOf() else FloatArray(oValues.size) { oValues[it] + shift }
+        } else {
+            kfOffsets = null
+            kfValues = null
+        }
+    }
+
     /** Shifts [value] and [target] on an idle channel while preserving any carried velocity. */
     fun offsetBy(delta: Float) {
         value += delta

@@ -265,17 +265,6 @@ private fun containsComplexScript(text: String, start: Int = 0, end: Int = text.
     return false
 }
 
-private fun isAllExtenders(text: String, start: Int = 0, end: Int = text.length): Boolean {
-    if (start >= end) return false
-    var i = start
-    while (i < end) {
-        val cp = text.codePointAt(i)
-        if (!isWordExtender(cp)) return false
-        i += Character.charCount(cp)
-    }
-    return true
-}
-
 internal class CellBudget(var remaining: Long = MAX_LCS_CELLS) {
     var cellsUsed: Long = 0L
         private set
@@ -679,61 +668,19 @@ private fun graphemeAwareRuns(
     segmenter: Segmenter,
 ): List<IntRange> {
     val gRanges = segmenter.graphemes(text, locale)
-    if (gRanges.isEmpty()) return emptyList()
+    if (gRanges.isEmpty() || !containsComplexScript(text)) return gRanges
+    // Protect the entire word, including adjacent Latin letters in a mixed-script word.
     val out = ArrayList<IntRange>(gRanges.size)
     var k = 0
-    while (k < gRanges.size) {
-        val gr = gRanges[k]
-        val gText = text.substring(gr.first, gr.last + 1)
-        if (gText == " " || gText == "\u00A0" || !containsComplexScript(gText)) {
-            out.add(gr)
+    for (word in wordAwareRuns(text, locale, segmenter)) {
+        val protect = containsComplexScript(text, word.first, word.last + 1)
+        if (protect) out.add(word)
+        while (k < gRanges.size && gRanges[k].first <= word.last) {
+            if (!protect) out.add(gRanges[k])
             k++
-            continue
         }
-        // Merge maximal contiguous complex-script run (including trailing combining marks/joiners).
-        var endK = k + 1
-        while (endK < gRanges.size) {
-            val nextRange = gRanges[endK]
-            val nextText = text.substring(nextRange.first, nextRange.last + 1)
-            if (nextText == " " || nextText == "\u00A0") break
-            if (!containsComplexScript(nextText) && !isAllExtenders(nextText)) break
-            endK++
-        }
-        val runStart = gRanges[k].first
-        val runEnd = gRanges[endK - 1].last + 1
-        val runText = text.substring(runStart, runEnd)
-
-        // Allow segmenter word breaks inside a complex run (e.g., Thai under ICU) only when every
-        // break lands on a grapheme boundary and never isolates a combining mark or joiner.
-        val subWords = segmenter.words(runText, locale)
-        if (subWords.size > 1 && isValidComplexSubWordSplit(runText, subWords, gRanges, k, endK, runStart)) {
-            for (sw in subWords) out.add((runStart + sw.first)..(runStart + sw.last))
-        } else {
-            out.add(runStart until runEnd)
-        }
-        k = endK
     }
     return out
-}
-
-private fun isValidComplexSubWordSplit(
-    runText: String,
-    subWords: List<IntRange>,
-    gRanges: List<IntRange>,
-    fromK: Int,
-    toK: Int,
-    runStart: Int,
-): Boolean {
-    val boundaries = HashSet<Int>((toK - fromK + 1) * 2)
-    for (i in fromK until toK) boundaries.add(gRanges[i].first - runStart)
-    boundaries.add(runText.length)
-
-    for (sw in subWords) {
-        if (sw.first !in boundaries || (sw.last + 1) !in boundaries) return false
-        if (isWordExtender(runText.codePointAt(sw.first))) return false
-        if (isSpacingOrEnclosingBreakChar(runText.codePointBefore(sw.last + 1))) return false
-    }
-    return true
 }
 
 /**

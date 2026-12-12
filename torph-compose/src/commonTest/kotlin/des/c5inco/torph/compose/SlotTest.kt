@@ -2,9 +2,8 @@ package des.c5inco.torph.compose
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import des.c5inco.torph.core.DiffResult
-import des.c5inco.torph.core.Segment
-import des.c5inco.torph.core.SegmentKind
+import des.c5inco.torph.core.MorphDiffResult
+import des.c5inco.torph.core.MorphSegment
 import des.c5inco.torph.plugins.*
 import org.junit.Test
 import kotlin.test.*
@@ -33,32 +32,36 @@ class SlotTest {
     }
 
     @Test fun reusedFigureHooksUseClippedOuterOffsetsWithoutASlot() {
-        val digit = Segment(2, "8", 0, SegmentKind.DIGIT, 0, 0, 1)
-        for (plugin in listOf(numbers(), odometer())) {
-            val hooks = plugin.kinds.getValue(MorphKinds.DIGIT)
-            val reuse = morphPlugin("reuse") { kind(MorphKinds.DIGIT) { enter(hooks.enter!!); exit(hooks.exit!!) } }
+        val cases = listOf(
+            Triple(numbers(), MorphKinds.DIGIT, 40f),
+            Triple(odometer(OdometerTrend.Up), MorphKinds.WHEEL_UP, -40f),
+        )
+        for ((plugin, kind, expectedExitOffset) in cases) {
+            val digit = MorphSegment("2", "8", 0, kind)
+            val hooks = plugin.kinds.getValue(kind)
+            val reuse = morphPlugin("reuse") { kind(kind) { enter(hooks.enter!!); exit(hooks.exit!!) } }
             if (plugin == numbers()) {
                 val plan = enter(reuse, segment = digit)
                 assertTrue(plan.clip)
                 assertEquals(-40f, plan.offsetY)
             }
-            val diff = DiffResult(emptyList(), emptyList(), listOf(digit), emptyList(), 3)
+            val diff = MorphDiffResult(emptyList(), emptyList(), listOf(digit), emptyList(), emptyMap(), emptyMap(), emptyMap())
             val pipeline = MotionPipeline()
             pipeline.beginMorph(listOf(reuse), MorphPrepareContext("8", "", diff, 500.milliseconds, MorphEase.Curve()))
             val plan = pipeline.resolve(MorphPhase.EXIT, digit, Offset.Zero, cell, Offset.Zero, 0, 0, 1)
             assertTrue(plan.clip)
-            assertEquals(if (plugin == numbers()) 40f else -40f, plan.offsetY)
+            assertEquals(expectedExitOffset, plan.offsetY)
         }
     }
 
     @Test fun throwingClassifierGetterLeavesThePreviousTablesUsable() {
         val pipeline = MotionPipeline()
         val original = listOf(classic())
-        val diff = DiffResult(emptyList(), listOf(letter), emptyList(), listOf(letter), 2)
+        val diff = MorphDiffResult(emptyList(), listOf(letter), emptyList(), listOf(letter), emptyMap(), emptyMap(), emptyMap())
         val ctx = MorphPrepareContext("", "x", diff, 500.milliseconds, MorphEase.Curve())
         pipeline.beginMorph(original, ctx)
         pipeline.endMorph()
-        val broken = object : MorphPlugin by slot() { override val classify: ((Segment) -> String?)? get() = error("bad getter") }
+        val broken = object : MorphPlugin by slot() { override val classify: ((MorphSegment) -> String?)? get() = error("bad getter") }
         val failure = assertFailsWith<IllegalStateException> {
             try { pipeline.beginMorph(listOf(slot(), broken), ctx) } finally { pipeline.endMorph() }
         }
@@ -116,32 +119,30 @@ class SlotTest {
             classify { if (it.text == "%") "badge" else null }
         }
         val classify = checkNotNull(wheel.classify)
-        val symbol = Segment(1, "%", 0, SegmentKind.NUMBER_SYMBOL)
+        val symbol = MorphSegment("1", "%", 0)
         assertEquals("badge", classify(symbol))
-        assertEquals("wheel-affix", classify(symbol.copy(text = "$")))
-        assertEquals("wheel-affix", classify(symbol.copy(text = ",")))
+        assertNull(classify(symbol.copy(text = "$")))
+        assertNull(classify(symbol.copy(text = ",")))
     }
 
-    @Test fun losingWheelPreparesWithoutAdvertisingPairsOrRequestingSnapshots() {
-        val old = Segment(1, "1", 0, SegmentKind.DIGIT, 0, 0, 1)
-        val new = old.copy(id = 2, text = "2")
-        val diff = DiffResult(emptyList(), listOf(new), listOf(old), listOf(new), 3)
+    @Test fun losingWheelPreparesWithoutTakingOverNumbersDigits() {
+        val old = MorphSegment("1", "1", 0, MorphKinds.DIGIT)
+        val new = MorphSegment("2", "2", 0, MorphKinds.DIGIT)
+        val diff = MorphDiffResult(emptyList(), listOf(new), listOf(old), listOf(new), emptyMap(), emptyMap(), emptyMap())
         val pipeline = MotionPipeline()
         var prepared = false
         val wheel = morphPlugin("wheel", extends = odometer()) { prepare { prepared = true } }
         pipeline.beginMorph(listOf(classic(), wheel), MorphPrepareContext("1", "2", diff, 500.milliseconds, MorphEase.Curve()))
         assertTrue(prepared)
-        assertFalse(pipeline.needsSnapshots())
-        val pairs = mutableMapOf<Long, Long>()
-        pipeline.collectCandidatePairs(pairs, mutableSetOf())
-        assertTrue(pairs.isEmpty())
+        val plan = pipeline.resolve(MorphPhase.ENTER, new, Offset.Zero, cell, Offset.Zero, 0, 1, 1)
+        assertNull(plan.strip)
     }
 
     private val cell = Rect(0f, 0f, 30f, 40f)
-    private val letter = Segment(1, "x", 2)
+    private val letter = MorphSegment("1", "x", 2)
 
-    private fun enter(vararg plugins: MorphPlugin, segment: Segment = letter): MotionTrackPlan {
-        val diff = DiffResult(emptyList(), listOf(segment), emptyList(), listOf(segment), 2)
+    private fun enter(vararg plugins: MorphPlugin, segment: MorphSegment = letter): MotionTrackPlan {
+        val diff = MorphDiffResult(emptyList(), listOf(segment), emptyList(), listOf(segment), emptyMap(), emptyMap(), emptyMap())
         val pipeline = MotionPipeline()
         pipeline.beginMorph(plugins.toList(), MorphPrepareContext("9", "3\nx", diff, 500.milliseconds, MorphEase.Curve()), em = 20f)
         return pipeline.resolve(MorphPhase.ENTER, segment, Offset.Zero, cell, Offset.Zero, 2, 11, 1)
@@ -180,7 +181,7 @@ class SlotTest {
 
     @Test fun directionOptionsAndEquality() {
         assertEquals(-40f, enter(slot(SlotDirection.Down)).props[Prop.MOVER_Y].value)
-        val digit = Segment(2, "8", 0, SegmentKind.DIGIT, 0, 0, 1)
+        val digit = MorphSegment("2", "8", 0, MorphKinds.WHEEL_DOWN)
         assertEquals(listOf("0", "9", "8"), enter(odometer(OdometerTrend.Down), segment = digit).strip?.glyphs)
         assertEquals(mask(clear = 0f), mask(clear = 0f))
         assertNotEquals(mask(), mask(letters = true))

@@ -68,8 +68,8 @@ public data class MorphOptions(
     val maxSegments: Int = 300,
     /**
      * How segments move; see [MorphPlugin]. Null draws this library's default look, tuned by [numbers]
-     * and [scale]. Set, it replaces that look and those two flags: digits are matched by place value
-     * only when a plugin owns [MorphKinds.DIGIT], and text is cut per letter when a plugin sets
+     * and [scale]. Set, it replaces that look and those two flags: the first plugin to claim a
+     * figure decides how its places match, and text is cut per letter when a plugin sets
      * [MorphPlugin.letters]. Pass a new list to change it: what the plugins declare is read once per
      * options instance.
      */
@@ -116,7 +116,7 @@ public data class MorphOptions(
     private var derivedNumbers = false
     private var derivedLetters = false
 
-    /** Whether digits are segmented by place value: [numbers], or with [plugins] a plugin owning digits. */
+    /** The default path's number flag, or a change to the plugin list's digit hooks. */
     internal val segmentsNumbers: Boolean get() { derive(); return derivedNumbers }
 
     /** Whether a plugin asks for plain text a segment per letter. */

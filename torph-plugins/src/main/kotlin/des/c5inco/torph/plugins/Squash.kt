@@ -34,6 +34,11 @@ private fun buildSquash(stretch: Float, hop: TextUnit): MorphPlugin = morphPlugi
     val flatX = 1 + s
     val flatY = 1 - s / 2
     letters = true
+    runs {
+        claim { _, _ -> true }
+        enter(null)
+        exit(null)
+    }
     text {
         // A hop, not a slide: crouch, take off stretched, arc over, land squashed, wobble.
         persist {

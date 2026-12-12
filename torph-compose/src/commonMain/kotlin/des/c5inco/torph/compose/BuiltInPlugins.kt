@@ -1,18 +1,19 @@
 package des.c5inco.torph.compose
 
-import des.c5inco.torph.core.Segment
-import des.c5inco.torph.core.SegmentKind
+import androidx.compose.ui.graphics.TransformOrigin
+import des.c5inco.torph.core.ClaimContext
+import des.c5inco.torph.core.MorphCutter
+import des.c5inco.torph.core.MorphSegment
+import des.c5inco.torph.core.NumbersCutter
+import des.c5inco.torph.core.SegmentContext
+import des.c5inco.torph.core.hasDigit
 
 /**
- * The default look's fade as a plugin: entering segments fade from 0 to 1; exiting segments fade to 0.
- *
- * Used by tests only, through [defaultPlugins]: the default look runs without plugins. The public
- * `fade()` is [FadeTextPlugin], which moves plain text only, as upstream's does.
+ * Simple fade plugin used by internal pipeline tests. The public `fade()` is [FadeTextPlugin],
+ * which moves plain text only, as upstream's does.
  */
 internal data object FadePlugin : MorphPlugin {
     override val name: String = "fade"
-
-    override fun needsSnapshots(state: Any?): Boolean = false
 
     private val hooks = MotionHooks(
         enter = { from(alpha = 0f) },
@@ -27,197 +28,42 @@ internal data object FadePlugin : MorphPlugin {
 }
 
 /**
- * Built-in scale decoration: scales arriving and leaving segments between [from] and 1 alongside
- * whichever hook moves them. Used by tests only: the public `scale()` is [ScaleTextPlugin].
- *
- * In Phase 1, [LegacyWithNumbers] and [LegacyWithoutNumbers] preserve torph-compose's 0.5x scale
- * behavior when `numbers` is on or off (including when `numbers` is turned off in the same update
- * that removes a previously rolled digit).
+ * Internal scale decoration used by pipeline tests. The public `scale()` is [ScaleTextPlugin].
  */
 internal data class ScalePlugin(
     val from: Float = 0.95f,
     internal val legacyKinds: Boolean = false,
-    internal val skipRollingDigits: Boolean = false,
 ) : MorphPlugin {
     override val name: String = "scale"
-
-    override fun needsSnapshots(state: Any?): Boolean = false
 
     private val hooks = MotionHooks(
         enter = { if (from != 1f) from(scale = from) else pass() },
         exit = { if (from != 1f) to(scale = from) else pass() },
     )
 
-    private val nonRollingDigitHooks = MotionHooks(
-        enter = { if (from != 1f && segment.roll == 0) from(scale = from) else pass() },
-        exit = { if (from != 1f && segment.roll == 0) to(scale = from) else pass() },
-    )
-
     override val decorate: Map<String, MotionHooks> = if (legacyKinds) {
         mapOf(
             MorphKinds.TEXT to hooks,
             MorphKinds.SYMBOL to hooks,
-            MorphKinds.DIGIT to if (skipRollingDigits) nonRollingDigitHooks else hooks,
+            MorphKinds.DIGIT to hooks,
         )
     } else {
         mapOf(MorphKinds.TEXT to hooks)
     }
-
-    companion object {
-        val LegacyWithNumbers: ScalePlugin = ScalePlugin(from = 0.5f, legacyKinds = true, skipRollingDigits = true)
-        val LegacyWithoutNumbers: ScalePlugin = ScalePlugin(from = 0.5f, legacyKinds = true, skipRollingDigits = false)
-    }
 }
 
-/**
- * Built-in digit roll plugin: pairs exiting and entering digits at the same `(group, place)` into
- * an odometer strip (continuing seamlessly when interrupted mid-roll), and slides unpaired rolling
- * digits vertically inside their cell clip. Non-rolling digits (`roll == 0`) explicitly [pass].
- *
- * Exiting digits paired with an entering strip are discarded by the engine only when the winning
- * `enter` plan actually installs that [StripTrack], so overriding `digit` enter never orphans a
- * silently discarded exit and overriding `digit` exit never duplicates a running strip.
- */
-internal data object NumbersPlugin : MorphPlugin {
-    override val name: String = "numbers"
-
-    override fun prepare(context: MorphPrepareContext): Any {
-        var rollExits: HashMap<Long, Segment>? = null
-        for (old in context.diff.exit) {
-            if (old.kind != SegmentKind.DIGIT || old.roll == 0) continue
-            val group = old.group ?: continue
-            val place = old.place ?: continue
-            val map = rollExits ?: HashMap<Long, Segment>().also { rollExits = it }
-            map[rollKey(group, place)] = old
-        }
-        val exits = rollExits ?: return NumbersMorphState.Empty
-        var enterPairs: HashMap<Long, Segment>? = null
-        var pairedIds: HashMap<Long, Long>? = null
-        for (new in context.diff.enter) {
-            if (new.kind != SegmentKind.DIGIT || new.roll == 0) continue
-            val group = new.group ?: continue
-            val place = new.place ?: continue
-            val from = exits[rollKey(group, place)] ?: continue
-            (enterPairs ?: HashMap<Long, Segment>().also { enterPairs = it })[new.id] = from
-            (pairedIds ?: HashMap<Long, Long>().also { pairedIds = it })[new.id] = from.id
-        }
-        return if (enterPairs == null) {
-            NumbersMorphState.Empty
-        } else {
-            NumbersMorphState(enterPairs, pairedIds!!)
-        }
+/** Every digit from [from] to [to] moving in [roll] direction (wrapping 9 -> 0), in [to]'s script. */
+internal fun digitSequence(from: String, to: String, roll: Int): List<String> {
+    val a = Character.getNumericValue(from[0]).coerceIn(0, 9)
+    val b = Character.getNumericValue(to[0]).coerceIn(0, 9)
+    val zero = to[0] - b
+    val steps = if (roll > 0) (b - a + 10) % 10 else (a - b + 10) % 10
+    val out = ArrayList<String>(steps + 1)
+    for (k in 0..steps) {
+        val d = if (roll > 0) (a + k) % 10 else (a - k + 10) % 10
+        out.add((zero + d).toString())
     }
-
-    override fun pairedEntries(state: Any?): Map<Long, Long> =
-        (state as? NumbersMorphState)?.pairedIds ?: emptyMap()
-
-    override fun needsSnapshots(state: Any?): Boolean =
-        (state as? NumbersMorphState)?.enterPairs?.isNotEmpty() == true
-
-    override val kinds: Map<String, MotionHooks> = mapOf(
-        MorphKinds.DIGIT to MotionHooks(
-            enter = StripHook { if (!rollDigitEnter()) pass() },
-            exit = { if (!rollDigitExit()) pass() },
-        ),
-    )
-
-    /**
-     * Rolls a digit in: into a strip from the digit it pairs with, else sliding into its cell.
-     * Returns false, declaring nothing, for a digit that does not roll.
-     */
-    internal fun MotionTrackScope.rollDigitEnter(roll: Int = segment.roll, wheel: Boolean = false): Boolean {
-        if (roll == 0) return false
-        val morphState = state as? NumbersMorphState ?: NumbersMorphState.Empty
-        val from = morphState.enterPairs[segment.id]
-        if (from != null) {
-            val previous = snapshot(from.id)
-            if (wheel && previous != null && previous.alpha < 1f) {
-                from(alpha = previous.alpha, duration = duration / 2, ease = LinearEase)
-            }
-            val activeStrip = previous?.activeStrip
-            if (previous != null && activeStrip != null && activeStrip.direction == roll) {
-                // Mid-roll interruption in the same direction: start from the digit currently on
-                // screen at its exact previous coordinates, keeping fractional progress and velocity.
-                strip(
-                    glyphs = digitSequence(activeStrip.currentGlyph, segment.text, roll),
-                    direction = roll,
-                    fromProgress = activeStrip.fraction,
-                    initialVelocity = activeStrip.velocity,
-                    fromX = previous.x,
-                    fromY = previous.y,
-                    claimedExitId = from.id,
-                )
-            } else {
-                strip(
-                    glyphs = digitSequence(from.text, segment.text, roll),
-                    direction = roll,
-                    fromX = if (wheel && previous != null) previous.x else Float.NaN,
-                    fromY = if (wheel && previous != null) previous.y else Float.NaN,
-                    claimedExitId = from.id,
-                )
-            }
-        } else if (wheel) {
-            strip(digitSequence("0", segment.text, roll), roll)
-            from(alpha = 0f, duration = duration / 2, ease = LinearEase)
-        } else {
-            from(offsetY = roll * cell.height)
-            clip = true
-        }
-        return true
-    }
-
-    /** Rolls a digit out of its cell; returns false, declaring nothing, for a digit that does not roll. */
-    internal fun MotionTrackScope.rollDigitExit(): Boolean {
-        val roll = segment.roll
-        if (roll == 0) return false
-        to(offsetY = -roll * cell.height)
-        clip = true
-        return true
-    }
-
-    private class NumbersMorphState(
-        val enterPairs: Map<Long, Segment>,
-        val pairedIds: Map<Long, Long>,
-    ) {
-        companion object {
-            val Empty = NumbersMorphState(emptyMap(), emptyMap())
-        }
-    }
-
-    private fun rollKey(group: Int, place: Int): Long =
-        (group.toLong() shl 32) or (place.toLong() and 0xFFFFFFFFL)
-
-    /** Every digit from [from] to [to] moving in [roll] direction (wrapping 9 -> 0), in [to]'s script. */
-    internal fun digitSequence(from: String, to: String, roll: Int): List<String> {
-        val a = Character.getNumericValue(from[0]).coerceIn(0, 9)
-        val b = Character.getNumericValue(to[0]).coerceIn(0, 9)
-        val zero = to[0] - b
-        val steps = if (roll > 0) (b - a + 10) % 10 else (a - b + 10) % 10
-        val out = ArrayList<String>(steps + 1)
-        for (k in 0..steps) {
-            val d = if (roll > 0) (a + k) % 10 else (a - k + 10) % 10
-            out.add((zero + d).toString())
-        }
-        return out
-    }
-}
-
-// Cached immutable lists for the four (numbers, scale) combinations so default resolution allocates nothing.
-private val PLUGINS_NUMBERS_SCALE: List<MorphPlugin> = listOf(NumbersPlugin, FadePlugin, ScalePlugin.LegacyWithNumbers)
-private val PLUGINS_NUMBERS_ONLY: List<MorphPlugin> = listOf(NumbersPlugin, FadePlugin)
-private val PLUGINS_FADE_SCALE: List<MorphPlugin> = listOf(FadePlugin, ScalePlugin.LegacyWithoutNumbers)
-private val PLUGINS_FADE_ONLY: List<MorphPlugin> = listOf(FadePlugin)
-
-/**
- * The default look as a plugin list, by [MorphOptions.numbers] and [MorphOptions.scale]. Used by tests
- * only: the default look runs without plugins, and through the pipeline this list leaves line breaks
- * unscaled where the default look scales them.
- */
-internal fun defaultPlugins(numbers: Boolean, scale: Boolean): List<MorphPlugin> = when {
-    numbers && scale -> PLUGINS_NUMBERS_SCALE
-    numbers -> PLUGINS_NUMBERS_ONLY
-    scale -> PLUGINS_FADE_SCALE
-    else -> PLUGINS_FADE_ONLY
+    return out
 }
 
 internal val LinearEase: MorphEase = MorphEase.Curve(MorphEasings.Linear)
@@ -254,44 +100,307 @@ internal data object FadeTextPlugin : MorphPlugin {
     override val animate: Map<String, MotionHooks> = mapOf(MorphKinds.TEXT to UpstreamFadeHooks)
 }
 
-/** A wheel listed after a figure owner still supplies its ordinary text fallback. */
-internal class OdometerText(private val wheel: MorphPlugin) : MorphPlugin {
-    override val name = "odometer"
-    override val ease = wheel.ease
-    override val decorate = wheel.decorate
-    override fun prepare(context: MorphPrepareContext) = wheel.prepare(context)
-    override val kinds = wheel.kinds.filterKeys { it == MorphKinds.TEXT }
-    override val animate = wheel.animate.filterKeys { it == MorphKinds.TEXT }
+/** Upstream `GROUP_MIN`: six or more contiguous replaced boxes collapse and arrive as one shape. */
+internal const val GROUP_MIN: Int = 6
+private const val GROUP_SCALE: Float = 0.8f
+private const val GROUP_ENTER_FADE: Double = 0.35
+private const val GROUP_EXIT_FADE: Double = 0.45
+
+private fun RunTrackScope.runCenterOrigin(): TransformOrigin {
+    val r = runRects[index]
+    val ox = if (r.width > 0f) (runBounds.center.x - r.left) / r.width else 0.5f
+    val oy = if (r.height > 0f) (runBounds.center.y - r.top) / r.height else 0.5f
+    return TransformOrigin(ox, oy)
 }
 
-/** The old diff still supplies the figure's direction and place, until cutting moves to plugins. */
-internal data class OdometerPlugin(val trend: Int) : MorphPlugin by NumbersPlugin {
-    override val name: String = "odometer"
-    override val classify: (Segment) -> String? = { if (it.kind == SegmentKind.NUMBER_SYMBOL) "wheel-affix" else null }
+/**
+ * `groups()`: a wholly replaced run of six or more boxes scales towards its combined centre and
+ * fades out, while the arriving run scales up from its combined centre and fades in.
+ */
+internal data object GroupsPlugin : MorphPlugin {
+    override val name: String = "groups"
 
-    private fun direction(segment: Segment): Int = if (trend != 0) trend else if (segment.roll < 0) -1 else 1
-
-    override val kinds: Map<String, MotionHooks> = mapOf(
-        MorphKinds.TEXT to UpstreamFadeHooks,
-        "wheel-affix" to UpstreamFadeHooks,
-        MorphKinds.DIGIT to MotionHooks(
-            slot = SlotInk.Figures,
-            enter = StripHook { with(NumbersPlugin) { rollDigitEnter(direction(segment), wheel = true) } },
-            exit = {
-                val travel = -direction(segment) * cell.height
-                if (slotted) to(moverY = travel, alpha = 0f, duration = duration / 2, ease = LinearEase)
-                else {
-                    clip = true
-                    to(offsetY = travel, alpha = 0f, duration = duration / 2, ease = LinearEase)
-                }
-            },
-        ),
+    override val runs: RunHooks = RunHooks(
+        claim = { run, _ -> run.size >= GROUP_MIN },
+        enter = {
+            origin = runCenterOrigin()
+            from(scale = GROUP_SCALE)
+            from(alpha = 0f, duration = duration * GROUP_ENTER_FADE, ease = LinearEase)
+        },
+        exit = {
+            origin = runCenterOrigin()
+            to(scale = GROUP_SCALE)
+            to(alpha = 0f, duration = duration * GROUP_EXIT_FADE, ease = LinearEase)
+            removeOnFade = true
+        },
     )
 }
 
-/** Only the outer slot follows the neighbour. The inner slide never contributes to a later delta. */
-internal data object NumbersOwnerPlugin : MorphPlugin {
+// Upstream odometer figure & part patterns.
+private val ODOMETER_FIGURE = Regex("^[^0-9\\s]{0,3}[0-9][0-9.,:'\\u00A0\\u202F]*[^0-9\\s]{0,3}$")
+private val ODOMETER_PARTS = Regex("^([^0-9]*)([0-9](?:.*[0-9])?)([^0-9]*)$")
+
+private fun isAsciiDigit(s: String): Boolean = s.length == 1 && s[0] in '0'..'9'
+
+private fun isOdometerFigure(word: String): Boolean {
+    if (!ODOMETER_FIGURE.matches(word)) return false
+    // Reject keycap emoji (e.g. 1️⃣ = '1' + U+FE0F + U+20E3) and combining/variation marks so a
+    // single grapheme cluster containing a digit is never split by the wheel claim.
+    var i = 0
+    while (i < word.length) {
+        val cp = word.codePointAt(i)
+        if (cp == 0x20E3 || cp in 0xFE00..0xFE0F || cp in 0xE0100..0xE01EF) return false
+        val type = Character.getType(cp)
+        if (type == Character.NON_SPACING_MARK.toInt() ||
+            type == Character.ENCLOSING_MARK.toInt() ||
+            type == Character.COMBINING_SPACING_MARK.toInt()
+        ) return false
+        i += Character.charCount(cp)
+    }
+    return true
+}
+
+private fun codePointStrings(text: String): List<String> {
+    if (text.isEmpty()) return emptyList()
+    val out = ArrayList<String>(text.length)
+    var i = 0
+    while (i < text.length) {
+        val cp = text.codePointAt(i)
+        val len = Character.charCount(cp)
+        out.add(text.substring(i, i + len))
+        i += len
+    }
+    return out
+}
+
+private fun splitOdometerParts(text: String): Triple<List<String>, List<String>, List<String>> {
+    val match = ODOMETER_PARTS.matchEntire(text) ?: return Triple(emptyList(), emptyList(), emptyList())
+    return Triple(
+        codePointStrings(match.groupValues[1]),
+        codePointStrings(match.groupValues[2]),
+        codePointStrings(match.groupValues[3]),
+    )
+}
+
+private fun figureNumericValue(text: String): Double {
+    val match = ODOMETER_PARTS.matchEntire(text) ?: return 0.0
+    val before = match.groupValues[1]
+    val core = match.groupValues[2]
+    val cleaned = buildString(core.length) {
+        for (c in core) if (c in '0'..'9' || c == '.') append(c)
+    }
+    val n = cleaned.toDoubleOrNull() ?: 0.0
+    val negative = before.any { it == '-' || it == '\u2212' || it == '(' }
+    return if (negative) -n else n
+}
+
+private fun wheelDirectionFromKind(kind: String?): Int? = when (kind) {
+    MorphKinds.WHEEL_UP -> 1
+    MorphKinds.WHEEL_DOWN -> -1
+    else -> null
+}
+
+/**
+ * Upstream torph's `odometer()`: claims figures, aligns prefix left and core/suffix right to reuse
+ * each place's id across updates, tags digits as `"wheel-up"` or `"wheel-down"`, leaves affixes as
+ * plain text (`kind = null`), rolls persisting places through every intermediate digit, enters new
+ * places from `"0"`, and sends lost places away in the figure's direction.
+ */
+internal data class OdometerPlugin(val trend: Int) : MorphPlugin {
+    override val name: String = "odometer"
+
+    override val runs: RunHooks = GroupsPlugin.runs
+
+    override fun touches(value: String): Boolean = hasDigit(value)
+
+    override fun claim(word: String, context: ClaimContext): Boolean = isOdometerFigure(word)
+
+    override fun token(word: String): String? = null
+
+    override fun affinity(from: String, to: String): Double? =
+        if (isOdometerFigure(from) && isOdometerFigure(to)) 1.0 else null
+
+    override fun segment(word: String, context: SegmentContext): List<MorphSegment> {
+        val previous = context.previous ?: emptyList()
+        val prevText = if (previous.isEmpty()) "" else buildString { for (s in previous) append(s.text) }
+        val kind = directionKind(prevText, word)
+        val (nextBefore, nextCore, nextAfter) = splitOdometerParts(word)
+        val perChar = previous.isNotEmpty() && previous.all { it.text.codePointCount(0, it.text.length) == 1 }
+        val (oldBefore, oldCore, oldAfter) = if (perChar) splitOdometerParts(prevText) else Triple(emptyList(), emptyList(), emptyList())
+        var at = 0
+        val wasBefore = previous.subList(at, at + oldBefore.size).also { at += oldBefore.size }
+        val wasCore = previous.subList(at, at + oldCore.size).also { at += oldCore.size }
+        val wasAfter = previous.subList(at, at + oldAfter.size)
+
+        val out = ArrayList<MorphSegment>(nextBefore.size + nextCore.size + nextAfter.size)
+        fun emit(chars: List<String>, was: List<MorphSegment>, fromRight: Boolean) {
+            val shift = if (fromRight) was.size - chars.size else 0
+            for (i in chars.indices) {
+                val oldIdx = i + shift
+                val kept = if (oldIdx in was.indices) was[oldIdx] else null
+                val ch = chars[i]
+                out.add(
+                    MorphSegment(
+                        id = kept?.id ?: context.id(),
+                        text = ch,
+                        kind = if (isAsciiDigit(ch)) kind else null,
+                    ),
+                )
+            }
+        }
+        emit(nextBefore, wasBefore, fromRight = false)
+        emit(nextCore, wasCore, fromRight = true)
+        emit(nextAfter, wasAfter, fromRight = true)
+        return out
+    }
+
+    /**
+     * For [OdometerTrend.Auto], resolves one consistent exit direction per figure so:
+     * 1. A place lost from a shrinking figure (e.g. "$1,450" -> "$998") leaves in the figure's new
+     *    direction (`wheel-down`), not the old morph's direction.
+     * 2. All places of a disappearing figure (e.g. "12" -> "") leave in the same direction.
+     */
+    override fun prepare(context: MorphPrepareContext): Any? {
+        if (trend != 0) return null
+        val diff = context.diff
+        var hasWheelExit = false
+        for (seg in diff.exit) {
+            if (seg.kind == MorphKinds.WHEEL_UP || seg.kind == MorphKinds.WHEEL_DOWN) {
+                hasWheelExit = true
+                break
+            }
+        }
+        if (!hasWheelExit) return null
+
+        // Reconstruct old non-separator contiguous word spans from diff.persist.old + diff.exit.
+        val oldCount = diff.persist.size + diff.exit.size
+        val oldSegs = ArrayList<MorphSegment>(oldCount)
+        val persistedNewKind = HashMap<String, String?>(diff.persist.size * 2)
+        for (p in diff.persist) {
+            oldSegs.add(p.old)
+            persistedNewKind[p.old.id] = p.new.kind
+        }
+        for (e in diff.exit) oldSegs.add(e)
+        oldSegs.sortBy { it.index }
+
+        val exitDirs = HashMap<String, Int>()
+        var i = 0
+        while (i < oldSegs.size) {
+            val s = oldSegs[i]
+            if (isWordBreak(s.text)) {
+                i++
+                continue
+            }
+            val start = i
+            var end = i + 1
+            while (end < oldSegs.size && !isWordBreak(oldSegs[end].text) && oldSegs[end].index == oldSegs[end - 1].end) {
+                end++
+            }
+            // Scan this contiguous word: find any persisting wheel's NEW direction first, else a
+            // unified direction from the word's own wheel segments.
+            var newDir: Int? = null
+            var fallbackDir: Int? = null
+            var anyExitWheel = false
+            for (k in start until end) {
+                val member = oldSegs[k]
+                if (member.id in persistedNewKind) {
+                    val nd = wheelDirectionFromKind(persistedNewKind[member.id])
+                    if (nd != null) newDir = nd
+                } else {
+                    val od = wheelDirectionFromKind(member.kind)
+                    if (od != null) {
+                        anyExitWheel = true
+                        fallbackDir = od
+                    }
+                }
+            }
+            if (anyExitWheel) {
+                val chosen = newDir ?: fallbackDir ?: 1
+                for (k in start until end) {
+                    val member = oldSegs[k]
+                    if (member.id !in persistedNewKind && wheelDirectionFromKind(member.kind) != null) {
+                        exitDirs[member.id] = chosen
+                    }
+                }
+            }
+            i = end
+        }
+        return if (exitDirs.isEmpty()) null else OdometerExitDirs(exitDirs)
+    }
+
+    private fun directionKind(from: String, to: String): String = when (trend) {
+        1 -> MorphKinds.WHEEL_UP
+        -1 -> MorphKinds.WHEEL_DOWN
+        else -> if (from.isEmpty() || figureNumericValue(to) >= figureNumericValue(from)) {
+            MorphKinds.WHEEL_UP
+        } else {
+            MorphKinds.WHEEL_DOWN
+        }
+    }
+
+    private fun isWordBreak(text: String): Boolean =
+        text == " " || text == "\u00A0" || text == "\n" || text == "\r\n"
+
+    private val wheelHooks = MotionHooks(
+        slot = SlotInk.Figures,
+        enter = {
+            val dir = wheelDirectionFromKind(kind) ?: if (trend < 0) -1 else 1
+            if (isAsciiDigit(segment.text)) {
+                strip(digitSequence("0", segment.text, dir), dir)
+            }
+            from(alpha = 0f, duration = duration / 2, ease = LinearEase)
+        },
+        persist = {
+            slide()
+            val prev = was
+            if (prev != null && prev != segment.text && isAsciiDigit(prev) && isAsciiDigit(segment.text)) {
+                val dir = wheelDirectionFromKind(kind) ?: if (trend < 0) -1 else 1
+                val active = activeStrip()
+                if (active != null && active.direction == dir) {
+                    strip(
+                        glyphs = digitSequence(active.currentGlyph, segment.text, dir),
+                        direction = dir,
+                        fromProgress = active.fraction,
+                        initialVelocity = active.velocity,
+                    )
+                } else {
+                    strip(digitSequence(prev, segment.text, dir), dir)
+                }
+            }
+        },
+        exit = {
+            val exitDir = if (trend != 0) {
+                trend
+            } else {
+                (state as? OdometerExitDirs)?.byId?.get(segment.id)
+                    ?: wheelDirectionFromKind(kind)
+                    ?: 1
+            }
+            val travel = -exitDir * cell.height
+            if (slotted) {
+                to(moverY = travel, alpha = 0f, duration = duration / 2, ease = LinearEase)
+            } else {
+                clip = true
+                to(offsetY = travel, alpha = 0f, duration = duration / 2, ease = LinearEase)
+            }
+        },
+    )
+
+    override val kinds: Map<String, MotionHooks> = ClassicPlugin.kinds + mapOf(
+        MorphKinds.WHEEL_UP to wheelHooks,
+        MorphKinds.WHEEL_DOWN to wheelHooks,
+    )
+
+    private class OdometerExitDirs(val byId: Map<String, Int>)
+}
+
+/**
+ * `numbers()`: upstream's built-in numeric plugin. Claims numeric words via [NumbersCutter] and
+ * slides digits from above and symbols from below behind a masked slot.
+ */
+internal data object NumbersOwnerPlugin : MorphPlugin, MorphCutter by NumbersCutter {
     override val name: String = "numbers"
+
     private val hooks = MotionHooks(
         slot = SlotInk.Figures,
         enter = {
@@ -316,15 +425,21 @@ internal data object NumbersOwnerPlugin : MorphPlugin {
             removeOnFade = true
         },
     )
-    override val kinds: Map<String, MotionHooks> = mapOf(MorphKinds.DIGIT to hooks, MorphKinds.SYMBOL to hooks)
+
+    override val kinds: Map<String, MotionHooks> = mapOf(
+        MorphKinds.DIGIT to hooks,
+        MorphKinds.SYMBOL to hooks,
+    )
 }
 
 /**
- * `classic()`: [NumbersOwnerPlugin] with the fade as plain text's own kind, as upstream builds it, so
- * a plugin extending it keeps whichever text hooks it does not set.
+ * `classic()`: `numbers()` + `groups()` + `fade()`, with fade as plain text's own kind as upstream
+ * builds it, so a plugin extending it keeps whichever text hooks it does not set.
  */
-internal data object ClassicPlugin : MorphPlugin {
+internal data object ClassicPlugin : MorphPlugin, MorphCutter by NumbersCutter {
     override val name: String = "classic"
+
+    override val runs: RunHooks = GroupsPlugin.runs
 
     override val kinds: Map<String, MotionHooks> = NumbersOwnerPlugin.kinds + (MorphKinds.TEXT to UpstreamFadeHooks)
 }

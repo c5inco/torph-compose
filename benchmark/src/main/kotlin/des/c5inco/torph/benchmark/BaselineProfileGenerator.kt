@@ -75,7 +75,7 @@ class BaselineProfileGenerator {
                 "Plugins auto-advance switch not found within 5 seconds"
             }.click()
             Thread.sleep(5_000)
-            repeat(4) {
+            repeat(6) {
                 device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 4, 20)
                 Thread.sleep(2_300)
             }

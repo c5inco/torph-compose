@@ -21,6 +21,11 @@ private data class TypewriterPlugin(val keystroke: Duration) : MorphPlugin by bu
 
 private fun buildTypewriter(keystroke: Duration): MorphPlugin = morphPlugin("typewriter", extends = classic()) {
     letters = true
+    runs {
+        claim { _, _ -> true }
+        enter(null)
+        exit(null)
+    }
     text {
         // Last letter first, each holding the caret until it goes. A letter not typed yet is not
         // shown, so it goes at once, without a keystroke.

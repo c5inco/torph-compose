@@ -4,8 +4,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.unit.TextUnit
-import des.c5inco.torph.core.DiffResult
-import des.c5inco.torph.core.Segment
+import des.c5inco.torph.core.ClaimContext
+import des.c5inco.torph.core.MorphCutter
+import des.c5inco.torph.core.MorphDiffResult
+import des.c5inco.torph.core.MorphSegment
+import des.c5inco.torph.core.SegmentContext
+import des.c5inco.torph.core.TweenContext
+import des.c5inco.torph.core.TweenFrame
+import des.c5inco.torph.core.WholeContext
 import kotlin.time.Duration
 
 /**
@@ -33,18 +39,24 @@ public enum class MorphPhase {
 }
 
 /**
- * The segment kinds the engine emits, as keys for a plugin's hook maps. Kinds are plain strings, as
- * in upstream torph.
+ * The segment kinds the engine and built-in plugins emit, as keys for a plugin's hook maps. Kinds
+ * are plain strings, as in upstream torph.
  */
 public object MorphKinds {
     /** Plain text: a word, a letter, or the space between words. */
     public const val TEXT: String = "text"
 
-    /** One digit of a number, matched by place value. */
+    /** One digit of a number claimed by `numbers()`, matched by place value. */
     public const val DIGIT: String = "digit"
 
-    /** A sign, separator or currency symbol attached to a number. */
+    /** A sign, separator or currency symbol attached to a number claimed by `numbers()`. */
     public const val SYMBOL: String = "symbol"
+
+    /** A digit wheel turning upward, emitted by `odometer()`. */
+    public const val WHEEL_UP: String = "wheel-up"
+
+    /** A digit wheel turning downward, emitted by `odometer()`. */
+    public const val WHEEL_DOWN: String = "wheel-down"
 
     /** In [MorphPlugin.decorate], every kind. */
     public const val ANY: String = "*"
@@ -59,7 +71,8 @@ public class MorphPrepareContext internal constructor(
     public val fromText: String,
     /** The text this morph goes to. */
     public val toText: String,
-    internal val diff: DiffResult,
+    /** The diff result for this morph. */
+    public val diff: MorphDiffResult,
     /** The morph's duration. Under a [MorphEase.Spring], how long torph says the spring takes to settle. */
     public val duration: Duration,
     /** The morph's ease, after a plugin's own [MorphPlugin.ease] was applied. */
@@ -68,6 +81,9 @@ public class MorphPrepareContext internal constructor(
 
 /** A motion hook: declares tracks for one segment on its [MotionTrackScope]. */
 public typealias MotionHook = MotionTrackScope.() -> Unit
+
+/** A run-level motion hook: declares tracks for one member of a claimed contiguous run. */
+public typealias RunMotionHook = RunTrackScope.() -> Unit
 
 /** What a slot window must keep visible at rest. */
 public sealed interface SlotInk {
@@ -103,14 +119,44 @@ public class MotionHooks(
 }
 
 /**
- * A plugin: how segments move, as in upstream torph 0.2. Pass a list to `TextMorph(plugins = ...)`.
+ * Moves a wholly replaced contiguous run of entering or leaving segments as one shape, in place of
+ * its members' individual hooks.
  *
- * For each segment, the first plugin in list order with a hook for the segment's kind and side moves
- * it: its [animate] hook, or its [kinds] hook when it owns that kind (the last plugin listing a kind
- * in [kinds] owns it). See [kinds] for the wheel exception.
- * A hook that calls [MotionTrackScope.pass] defers to the next plugin. With no
- * hook left, an arriving segment appears, a staying one slides, and a leaving one disappears. Then
- * every plugin's [decorate] hooks for the kind, and for [MorphKinds.ANY], run alongside.
+ * The first plugin whose [claim] returns true wins the run. If that plugin supplies no hook for
+ * that side (`enter == null` on enter, or `exit == null` on exit), the run is handed back to its
+ * members' own hooks and does not fall through to later plugins (such as `groups()`).
+ */
+public class RunHooks(
+    /** Returns true to claim this contiguous run on [phase] ([MorphPhase.ENTER] or [MorphPhase.EXIT]). */
+    public val claim: (run: List<MorphSegment>, phase: MorphPhase) -> Boolean,
+    /** Runs for each member of a claimed entering run, or null to hand the run back to per-segment hooks. */
+    public val enter: RunMotionHook? = null,
+    /** Runs for each member of a claimed leaving run, or null to hand the run back to per-segment hooks. */
+    public val exit: RunMotionHook? = null,
+) {
+    internal fun forPhase(phase: MorphPhase): RunMotionHook? = when (phase) {
+        MorphPhase.ENTER -> enter
+        MorphPhase.EXIT -> exit
+        MorphPhase.PERSIST -> null
+    }
+}
+
+/**
+ * A plugin: how text is cut, matched, and moved, as in upstream torph 0.2. Extends [MorphCutter]
+ * for cutting and matching and adds declarative motion hooks. Pass a list to `TextMorph(plugins = ...)`.
+ *
+ * Cutting and matching: the first plugin in list order whose [claim] returns true cuts a word via
+ * [segment] and decides every kind in it.
+ *
+ * Motion: for each segment, the first plugin in list order with a hook for the segment's kind and
+ * side moves it: its [animate] hook, or its [kinds] hook when it owns that kind (the last plugin
+ * listing a kind in [kinds] owns it). A hook that calls [MotionTrackScope.pass] defers to the next
+ * plugin. With no hook left, an arriving segment appears, a staying one slides, and a leaving one
+ * disappears. Then every plugin's [decorate] hooks for the kind, and for [MorphKinds.ANY], run
+ * alongside.
+ *
+ * Runs: contiguous stretches of entering or leaving segments (broken by survivors or line breaks)
+ * are offered to plugins' [runs] in list order before per-segment hooks run.
  *
  * A leaving segment no plugin handles disappears at once, before any decoration runs: `listOf(scale())`
  * scales arriving text but not leaving text.
@@ -119,38 +165,24 @@ public class MotionHooks(
  * where it is. Hooks run synchronously during layout, on the main thread. Line breaks never reach a
  * hook: the engine fades them itself. A delay is capped at 10 seconds.
  *
- * The plugins `classic()`, `fade()`, `numbers()` and `scale()` compare equal when their options are,
- * so a list built on every recomposition does not restart a morph. A plugin made with [morphPlugin]
- * is equal only to itself unless it has a `key`: remember it, build it once outside composition, or
- * give it a key. Treat a plugin list and a plugin's hook maps as immutable: to change them, pass a new
- * list, as the engine reads them again only when the list changes.
+ * The built-in plugins compare equal when their options are, so a list built on every recomposition
+ * does not restart a morph. A plugin made with [morphPlugin] is equal only to itself unless it has
+ * a `key`: remember it, build it once outside composition, or give it a key. Treat a plugin list and
+ * a plugin's hook maps as immutable: to change them, pass a new list, as the engine reads them again
+ * only when the list changes.
  */
-public interface MorphPlugin {
-    /** A name for messages and debugging. */
-    public val name: String
-
+public interface MorphPlugin : MorphCutter {
     /** The morph's ease when the caller sets none: the first plugin in the list with one wins. */
     public val ease: MorphEase? get() = null
 
     /**
-     * Draws plain text a segment per letter rather than per word, so every letter moves on its own.
-     * Applies when `segmentation` is [des.c5inco.torph.core.Segmentation.AUTO]. A word in a script
-     * that shapes letters together (Arabic, Indic scripts, Thai and others) still stays whole.
+     * Pure classifier. The first non-null kind wins and is reused throughout the morph. Falls back
+     * to [MorphSegment.kind] and then [MorphKinds.TEXT]. This does not change matching. A kind
+     * without hooks appears on enter, slides on persist and disappears on exit.
      */
-    public val letters: Boolean get() = false
+    public val classify: ((MorphSegment) -> String?)? get() = null
 
-    /**
-     * Pure classifier. The first non-null kind wins and is reused throughout the morph. This does
-     * not change matching. A kind without hooks appears on enter, slides on persist and disappears on exit.
-     */
-    public val classify: ((Segment) -> String?)? get() = null
-
-    /**
-     * Hooks for kinds this plugin owns. Between non-wheel digit owners the last wins. When a
-     * wheel competes with sliding figures, the first figure plugin decides digits and affixes.
-     * A winning wheel routes symbols to `"wheel-affix"`, so [MorphKinds.SYMBOL] hooks and
-     * decorations do not apply to them.
-     */
+    /** Hooks for kinds this plugin owns. The last plugin listing a kind in [kinds] owns it. */
     public val kinds: Map<String, MotionHooks> get() = emptyMap()
 
     /** Hooks for kinds this plugin moves without owning, such as [MorphKinds.TEXT]. */
@@ -164,22 +196,11 @@ public interface MorphPlugin {
      */
     public val decorate: Map<String, MotionHooks> get() = emptyMap()
 
+    /** Moves a wholly replaced contiguous run as one shape, in place of its segments' own hooks. */
+    public val runs: RunHooks? get() = null
+
     /** Runs once per morph before any hook; hooks read the result as [MotionTrackScope.state]. */
     public fun prepare(context: MorphPrepareContext): Any? = null
-
-    /**
-     * Entering segment id to the exiting segment id this plugin rolls into one strip, as
-     * `odometer()` pairs digits.
-     */
-    @InternalTorphApi
-    public fun pairedEntries(state: Any?): Map<Long, Long> = emptyMap()
-
-    /**
-     * Whether this plugin reads the segments' pre-morph state in this morph: by default, whenever it
-     * pairs anything, as an interrupted roll continues from the strip on screen. Engine internals.
-     */
-    @InternalTorphApi
-    public fun needsSnapshots(state: Any?): Boolean = pairedEntries(state).isNotEmpty()
 }
 
 /**
@@ -207,7 +228,7 @@ public interface MotionTrackScope {
     public val phase: MorphPhase
 
     /** The segment. On exit, as it was. */
-    public val segment: Segment
+    public val segment: MorphSegment
 
     /** The segment's kind, such as [MorphKinds.TEXT]. */
     public val kind: String
@@ -233,7 +254,8 @@ public interface MotionTrackScope {
      * `from(offsetX = delta.x)` starts the segment where the neighbour was. On persist,
      * `currentPosition - target`, including what an interrupted morph left running. On exit, how far
      * the nearest staying neighbour (after it, else before it) moves, new resting place minus old, so
-     * `to(offsetX = delta.x)` keeps the segment with it. Upstream's `delta` plus `from`.
+     * `to(offsetX = delta.x)` keeps the segment with it. Upstream's `delta` plus `from`. Inside a
+     * claimed run, [Offset.Zero].
      */
     public val delta: Offset
 
@@ -242,21 +264,22 @@ public interface MotionTrackScope {
 
     /**
      * The segment's place in reading order among the segments on its side that run hooks: arriving,
-     * staying and moved, or leaving. Digits that roll into a paired strip are not counted. A leaving
-     * segment not yet visible, such as a letter still waiting to arrive when a morph is interrupted, is
-     * not counted either: its hooks see index -1. An arriving segment's enter hook runs once, with its
-     * final index. One exception: a digit hook that hands its digit to `odometer()`, by [pass] or by
-     * running the built-in digit hook itself, which then rolls it into a paired strip, has read an
-     * index and counts that still include that digit and the one it rolls from. Hooks that run after
-     * it see corrected values.
+     * staying and moved, or leaving. Segments taken by a claimed run are excluded from the non-run
+     * counts; inside a run (and its decorations), [index] is this member's position in the run. A
+     * leaving segment not yet visible, such as a letter still waiting to arrive when a morph is
+     * interrupted, is not counted either: its hooks see index -1. Letters moving together in
+     * an intact word share one persist index.
      */
     public val index: Int
 
-    /** How many segments arrive, counted as for [index]. */
+    /** How many segments arrive (or the run's length when [inRun] is true on enter). */
     public val arriving: Int
 
-    /** How many segments leave, counted as for [index]. */
+    /** How many segments leave (or the run's length when [inRun] is true on exit). */
     public val leaving: Int
+
+    /** True when this hook (or decoration) runs for a segment moving as part of a claimed run. */
+    public val inRun: Boolean
 
     /** The morph's duration. Under a [MorphEase.Spring], how long torph says the spring takes to settle. */
     public val duration: Duration
@@ -369,6 +392,22 @@ public interface MotionTrackScope {
     public fun pass()
 }
 
+/**
+ * Scope for [RunHooks.enter] and [RunHooks.exit]: adds the claimed run's geometry and members to
+ * [MotionTrackScope]. Implemented only by the engine.
+ */
+@SubclassOptInRequired(InternalTorphApi::class)
+public interface RunTrackScope : MotionTrackScope {
+    /** Bounding box covering every segment in the run, in composable coordinates. */
+    public val runBounds: Rect
+
+    /** Each member segment's visual bounding box in the run, in reading order. */
+    public val runRects: List<Rect>
+
+    /** Every segment in the run, in reading order. */
+    public val runSegments: List<MorphSegment>
+}
+
 /** The frames of [MotionTrackScope.keyframes]. Valid only while its block runs; implemented only by the engine. */
 @SubclassOptInRequired(InternalTorphApi::class)
 public interface MorphKeyframes {
@@ -392,22 +431,14 @@ public interface MorphKeyframes {
 }
 
 /**
- * Builds a plugin. With [extends], it starts from that plugin's hooks, ease, letters and state, and
- * each hook set here replaces only the one it names: upstream's `{ ...classic(), ... }`.
+ * Builds a plugin. With [extends], it starts from that plugin's cutting hooks, motion hooks, runs,
+ * ease, letters and state, and each hook set here replaces only the one it names: upstream's
+ * `{ ...classic(), ... }`.
  *
  * With a [key], plugins built with the same [name], an equal [extends] and an equal key compare equal,
  * as upstream's `key` tells its plugins apart, so a list built on every recomposition does not restart
  * a morph. Make the key cover every option the hooks read. Without one, a plugin is equal only to
  * itself.
- *
- * ```
- * val pop = morphPlugin("pop", extends = classic()) {
- *     text {
- *         enter { from(alpha = 0f, scale = 0f) }
- *         exit { to(alpha = 0f, scale = 0f); delay = stagger(0.04f) }
- *     }
- * }
- * ```
  */
 public fun morphPlugin(
     name: String,
@@ -430,14 +461,49 @@ public class MorphPluginBuilder internal constructor(
     /** See [MorphPlugin.ease]. */
     public var ease: MorphEase? = base?.ease
 
-    /** See [MorphPlugin.letters]. */
+    /** See [MorphCutter.letters]. */
     public var letters: Boolean = base?.letters ?: false
+
+    /** See [MorphCutter.maxShift]. */
+    public var maxShift: Int? = base?.maxShift
+
+    /** See [MorphCutter.fold]. */
+    public var fold: ((String) -> String)? = base?.fold
+
+    private var touchesFn: ((String) -> Boolean?)? = null
+    private var claimFn: ((String, ClaimContext) -> Boolean)? = null
+    private var segmentFn: ((String, SegmentContext) -> List<MorphSegment>?)? = null
+    private var wholeFn: ((String, WholeContext) -> List<MorphSegment>?)? = null
+    private var tokenFn: ((String) -> String?)? = null
+    private var affinityFn: ((String, String) -> Double?)? = null
+    private var tweenFn: ((String, String, TweenContext) -> List<TweenFrame>?)? = null
+
+    /** See [MorphCutter.touches]. Replaces the base's [MorphCutter.touches] when set. */
+    public fun touches(block: (String) -> Boolean?) { touchesFn = block }
+
+    /** See [MorphCutter.claim]. Replaces the base's [MorphCutter.claim] when set. */
+    public fun claim(block: (String, ClaimContext) -> Boolean) { claimFn = block }
+
+    /** See [MorphCutter.segment]. Replaces the base's [MorphCutter.segment] when set. */
+    public fun segment(block: (String, SegmentContext) -> List<MorphSegment>?) { segmentFn = block }
+
+    /** See [MorphCutter.whole]. Replaces the base's [MorphCutter.whole] when set. */
+    public fun whole(block: (String, WholeContext) -> List<MorphSegment>?) { wholeFn = block }
+
+    /** See [MorphCutter.token]. Replaces the base's [MorphCutter.token] when set. */
+    public fun token(block: (String) -> String?) { tokenFn = block }
+
+    /** See [MorphCutter.affinity]. Replaces the base's [MorphCutter.affinity] when set. */
+    public fun affinity(block: (String, String) -> Double?) { affinityFn = block }
+
+    /** See [MorphCutter.tween]. The Compose engine does not yet schedule intermediate values. */
+    public fun tween(block: (String, String, TweenContext) -> List<TweenFrame>?) { tweenFn = block }
 
     private val baseClassifier = base?.classify
     private var classifier = baseClassifier
 
-    /** Return null to defer to the base's classifier, then to the next plugin. */
-    public fun classify(block: (Segment) -> String?) {
+    /** Return null to defer to the base's classifier, then to the segment's own kind and the next plugin. */
+    public fun classify(block: (MorphSegment) -> String?) {
         val inherited = baseClassifier
         classifier = if (inherited == null) block else { segment -> block(segment) ?: inherited(segment) }
     }
@@ -448,6 +514,8 @@ public class MorphPluginBuilder internal constructor(
     private val kinds = LinkedHashMap<String, MotionHooks>().apply { base?.kinds?.let(::putAll) }
     private val animate = LinkedHashMap<String, MotionHooks>().apply { base?.animate?.let(::putAll) }
     private val decorate = LinkedHashMap<String, MotionHooks>().apply { base?.decorate?.let(::putAll) }
+    private var runsHooks: RunHooks? = base?.runs
+    private var ownRunPhases: Int = 0
 
     /** Per table and kind, the phases this builder set itself (bits by [MorphPhase] ordinal); the rest are the base's. */
     private val ownKinds = HashMap<String, Int>()
@@ -456,8 +524,7 @@ public class MorphPluginBuilder internal constructor(
 
     /**
      * See [MorphPlugin.prepare]. Hooks set here read the result as their state. With `extends`, the
-     * hooks kept from the base plugin still read the base's own state, so `odometer()`'s digits still
-     * roll.
+     * hooks kept from the base plugin still read the base's own state.
      */
     public fun prepare(block: (MorphPrepareContext) -> Any?) {
         ownPrepare = block
@@ -481,6 +548,14 @@ public class MorphPluginBuilder internal constructor(
         decorate[kind] = mergeHooks(decorate[kind], ownDecorate, kind, block)
     }
 
+    /** Run-level claim and motion hooks; see [MorphPlugin.runs]. */
+    public fun runs(block: RunHooksBuilder.() -> Unit) {
+        val builder = RunHooksBuilder(runsHooks)
+        builder.block()
+        ownRunPhases = ownRunPhases or builder.setPhases
+        runsHooks = builder.build()
+    }
+
     private fun mergeHooks(
         existing: MotionHooks?,
         own: HashMap<String, Int>,
@@ -497,41 +572,51 @@ public class MorphPluginBuilder internal constructor(
         val own = ownPrepare
         val b = base
         if (own != null && b != null) {
-            // Both states, each hook reading its own half: the base's hooks the base's.
             return BuiltMorphPlugin(
                 name = name,
                 key = key,
                 base = b,
                 ease = ease,
                 letters = letters,
+                maxShift = maxShift,
+                fold = fold,
+                touchesFn = touchesFn,
+                claimFn = claimFn,
+                segmentFn = segmentFn,
+                wholeFn = wholeFn,
+                tokenFn = tokenFn,
+                affinityFn = affinityFn,
+                tweenFn = tweenFn,
                 classify = classifier,
                 kinds = readingState(kinds, ownKinds, StateHalf.Split),
                 animate = readingState(animate, ownAnimate, StateHalf.Split),
                 decorate = readingState(decorate, ownDecorate, StateHalf.Split),
+                runs = readingRunState(runsHooks, ownRunPhases, StateHalf.Split),
                 prepareFn = { ctx -> SplitState(b.prepare(ctx), own(ctx)) },
-                pairedFn = { s -> rollPairs(b.pairedEntries(baseHalf(s)), ownHalf(s)) },
-                // Its own state may be a built-in plugin's, read by that plugin's hooks it calls.
-                snapshotsFn = AlwaysSnapshots,
             )
         }
         if (b != null) {
-            // The base's state, whole: its own hooks read it as they always have, and this plugin's new
-            // hooks read what the base's own hooks do, as upstream's spread hands them the base's `read`.
             return BuiltMorphPlugin(
                 name = name,
                 key = key,
                 base = b,
                 ease = ease,
                 letters = letters,
+                maxShift = maxShift,
+                fold = fold,
+                touchesFn = touchesFn,
+                claimFn = claimFn,
+                segmentFn = segmentFn,
+                wholeFn = wholeFn,
+                tokenFn = tokenFn,
+                affinityFn = affinityFn,
+                tweenFn = tweenFn,
                 classify = classifier,
                 kinds = readingState(kinds, ownKinds, StateHalf.Inherited),
                 animate = readingState(animate, ownAnimate, StateHalf.Inherited),
                 decorate = readingState(decorate, ownDecorate, StateHalf.Inherited),
+                runs = readingRunState(runsHooks, ownRunPhases, StateHalf.Inherited),
                 prepareFn = { ctx -> b.prepare(ctx) },
-                pairedFn = { s -> rollPairs(b.pairedEntries(s), s) },
-                // Its new hooks may hand an inherited odometer() roll state to odometer()'s digit hooks,
-                // which read snapshots even when the base asks for none.
-                snapshotsFn = { s -> b.needsSnapshots(s) || NumbersPlugin.needsSnapshots(s) },
             )
         }
         return BuiltMorphPlugin(
@@ -540,24 +625,24 @@ public class MorphPluginBuilder internal constructor(
             base = null,
             ease = ease,
             letters = letters,
+            maxShift = maxShift,
+            fold = fold,
+            touchesFn = touchesFn,
+            claimFn = claimFn,
+            segmentFn = segmentFn,
+            wholeFn = wholeFn,
+            tokenFn = tokenFn,
+            affinityFn = affinityFn,
+            tweenFn = tweenFn,
             classify = classifier,
             kinds = kinds.toMap(),
             animate = animate.toMap(),
             decorate = decorate.toMap(),
+            runs = runsHooks,
             prepareFn = own,
-            pairedFn = NumbersPlugin::pairedEntries,
-            // As above: its own state may be a built-in plugin's.
-            snapshotsFn = if (own != null) AlwaysSnapshots else null,
         )
     }
 }
-
-private fun rollPairs(base: Map<Long, Long>, state: Any?): Map<Long, Long> {
-    val own = NumbersPlugin.pairedEntries(state)
-    return if (own.isEmpty() || own === base) base else if (base.isEmpty()) own else base + own
-}
-
-private val AlwaysSnapshots: (Any?) -> Boolean = { true }
 
 /** A plugin's state when it has its own [MorphPluginBuilder.prepare] on top of a base plugin's. */
 private class SplitState(val base: Any?, val own: Any?)
@@ -577,10 +662,6 @@ private enum class StateHalf {
     Inherited,
 }
 
-/**
- * [hooks] wrapped so each reads its part of the plugin's state. A phase not in [own], the phases the
- * builder set itself, is kept from the base and reads the base's.
- */
 private fun readingState(
     hooks: Map<String, MotionHooks>,
     own: Map<String, Int>,
@@ -601,15 +682,31 @@ private fun readingState(
 
 private fun reading(hook: MotionHook?, fromBase: Boolean, half: StateHalf): MotionHook? {
     if (hook == null) return null
-    // A kept hook of a plugin without state of its own reads the base's state as given.
     if (fromBase && half == StateHalf.Inherited) return hook
-    val wrapped: MotionHook = if (fromBase) {
+    return if (fromBase) {
         { withState(baseHalf(state), hook) }
     } else {
         { withState(ownHalf(state), hook) }
     }
-    // A wrapped strip hook is still one, so the pairing step still probes it.
-    return if (hook is StripHook) StripHook(wrapped) else wrapped
+}
+
+private fun readingRunState(runs: RunHooks?, own: Int, half: StateHalf): RunHooks? {
+    if (runs == null) return null
+    return RunHooks(
+        claim = runs.claim,
+        enter = readingRun(runs.enter, fromBase = own and (1 shl MorphPhase.ENTER.ordinal) == 0, half),
+        exit = readingRun(runs.exit, fromBase = own and (1 shl MorphPhase.EXIT.ordinal) == 0, half),
+    )
+}
+
+private fun readingRun(hook: RunMotionHook?, fromBase: Boolean, half: StateHalf): RunMotionHook? {
+    if (hook == null) return null
+    if (fromBase && half == StateHalf.Inherited) return hook
+    return if (fromBase) {
+        { withRunState(baseHalf(state), hook) }
+    } else {
+        { withRunState(ownHalf(state), hook) }
+    }
 }
 
 /** Receiver of a kind's block in [MorphPluginBuilder]: sets that kind's hooks. */
@@ -640,8 +737,37 @@ public open class DecorationHooksBuilder internal constructor(existing: MotionHo
     internal fun build(slot: SlotInk?): MotionHooks = MotionHooks(enterHook, persistHook, exitHook, slot)
 }
 
-/** Kotlin delegation to MorphPlugin alone cannot carry this internal capability. */
-internal val MorphPlugin.isWheel: Boolean get() = this is OdometerPlugin || this is BuiltMorphPlugin && wheel
+/** Receiver of [MorphPluginBuilder.runs]: sets run-level claim and enter/exit hooks. */
+public class RunHooksBuilder internal constructor(existing: RunHooks? = null) {
+    private var claimFn: ((List<MorphSegment>, MorphPhase) -> Boolean)? = existing?.claim
+    private var enterHook: RunMotionHook? = existing?.enter
+    private var exitHook: RunMotionHook? = existing?.exit
+
+    internal var setPhases: Int = 0
+        private set
+
+    /** See [RunHooks.claim]. */
+    public fun claim(block: (run: List<MorphSegment>, phase: MorphPhase) -> Boolean) {
+        claimFn = block
+    }
+
+    /** See [RunHooks.enter]. Pass null to hand claimed entering runs back to per-segment hooks. */
+    public fun enter(block: RunMotionHook?) {
+        enterHook = block
+        setPhases = setPhases or (1 shl MorphPhase.ENTER.ordinal)
+    }
+
+    /** See [RunHooks.exit]. Pass null to hand claimed leaving runs back to per-segment hooks. */
+    public fun exit(block: RunMotionHook?) {
+        exitHook = block
+        setPhases = setPhases or (1 shl MorphPhase.EXIT.ordinal)
+    }
+
+    internal fun build(): RunHooks? {
+        val c = claimFn ?: return null
+        return RunHooks(c, enterHook, exitHook)
+    }
+}
 
 @OptIn(InternalTorphApi::class)
 private class BuiltMorphPlugin(
@@ -651,23 +777,47 @@ private class BuiltMorphPlugin(
     private val base: MorphPlugin?,
     override val ease: MorphEase?,
     override val letters: Boolean,
-    override val classify: ((Segment) -> String?)?,
+    override val maxShift: Int?,
+    override val fold: ((String) -> String)?,
+    private val touchesFn: ((String) -> Boolean?)?,
+    private val claimFn: ((String, ClaimContext) -> Boolean)?,
+    private val segmentFn: ((String, SegmentContext) -> List<MorphSegment>?)?,
+    private val wholeFn: ((String, WholeContext) -> List<MorphSegment>?)?,
+    private val tokenFn: ((String) -> String?)?,
+    private val affinityFn: ((String, String) -> Double?)?,
+    private val tweenFn: ((String, String, TweenContext) -> List<TweenFrame>?)?,
+    override val classify: ((MorphSegment) -> String?)?,
     override val kinds: Map<String, MotionHooks>,
     override val animate: Map<String, MotionHooks>,
     override val decorate: Map<String, MotionHooks>,
+    override val runs: RunHooks?,
     private val prepareFn: ((MorphPrepareContext) -> Any?)?,
-    private val pairedFn: ((Any?) -> Map<Long, Long>)?,
-    /**
-     * Always true with its own prepare, whose state may be a built-in plugin's that the plugin's
-     * hooks hand to that plugin's; else the base's answer, or an odometer() roll state's that needs
-     * them, or none without a base, as public hooks cannot read snapshots otherwise.
-     */
-    private val snapshotsFn: ((Any?) -> Boolean)?,
 ) : MorphPlugin {
-    val wheel = base?.isWheel == true
+    override fun touches(value: String): Boolean? = when {
+        touchesFn != null -> touchesFn.invoke(value)
+        claimFn != null -> null
+        else -> base?.touches(value)
+    }
+
+    override fun claim(word: String, context: ClaimContext): Boolean =
+        if (claimFn != null) claimFn.invoke(word, context) else base?.claim(word, context) ?: false
+
+    override fun segment(word: String, context: SegmentContext): List<MorphSegment>? =
+        if (segmentFn != null) segmentFn.invoke(word, context) else base?.segment(word, context)
+
+    override fun whole(value: String, context: WholeContext): List<MorphSegment>? =
+        if (wholeFn != null) wholeFn.invoke(value, context) else base?.whole(value, context)
+
+    override fun token(word: String): String? =
+        if (tokenFn != null) tokenFn.invoke(word) else base?.token(word)
+
+    override fun affinity(from: String, to: String): Double? =
+        if (affinityFn != null) affinityFn.invoke(from, to) else base?.affinity(from, to)
+
+    override fun tween(from: String, to: String, context: TweenContext): List<TweenFrame>? =
+        if (tweenFn != null) tweenFn.invoke(from, to, context) else base?.tween(from, to, context)
+
     override fun prepare(context: MorphPrepareContext): Any? = prepareFn?.invoke(context)
-    override fun pairedEntries(state: Any?): Map<Long, Long> = pairedFn?.invoke(state) ?: emptyMap()
-    override fun needsSnapshots(state: Any?): Boolean = snapshotsFn?.invoke(state) ?: false
 
     override fun equals(other: Any?): Boolean = when {
         this === other -> true
