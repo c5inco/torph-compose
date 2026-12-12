@@ -125,13 +125,15 @@ internal data object GroupsPlugin : MorphPlugin {
         claim = { run, _ -> run.size >= GROUP_MIN },
         enter = {
             origin = runCenterOrigin()
-            from(scale = GROUP_SCALE)
-            from(alpha = 0f, duration = duration * GROUP_ENTER_FADE, ease = LinearEase)
+            val decl = this as TrackDeclaration
+            decl.setDirect(Prop.SCALE, GROUP_SCALE)
+            decl.setDirect(Prop.ALPHA, 0f, UNSET_DURATION, LinearEase, duration * GROUP_ENTER_FADE)
         },
         exit = {
             origin = runCenterOrigin()
-            to(scale = GROUP_SCALE)
-            to(alpha = 0f, duration = duration * GROUP_EXIT_FADE, ease = LinearEase)
+            val decl = this as TrackDeclaration
+            decl.setDirect(Prop.SCALE, GROUP_SCALE)
+            decl.setDirect(Prop.ALPHA, 0f, UNSET_DURATION, LinearEase, duration * GROUP_EXIT_FADE)
             removeOnFade = true
         },
     )

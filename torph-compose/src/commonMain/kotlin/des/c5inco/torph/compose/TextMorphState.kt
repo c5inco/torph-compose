@@ -208,7 +208,6 @@ public class TextMorphState internal constructor(
     private var persistRanks = IntArray(0)
     private var enterRanks = IntArray(0)
     private var exitRanks = IntArray(0)
-    private var rankOrder = IntArray(0)
     /** Arriving and leaving counts of the morph being set up, from [rankEntersAndExits]. */
     private var morphArriving = 0
     private var morphLeaving = 0
@@ -594,6 +593,7 @@ public class TextMorphState internal constructor(
         plugins: List<MorphPlugin>,
         recut: Boolean,
     ): MorphDiffResult {
+        val cuts = if (segmenter is IcuSegmenter) segmenter.pluginCuts else segmenter
         val segMode = opts.segmentation
         val maxSegs = opts.maxSegments
         fun cut(cutters: List<MorphCutter>): MorphDiffResult {
@@ -606,7 +606,7 @@ public class TextMorphState internal constructor(
                     }
                 }
             }
-            return diffMorph(old, newText, opts.locale, segmenter, bounded, opts.cursorIndex, recut)
+            return diffMorph(old, newText, opts.locale, cuts, bounded, opts.cursorIndex, recut)
         }
         if (segMode == Segmentation.WORD) {
             return capWords(old, cut(wordCapCutters(plugins, newText, opts)), opts)
@@ -641,6 +641,10 @@ public class TextMorphState internal constructor(
             inWord = !separator
         }
         // Cut the rendered text, never re-run a transforming whole() hook.
+        if (old.isEmpty()) {
+            val words = segmentMorph(result.text, opts.locale, segmenter, listOf(WholeWordFallbackCutter))
+            return if (words.size < result.segments.size) result.copy(enter = words, segments = words) else result
+        }
         val fallback = diffMorph(old, result.text, opts.locale, segmenter, listOf(WholeWordFallbackCutter), opts.cursorIndex, recut = true)
         return if (fallback.segments.size < result.segments.size) fallback else result
     }
@@ -1326,7 +1330,8 @@ public class TextMorphState internal constructor(
         for (run in movingWords) {
             for (i in run.first + 1..run.last) persistRanks[i] = -1
         }
-        rankInReadingOrder(persist.size, persistRanks) { persist[it].new.index }
+        var rank = 0
+        for (i in persist.indices) if (persistRanks[i] > 0) persistRanks[i] = rank++
         for (run in movingWords) {
             for (i in run.first + 1..run.last) persistRanks[i] = persistRanks[run.first]
         }
@@ -1512,23 +1517,24 @@ public class TextMorphState internal constructor(
         enterRuns: Array<ClaimedRunMember?>?,
         exitRuns: Array<ClaimedRunMember?>?,
     ) {
+        // MorphDiffResult orders each side by its own text, including expanded split children.
         if (enterRanks.size < enters.size) enterRanks = IntArray(enters.size)
+        morphArriving = 0
         for (i in enters.indices) {
             val s = enters[i]
             val excluded = s.isNewline || enterRuns?.get(i) != null
-            enterRanks[i] = if (excluded) -1 else 1
+            enterRanks[i] = if (excluded) -1 else morphArriving++
         }
-        morphArriving = rankInReadingOrder(enters.size, enterRanks) { enters[it].index }
 
         if (exitRanks.size < exits.size) exitRanks = IntArray(exits.size)
+        morphLeaving = 0
         for (i in exits.indices) {
             val s = exits[i]
             val ls = byId[s.id]
             val counted = !s.isNewline && ls != null && ls.visibleForExit() &&
                 exitRuns?.get(i) == null
-            exitRanks[i] = if (counted) 1 else -1
+            exitRanks[i] = if (counted) morphLeaving++ else -1
         }
-        morphLeaving = rankInReadingOrder(exits.size, exitRanks) { exits[it].index }
     }
 
     private fun LiveSegment.visibleForExit(): Boolean {
@@ -1776,33 +1782,6 @@ public class TextMorphState internal constructor(
         if (plan.props[Prop.CARET].has) m.caretWidth = CARET_WIDTH_EM * morphEm
     }
 
-    /**
-     * Replaces each counted entry of [ranks] (1; excluded entries hold -1) with its reading-order
-     * rank among counted entries, by the text offset [offsetOf] gives, and returns how many counted.
-     */
-    private inline fun rankInReadingOrder(size: Int, ranks: IntArray, crossinline offsetOf: (Int) -> Int): Int {
-        if (rankOrder.size < size) rankOrder = IntArray(size)
-        val order = rankOrder
-        for (i in 0 until size) order[i] = i
-        // Insertion sort into the reused buffer: no boxing, and linear when the diff is already in order.
-        for (i in 1 until size) {
-            val item = order[i]
-            val key = offsetOf(item)
-            var j = i - 1
-            while (j >= 0 && offsetOf(order[j]) > key) {
-                order[j + 1] = order[j]
-                j--
-            }
-            order[j + 1] = item
-        }
-        var rank = 0
-        for (k in 0 until size) {
-            val i = order[k]
-            if (ranks[i] > 0) ranks[i] = rank++
-        }
-        return rank
-    }
-
     private fun clearMorphScratch() {
         motionPipeline.endMorph()
         anchorDeltas.clear()
@@ -1827,7 +1806,8 @@ public class TextMorphState internal constructor(
         now: Long,
     ) {
         val stripTrack = plan.strip
-        for (p in 0 until Prop.COUNT) {
+        val tracks = if (stripTrack == null) plan.mask else plan.mask or (1 shl Prop.OFFSET_X) or (1 shl Prop.OFFSET_Y)
+        forEachProp(tracks) { p ->
             val t = plan.props[p]
             if (Prop.isPosition(p)) {
                 val ch = if (p == Prop.OFFSET_X) ls.x else ls.y
@@ -1840,9 +1820,9 @@ public class TextMorphState internal constructor(
                     val spec = resolveChannelSpec(t.ease, t.duration, moveSpec, opts, morphDuration, 0.5f)
                     ch.animateTo(rest, spec, now, t.delay.inWholeNanoseconds)
                 }
-                continue
+                return@forEachProp
             }
-            if (!t.has) continue
+            if (!t.has) return@forEachProp
             val ch = ls.channel(p)
             val rest = Prop.rest(p)
             if (t.keyframed) {
