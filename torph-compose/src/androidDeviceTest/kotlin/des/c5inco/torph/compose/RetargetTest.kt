@@ -300,6 +300,21 @@ class RetargetTest {
         assertNotNull(state.live.single { !it.exiting && it.segment.text == "3" }.strip)
     }
 
+    @Test fun wideWheelRetainsBothNeighboursAcrossAnInteger() = start(listOf(odometer())) {
+        state.options = state.options.copy(clip = MorphClip(overflow = 0.8f))
+        change("1"); change("5")
+        val wheel = state.live.single()
+        for (row in listOf(-1f, 2f, 5f)) {
+            wheel.stripProgress.snapTo(row - 0.0001f)
+            val before = pixels()
+            wheel.stripProgress.snapTo(row + 0.0001f)
+            val after = pixels()
+            val ink = before.sumOf { it ushr 24 }
+            val delta = before.indices.sumOf { abs((before[it] ushr 24) - (after[it] ushr 24)) }
+            assertTrue("row=$row delta=$delta ink=$ink", ink > 0 && delta < ink * 0.02)
+        }
+    }
+
     @Test fun reverseRollKeepsBothVisibleDigits() = start(listOf(odometer())) {
         change("1"); change("5")
         state.live.single().stripProgress.snapTo(2.4f)

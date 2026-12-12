@@ -14,6 +14,9 @@ internal class WheelStrip(
     private val digits: List<TextLayoutResult>,
     private val direction: Int,
 ) : AbstractList<TextLayoutResult>() {
+    val visibleBounds = android.graphics.Rect()
+    val rowHeight = digits.maxOf { it.size.height }
+
     override fun get(index: Int): TextLayoutResult {
         if (index !in indices) throw IndexOutOfBoundsException(index.toString())
         return row(index)

@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -235,8 +236,22 @@ private fun DrawScope.drawStrip(ls: LiveSegment, strip: List<TextLayoutResult>, 
     val h = ls.cell.height
     val centerX = x + ls.width / 2f
     val wheel = strip as? WheelStrip
-    val first = if (wheel != null) kotlin.math.floor(progress).toInt() else (progress - 1f).toInt().coerceAtLeast(0)
-    val last = if (wheel != null) first + 1 else (progress + 2f).toInt().coerceAtMost(strip.size - 1)
+    val first: Int
+    val last: Int
+    if (wheel != null) {
+        // The local clip already includes the slot, mover and any fixed exit window. A wide
+        // mask can expose both neighbours, including rows beyond either end of the roll.
+        val bounds = wheel.visibleBounds
+        if (h <= 0f || !drawContext.canvas.nativeCanvas.getClipBounds(bounds)) return
+        val top = y + (ls.paragraphSlice?.baseline?.minus(wheel[0].firstBaseline) ?: 0f)
+        val a = progress + ls.stripRoll * (bounds.top - top - wheel.rowHeight) / h
+        val b = progress + ls.stripRoll * (bounds.bottom - top) / h
+        first = kotlin.math.ceil(minOf(a, b)).toInt()
+        last = kotlin.math.floor(maxOf(a, b)).toInt()
+    } else {
+        first = (progress - 1f).toInt().coerceAtLeast(0)
+        last = (progress + 2f).toInt().coerceAtMost(strip.size - 1)
+    }
     var k = first
     while (k <= last) {
         val layout = wheel?.row(k) ?: strip[k]
@@ -249,6 +264,7 @@ private fun DrawScope.drawStrip(ls: LiveSegment, strip: List<TextLayoutResult>, 
         } else {
             drawText(layout, topLeft = Offset(dx, dy), alpha = alpha)
         }
+        if (k == last) break
         k++
     }
 }
