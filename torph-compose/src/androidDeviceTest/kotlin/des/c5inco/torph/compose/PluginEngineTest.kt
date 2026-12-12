@@ -369,6 +369,7 @@ class PluginEngineTest {
         lateinit var shown: String
         rule.runOnIdle {
             val rolling = state.live.single { !it.exiting && it.segment.text == "5" }
+            assertFalse("the wheel replaces 1", state.live.any { it.exiting })
             val strip = rolling.strip!!
             shown = strip[rolling.stripProgress.value.toInt().coerceIn(0, strip.size - 1)].layoutInput.text.text
             assertTrue("mid-roll, a digit before 5 shows, not '$shown'", shown in listOf("1", "2", "3", "4"))
@@ -377,6 +378,7 @@ class PluginEngineTest {
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
             val rolling = state.live.single { !it.exiting && it.segment.text == "9" }
+            assertFalse("the old wheel must not draw its unseen 5", state.live.any { it.exiting })
             // The setup frame rolls on first, so the strip may start one digit later, but never back at 5.
             val first = rolling.strip!!.first().layoutInput.text.text
             assertTrue("the new roll starts from the digit on screen ($shown or later), not '$first'", first >= shown && first < "5")

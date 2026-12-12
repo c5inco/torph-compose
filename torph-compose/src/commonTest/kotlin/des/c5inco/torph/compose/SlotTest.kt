@@ -11,6 +11,72 @@ import kotlin.test.*
 import kotlin.time.Duration.Companion.milliseconds
 
 class SlotTest {
+    @Test fun changingTheOwnerCannotBreakASlottedOverride() {
+        val badge = morphPlugin("badge") {
+            classify { "badge" }
+            kind("badge") { slot = SlotInk.Figures }
+            animate("badge") { enter { from(moverY = 8f, rotation = 5f) } }
+        }
+        val plain = morphPlugin("plain") { kind("badge") {} }
+        assertTrue(enter(badge).props[Prop.MOVER_Y].has)
+        val plan = enter(badge, plain)
+        assertFalse(plan.slot)
+        assertFalse(plan.props[Prop.MOVER_Y].has)
+        assertEquals(5f, plan.props[Prop.ROTATION].value)
+    }
+
+    @Test fun passingAWindowDoesNotClipTheNextHook() {
+        val passing = morphPlugin("pass") { text { slot = SlotInk.Figures; enter { pass() } } }
+        assertFalse(enter(passing, wave()).slot)
+        assertFalse(enter(wave(), mask()).slot)
+        assertTrue(enter(passing, slot()).slot)
+    }
+
+    @Test fun reusedFigureHooksUseClippedOuterOffsetsWithoutASlot() {
+        val digit = Segment(2, "8", 0, SegmentKind.DIGIT, 0, 0, 1)
+        for (plugin in listOf(numbers(), odometer())) {
+            val hooks = plugin.kinds.getValue(MorphKinds.DIGIT)
+            val reuse = morphPlugin("reuse") { kind(MorphKinds.DIGIT) { enter(hooks.enter!!); exit(hooks.exit!!) } }
+            if (plugin == numbers()) {
+                val plan = enter(reuse, segment = digit)
+                assertTrue(plan.clip)
+                assertEquals(-40f, plan.offsetY)
+            }
+            val diff = DiffResult(emptyList(), emptyList(), listOf(digit), emptyList(), 3)
+            val pipeline = MotionPipeline()
+            pipeline.beginMorph(listOf(reuse), MorphPrepareContext("8", "", diff, 500.milliseconds, MorphEase.Curve()))
+            val plan = pipeline.resolve(MorphPhase.EXIT, digit, Offset.Zero, cell, Offset.Zero, 0, 0, 1)
+            assertTrue(plan.clip)
+            assertEquals(if (plugin == numbers()) 40f else -40f, plan.offsetY)
+        }
+    }
+
+    @Test fun throwingClassifierGetterLeavesThePreviousTablesUsable() {
+        val pipeline = MotionPipeline()
+        val original = listOf(classic())
+        val diff = DiffResult(emptyList(), listOf(letter), emptyList(), listOf(letter), 2)
+        val ctx = MorphPrepareContext("", "x", diff, 500.milliseconds, MorphEase.Curve())
+        pipeline.beginMorph(original, ctx)
+        pipeline.endMorph()
+        val broken = object : MorphPlugin by slot() { override val classify: ((Segment) -> String?)? get() = error("bad getter") }
+        val failure = assertFailsWith<IllegalStateException> {
+            try { pipeline.beginMorph(listOf(slot(), broken), ctx) } finally { pipeline.endMorph() }
+        }
+        assertEquals("bad getter", failure.message)
+        pipeline.beginMorph(original, ctx)
+        val plan = pipeline.resolve(MorphPhase.ENTER, letter, Offset.Zero, cell, Offset.Zero, 0, 1, 0)
+        assertFalse(plan.slot)
+        assertEquals(0f, plan.alpha)
+    }
+
+    @Test fun maskTimingSharesMustBeFiniteAndInRange() {
+        for (value in listOf(-0.1f, 1.1f, Float.NaN, Float.POSITIVE_INFINITY)) {
+            assertFailsWith<IllegalArgumentException> { mask(stagger = value) }
+            assertFailsWith<IllegalArgumentException> { mask(from = { MaskSide.Above }, clear = value) }
+        }
+        mask(stagger = 0f, clear = 1f)
+    }
+
     @Test fun unslottedPrimaryRejectsMoversButDecorationKeepsOtherTracks() {
         assertFailsWith<IllegalArgumentException> { enter(morphPlugin("bad") { text { enter { from(moverY = 1f) } } }) }
         assertFailsWith<IllegalArgumentException> {
@@ -18,7 +84,6 @@ class SlotTest {
         }
         val plan = enter(morphPlugin("style") {
             decorate("*") {
-                slot = true
                 enter { from(rotation = 5f, moverX = 8f); keyframes { at(0f, moverY = 9f) } }
             }
         }, classic())
@@ -40,7 +105,8 @@ class SlotTest {
         val new = old.copy(id = 2, text = "2")
         val diff = DiffResult(emptyList(), listOf(new), listOf(old), listOf(new), 3)
         val pipeline = MotionPipeline()
-        pipeline.beginMorph(listOf(classic(), odometer()), MorphPrepareContext("1", "2", diff, 500.milliseconds, MorphEase.Curve()))
+        val wheel = morphPlugin("wheel", extends = odometer()) { prepare { error("loser prepared") } }
+        pipeline.beginMorph(listOf(classic(), wheel), MorphPrepareContext("1", "2", diff, 500.milliseconds, MorphEase.Curve()))
         assertFalse(pipeline.needsSnapshots())
         val pairs = mutableMapOf<Long, Long>()
         pipeline.collectCandidatePairs(pairs, mutableSetOf())
@@ -60,7 +126,7 @@ class SlotTest {
     @Test fun customKindUsesItsOwnersMaskEvenWithAnEarlierOverride() {
         val base = morphPlugin("base") {
             classify { if (it.text == "x") "badge" else null }
-            kind("badge") { slot = true; ink = SlotInk.Glyphs("Å"); enter { from(alpha = 0f) } }
+            kind("badge") { slot = SlotInk.Glyphs("Å"); enter { from(alpha = 0f) } }
         }
         val child = morphPlugin("child", extends = base) { prepare { 1 } }
         val style = morphPlugin("style") {
@@ -69,7 +135,7 @@ class SlotTest {
         }
         val plan = enter(style, child)
         assertTrue(plan.slot)
-        assertEquals(SlotInk.Glyphs("Å"), child.kinds.getValue("badge").ink)
+        assertEquals(SlotInk.Glyphs("Å"), child.kinds.getValue("badge").slot)
         assertEquals(3f, plan.offsetX)
         assertEquals(11f, plan.props[Prop.MOVER_X].value)
         assertEquals(10f, plan.props[Prop.MOVER_Y].values[0])

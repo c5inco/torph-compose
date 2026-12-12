@@ -141,11 +141,13 @@ For each segment, the first plugin in the list with a hook for its kind moves it
 
 With `odometer()` and `classic()` together, the first decides how the whole figure moves, including its symbols. Use `odometer(OdometerTrend.Down)` to force a direction. Remember `mask(from = { … })` if the lambda captures state: a new callback makes a different plugin.
 
+Use `morphPlugin("wheel", extends = odometer()) { … }` to customize a wheel. Kotlin delegation (`object : MorphPlugin by odometer() {}`) does not carry the internal marker used to resolve figure ownership.
+
 Use `classify { if (it.text == "NEW") "badge" else null }` inside `morphPlugin` to route existing segments to `kind("badge")` hooks without changing matching. Keep classifiers pure. The first non-null result wins for the morph. Without hooks, a segment appears on enter, slides on persist and disappears on exit.
 
-Set `slot = true` on a kind or on `text` and use `from(moverY = lineClear)` to move the contents separately from the box. `ink` defaults to `SlotInk.Figures`. Use `SlotInk.Glyphs("Åÿ")` to measure other glyphs. `SlotInk.Hard` clips at the cell edges, so `slot()` can cut off italic overhang or accents during motion, as on the web.
+Set `slot = SlotInk.Figures` on a kind or on `text` and use `from(moverY = lineClear)` to move the contents separately from the box. The default, `null`, leaves the box open. Use `SlotInk.Glyphs("Åÿ")` to measure other glyphs. `SlotInk.Hard` clips at the cell edges, so `slot()` can cut off italic overhang or accents during motion, as on the web.
 
-Without a slot, a primary mover declaration throws, including in keyframes. Decorations ignore mover tracks on unslotted kinds and cannot set `slot` or `ink`. On exit, `to` offsets are relative to the current position, while mover destinations are absolute within the window. Set `removeOnFade = true` in a primary exit to remove the segment when its alpha reaches rest at zero.
+`slotted` describes the resolved kind for the selected hook. A primary mover declaration without a slot throws, including in keyframes. If another plugin owns the kind without a slot, the engine ignores just the mover tracks. Decorations follow that same rule and cannot set `slot`. On exit, `to` offsets are relative to the current position, while mover destinations are absolute within the window. Set `removeOnFade = true` in a primary exit to remove the segment when its alpha reaches rest at zero.
 
 ### Clipping rolling digits
 

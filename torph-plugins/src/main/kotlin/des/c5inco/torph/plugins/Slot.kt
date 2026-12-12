@@ -13,8 +13,7 @@ private val slots = SlotDirection.entries.associateWith { direction ->
     val sign = if (direction == SlotDirection.Up) 1f else -1f
     morphPlugin("slot", extends = classic(), key = direction) {
         text {
-            slot = true
-            ink = SlotInk.Hard
+            slot = SlotInk.Hard
             enter {
                 val d = delta
                 from(offsetX = d.x, offsetY = d.y, moverY = sign * cell.height)

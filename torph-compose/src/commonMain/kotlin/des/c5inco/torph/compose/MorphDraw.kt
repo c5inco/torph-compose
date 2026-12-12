@@ -83,15 +83,24 @@ internal fun TextMorphState.drawLiveSegments(scope: DrawScope) = with(scope) {
             }
             val h = ls.cell.height
             val padY = h * clipSpec.overflow
-            val softClip = ls.softClip(x - ls.width * 0.5f, y - padY, x + ls.width * 1.5f, y + h + padY, padY + h * clipSpec.inset)
+            val cell = if (ls.exiting) ls.clip else null
+            val left = cell?.left ?: x
+            val top = cell?.top ?: y
+            val softClip = ls.softClip(left - ls.width * 0.5f, top - padY, left + ls.width * 1.5f, top + h + padY, padY + h * clipSpec.inset)
             drawWithSoftClip(softClip) {
                 withSegmentTransform(ls, x, y, ls.scale.value) {
-                    drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha)
+                    if (cell == null) drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha)
+                    else {
+                        // Move only the visible slice of a frozen wheel through the fixed cell.
+                        clipRect(x - ls.width * 0.5f, y - padY, x + ls.width * 1.5f, y + h + padY) {
+                            drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha)
+                        }
+                    }
                 }
             }
         } else {
             val clip = ls.clip
-            if (clip != null && ls.motion?.slot == null) {
+            if (clip != null) {
                 val padY = clip.height * clipSpec.overflow
                 val softClip = ls.softClip(
                     clip.left - ls.width * 0.5f, clip.top - padY, clip.right + ls.width * 0.5f, clip.bottom + padY,
@@ -176,7 +185,9 @@ private inline fun DrawScope.withMover(ls: LiveSegment, m: SegmentMotion, x: Flo
             if (band <= 0f) {
                 translate(slot.moverX.value - x, slot.moverY.value - y, block)
             } else {
-                drawWithSoftClip(ls.softClip(left, top, right, bottom, band)) {
+                val inner = softClip(slot.softClip, left, top, right, bottom, band)
+                slot.softClip = inner
+                drawWithSoftClip(inner) {
                     translate(slot.moverX.value - x, slot.moverY.value - y, block)
                 }
             }
@@ -236,8 +247,10 @@ internal class SoftClip(val bounds: Rect, val fadeHeight: Float, val mask: Brush
  * The soft clip for these bounds, reusing the segment's previous one when nothing moved (the usual
  * case: a roll's cell holds still), so the gradient and its shader aren't rebuilt every frame.
  */
-private fun LiveSegment.softClip(left: Float, top: Float, right: Float, bottom: Float, fadeHeight: Float): SoftClip {
-    val cached = softClip
+private fun LiveSegment.softClip(left: Float, top: Float, right: Float, bottom: Float, fadeHeight: Float): SoftClip =
+    softClip(softClip, left, top, right, bottom, fadeHeight).also { softClip = it }
+
+private fun softClip(cached: SoftClip?, left: Float, top: Float, right: Float, bottom: Float, fadeHeight: Float): SoftClip {
     if (cached != null && cached.fadeHeight == fadeHeight && cached.bounds.left == left &&
         cached.bounds.top == top && cached.bounds.right == right && cached.bounds.bottom == bottom
     ) return cached
@@ -250,7 +263,7 @@ private fun LiveSegment.softClip(left: Float, top: Float, right: Float, bottom: 
         startY = top,
         endY = bottom,
     )
-    return SoftClip(Rect(left, top, right, bottom), fadeHeight, mask).also { softClip = it }
+    return SoftClip(Rect(left, top, right, bottom), fadeHeight, mask)
 }
 
 private inline fun DrawScope.drawWithSoftClip(

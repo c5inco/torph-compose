@@ -452,12 +452,11 @@ class MotionPipelineEngineTest {
 
     @Test
     fun unadvertisedStripAnimatesWithoutClaimingExit() {
-        var helloId = -1L
         val leavingSeen = ArrayList<Int>()
         val stripper = morphPlugin("unadvertised-strip") {
             text {
                 enter {
-                    strip(listOf("x", "y"), direction = 1, claimedExitId = helloId)
+                    strip(listOf("x", "y"), direction = 1)
                     from(alpha = 0f)
                 }
                 exit {
@@ -482,8 +481,6 @@ class MotionPipelineEngineTest {
             )
         }
         rule.mainClock.advanceTimeByFrame()
-        rule.runOnIdle { helloId = state.live.single { it.segment.text == "Hello" }.id }
-
         text = "World"
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {

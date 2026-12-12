@@ -9,6 +9,7 @@ import des.c5inco.torph.compose.SlotInk
 import des.c5inco.torph.compose.morphPlugin
 
 public enum class MaskSide { Below, Above, Left, Right, Auto }
+/** Line counts explicit newline characters, not soft wraps. */
 public enum class MaskCascade { Word, Line }
 
 private val Overshoot = MorphEase.Curve(CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f))
@@ -50,6 +51,11 @@ private data class MaskOptions(
     val side: MaskSide, val step: Float, val cascade: MaskCascade, val split: Boolean,
     val bounce: Boolean, val clear: Float, val pick: ((MorphPrepareContext) -> MaskSide)? = null,
 ) {
+    init {
+        require(step in 0f..1f) { "stagger must be between 0 and 1" }
+        require(clear in 0f..1f) { "clear must be between 0 and 1" }
+    }
+
     fun build() = morphPlugin("mask", extends = classic(), key = this) {
         letters = split
         prepare { change ->
@@ -63,8 +69,7 @@ private data class MaskOptions(
             MaskState(edge, lines)
         }
         text {
-            slot = true
-            ink = SlotInk.Glyphs("ÅÉÖbdfghjklpqtyÿ")
+            slot = SlotInk.Glyphs("ÅÉÖbdfghjklpqtyÿ")
             enter {
                 val d = delta
                 from(offsetX = d.x, offsetY = d.y)

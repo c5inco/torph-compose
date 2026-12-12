@@ -118,7 +118,7 @@ internal class LiveSegment(
             if (slot != null) {
                 val moving = slot.moverX.tick(now) or slot.moverY.tick(now)
                 active = active || moving
-                if (!moving && strip == null && (!exiting || clip != null)) m.slot = null
+                if (!moving && strip == null && !exiting) m.slot = null
             }
         }
         return active
@@ -152,6 +152,8 @@ internal fun LiveSegment.channelOrNull(p: Int): Channel? = when (p) {
 }
 
 internal class SlotMotion {
+    var ink: SlotInk = SlotInk.Hard
+    var softClip: SoftClip? = null
     val moverX = Channel(0f)
     val moverY = Channel(0f)
     var mask = SlotMask.Hard

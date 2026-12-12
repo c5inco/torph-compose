@@ -89,10 +89,8 @@ public class MotionHooks(
     public val persist: MotionHook? = null,
     /** Runs for a leaving segment. */
     public val exit: MotionHook? = null,
-    /** Mask the mover inside the box. Only owned kinds and `animate.text` set slot and ink, never decorations. */
-    public val slot: Boolean = false,
-    /** Ink the mask must clear. */
-    public val ink: SlotInk = SlotInk.Figures,
+    /** Window for this kind or text animation. Null means no slot. */
+    public val slot: SlotInk? = null,
 ) {
     internal fun forPhase(phase: MorphPhase): MotionHook? = when (phase) {
         MorphPhase.ENTER -> enter
@@ -212,7 +210,7 @@ public interface MotionTrackScope {
     /** The segment's cell: its horizontal extent and its line's height. */
     public val cell: Rect
 
-    /** Whether the resolved kind has a slot. A reused hook can also run under an unslotted owner. */
+    /** Whether the segment's resolved kind has a slot for the selected hook, even under a different owner. */
     public val slotted: Boolean
 
     /** Vertical travel in pixels needed to clear the slot, including both fade margins. */
@@ -297,7 +295,8 @@ public interface MotionTrackScope {
      * wide against the segment's right edge is, from 0 to 1. [delay], [ease] and [duration] override
      * the hook's. [moverX] and [moverY] translate the contents in pixels inside a slot, independently
      * of the outer offsets. Declaring a mover (including a keyframe) without a slot throws in a
-     * primary hook. A decoration on an unslotted kind ignores just its mover tracks.
+     * primary hook that declares its own unslotted kind. When another plugin owns that kind without
+     * a slot, or a decoration runs on an unslotted kind, just the mover tracks are ignored.
      */
     public fun from(
         offsetX: Float = Float.NaN,
@@ -466,7 +465,7 @@ public class MorphPluginBuilder internal constructor(
     }
 
     /** Decorations for [kind], or every kind; see [MorphPlugin.decorate]. */
-    public fun decorate(kind: String = MorphKinds.ANY, block: MotionHooksBuilder.() -> Unit) {
+    public fun decorate(kind: String = MorphKinds.ANY, block: DecorationHooksBuilder.() -> Unit) {
         decorate[kind] = mergeHooks(decorate[kind], ownDecorate, kind, block)
     }
 
@@ -479,7 +478,7 @@ public class MorphPluginBuilder internal constructor(
         val builder = MotionHooksBuilder(existing)
         builder.block()
         own[kind] = (own[kind] ?: 0) or builder.setPhases
-        return builder.build()
+        return builder.build(builder.slot)
     }
 
     internal fun build(): MorphPlugin {
@@ -498,7 +497,7 @@ public class MorphPluginBuilder internal constructor(
                 animate = readingState(animate, ownAnimate, StateHalf.Split),
                 decorate = readingState(decorate, ownDecorate, StateHalf.Split),
                 prepareFn = { ctx -> SplitState(b.prepare(ctx), own(ctx)) },
-                pairedFn = { s -> b.pairedEntries(baseHalf(s)) },
+                pairedFn = { s -> rollPairs(b.pairedEntries(baseHalf(s)), ownHalf(s)) },
                 // Its own state may be a built-in plugin's, read by that plugin's hooks it calls.
                 snapshotsFn = AlwaysSnapshots,
             )
@@ -517,7 +516,7 @@ public class MorphPluginBuilder internal constructor(
                 animate = readingState(animate, ownAnimate, StateHalf.Inherited),
                 decorate = readingState(decorate, ownDecorate, StateHalf.Inherited),
                 prepareFn = { ctx -> b.prepare(ctx) },
-                pairedFn = { s -> b.pairedEntries(s) },
+                pairedFn = { s -> rollPairs(b.pairedEntries(s), s) },
                 // Its new hooks may hand an inherited odometer() roll state to odometer()'s digit hooks,
                 // which read snapshots even when the base asks for none.
                 snapshotsFn = { s -> b.needsSnapshots(s) || NumbersPlugin.needsSnapshots(s) },
@@ -534,11 +533,16 @@ public class MorphPluginBuilder internal constructor(
             animate = animate.toMap(),
             decorate = decorate.toMap(),
             prepareFn = own,
-            pairedFn = null,
+            pairedFn = NumbersPlugin::pairedEntries,
             // As above: its own state may be a built-in plugin's.
             snapshotsFn = if (own != null) AlwaysSnapshots else null,
         )
     }
+}
+
+private fun rollPairs(base: Map<Long, Long>, state: Any?): Map<Long, Long> {
+    val own = NumbersPlugin.pairedEntries(state)
+    return if (own.isEmpty() || own === base) base else if (base.isEmpty()) own else base + own
 }
 
 private val AlwaysSnapshots: (Any?) -> Boolean = { true }
@@ -577,7 +581,7 @@ private fun readingState(
             reading(h.enter, fromBase = set and (1 shl MorphPhase.ENTER.ordinal) == 0, half),
             reading(h.persist, fromBase = set and (1 shl MorphPhase.PERSIST.ordinal) == 0, half),
             reading(h.exit, fromBase = set and (1 shl MorphPhase.EXIT.ordinal) == 0, half),
-            h.slot, h.ink,
+            h.slot,
         )
     }
     return out
@@ -597,11 +601,13 @@ private fun reading(hook: MotionHook?, fromBase: Boolean, half: StateHalf): Moti
 }
 
 /** Receiver of a kind's block in [MorphPluginBuilder]: sets that kind's hooks. */
-public class MotionHooksBuilder internal constructor(existing: MotionHooks? = null) {
+public class MotionHooksBuilder internal constructor(existing: MotionHooks? = null) : DecorationHooksBuilder(existing) {
     /** See [MotionHooks.slot]. */
-    public var slot: Boolean = existing?.slot ?: false
-    /** See [MotionHooks.ink]. */
-    public var ink: SlotInk = existing?.ink ?: SlotInk.Figures
+    public var slot: SlotInk? = existing?.slot
+}
+
+/** Decorations can add tracks, but cannot change the selected motion's window. */
+public open class DecorationHooksBuilder internal constructor(existing: MotionHooks?) {
     private var enterHook: MotionHook? = existing?.enter
     private var persistHook: MotionHook? = existing?.persist
     private var exitHook: MotionHook? = existing?.exit
@@ -619,8 +625,11 @@ public class MotionHooksBuilder internal constructor(existing: MotionHooks? = nu
     /** See [MotionHooks.exit]. */
     public fun exit(block: MotionHook) { exitHook = block; setPhases = setPhases or (1 shl MorphPhase.EXIT.ordinal) }
 
-    internal fun build(): MotionHooks = MotionHooks(enterHook, persistHook, exitHook, slot, ink)
+    internal fun build(slot: SlotInk?): MotionHooks = MotionHooks(enterHook, persistHook, exitHook, slot)
 }
+
+/** Kotlin delegation to MorphPlugin alone cannot carry this internal capability. */
+internal val MorphPlugin.isWheel: Boolean get() = this is OdometerPlugin || this is BuiltMorphPlugin && wheel
 
 @OptIn(InternalTorphApi::class)
 private class BuiltMorphPlugin(
@@ -643,6 +652,7 @@ private class BuiltMorphPlugin(
      */
     private val snapshotsFn: ((Any?) -> Boolean)?,
 ) : MorphPlugin {
+    val wheel = base?.isWheel == true
     override fun prepare(context: MorphPrepareContext): Any? = prepareFn?.invoke(context)
     override fun pairedEntries(state: Any?): Map<Long, Long> = pairedFn?.invoke(state) ?: emptyMap()
     override fun needsSnapshots(state: Any?): Boolean = snapshotsFn?.invoke(state) ?: false

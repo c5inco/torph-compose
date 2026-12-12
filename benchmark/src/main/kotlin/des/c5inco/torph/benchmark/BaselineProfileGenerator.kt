@@ -4,6 +4,7 @@ import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.benchmark.macro.junit4.BaselineProfileRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.Until
 import org.junit.ClassRule
 import org.junit.Rule
@@ -82,8 +83,13 @@ class BaselineProfileGenerator {
     }
 
     private fun MacrobenchmarkScope.visit(screen: String, block: MacrobenchmarkScope.() -> Unit) {
-        device.wait(Until.hasObject(By.text(screen)), 5_000)
-        checkNotNull(device.findObject(By.text(screen))) { "Missing demo screen: $screen" }.click()
+        val row = By.text(screen)
+        val home = device.wait(Until.findObject(By.scrollable(true)), 5_000)
+        // Back can restore a list scrolled to Perf, below the next destination.
+        val item = device.findObject(row)
+            ?: home?.scrollUntil(Direction.DOWN, Until.findObject(row))
+            ?: home?.scrollUntil(Direction.UP, Until.findObject(row))
+        checkNotNull(item) { "Missing demo screen: $screen" }.click()
         Thread.sleep(800)
         block()
         device.pressBack()

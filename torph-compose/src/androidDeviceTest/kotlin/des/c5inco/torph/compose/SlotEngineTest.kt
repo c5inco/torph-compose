@@ -20,6 +20,7 @@ import des.c5inco.torph.plugins.mask
 import des.c5inco.torph.plugins.numbers
 import des.c5inco.torph.plugins.odometer
 import des.c5inco.torph.plugins.slot
+import des.c5inco.torph.plugins.typewriter
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -53,6 +54,83 @@ class SlotEngineTest {
     private fun digit(value: String) = state.live.single { it.segment.text == value }
     private fun glyphs(value: String) = digit(value).strip?.map { it.layoutInput.text.text }
 
+    @Test fun extendedWheelFirstOwnsTheFigure() = wheelFigure(morphPlugin("wheel", extends = odometer()) {}, numbers())
+    @Test fun wheelAffixDoesNotEnterThroughMasksTextSlot() = wheelFigure(odometer(), mask())
+
+    private fun wheelFigure(first: MorphPlugin, second: MorphPlugin) {
+        start("1", "3%", first, second)
+        rule.mainClock.advanceTimeBy(320)
+        rule.runOnIdle {
+            assertEquals(listOf("1", "2", "3"), glyphs("3"))
+            assertNull(digit("%").motion?.slot)
+            assertEquals(0.5f, digit("%").alpha.value, 0.001f)
+        }
+    }
+
+    @Test fun numbersBeforeExtendedWheelSlidesTheWholeFigure() {
+        start("1", "3%", numbers(), morphPlugin("wheel", extends = odometer()) {})
+        rule.mainClock.advanceTimeBy(320)
+        rule.runOnIdle {
+            assertNull(glyphs("3"))
+            assertEquals(-0.5f, movement("3"), 0.001f)
+            assertEquals(0.5f, movement("%"), 0.001f)
+        }
+    }
+
+    @Test fun laterSlotDoesNotClipTypewritersCaret() {
+        start("a", "b", typewriter(160.milliseconds), slot())
+        rule.runOnIdle {
+            val a = digit("a")
+            val x = 128 + (a.x.value + a.width).toInt() + 2
+            val y = 80 + (a.y.value + a.height / 2).toInt()
+            assertTrue(pixels()[768 * y + x] != 0)
+        }
+    }
+
+    @Test fun maskKeepsFiguresAndWordsInSeparateWindows() {
+        start("z", "Åÿ 2", mask(), clip = MorphClip.Default, style = TextStyle(fontSize = 32.sp, lineHeight = 20.sp))
+        rule.runOnIdle {
+            val word = digit("Åÿ").motion!!.slot!!
+            val figure = digit("2").motion!!.slot!!
+            assertNotSame(word.mask, figure.mask)
+            assertTrue(word.moverY.value > -figure.moverY.value)
+            state.options = state.options.copy(plugins = listOf(numbers()))
+            change("3")
+            assertSame(figure.mask, digit("3").motion!!.slot!!.mask)
+        }
+    }
+
+    @Test fun oldWordKeepsItsOwnInkOnFontShrink() {
+        start("z", "Åÿ", mask(), clip = MorphClip.Default, style = TextStyle(fontSize = 32.sp, lineHeight = 20.sp),
+            segmentation = Segmentation.WORD)
+        rule.mainClock.advanceTimeBy(960)
+        rule.runOnIdle {
+            state.style = TextStyle(fontSize = 12.sp)
+            change("b")
+            val old = digit("Åÿ")
+            val masked = pixels()
+            old.motion = null
+            val bare = pixels()
+            assertTrue(bare.any { it != 0 })
+            assertTrue(bare.indices.all { kotlin.math.abs((bare[it] ushr 24) - (masked[it] ushr 24)) <= 1 })
+        }
+    }
+
+    @Test fun defaultExitStaysInsideItsCellAcrossMoverCompletion() {
+        start("1", "2", numbers())
+        rule.mainClock.advanceTimeBy(320)
+        rule.runOnIdle { state.options = state.options.copy(plugins = null); change("") }
+        for (elapsed in listOf(16L, 288L, 16L, 16L)) {
+            rule.mainClock.advanceTimeBy(elapsed)
+            rule.runOnIdle {
+                val image = pixels()
+                assertTrue(image.any { it != 0 })
+                assertTrue((0 until 768 * 80).all { image[it] == 0 })
+                assertNotNull(digit("2").motion?.slot)
+            }
+        }
+    }
+
     @Test fun rotationDoesNotCreateMoverChannels() {
         start("a", "b", morphPlugin("rotate") { text { enter { from(rotation = 90f) } } })
         rule.runOnIdle {
@@ -66,11 +144,11 @@ class SlotEngineTest {
     @Test fun textOnlyClassicSkipsInkAndFigureMorphsReuseIt() {
         start("a", "b", classic(), clip = MorphClip.Default)
         rule.runOnIdle {
-            assertNull(state.slotMasks.cached)
+            assertTrue(state.slotMasks.isEmpty())
             change("1")
-            val first = checkNotNull(state.slotMasks.cached)
+            val first = digit("1").motion!!.slot!!.mask
             change("2")
-            assertSame(first, state.slotMasks.cached)
+            assertSame(first, digit("2").motion!!.slot!!.mask)
         }
     }
 
@@ -136,13 +214,37 @@ class SlotEngineTest {
         rule.runOnIdle { assertTrue(state.live.isEmpty()) }
     }
 
-    @Test fun competingEntriesCannotBothDrawOneExit() {
+    @Test fun reusedWheelExitsWithOnlyTheVisibleStripInsideTheCell() {
+        val wheel = odometer()
+        val hooks = wheel.kinds.getValue(MorphKinds.DIGIT)
+        val reuse = morphPlugin("reuse") {
+            prepare { wheel.prepare(it) }
+            kind(MorphKinds.DIGIT) { enter(hooks.enter!!); exit(hooks.exit!!) }
+        }
+        start("1", "5", reuse)
+        rule.mainClock.advanceTimeBy(240)
+        rule.runOnIdle { change("") }
+        rule.mainClock.advanceTimeBy(160)
+        rule.runOnIdle {
+            val leaving = digit("5")
+            assertNotNull(leaving.strip)
+            assertEquals(1.5f, leaving.stripProgress.value, 0.001f)
+            val image = pixels()
+            assertTrue(image.any { it != 0 })
+            assertTrue((0 until 768 * 80).all { image[it] == 0 })
+        }
+    }
+
+    @Test fun competingEntriesCannotBothDrawOneExit() = competingEntries(true)
+    @Test fun unadvertisedEntryCannotDrawAnotherEntriesExit() = competingEntries(false)
+
+    private fun competingEntries(advertiseBoth: Boolean) {
         val counts = mutableListOf<Pair<Int, Int>>()
         val competing = object : MorphPlugin by classic() {
             private var exit = 0L
             override fun prepare(context: MorphPrepareContext): Any {
                 exit = context.diff.exit.single().id
-                return context.diff.enter.map { it.id }
+                return context.diff.enter.take(if (advertiseBoth) 2 else 1).map { it.id }
             }
             override fun pairedEntries(state: Any?) = (state as List<*>).associate { it as Long to exit }
             override val animate = mapOf(MorphKinds.DIGIT to MotionHooks(enter = StripHook {
@@ -215,8 +317,26 @@ class SlotEngineTest {
             change("x\n2")
             assertSame(two, digit("2"))
             assertNull(two.paragraphSlice)
-            assertEquals(two.cell.top - two.y.target, two.motion!!.slot!!.slotTop, 0.001f)
-            assertEquals(two.cell.left - two.x.target, two.motion!!.slot!!.slotLeft, 0.001f)
+            val full = state.layoutResult!!
+            val baseline = full.getLineBaseline(1) - full.getLineTop(1)
+            assertEquals(two.layout.firstBaseline - baseline, two.motion!!.slot!!.slotTop, 0.001f)
+            val width = full.getLineRight(1) - full.getLineLeft(1)
+            assertEquals((two.layout.size.width - width) / 2, two.motion!!.slot!!.slotLeft, 0.001f)
+        }
+    }
+
+    @Test fun carriedSlotUsesTheRebasedParagraphFont() {
+        start("1", "2", numbers(), clip = MorphClip.Default)
+        rule.mainClock.advanceTimeBy(160)
+        rule.runOnIdle {
+            val two = digit("2")
+            val before = two.motion!!.slot!!.mask.band(two.cell.height)
+            state.options = state.options.copy(plugins = null)
+            state.style = TextStyle(fontSize = 64.sp)
+            change("x2")
+            assertSame(two, digit("2"))
+            assertEquals(64.sp, two.layout.layoutInput.style.fontSize)
+            assertEquals(before * 2, two.motion!!.slot!!.mask.band(two.cell.height), 0.001f)
         }
     }
 
@@ -229,8 +349,8 @@ class SlotEngineTest {
             state.style = TextStyle(fontSize = 64.sp)
             change("x\n2%")
             assertSame(two, digit("2"))
-            assertEquals(64.sp, two.layout.layoutInput.style.fontSize)
-            assertEquals(2 * before, two.motion!!.slot!!.mask.band(two.cell.height), 0.001f)
+            assertEquals(digit("x").layout.layoutInput.style.fontSize, two.layout.layoutInput.style.fontSize)
+            assertEquals(before, two.motion!!.slot!!.mask.band(two.cell.height), 0.001f)
         }
     }
 
@@ -267,13 +387,15 @@ class SlotEngineTest {
             fun draw() = scope.draw(density, LayoutDirection.Ltr, canvas, Size(256f, 256f)) { state.drawLiveSegments(this) }
             repeat(10) { draw() }
             val cached = checkNotNull(two.softClip)
+            val inner = checkNotNull(two.motion!!.slot!!.softClip)
             fun bytes() = Debug.getRuntimeStat("art.gc.bytes-allocated")!!.toLong()
             val before = bytes()
             repeat(512) { draw() }
             val perFrame = (bytes() - before) / 512
             android.util.Log.i("SlotEngineTest", "interrupted bytes/frame=$perFrame")
             assertSame(cached, two.softClip)
-            assertTrue("$perFrame bytes/frame", perFrame <= 13107)
+            assertSame(inner, two.motion!!.slot!!.softClip)
+            assertTrue("$perFrame bytes/frame", perFrame < 1024)
         }
     }
     private fun movement(value: String): Float = digit(value).let { it.motion!!.slot!!.moverY.value / it.cell.height }
@@ -380,7 +502,9 @@ class SlotEngineTest {
 
     @Test fun aFinishedWheelReleasesItsMaskOnTheLastFrame() {
         start("1", "5", odometer())
-        rule.mainClock.advanceTimeBy(640)
+        rule.mainClock.advanceTimeBy(320)
+        rule.runOnIdle { assertNotNull(digit("5").motion?.slot) }
+        rule.mainClock.advanceTimeBy(320)
         rule.runOnIdle {
             assertNull(digit("5").strip)
             assertNull(digit("5").motion?.slot)
@@ -391,8 +515,7 @@ class SlotEngineTest {
         val badge = morphPlugin("badge") {
             classify { "badge" }
             kind("badge") {
-                slot = true
-                ink = SlotInk.Hard
+                slot = SlotInk.Hard
                 enter { from(offsetY = cell.height / 2, moverY = cell.height) }
             }
         }

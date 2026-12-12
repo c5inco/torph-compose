@@ -255,27 +255,32 @@ internal data object FadeTextPlugin : MorphPlugin {
 }
 
 /** A wheel listed after a figure owner still supplies its ordinary text fallback. */
-internal data object OdometerText : MorphPlugin {
+internal class OdometerText(wheel: MorphPlugin) : MorphPlugin {
     override val name = "odometer"
-    override val kinds = mapOf(MorphKinds.TEXT to UpstreamFadeHooks)
+    override val kinds = wheel.kinds.filterKeys { it == MorphKinds.TEXT }
+    override val animate = wheel.animate.filterKeys { it == MorphKinds.TEXT }
 }
 
 /** The old diff still supplies the figure's direction and place, until cutting moves to plugins. */
 internal data class OdometerPlugin(val trend: Int) : MorphPlugin by NumbersPlugin {
     override val name: String = "odometer"
-    override val classify: (Segment) -> String? = { if (it.kind == SegmentKind.NUMBER_SYMBOL) MorphKinds.TEXT else null }
+    override val classify: (Segment) -> String? = { if (it.kind == SegmentKind.NUMBER_SYMBOL) "wheel-affix" else null }
 
     private fun direction(segment: Segment): Int = if (trend != 0) trend else if (segment.roll < 0) -1 else 1
 
     override val kinds: Map<String, MotionHooks> = mapOf(
         MorphKinds.TEXT to UpstreamFadeHooks,
+        "wheel-affix" to UpstreamFadeHooks,
         MorphKinds.DIGIT to MotionHooks(
-            slot = true,
+            slot = SlotInk.Figures,
             enter = StripHook { with(NumbersPlugin) { rollDigitEnter(direction(segment), wheel = true) } },
             exit = {
                 val travel = -direction(segment) * cell.height
                 if (slotted) to(moverY = travel, alpha = 0f, duration = duration / 2, ease = LinearEase)
-                else to(offsetY = travel, alpha = 0f, duration = duration / 2, ease = LinearEase)
+                else {
+                    clip = true
+                    to(offsetY = travel, alpha = 0f, duration = duration / 2, ease = LinearEase)
+                }
             },
         ),
     )
@@ -285,16 +290,25 @@ internal data class OdometerPlugin(val trend: Int) : MorphPlugin by NumbersPlugi
 internal data object NumbersOwnerPlugin : MorphPlugin {
     override val name: String = "numbers"
     private val hooks = MotionHooks(
-        slot = true,
+        slot = SlotInk.Figures,
         enter = {
             val d = delta
-            from(offsetX = d.x, offsetY = d.y, moverY = if (kind == MorphKinds.DIGIT) -lineClear else lineClear)
+            val travel = if (kind == MorphKinds.DIGIT) -lineClear else lineClear
+            if (slotted) from(offsetX = d.x, offsetY = d.y, moverY = travel)
+            else {
+                clip = true
+                from(offsetX = d.x, offsetY = d.y + travel)
+            }
             from(alpha = 0f, duration = duration * 0.25, ease = LinearEase)
         },
         persist = { slide() },
         exit = {
             val d = delta
-            to(offsetX = d.x, offsetY = d.y, moverY = lineClear)
+            if (slotted) to(offsetX = d.x, offsetY = d.y, moverY = lineClear)
+            else {
+                clip = true
+                to(offsetX = d.x, offsetY = d.y + lineClear)
+            }
             to(alpha = 0f, duration = duration * 0.45, ease = LinearEase)
             removeOnFade = true
         },

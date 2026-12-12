@@ -291,7 +291,7 @@ internal class TrackDeclaration(val context: MotionContext) : MotionTrackScope {
     var running: Boolean = false
     var passed: Boolean = false
     override var slotted = false
-    var decoration = false
+    var ignoreUnslottedMover = false
     private var fadeRemoval = false
     override var removeOnFade: Boolean
         get() = fadeRemoval
@@ -507,7 +507,7 @@ internal class TrackDeclaration(val context: MotionContext) : MotionTrackScope {
 
     private fun accepts(p: Int): Boolean {
         if (p < Prop.MOVER_X || slotted) return true
-        require(decoration) { "${Prop.name(p)} requires slot = true on kind ${context.kind}" }
+        require(ignoreUnslottedMover) { "${Prop.name(p)} requires a slot on kind ${context.kind}" }
         return false
     }
 
@@ -651,8 +651,8 @@ internal class MotionTrackPlan {
     var decorated: Boolean = false
     var discarded: Boolean = false
     var clip: Boolean = false
-    var slot: Boolean = false
-    var hardClip: Boolean = false
+    var ink: SlotInk? = null
+    val slot: Boolean get() = ink != null
     var removeOnFade: Boolean = false
 
     val props: Array<PropTrack> = Array(Prop.COUNT) { PropTrack(Duration.ZERO, Prop.rest(it)) }
@@ -708,8 +708,7 @@ internal class MotionTrackPlan {
         decorated = false
         discarded = false
         clip = false
-        slot = false
-        hardClip = false
+        ink = null
         removeOnFade = false
         forEachProp(mask) { props[it].reset() }
         mask = 0
@@ -723,8 +722,7 @@ internal class MotionTrackPlan {
         decorated = other.decorated
         discarded = other.discarded
         clip = other.clip
-        slot = other.slot
-        hardClip = other.hardClip
+        ink = other.ink
         removeOnFade = other.removeOnFade
         forEachProp(mask and other.mask.inv()) { props[it].reset() }
         forEachProp(other.mask) { props[it].copyFrom(other.props[it]) }
@@ -816,7 +814,7 @@ internal class MotionTrackPlan {
  *    and `decorate["*"]` hooks run in list order and compose with the winning tracks.
  */
 @OptIn(InternalTorphApi::class)
-internal class MotionPipeline {
+internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotInk) -> SlotMask)? = null) {
     private val context = MotionContext()
     private val declaration = TrackDeclaration(context)
     private val plan = MotionTrackPlan()
@@ -827,14 +825,10 @@ internal class MotionPipeline {
     private var animateTables: Array<Map<String, MotionHooks>> = emptyArray()
     private var decorateTables: Array<Map<String, MotionHooks>> = emptyArray()
     private var kindOwnerIndices: Map<String, Int> = emptyMap()
-    private var slots: Map<String, MotionHooks> = emptyMap()
     private var classifiers: List<(Segment) -> String?> = emptyList()
     private val classified = HashMap<Long, String>()
     var slotLayout: TextLayoutResult? = null
-    var exitBaseline: Float = 0f
-    var slotInk: String = ""
-        private set
-    var mask: SlotMask = SlotMask.Hard
+    var slotBaseline: Float = 0f
     private val alternatePairs = HashMap<Long, MutableSet<Long>>()
     private var pluginStates: Array<Any?> = emptyArray()
 
@@ -877,9 +871,7 @@ internal class MotionPipeline {
         animateTables = emptyArray()
         decorateTables = emptyArray()
         kindOwnerIndices = emptyMap()
-        slots = emptyMap()
         classifiers = emptyList()
-        slotInk = ""
         pluginStates = emptyArray()
         // A custom easing may hold on to plugin state too.
         context.ease = MorphEase.Curve()
@@ -901,13 +893,10 @@ internal class MotionPipeline {
         classified.clear()
         slotLayout = null
         alternatePairs.clear()
-        mask = SlotMask.Hard
         context.clear()
         declaration.reset()
         plan.reset()
-        for (i in resolvedPlugins.indices) {
-            pluginStates[i] = null
-        }
+        pluginStates.fill(null)
     }
 
     /**
@@ -1045,19 +1034,13 @@ internal class MotionPipeline {
     private fun kindOf(segment: Segment): String = if (classifiers.isEmpty()) segment.kind.toKindKey()
         else classified.getOrPut(segment.id) { classifiers.firstNotNullOfOrNull { it(segment) } ?: segment.kind.toKindKey() }
 
-    fun usesSoftSlot(segment: Segment): Boolean {
-        if (segment.kind == SegmentKind.NEWLINE) return false
-        val hooks = slots[kindOf(segment)] ?: return false
-        return hooks.ink != SlotInk.Hard
-    }
-
     private fun lineClear(): Float {
         val cell = context.cell
-        if (!plan.slot || plan.hardClip) return cell.height
+        val ink = plan.ink ?: return cell.height
         val full = slotLayout ?: return cell.height
-        val baseline = if (context.phase == MorphPhase.EXIT) exitBaseline
+        val baseline = if (context.phase != MorphPhase.ENTER) slotBaseline
             else full.getLineBaseline(full.getLineForOffset(context.segment.index)) - cell.top
-        return mask.clear(cell.height, baseline)
+        return measureMask?.invoke(full, ink)?.clear(cell.height, baseline) ?: cell.height
     }
 
     /**
@@ -1067,19 +1050,23 @@ internal class MotionPipeline {
     private fun runPrimary(from: Int = 0, probe: Boolean = false): Int {
         val phase = context.phase
         val kind = context.kind
-        val slot = slots[kind]
-        plan.slot = slot != null
-        plan.hardClip = slot?.ink == SlotInk.Hard
-        context.lineClear = lineClear()
         val ownerIndex = kindOwnerIndices[kind] ?: -1
+        val owner = if (ownerIndex >= 0) kindTables[ownerIndex][kind] else null
         for (i in from until resolvedPlugins.size) {
-            val hook = animateTables[i][kind]?.forPhase(phase)
-                ?: (if (ownerIndex == i) kindTables[i][kind]?.forPhase(phase) else null)
-                ?: continue
+            val animation = animateTables[i][kind]
+            val override = animation?.forPhase(phase)
+            val hook = override ?: (if (ownerIndex == i) owner?.forPhase(phase) else null) ?: continue
             // A probe stops at a public hook: it runs later, once, with its final index.
             if (probe && hook !is StripHook) return i
-            if (runHook(hook, pluginStates[i], isDecoration = false)) return -1
+            // Text animations supply their own window. For a custom kind the owner supplies it
+            // even to an earlier animate override, which may be reused under a different owner.
+            val useOwner = override == null || (kind != MorphKinds.TEXT && owner != null)
+            plan.ink = if (useOwner) owner?.slot else animation?.slot
+            context.lineClear = lineClear()
+            if (runHook(hook, pluginStates[i], isDecoration = false, foreignSlot = useOwner && i != ownerIndex)) return -1
         }
+        plan.ink = owner?.slot
+        context.lineClear = lineClear()
         return -1
     }
 
@@ -1101,11 +1088,11 @@ internal class MotionPipeline {
         }
     }
 
-    private fun runHook(hook: MotionHook, pluginState: Any?, isDecoration: Boolean): Boolean {
+    private fun runHook(hook: MotionHook, pluginState: Any?, isDecoration: Boolean, foreignSlot: Boolean = false): Boolean {
         context.state = pluginState
         declaration.reset()
         declaration.slotted = plan.slot
-        declaration.decoration = isDecoration
+        declaration.ignoreUnslottedMover = isDecoration || foreignSlot
         declaration.running = true
         // A hook that throws aborts the morph, and endMorph's reset clears the flag then.
         declaration.hook()
@@ -1123,7 +1110,7 @@ internal class MotionPipeline {
         var figureOwner: MorphPlugin? = null
         val kindsArr = Array(count) { i ->
             val plugin = copied[i]
-            if (plugin is OdometerPlugin && figureOwner != null) copied[i] = OdometerText
+            if (plugin.isWheel && figureOwner != null) copied[i] = OdometerText(plugin)
             val kinds = copied[i].kinds
             if (figureOwner == null && MorphKinds.DIGIT in kinds) figureOwner = plugin
             kinds
@@ -1136,34 +1123,19 @@ internal class MotionPipeline {
             if (table.isEmpty()) continue
             val map = owners ?: HashMap<String, Int>().also { owners = it }
             for (kind in table.keys) {
-                if (kind == MorphKinds.DIGIT && figureOwner is OdometerPlugin && copied[i] !== figureOwner) continue
+                if (kind == MorphKinds.DIGIT && figureOwner?.isWheel == true && copied[i] !== figureOwner) continue
+                if (copied[i] is OdometerText && kind in map) continue
                 map[kind] = i
             }
         }
+        val newClassifiers = copied.mapNotNull { it.classify }
+        // Publish together, after every user-supplied getter has succeeded.
         resolvedPlugins = copied
         kindTables = kindsArr
         animateTables = animateArr
         decorateTables = decorateArr
         kindOwnerIndices = owners ?: emptyMap()
-        classifiers = copied.mapNotNull { it.classify }
-        slots = buildMap {
-            for ((kind, i) in kindOwnerIndices) {
-                val hooks = kindsArr[i].getValue(kind)
-                if (hooks.slot) put(kind, hooks)
-            }
-            for (table in animateArr) {
-                val text = table[MorphKinds.TEXT] ?: continue
-                if (text.slot) { put(MorphKinds.TEXT, text); break }
-            }
-        }
-        slotInk = slots.values.map {
-            when (val ink = it.ink) {
-                SlotInk.Figures -> "0123456789\$€£¥%,."
-                SlotInk.Hard -> ""
-                is SlotInk.Glyphs -> ink.text
-            }
-        }.distinct().joinToString("")
-        // Last, so a getter that throws leaves the list to be rebuilt on the next morph.
+        classifiers = newClassifiers
         activePluginsRef = plugins
     }
 }

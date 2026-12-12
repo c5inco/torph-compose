@@ -172,7 +172,7 @@ public class TextMorphState internal constructor(
     private var boundaryPositions = FloatArray(0)
 
     private val timings = MorphTimings()
-    private val motionPipeline = MotionPipeline()
+    private val motionPipeline = MotionPipeline(::slotMask)
     internal val slotMasks = SlotMaskCache()
     private var carryingSlots = false
     private val byId = LongSegmentMap()
@@ -559,6 +559,7 @@ public class TextMorphState internal constructor(
                         val slot = ls.motion?.slot ?: continue
                         if (ls.exiting) continue
                         slot.place(ls, Offset(ls.x.target, ls.y.target))
+                        slot.mask = slotMask(ls.layout, slot.ink)
                         carryingSlots = true
                     }
                 }
@@ -575,13 +576,7 @@ public class TextMorphState internal constructor(
                     density = density,
                     anchors = anchorDeltas,
                 )
-                val ink = motionPipeline.slotInk
-                if (ink.isNotEmpty() &&
-                    (diff.segments.any(motionPipeline::usesSoftSlot) || diff.exit.any(motionPipeline::usesSoftSlot))
-                ) {
-                    motionPipeline.slotLayout = full
-                    motionPipeline.mask = slotMasks.measure(full, morphEm, ink, opts.clip)
-                }
+                motionPipeline.slotLayout = full
                 // Internal test overrides (pluginsOverride) may call the internal snapshot() helper.
                 if (motionPipeline.needsSnapshots() || pluginsOverride != null) {
                     // Freeze pre-morph state before any hook or persist/exit mutation runs.
@@ -831,17 +826,8 @@ public class TextMorphState internal constructor(
             if (ls.strip == null) { ls.entering = false; ls.clip = null }
             val slot = ls.motion?.slot
             if (slot != null) {
-                // A style change can accompany a text edit even when no font was loaded asynchronously.
-                if (ls.paragraphSlice == null && ls.layout.layoutInput.style != full.layoutInput.style) {
-                    val replacement = segmentLayout(new)
-                    if (replacement !== ls.layout) {
-                        ls.y.rebase(ls.layout.firstBaseline - replacement.firstBaseline, now)
-                        ls.layout = replacement
-                        ls.strip = ls.strip?.map { cachedSegmentLayout(it.layoutInput.text.text, segmentLayoutDirection(new)) }
-                    }
-                }
                 slot.place(ls, target)
-                if (motionPipeline.usesSoftSlot(new)) slot.mask = motionPipeline.mask
+                slot.mask = slotMask(ls.layout, slot.ink)
             }
             // A rebase shifts value and target together, so the old resting place keeps its offset
             // from the value. A segment still heading where it rests, with the same text, skips its hook.
@@ -963,6 +949,8 @@ public class TextMorphState internal constructor(
                 continue
             }
             val (old, new) = persist[i]
+            motionPipeline.slotLayout = ls.layout
+            motionPipeline.slotBaseline = (ls.paragraphSlice?.baseline ?: ls.layout.firstBaseline) + target.y - cell.top
             // Line breaks never reach a hook: they just slide.
             val plan = if (new.kind == SegmentKind.NEWLINE) motionPipeline.emptyPlan() else motionPipeline.resolve(
                 phase = MorphPhase.PERSIST,
@@ -980,6 +968,7 @@ public class TextMorphState internal constructor(
 
         // 5. Entering segments start from the tracks their winning hook and decorations declare,
         //    or simply appear when no plugin handles them.
+        motionPipeline.slotLayout = full
         var cursor = 0
         for (i in enters.indices) {
             val new = enters[i]
@@ -992,7 +981,8 @@ public class TextMorphState internal constructor(
                 new.kind == SegmentKind.NEWLINE -> motionPipeline.lineBreakPlan()
                 else -> motionPipeline.resolve(MorphPhase.ENTER, new, target, cell, target, enterRanks[i], arriving, leaving)
             }
-            // Claims were settled in the pairing step; any other strip animates without claiming.
+            // Only the pairing step can transfer a live exit to a strip.
+            if (plan.strip?.claimedExitId != null && pre?.paired != true) plan.strip = null
             val stripTrack = plan.strip
             val baseStartX = if (stripTrack != null && !stripTrack.fromX.isNaN()) stripTrack.fromX else target.x
             val baseStartY = if (stripTrack != null && !stripTrack.fromY.isNaN()) stripTrack.fromY else target.y
@@ -1026,7 +1016,8 @@ public class TextMorphState internal constructor(
                 continue
             }
             val position = Offset(ls.x.value, ls.y.value)
-            motionPipeline.exitBaseline = (ls.paragraphSlice?.baseline ?: ls.layout.firstBaseline) + ls.y.target - ls.cell.top
+            motionPipeline.slotLayout = ls.layout
+            motionPipeline.slotBaseline = (ls.paragraphSlice?.baseline ?: ls.layout.firstBaseline) + ls.y.target - ls.cell.top
             val plan = if (old.kind == SegmentKind.NEWLINE) {
                 motionPipeline.lineBreakPlan()
             } else {
@@ -1038,7 +1029,7 @@ public class TextMorphState internal constructor(
             }
             ls.exiting = true
             ls.entering = false
-            if (ls.strip != null && plan.slot) {
+            if (ls.strip != null && (plan.slot || plan.clip)) {
                 // Carry the visible wheel out as a unit, including its fractional neighbour.
                 ls.stripProgress.snapTo(ls.stripProgress.value)
             } else {
@@ -1277,7 +1268,8 @@ public class TextMorphState internal constructor(
         m.removeOnFade = plan.removeOnFade
         if (plan.slot) {
             val slot = m.ensureSlot()
-            slot.mask = if (plan.hardClip) SlotMask.Hard else motionPipeline.mask
+            slot.ink = checkNotNull(plan.ink)
+            slot.mask = slotMask(ls.layout, slot.ink)
             slot.place(ls, target)
             slot.horizontal = slot.moverX.active || slot.moverX.value != 0f
             carryingSlots = true
@@ -1418,6 +1410,9 @@ public class TextMorphState internal constructor(
         val spec = resolveChannelSpec(plan.stripEase, plan.stripDuration, fadeSpec, opts, morphDuration, 0.001f)
         ls.stripProgress.animateTo((layouts.size - 1).toFloat(), spec, now, plan.stripDelay.inWholeNanoseconds)
     }
+
+    private fun slotMask(layout: TextLayoutResult, ink: SlotInk): SlotMask =
+        slotMasks.measure(layout, emPx(layout), ink, options.clip)
 
     /** One em of [full]'s text in pixels, for hooks' em lengths. */
     private fun emPx(full: TextLayoutResult): Float = with(full.layoutInput.density) {
