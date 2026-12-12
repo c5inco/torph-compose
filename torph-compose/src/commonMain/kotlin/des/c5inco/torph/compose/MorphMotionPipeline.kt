@@ -750,6 +750,12 @@ internal class MotionTrackPlan {
         decl.mask = 0 // The plan now owns resetting these tracks.
         forEachProp(mask) { p ->
             val t = props[p]
+            // A hook can catch a keyframe validation error after collecting some frames.
+            if (!t.has) {
+                t.reset()
+                mask = mask and (1 shl p).inv()
+                return@forEachProp
+            }
             t.delay = resolveDelay(t.delay, decl.delay)
             t.ease = t.ease ?: decl.trackEase
             t.duration = resolveDuration(t.duration, decl.rawTrackDuration)
@@ -835,14 +841,20 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
     private val declaration = TrackDeclaration(context, plan.props)
     private val decoration = TrackDeclaration(context, Array(Prop.COUNT) { PropTrack(UNSET_DURATION, Prop.rest(it)) })
 
-    private class Call(val index: Int, val hook: MotionHook, val ink: SlotInk? = null, val foreign: Boolean = false)
+    private class Call(
+        val index: Int,
+        var hook: MotionHook,
+        val ink: SlotInk? = null,
+        val foreign: Boolean = false,
+        val wildcard: Boolean = false,
+    )
     private class Dispatch(val primary: Array<Call>, val decorations: Array<Call>, val fallbackInk: SlotInk?)
     private var tables: Map<String, Array<Dispatch>> = emptyMap()
 
     private var activePluginsRef: List<MorphPlugin>? = null
     private var resolvedPlugins: Array<MorphPlugin> = emptyArray()
     private var runTables: Array<RunHooks?> = emptyArray()
-    private var retiredCandidates: Set<String> = emptySet()
+    private var pluginsChanged = false
     private var classifiers: List<(MorphSegment) -> String?> = emptyList()
     private val classified = HashMap<String, String?>()
     val resolvedKind: String get() = context.kind
@@ -866,24 +878,10 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
         em: Float = 0f,
         density: Density? = null,
         anchors: AnchorDeltas? = null,
-        previousPlugins: List<MorphPlugin>? = plugins,
+        listChanged: Boolean = false,
     ) {
-        retiredCandidates = when {
-            previousPlugins == plugins -> emptySet()
-            previousPlugins == null -> setOf(MorphKinds.DIGIT, MorphKinds.SYMBOL)
-            else -> buildSet {
-                val owned = mutableSetOf<String>()
-                for (plugin in previousPlugins.asReversed()) {
-                    for ((kind, hooks) in plugin.animate) if (hooks.hasMotion()) add(kind)
-                    for ((kind, hooks) in plugin.kinds) if (owned.add(kind) && hooks.hasMotion()) add(kind)
-                }
-            }
-        }
-        // Equal keyed plugins can still close over different prepare state and callbacks.
-        if (activePluginsRef == null || resolvedPlugins.size != plugins.size ||
-            resolvedPlugins.indices.any { resolvedPlugins[it] !== plugins[it] }) {
-            rebuildResolvedPlugins(plugins)
-        }
+        pluginsChanged = listChanged
+        install(plugins)
         val count = resolvedPlugins.size
         if (pluginStates.size < count) {
             pluginStates = arrayOfNulls(count)
@@ -899,7 +897,8 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
         }
     }
 
-    private fun MotionHooks.hasMotion() = enter != null || persist != null || exit != null
+    /** A snapped box has no dispatch history. A silent cutter tag alone is not motion. */
+    fun initialMotionKind(kind: String?): String? = kind?.takeIf { tables[it]?.any { phase -> phase.primary.isNotEmpty() } == true }
 
     /** Whether a plugin list and its hook tables are held from an earlier plugin morph. */
     val holdsPlugins: Boolean get() = activePluginsRef != null
@@ -920,7 +919,7 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
     }
 
     fun endMorph() {
-        retiredCandidates = emptySet()
+        pluginsChanged = false
         classified.clear()
         slotLayout = null
         context.clear()
@@ -1003,7 +1002,7 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
         leaving: Int,
         was: String? = null,
         activeStrip: StripSnapshot? = null,
-        previousKind: String? = segment.kind,
+        previousKind: String? = null,
     ): MotionTrackPlan {
         setContext(phase, segment, target, cell, currentPosition, index, arriving, leaving, was, activeStrip)
         context.inRun = false
@@ -1014,8 +1013,8 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
         // A previous cutter's kind can outlive its owner when the plugin list changes.
         val kind = context.kind
         var table = dispatch()
-        val orphan = phase != MorphPhase.ENTER && kind != MorphKinds.TEXT && kind == previousKind &&
-            kind in retiredCandidates && table.primary.isEmpty() && classified[segment.id] == null
+        val orphan = pluginsChanged && phase != MorphPhase.ENTER && kind != MorphKinds.TEXT &&
+            kind == previousKind && table.primary.isEmpty()
         if (orphan) {
             context.kind = MorphKinds.TEXT
             table = dispatch()
@@ -1125,27 +1124,70 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
         return true
     }
 
-    private fun rebuildResolvedPlugins(plugins: List<MorphPlugin>) {
+    fun install(plugins: List<MorphPlugin>) {
+        if (activePluginsRef === plugins) return
+        val reuse = activePluginsRef == plugins
+        if (reuse && resolvedPlugins.indices.all { resolvedPlugins[it] === plugins[it] }) {
+            activePluginsRef = plugins
+            return
+        }
         val count = plugins.size
         val copied = plugins.toTypedArray()
         val kindsArr = Array(count) { copied[it].kinds }
         val animateArr = Array(count) { copied[it].animate }
         val decorateArr = Array(count) { copied[it].decorate }
         val runsArr = Array(count) { copied[it].runs }
+        val newClassifiers = copied.mapNotNull { it.classify }
+        if (reuse) {
+            // Equal plugins promise the same dispatch shape, but their hooks may close over
+            // the fresh instance. Stage every binding before publishing any of them.
+            val bindings = ArrayList<Pair<Call, MotionHook>>()
+            for ((kind, phases) in tables) for (phase in MorphPhase.entries) {
+                val dispatch = phases[phase.ordinal]
+                for (call in dispatch.primary) {
+                    val hook = animateArr[call.index][kind]?.forPhase(phase)
+                        ?: kindsArr[call.index].getValue(kind).forPhase(phase)
+                    bindings.add(call to checkNotNull(hook))
+                }
+                for (call in dispatch.decorations) {
+                    val key = if (call.wildcard) MorphKinds.ANY else kind
+                    bindings.add(call to checkNotNull(decorateArr[call.index].getValue(key).forPhase(phase)))
+                }
+            }
+            for ((call, hook) in bindings) call.hook = hook
+        } else {
+            tables = compile(kindsArr, animateArr, decorateArr)
+        }
+        resolvedPlugins = copied
+        runTables = runsArr
+        classifiers = newClassifiers
+        activePluginsRef = plugins
+    }
+
+    private fun compile(
+        kindsArr: Array<Map<String, MotionHooks>>,
+        animateArr: Array<Map<String, MotionHooks>>,
+        decorateArr: Array<Map<String, MotionHooks>>,
+    ): Map<String, Array<Dispatch>> {
         val keys = mutableSetOf(MorphKinds.TEXT, MorphKinds.ANY)
-        for (i in copied.indices) {
+        for (i in kindsArr.indices) {
             keys.addAll(kindsArr[i].keys)
             keys.addAll(animateArr[i].keys)
             keys.addAll(decorateArr[i].keys)
         }
-        val compiled = keys.associateWith { kind ->
-            val ownerIndex = kindsArr.indexOfLast { kind in it }
+        return keys.associateWith { kind ->
+            val ownerIndex = if (kind == MorphKinds.ANY) -1 else kindsArr.indexOfLast { kind in it }
             val owner = kindsArr.getOrNull(ownerIndex)?.get(kind)
             Array(MorphPhase.entries.size) { ordinal ->
                 val phase = MorphPhase.entries[ordinal]
                 val primary = ArrayList<Call>()
                 val decorations = ArrayList<Call>()
-                for (i in copied.indices) {
+                for (i in kindsArr.indices) {
+                    if (kind != MorphKinds.ANY) decorateArr[i][kind]?.forPhase(phase)?.let { decorations.add(Call(i, it)) }
+                    decorateArr[i][MorphKinds.ANY]?.forPhase(phase)?.let {
+                        decorations.add(Call(i, it, wildcard = true))
+                    }
+                    if (kind == MorphKinds.ANY) continue
                     // pass() skips the entire plugin, including any kind hook it overrides.
                     val animation = animateArr[i][kind]
                     val override = animation?.forPhase(phase)
@@ -1154,19 +1196,10 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
                         val useOwner = override == null || (kind != MorphKinds.TEXT && owner != null)
                         primary.add(Call(i, hook, if (useOwner) owner?.slot else animation.slot, useOwner && i != ownerIndex))
                     }
-                    if (kind != MorphKinds.ANY) decorateArr[i][kind]?.forPhase(phase)?.let { decorations.add(Call(i, it)) }
-                    decorateArr[i][MorphKinds.ANY]?.forPhase(phase)?.let { decorations.add(Call(i, it)) }
                 }
                 Dispatch(primary.toTypedArray(), decorations.toTypedArray(), if (kind == MorphKinds.TEXT) null else owner?.slot)
             }
         }
-        val newClassifiers = copied.mapNotNull { it.classify }
-        // Publish together, after every user-supplied getter has succeeded.
-        resolvedPlugins = copied
-        tables = compiled
-        runTables = runsArr
-        classifiers = newClassifiers
-        activePluginsRef = plugins
     }
 }
 

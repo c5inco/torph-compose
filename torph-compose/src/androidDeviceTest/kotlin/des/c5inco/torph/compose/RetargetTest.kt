@@ -300,6 +300,78 @@ class RetargetTest {
         assertNotNull(state.live.single { !it.exiting && it.segment.text == "3" }.strip)
     }
 
+    @Test fun legacyIntervalReplacesWheelHistory() = start(listOf(odometer())) {
+        change("02"); change("12"); change("13")
+        val original = state.live.single { !it.exiting && it.segment.text == "1" }
+        assertEquals(MorphKinds.WHEEL_UP, original.motionKind)
+        change("14", null)
+        val one = state.live.single { !it.exiting && it.segment.text == "1" }
+        assertSame(original, one)
+        change("A", listOf(fade()))
+        assertTrue(one in state.live && one.exiting)
+        assertEquals(0f, one.alpha.target, 0f)
+    }
+
+    @Test fun removedGetterIsNotReadOnRecovery() = start(listOf(fade())) {
+        val broken = object : MorphPlugin {
+            override val name = "broken"
+            override val animate: Map<String, MotionHooks> get() = error("removed getter")
+        }
+        change("one"); change("two")
+        assertThrows(IllegalStateException::class.java) { change("three", listOf(broken)) }
+        change("four", listOf(fade()))
+        assertEquals("four", state.live.filterNot { it.exiting }.sortedBy { it.cell.left }.joinToString("") { it.segment.text })
+    }
+
+    @Test fun rowCullingUsesEachDigitsBaseline() = start(listOf(odometer())) {
+        state.options = state.options.copy(clip = MorphClip(overflow = 0.6f))
+        change("1"); change("5")
+        val wheel = state.live.single()
+        assertNotNull(wheel.paragraphSlice)
+        wheel.stripProgress.snapTo(2f)
+        val reference = pixels()
+        val strip = wheel.strip as WheelStrip
+        // Only change row 0, which is two cells away and entirely outside the window.
+        val digits = List(10) { if (it == 1) state.textMeasurer.measure("1", TextStyle(fontSize = 4.sp)) else strip.row(it - 1) }
+        wheel.strip = WheelStrip(1, strip.size, digits, 1)
+        assertArrayEquals(reference, pixels())
+    }
+
+    @Test fun wideWheelSettlesWithoutDroppingInk() = start(listOf(odometer())) {
+        state.options = state.options.copy(clip = MorphClip(overflow = 0.8f))
+        change("1"); change("5")
+        val wheel = state.live.single()
+        wheel.tick(0L)
+        wheel.tick(399_999_999L)
+        assertNotNull(wheel.strip)
+        val before = pixels()
+        wheel.tick(400_000_000L)
+        assertNull(wheel.strip)
+        val after = pixels()
+        val delta = before.indices.sumOf { abs((before[it] ushr 24) - (after[it] ushr 24)) }
+        val ink = after.sumOf { it ushr 24 }
+        assertTrue("delta=$delta ink=$ink", ink > 0 && delta < ink * 0.02)
+    }
+
+    @Test fun wideWheelShowsBothBandsUp() = checkBands("1", "5", true)
+    @Test fun wideWheelShowsBothBandsDown() = checkBands("5", "1", true)
+    @Test fun narrowWheelHidesBothBands() = checkBands("1", "5", false)
+
+    private fun checkBands(from: String, to: String, wide: Boolean) = start(listOf(odometer())) {
+        state.options = state.options.copy(clip = if (wide) MorphClip(overflow = 0.8f) else MorphClip.lineBox())
+        change(from); change(to)
+        val wheel = state.live.single()
+        assertEquals(if (from < to) 1 else -1, wheel.stripRoll)
+        wheel.stripProgress.snapTo(2f)
+        val image = pixels()
+        val top = 80 + wheel.cell.top.toInt()
+        val bottom = 80 + wheel.cell.bottom.toInt()
+        fun ink(start: Int, end: Int) = (start * 1200 until end * 1200).sumOf { image[it] ushr 24 }
+        assertTrue(ink(top, bottom) > 0)
+        assertEquals(wide, ink(0, top - 1) > 0)
+        assertEquals(wide, ink(bottom + 1, 320) > 0)
+    }
+
     @Test fun wideWheelRetainsBothNeighboursAcrossAnInteger() = start(listOf(odometer())) {
         state.options = state.options.copy(clip = MorphClip(overflow = 0.8f))
         change("1"); change("5")

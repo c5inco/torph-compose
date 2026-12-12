@@ -2,9 +2,11 @@ package des.c5inco.torph.compose
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextLayoutResult
 import des.c5inco.torph.core.MorphSegment
 import des.c5inco.torph.core.Segment
+import kotlin.math.abs
 import kotlin.math.floor
 
 /** A spring can carry a wheel beyond either end of its scheduled rows. */
@@ -13,16 +15,35 @@ internal class WheelStrip(
     override val size: Int,
     private val digits: List<TextLayoutResult>,
     private val direction: Int,
+    private val startProgress: Float = 0f,
+    private val startAlpha: Float = 0f,
 ) : AbstractList<TextLayoutResult>() {
     val visibleBounds = android.graphics.Rect()
     val rowHeight = digits.maxOf { it.size.height }
+    val above = digits.maxOf { it.firstBaseline }
+    val below = digits.maxOf { it.size.height - it.firstBaseline }
+    val plainDigits = digits.all { it.firstBaseline == above && it.size.height == rowHeight } &&
+        digits.first().layoutInput.style.run {
+            shadow == null && textDecoration == null && drawStyle == null && baselineShift == null &&
+                fontFeatureSettings == null && background == Color.Unspecified
+        }
+
+    // A stationary box has only one glyph. Bring the other rows in over half a cell and
+    // fade them back out at the destination, carrying their opacity across a reversal.
+    fun neighbourAlpha(progress: Float): Float {
+        val travel = abs(progress - startProgress)
+        val remaining = abs(lastIndex - progress)
+        val span = abs(lastIndex - startProgress).coerceAtMost(0.5f)
+        return if (span == 0f) 0f else minOf(1f, startAlpha + travel * 2f, remaining / span)
+    }
 
     override fun get(index: Int): TextLayoutResult {
         if (index !in indices) throw IndexOutOfBoundsException(index.toString())
         return row(index)
     }
     fun row(index: Int) = digits[Math.floorMod(firstDigit + index * direction, 10)]
-    fun refresh(layout: (TextLayoutResult) -> TextLayoutResult) = WheelStrip(firstDigit, size, digits.map(layout), direction)
+    fun refresh(layout: (TextLayoutResult) -> TextLayoutResult) =
+        WheelStrip(firstDigit, size, digits.map(layout), direction, startProgress, startAlpha)
 }
 
 /**

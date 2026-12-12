@@ -344,9 +344,35 @@ class MorphDiffTest {
 
     @Test
     fun `a plain separator keeps the id but not the previous cutter's kind`() {
-        val old = seg("a b").map { if (it.text == " ") it.copy(kind = "custom") else it }
+        val cutter = object : MorphCutter {
+            override val name = "tagged"
+            override fun whole(value: String, context: WholeContext) = listOf(
+                MorphSegment("a", "a"), MorphSegment("gap", " ", kind = "custom"), MorphSegment("b", "b"),
+            )
+        }
+        val old = seg("a b", listOf(cutter))
         val space = diff(old, "a c").segments.single { it.text == " " }
         assertEquals(old[1].copy(kind = null), space)
+        val recut = diffMorph(old, "a c", en, SimpleSegmenter, emptyList(), recut = true)
+        val gap = recut.persist.single { it.old.id == "gap" }
+        assertEquals("custom", gap.old.kind)
+        assertEquals("gap", gap.new.id)
+        assertNull(gap.new.kind)
+    }
+
+    @Test fun `whole observes both namespace reads before explicit and derived ids`() {
+        for (derived in listOf(false, true)) {
+            val calls = mutableListOf<String>()
+            val cutter = object : MorphCutter {
+                override val name: String get() { calls.add("name"); return "test" }
+                override fun whole(value: String, context: WholeContext): List<MorphSegment> {
+                    calls.add("whole")
+                    return listOf(MorphSegment(if (derived) context.id("slot") else "explicit", value))
+                }
+            }
+            seg("a", listOf(cutter))
+            assertEquals(listOf("name", "name", "whole"), calls)
+        }
     }
 
     @Test

@@ -167,9 +167,10 @@ public class RunHooks(
  *
  * The built-in plugins compare equal when their options are, so a list built on every recomposition
  * does not restart a morph. A plugin made with [morphPlugin] is equal only to itself unless it has
- * a `key`: remember it, build it once outside composition, or give it a key. Treat a plugin list and
- * a plugin's hook maps as immutable: to change them, pass a new list, as the engine reads them again
- * only when the list changes.
+ * a `key`: remember it, build it once outside composition, or give it a key. Lists and hook maps
+ * must be immutable. Equal lists reuse the dispatch tables, so equal plugins must declare the same
+ * kinds, phases and slots. Fresh instances supply their own callbacks and prepare state. To change
+ * the declarations, pass an unequal list (for example, change the key).
  */
 public interface MorphPlugin : MorphCutter {
     /** The morph's ease when the caller sets none: the first plugin in the list with one wins. */

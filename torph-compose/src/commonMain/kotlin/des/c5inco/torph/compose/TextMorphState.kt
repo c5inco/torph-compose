@@ -456,12 +456,14 @@ public class TextMorphState internal constructor(
                 }
             }
             val result = try {
-                morphTrace("Morph:diff") {
+                val cut = morphTrace("Morph:diff") {
                     val old = if (textChanged) previousMorphSegments else emptyList()
                     runMorphDiff(old, key.text, opts, plugins, recut = prev?.plugins != plugins)
                 }
+                motionPipeline.install(plugins)
+                cut
             } catch (failure: Throwable) {
-                // A failed cutter has not committed any new segments. Retry even on an identical measure.
+                // A failed cutter or hook getter has not committed any new segments.
                 lastKey = prev
                 deferredLayout = deferred
                 if (deferred != null) preparedLive.clear()
@@ -469,7 +471,10 @@ public class TextMorphState internal constructor(
             }
             if (!onPluginPath && previousMorphSegments.isNotEmpty()) {
                 val byLongId = segments.indices.associate { segments[it].id to previousMorphSegments[it] }
-                for (ls in preparedLive) if (!ls.exiting) ls.morphSegment = byLongId[ls.id]
+                for (ls in preparedLive) if (!ls.exiting) {
+                    ls.morphSegment = byLongId[ls.id]
+                    ls.motionKind = ls.morphSegment?.kind
+                }
             }
             if (diag) { val n = System.nanoTime(); timings.diff = n - mark; mark = n }
             morphDiff = result
@@ -505,6 +510,7 @@ public class TextMorphState internal constructor(
                     val id = checkNotNull(ls.morphSegment).id
                     ls.segment = map.getValue(id)
                     ls.morphSegment = updated.getValue(id)
+                    ls.motionKind = motionPipeline.initialMotionKind(ls.morphSegment?.kind)
                 }
                 deferredLayout = deferred
                 return
@@ -568,7 +574,7 @@ public class TextMorphState internal constructor(
         }
 
         startPluginMorph(
-            morphDiff, previousMorphSegments, bridgeByMorphId!!, plugins, prev.plugins,
+            morphDiff, previousMorphSegments, bridgeByMorphId!!, plugins, prev.plugins != plugins,
             full, newSize, opts, fullHandoff, fromText = prev.text, toText = key.text,
         )
         if (diag) {
@@ -702,7 +708,10 @@ public class TextMorphState internal constructor(
     }
 
     private fun bindPluginSegments() {
-        for (i in morphSegments.indices) preparedLive[i].morphSegment = morphSegments[i]
+        for (i in morphSegments.indices) {
+            preparedLive[i].morphSegment = morphSegments[i]
+            preparedLive[i].motionKind = motionPipeline.initialMotionKind(morphSegments[i].kind)
+        }
     }
 
     private fun canUseAsciiRegions(full: TextLayoutResult): Boolean =
@@ -871,7 +880,7 @@ public class TextMorphState internal constructor(
         previousMorphSegments: List<MorphSegment>,
         bridgeByMorphId: Map<String, Segment>,
         plugins: List<MorphPlugin>,
-        previousPlugins: List<MorphPlugin>?,
+        pluginsChanged: Boolean,
         full: TextLayoutResult,
         newSize: Size,
         opts: MorphOptions,
@@ -904,7 +913,7 @@ public class TextMorphState internal constructor(
                 em = morphEm,
                 density = density,
                 anchors = anchorDeltas,
-                previousPlugins = previousPlugins,
+                listChanged = pluginsChanged,
             )
             motionPipeline.slotLayout = full
             if (diff.splits.isNotEmpty()) {
@@ -1216,6 +1225,7 @@ public class TextMorphState internal constructor(
             if (ls == null) {
                 val created = makeLiveSegment(bridgeNew, segmentLayout(bridgeNew), cell, target)
                 created.morphSegment = new
+                created.motionKind = motionPipeline.initialMotionKind(new.kind)
                 live.add(created)
                 persistLive.add(null)
                 persistPlaces.add(null)
@@ -1345,7 +1355,7 @@ public class TextMorphState internal constructor(
             val (target, cell) = persistPlaces[i]!!
             val flags = persistFlags[i]
             if ((flags and PERSIST_HOOK) == 0) {
-                if (persist[i].old.kind != persist[i].new.kind) ls.motionKind = null
+                if (persist[i].old.kind != persist[i].new.kind) ls.motionKind = motionPipeline.initialMotionKind(persist[i].new.kind)
                 settleSlide(ls.x, target.x, moveSpec, now)
                 settleSlide(ls.y, target.y, moveSpec, now)
                 for (p in Prop.ALPHA until Prop.COUNT) {
@@ -1371,7 +1381,7 @@ public class TextMorphState internal constructor(
                 leaving = leaving,
                 was = old.text,
                 activeStrip = persistStrips[i],
-                previousKind = ls.motionKind ?: old.kind,
+                previousKind = ls.motionKind,
             )
             ls.motionKind = if (new.isNewline) null else motionPipeline.resolvedKind
             val run = movingWords.getOrNull(runIndex)
@@ -1467,7 +1477,7 @@ public class TextMorphState internal constructor(
                 )
                 old.isNewline -> motionPipeline.lineBreakPlan()
                 else -> motionPipeline.resolve(MorphPhase.EXIT, old, position, ls.cell, position, exitRanks[i], arriving, leaving,
-                    previousKind = ls.motionKind ?: old.kind)
+                    previousKind = ls.motionKind)
             }
             if (plan.discarded || !plan.handled) {
                 live.remove(ls)
@@ -1885,7 +1895,9 @@ public class TextMorphState internal constructor(
         val glyphs = stripTrack.glyphs
         ls.stripRoll = stripTrack.direction
         ls.strip = if (ls.morphSegment?.kind == MorphKinds.WHEEL_UP || ls.morphSegment?.kind == MorphKinds.WHEEL_DOWN) {
-            WheelStrip(glyphs.first().toInt(), glyphs.size, materializeStrip(DIGITS), stripTrack.direction)
+            val previous = ls.strip as? WheelStrip
+            WheelStrip(glyphs.first().toInt(), glyphs.size, materializeStrip(DIGITS), stripTrack.direction,
+                stripTrack.fromProgress, previous?.neighbourAlpha(ls.stripProgress.value) ?: 0f)
         } else materializeStrip(glyphs)
         ls.stripProgress.snapTo(stripTrack.fromProgress, stripTrack.initialVelocity)
         val spec = resolveChannelSpec(plan.stripEase, plan.stripDuration, fadeSpec, opts, morphDuration, 0.001f)

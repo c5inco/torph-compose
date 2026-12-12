@@ -236,6 +236,7 @@ private fun DrawScope.drawStrip(ls: LiveSegment, strip: List<TextLayoutResult>, 
     val h = ls.cell.height
     val centerX = x + ls.width / 2f
     val wheel = strip as? WheelStrip
+    val slice = ls.paragraphSlice
     val first: Int
     val last: Int
     if (wheel != null) {
@@ -243,8 +244,10 @@ private fun DrawScope.drawStrip(ls: LiveSegment, strip: List<TextLayoutResult>, 
         // mask can expose both neighbours, including rows beyond either end of the roll.
         val bounds = wheel.visibleBounds
         if (h <= 0f || !drawContext.canvas.nativeCanvas.getClipBounds(bounds)) return
-        val top = y + (ls.paragraphSlice?.baseline?.minus(wheel[0].firstBaseline) ?: 0f)
-        val a = progress + ls.stripRoll * (bounds.top - top - wheel.rowHeight) / h
+        // Each fallback font has its own baseline. The destination uses the paragraph slice.
+        val top = if (slice == null) y else y + minOf(0f, slice.baseline - wheel.above)
+        val bottom = if (slice == null) y + wheel.rowHeight else y + maxOf(slice.bounds.height, slice.baseline + wheel.below)
+        val a = progress + ls.stripRoll * (bounds.top - bottom) / h
         val b = progress + ls.stripRoll * (bounds.bottom - top) / h
         first = kotlin.math.ceil(minOf(a, b)).toInt()
         last = kotlin.math.floor(maxOf(a, b)).toInt()
@@ -252,17 +255,28 @@ private fun DrawScope.drawStrip(ls: LiveSegment, strip: List<TextLayoutResult>, 
         first = (progress - 1f).toInt().coerceAtLeast(0)
         last = (progress + 2f).toInt().coerceAtMost(strip.size - 1)
     }
+    val nearest = kotlin.math.round(progress).toInt()
+    val neighbour = if (wheel == null) alpha else alpha * wheel.neighbourAlpha(progress)
+    val ink = if (wheel != null && wheel.plainDigits) ls.motion?.slot?.mask?.digitBounds else null
     var k = first
     while (k <= last) {
         val layout = wheel?.row(k) ?: strip[k]
-        val slice = ls.paragraphSlice
+        val opacity = if (k == nearest) alpha else neighbour
         val dy = y + (slice?.baseline?.minus(layout.firstBaseline) ?: 0f) + ls.stripRoll * (k - progress) * h
         val dx = if (slice == null) centerX - layout.size.width / 2f
             else centerX - (layout.getLineRight(0) - layout.getLineLeft(0)) / 2f - layout.getLineLeft(0)
         if (slice != null && k == strip.lastIndex) {
-            drawSegmentContent(ls, x, y + ls.stripRoll * (k - progress) * h, alpha)
-        } else {
-            drawText(layout, topLeft = Offset(dx, dy), alpha = alpha)
+            drawSegmentContent(ls, x, y + ls.stripRoll * (k - progress) * h, opacity)
+        } else if (ink == null || wheel == null ||
+            (dy + layout.firstBaseline + ink.top < wheel.visibleBounds.bottom &&
+                dy + layout.firstBaseline + ink.bottom > wheel.visibleBounds.top)) {
+            // An unspecified color has no alpha to modulate. Use the platform default for
+            // fading plain wheel rows, without replacing a brush or an explicit color.
+            val style = layout.layoutInput.style
+            val color = if (wheel != null && opacity < 1f && style.brush == null) {
+                style.color.takeOrElse { Color.Black }
+            } else Color.Unspecified
+            drawText(layout, color = color, topLeft = Offset(dx, dy), alpha = opacity)
         }
         if (k == last) break
         k++

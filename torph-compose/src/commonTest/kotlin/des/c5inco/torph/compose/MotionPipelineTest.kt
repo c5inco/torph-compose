@@ -761,6 +761,65 @@ class MotionPipelineTest {
 
     // endregion
 
+    @Test fun rejectedOffsetFramesAreNotTransferred() {
+        val plugin = morphPlugin("invalid") {
+            text { enter {
+                assertFailsWith<IllegalArgumentException> {
+                    keyframes { at(0f, offsetX = 20f); at(1f, offsetX = 10f) }
+                }
+                from(alpha = 0f)
+            } }
+        }
+        val plan = resolveSingle(MotionPipeline(), listOf(plugin), MorphPhase.ENTER, MorphSegment("1", "a"))
+        assertEquals(1 shl Prop.ALPHA, plan.mask)
+        assertFalse(plan.props[Prop.OFFSET_X].keyframed)
+    }
+
+    @Test fun groupHooksAcceptDelegatedScopes() {
+        val pipeline = MotionPipeline()
+        val seg = MorphSegment("1", "a")
+        val diff = MorphDiffResult(emptyList(), listOf(seg), emptyList(), listOf(seg), emptyMap(), emptyMap(), emptyMap())
+        val hooks = groups().runs!!
+        val plugin = object : MorphPlugin {
+            override val name = "delegate"
+            override val runs = RunHooks({ _, _ -> true },
+                enter = { hooks.enter!!(object : RunTrackScope by this {}) },
+                exit = { hooks.exit!!(object : RunTrackScope by this {}) })
+        }
+        pipeline.beginMorph(listOf(plugin), MorphPrepareContext("", "a", diff, defaultDuration, linearEase))
+        for (phase in listOf(MorphPhase.ENTER, MorphPhase.EXIT)) {
+            val plan = pipeline.resolveRunMember(0, phase, seg, Offset.Zero, sampleCell, Offset.Zero, 0, 1,
+                sampleCell, listOf(sampleCell), listOf(seg))
+            assertEquals(0.8f, plan.scale)
+            assertEquals(0f, plan.alpha)
+        }
+        pipeline.endMorph()
+    }
+
+    @Test fun equalListsRebindCallbacksWithoutRecompilingKinds() {
+        var scans = 0
+        class Keyed(val key: Int) : MorphPlugin {
+            override val name = "keyed"
+            override fun equals(other: Any?) = other is Keyed && key == other.key
+            override fun hashCode() = key
+            override fun prepare(context: MorphPrepareContext) = this
+            val hooks = mapOf(MorphKinds.TEXT to MotionHooks(enter = {
+                assertTrue(state === this@Keyed)
+                from(alpha = 0.3f)
+            }))
+            override val animate = object : Map<String, MotionHooks> by hooks {
+                override val keys: Set<String> get() { scans++; return hooks.keys }
+            }
+        }
+        val pipeline = MotionPipeline()
+        val first = Keyed(1)
+        for (plugin in listOf(first, first, Keyed(1), Keyed(2))) {
+            val plan = resolveSingle(pipeline, listOf(plugin), MorphPhase.ENTER, MorphSegment("1", "x"))
+            assertEquals(0.3f, plan.alpha)
+            assertEquals(plugin.key, scans)
+        }
+    }
+
     private fun resolveSingle(
         pipeline: MotionPipeline,
         plugins: List<MorphPlugin>,

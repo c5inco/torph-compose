@@ -648,14 +648,15 @@ private fun tryWhole(
     if (plugins.isEmpty()) return null
     for (plugin in plugins) {
         // Most cutters decline whole() without minting an id. Reserve the old ids only on demand.
-        var ids: ((String?) -> String)? = null
+        val alloc = IdAllocator()
+        val ids = pluginIds(plugin, alloc)
+        var reserved = false
         val cut = plugin.whole(value, WholeContext(locale, previous) { base ->
-            val allocate = ids ?: run {
-                val alloc = IdAllocator()
+            if (!reserved) {
                 for (seg in previous) alloc.reserve(seg.id)
-                pluginIds(plugin, alloc).also { ids = it }
+                reserved = true
             }
-            allocate(base)
+            ids(base)
         })
         if (cut != null && validateWholeCut(value, cut, locale, segmenter)) return stampOffsets(cut, 0)
     }

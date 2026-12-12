@@ -31,6 +31,29 @@ class PluginApiTest {
 
     private fun text(id: Long, s: String, index: Int = 0) = MorphSegment(id.toString(), s, index)
 
+    @Test fun wildcardOnlyDecoratesUnknownKinds() {
+        val plugin = morphPlugin("wildcard") {
+            animate("*") { exit { to(scale = 2f) } }
+            kind("*") { slot = SlotInk.Figures; enter { from(alpha = 0f) } }
+            decorate { enter { from(scale = 0.5f) } }
+        }
+        val badge = text(1, "b").copy(kind = "badge")
+        assertFalse(resolve(listOf(plugin), MorphPhase.EXIT, badge).handled)
+        val enter = resolve(listOf(plugin), MorphPhase.ENTER, badge)
+        assertFalse(enter.handled)
+        assertFalse(enter.slot)
+        assertTrue(enter.decorated)
+    }
+
+    @Test fun sameClassifierKindStillRetiresItsOwnMotion() {
+        val old = morphPlugin("old") { kind("accent") { exit { to(alpha = 0f) } } }
+        val current = morphPlugin("new", extends = fade()) { classify { "accent" } }
+        val box = text(1, "x").copy(kind = "accent")
+        val exit = resolve(listOf(current), MorphPhase.EXIT, box, previous = listOf(old))
+        assertTrue(exit.handled)
+        assertEquals(0f, exit.alpha)
+    }
+
     @Test
     fun unhandledClassifierDoesNotInheritTextHooks() {
         val plugin = morphPlugin("silent", extends = fade()) {
@@ -317,16 +340,19 @@ class PluginApiTest {
             replaces = emptyMap(),
             replacedBy = emptyMap(),
         )
+        pipeline.install(previous)
+        val previousKind = pipeline.initialMotionKind(segment.kind)
         pipeline.beginMorph(
             plugins,
             MorphPrepareContext("", segment.text, diff, duration, linear),
             snapshotLookup = { null },
             em = 20f,
             anchors = anchors,
-            previousPlugins = previous,
+            listChanged = previous != plugins,
         )
         try {
-            val plan = pipeline.resolve(phase, segment, cell.topLeft, cell, current, index, arriving, leaving)
+            val plan = pipeline.resolve(phase, segment, cell.topLeft, cell, current, index, arriving, leaving,
+                previousKind = previousKind)
             return MotionTrackPlan().apply { copyFrom(plan) }
         } finally {
             pipeline.endMorph()
