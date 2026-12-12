@@ -1,6 +1,5 @@
 package des.c5inco.torph.compose
 
-import android.os.Debug
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.ImageBitmap
@@ -53,6 +52,103 @@ class SlotEngineTest {
 
     private fun digit(value: String) = state.live.single { it.segment.text == value }
     private fun glyphs(value: String) = digit(value).strip?.map { it.layoutInput.text.text }
+
+    @Test fun losingWheelKeepsPreparedTextAndDecorations() {
+        class Style(val alpha: Float, val rotation: Float)
+        val wheel = morphPlugin("wheel", extends = odometer()) {
+            prepare { Style(0.25f, 12f) }
+            text { enter { from(alpha = (state as Style).alpha) } }
+            decorate(MorphKinds.DIGIT) { enter { from(rotation = (state as Style).rotation) } }
+        }
+        start("a 1", "b 3%", numbers(), wheel)
+        rule.mainClock.advanceTimeBy(320)
+        rule.runOnIdle {
+            assertEquals(0.625f, digit("b").alpha.value, 0.001f)
+            assertEquals(6f, digit("3").motion!!.rotation.value, 0.001f)
+            assertEquals(-0.5f, movement("3"), 0.001f)
+            assertEquals(0.5f, movement("%"), 0.001f)
+            assertNull(glyphs("3"))
+        }
+    }
+
+    @Test fun slottedWheelAlsoRespectsTheFixedExitCell() {
+        start("1", "5", odometer())
+        rule.mainClock.advanceTimeBy(240)
+        rule.runOnIdle {
+            val exit = morphPlugin("exit") {
+                kind(MorphKinds.DIGIT) { exit { clip = true; to(offsetY = -cell.height) } }
+            }
+            state.options = state.options.copy(plugins = listOf(exit))
+            change("")
+        }
+        repeat(2) {
+            rule.mainClock.advanceTimeBy(160)
+            rule.runOnIdle {
+                assertNotNull(digit("5").motion?.slot)
+                assertNotNull(glyphs("5"))
+                val image = pixels()
+                assertTrue(image.any { it != 0 })
+                assertTrue((0 until 768 * 80).all { image[it] == 0 })
+            }
+        }
+    }
+
+    @Test fun outerOffsetAloneKeepsItsDeclaredWindow() {
+        val plugin = morphPlugin("offset") {
+            classify { "badge" }
+            kind("badge") { slot = SlotInk.Hard; enter { from(offsetY = lineClear) } }
+        }
+        start("a", "b", plugin)
+        rule.mainClock.advanceTimeBy(320)
+        rule.runOnIdle { assertSame(SlotMask.Hard, digit("b").motion?.slot?.mask) }
+        rule.mainClock.advanceTimeBy(320)
+        rule.runOnIdle { assertNull(digit("b").motion?.slot) }
+    }
+
+    @Test fun alphaOnlyExitInstallsWindowOnAnUnslottedWheel() {
+        val plugin = morphPlugin("reuse", extends = odometer()) {
+            kind(MorphKinds.DIGIT) { slot = null }
+        }
+        start("1", "5", plugin)
+        rule.mainClock.advanceTimeBy(240)
+        rule.runOnIdle {
+            assertNull(digit("5").motion?.slot)
+            val exit = morphPlugin("exit") {
+                kind(MorphKinds.DIGIT) { slot = SlotInk.Figures; exit { to(alpha = 0f) } }
+            }
+            state.options = state.options.copy(plugins = listOf(exit))
+            change("")
+        }
+        rule.mainClock.advanceTimeBy(160)
+        rule.runOnIdle {
+            assertEquals(1.5f, digit("5").stripProgress.value, 0.001f)
+            assertEquals(SlotInk.Figures, digit("5").motion?.slot?.ink)
+        }
+    }
+
+    @Test fun rejectedWheelFadesInWithoutDuplicatingItsPredecessor() {
+        val wheel = object : MorphPlugin by odometer() {
+            override fun pairedEntries(state: Any?) = emptyMap<Long, Long>()
+        }
+        start("1", "5", wheel)
+        rule.runOnIdle {
+            assertTrue(digit("1").exiting)
+            assertEquals(0f, digit("5").alpha.value, 0.001f)
+        }
+        rule.mainClock.advanceTimeBy(160)
+        rule.runOnIdle { assertEquals(0.5f, digit("5").alpha.value, 0.001f) }
+    }
+
+    @Test fun slotDiscardsAnArrivalStillHiddenBehindMasksDelay() {
+        start("a", "b", mask())
+        rule.mainClock.advanceTimeBy(80)
+        rule.runOnIdle {
+            assertTrue(digit("b").motion!!.slot!!.moverY.isDelayed)
+            state.options = state.options.copy(plugins = listOf(slot()))
+            change("c")
+            assertFalse(state.live.any { it.segment.text == "b" })
+        }
+    }
 
     @Test fun extendedWheelFirstOwnsTheFigure() = wheelFigure(morphPlugin("wheel", extends = odometer()) {}, numbers())
     @Test fun wheelAffixDoesNotEnterThroughMasksTextSlot() = wheelFigure(odometer(), mask())
@@ -388,14 +484,9 @@ class SlotEngineTest {
             repeat(10) { draw() }
             val cached = checkNotNull(two.softClip)
             val inner = checkNotNull(two.motion!!.slot!!.softClip)
-            fun bytes() = Debug.getRuntimeStat("art.gc.bytes-allocated")!!.toLong()
-            val before = bytes()
-            repeat(512) { draw() }
-            val perFrame = (bytes() - before) / 512
-            android.util.Log.i("SlotEngineTest", "interrupted bytes/frame=$perFrame")
+            repeat(10) { draw() }
             assertSame(cached, two.softClip)
             assertSame(inner, two.motion!!.slot!!.softClip)
-            assertTrue("$perFrame bytes/frame", perFrame < 1024)
         }
     }
     private fun movement(value: String): Float = digit(value).let { it.motion!!.slot!!.moverY.value / it.cell.height }

@@ -89,7 +89,10 @@ public class MotionHooks(
     public val persist: MotionHook? = null,
     /** Runs for a leaving segment. */
     public val exit: MotionHook? = null,
-    /** Window for this kind or text animation. Null means no slot. */
+    /**
+     * Window for this kind or text animation. Null means no slot. A non-text `animate` override
+     * uses the kind owner's window when present, ignoring the override's own slot setting.
+     */
     public val slot: SlotInk? = null,
 ) {
     internal fun forPhase(phase: MorphPhase): MotionHook? = when (phase) {
@@ -104,8 +107,8 @@ public class MotionHooks(
  *
  * For each segment, the first plugin in list order with a hook for the segment's kind and side moves
  * it: its [animate] hook, or its [kinds] hook when it owns that kind (the last plugin listing a kind
- * in [kinds] owns it). When combining odometer and sliding figures, the first figure plugin decides
- * both digits and affixes. A hook that calls [MotionTrackScope.pass] defers to the next plugin. With no
+ * in [kinds] owns it). See [kinds] for the wheel exception.
+ * A hook that calls [MotionTrackScope.pass] defers to the next plugin. With no
  * hook left, an arriving segment appears, a staying one slides, and a leaving one disappears. Then
  * every plugin's [decorate] hooks for the kind, and for [MorphKinds.ANY], run alongside.
  *
@@ -142,7 +145,12 @@ public interface MorphPlugin {
      */
     public val classify: ((Segment) -> String?)? get() = null
 
-    /** Hooks for kinds this plugin owns, such as [MorphKinds.DIGIT]. */
+    /**
+     * Hooks for kinds this plugin owns. Between non-wheel digit owners the last wins. When a
+     * wheel competes with sliding figures, the first figure plugin decides digits and affixes.
+     * A winning wheel routes symbols to `"wheel-affix"`, so [MorphKinds.SYMBOL] hooks and
+     * decorations do not apply to them.
+     */
     public val kinds: Map<String, MotionHooks> get() = emptyMap()
 
     /** Hooks for kinds this plugin moves without owning, such as [MorphKinds.TEXT]. */
@@ -425,10 +433,14 @@ public class MorphPluginBuilder internal constructor(
     /** See [MorphPlugin.letters]. */
     public var letters: Boolean = base?.letters ?: false
 
-    private var classifier = base?.classify
+    private val baseClassifier = base?.classify
+    private var classifier = baseClassifier
 
-    /** Supply a pure [MorphPlugin.classify] function, returning null to defer to the next plugin. */
-    public fun classify(block: (Segment) -> String?) { classifier = block }
+    /** Return null to defer to the base's classifier, then to the next plugin. */
+    public fun classify(block: (Segment) -> String?) {
+        val inherited = baseClassifier
+        classifier = if (inherited == null) block else { segment -> block(segment) ?: inherited(segment) }
+    }
 
     /** This plugin's own [prepare], when set. */
     private var ownPrepare: ((MorphPrepareContext) -> Any?)? = null

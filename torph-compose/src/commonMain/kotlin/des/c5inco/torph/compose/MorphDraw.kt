@@ -75,8 +75,22 @@ internal fun TextMorphState.drawLiveSegments(scope: DrawScope) = with(scope) {
         val strip = ls.strip
         if (strip != null) {
             if (ls.motion?.slot != null) {
-                withSegmentTransform(ls, x, y, ls.scale.value) {
-                    drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha)
+                val cell = if (ls.exiting) ls.clip else null
+                if (cell == null) {
+                    withSegmentTransform(ls, x, y, ls.scale.value) {
+                        drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha)
+                    }
+                } else {
+                    val padY = cell.height * clipSpec.overflow
+                    val outer = ls.softClip(
+                        cell.left - ls.width * 0.5f, cell.top - padY, cell.right + ls.width * 0.5f, cell.bottom + padY,
+                        padY + cell.height * clipSpec.inset,
+                    )
+                    drawWithSoftClip(outer) {
+                        withSegmentTransform(ls, x, y, ls.scale.value) {
+                            drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha)
+                        }
+                    }
                 }
                 if (debug) drawDebug(textMeasurer, ls, x, y)
                 continue

@@ -1065,7 +1065,7 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
             context.lineClear = lineClear()
             if (runHook(hook, pluginStates[i], isDecoration = false, foreignSlot = useOwner && i != ownerIndex)) return -1
         }
-        plan.ink = owner?.slot
+        plan.ink = if (kind == MorphKinds.TEXT) null else owner?.slot
         context.lineClear = lineClear()
         return -1
     }

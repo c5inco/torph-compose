@@ -118,7 +118,7 @@ internal class LiveSegment(
             if (slot != null) {
                 val moving = slot.moverX.tick(now) or slot.moverY.tick(now)
                 active = active || moving
-                if (!moving && strip == null && !exiting) m.slot = null
+                if (!moving && strip == null && !exiting && !(entering && active)) m.slot = null
             }
         }
         return active

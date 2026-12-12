@@ -19,6 +19,10 @@ private val slots = SlotDirection.entries.associateWith { direction ->
                 from(offsetX = d.x, offsetY = d.y, moverY = sign * cell.height)
             }
             exit {
+                if (index < 0) {
+                    discard()
+                    return@exit
+                }
                 val d = delta
                 to(offsetX = d.x, offsetY = d.y, moverY = -sign * cell.height)
             }

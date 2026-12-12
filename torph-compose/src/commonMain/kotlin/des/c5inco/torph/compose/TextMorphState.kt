@@ -982,7 +982,17 @@ public class TextMorphState internal constructor(
                 else -> motionPipeline.resolve(MorphPhase.ENTER, new, target, cell, target, enterRanks[i], arriving, leaving)
             }
             // Only the pairing step can transfer a live exit to a strip.
-            if (plan.strip?.claimedExitId != null && pre?.paired != true) plan.strip = null
+            if (plan.strip?.claimedExitId != null && pre?.paired != true) {
+                plan.strip = null
+                // The predecessor still exits independently. Fade in like a new wheel place.
+                if (new.kind == SegmentKind.DIGIT && !plan.props[Prop.ALPHA].keyframed) {
+                    val fade = plan.track(Prop.ALPHA)
+                    fade.has = true
+                    fade.value = 0f
+                    fade.duration = morphDuration / 2
+                    fade.ease = LinearEase
+                }
+            }
             val stripTrack = plan.strip
             val baseStartX = if (stripTrack != null && !stripTrack.fromX.isNaN()) stripTrack.fromX else target.x
             val baseStartY = if (stripTrack != null && !stripTrack.fromY.isNaN()) stripTrack.fromY else target.y
@@ -1048,7 +1058,6 @@ public class TextMorphState internal constructor(
             (claimed == pre.advertisedExit || motionPipeline.advertisedAlternative(pre.id, claimed)) &&
             claimedExitIds.add(claimed)
         if (pre.paired) pre.advertisedExit = checkNotNull(claimed)
-        else if (claimed != null) pre.plan.strip = null
         return pre.paired
     }
 
@@ -1262,7 +1271,7 @@ public class TextMorphState internal constructor(
 
     /** Applies a plan's origin and sizes its caret, creating the segment's extra channels only when needed. */
     private fun applyExtendedSetup(ls: LiveSegment, plan: MotionTrackPlan, target: Offset) {
-        if (!plan.needsExtendedMotion && !plan.removeOnFade && !(plan.slot && plan.strip != null)) return
+        if (!plan.needsExtendedMotion && !plan.removeOnFade && !(plan.slot && (ls.entering || ls.exiting))) return
         ls.channel(Prop.CARET) // creates ls.motion
         val m = ls.motion!!
         m.removeOnFade = plan.removeOnFade

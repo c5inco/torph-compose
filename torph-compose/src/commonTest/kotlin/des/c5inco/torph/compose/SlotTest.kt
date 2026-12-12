@@ -100,13 +100,37 @@ class SlotTest {
         assertTrue(enter(second, first).handled)
     }
 
-    @Test fun losingWheelDoesNotPreparePairsOrRequestSnapshots() {
+    @Test fun declinedTextWindowDoesNotReachDecorations() {
+        val plugin = morphPlugin("decline") {
+            kind(MorphKinds.TEXT) { slot = SlotInk.Hard; enter { pass() } }
+            decorate { enter { from(moverY = 12f, rotation = 3f) } }
+        }
+        val plan = enter(plugin)
+        assertFalse(plan.slot)
+        assertFalse(plan.props[Prop.MOVER_Y].has)
+        assertEquals(3f, plan.props[Prop.ROTATION].value)
+    }
+
+    @Test fun wheelClassifierDefersToItsBaseForOtherSymbols() {
+        val wheel = morphPlugin("wheel", extends = odometer()) {
+            classify { if (it.text == "%") "badge" else null }
+        }
+        val classify = checkNotNull(wheel.classify)
+        val symbol = Segment(1, "%", 0, SegmentKind.NUMBER_SYMBOL)
+        assertEquals("badge", classify(symbol))
+        assertEquals("wheel-affix", classify(symbol.copy(text = "$")))
+        assertEquals("wheel-affix", classify(symbol.copy(text = ",")))
+    }
+
+    @Test fun losingWheelPreparesWithoutAdvertisingPairsOrRequestingSnapshots() {
         val old = Segment(1, "1", 0, SegmentKind.DIGIT, 0, 0, 1)
         val new = old.copy(id = 2, text = "2")
         val diff = DiffResult(emptyList(), listOf(new), listOf(old), listOf(new), 3)
         val pipeline = MotionPipeline()
-        val wheel = morphPlugin("wheel", extends = odometer()) { prepare { error("loser prepared") } }
+        var prepared = false
+        val wheel = morphPlugin("wheel", extends = odometer()) { prepare { prepared = true } }
         pipeline.beginMorph(listOf(classic(), wheel), MorphPrepareContext("1", "2", diff, 500.milliseconds, MorphEase.Curve()))
+        assertTrue(prepared)
         assertFalse(pipeline.needsSnapshots())
         val pairs = mutableMapOf<Long, Long>()
         pipeline.collectCandidatePairs(pairs, mutableSetOf())

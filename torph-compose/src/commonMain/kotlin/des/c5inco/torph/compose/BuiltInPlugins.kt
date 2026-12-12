@@ -220,7 +220,7 @@ internal fun defaultPlugins(numbers: Boolean, scale: Boolean): List<MorphPlugin>
     else -> PLUGINS_FADE_ONLY
 }
 
-private val LinearEase: MorphEase = MorphEase.Curve(MorphEasings.Linear)
+internal val LinearEase: MorphEase = MorphEase.Curve(MorphEasings.Linear)
 
 /**
  * Upstream torph's fade for an arriving segment: it slides with its neighbours ([MotionTrackScope.delta])
@@ -255,8 +255,11 @@ internal data object FadeTextPlugin : MorphPlugin {
 }
 
 /** A wheel listed after a figure owner still supplies its ordinary text fallback. */
-internal class OdometerText(wheel: MorphPlugin) : MorphPlugin {
+internal class OdometerText(private val wheel: MorphPlugin) : MorphPlugin {
     override val name = "odometer"
+    override val ease = wheel.ease
+    override val decorate = wheel.decorate
+    override fun prepare(context: MorphPrepareContext) = wheel.prepare(context)
     override val kinds = wheel.kinds.filterKeys { it == MorphKinds.TEXT }
     override val animate = wheel.animate.filterKeys { it == MorphKinds.TEXT }
 }
