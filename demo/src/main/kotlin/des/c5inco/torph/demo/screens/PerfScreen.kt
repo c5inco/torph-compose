@@ -1,6 +1,8 @@
 package des.c5inco.torph.demo.screens
 
 import android.view.Choreographer
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -12,6 +14,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import des.c5inco.torph.compose.TextMorph
 import des.c5inco.torph.compose.TextMorphDiagnostics
 import des.c5inco.torph.compose.rememberTextMorphState
@@ -25,6 +29,9 @@ import des.c5inco.torph.demo.SectionTitle
 import des.c5inco.torph.demo.Stage
 import des.c5inco.torph.demo.ToggleRow
 import des.c5inco.torph.demo.cycling
+import des.c5inco.torph.plugins.fade
+import des.c5inco.torph.plugins.groups
+import des.c5inco.torph.plugins.numbers
 import kotlin.random.Random
 
 private val words = ("lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua " +
@@ -52,6 +59,23 @@ private fun withEditedWord(text: String, fraction: Float, seed: Int): String {
     var replacement: String
     do replacement = words[r.nextInt(words.size)] while (replacement == current)
     return text.substring(0, start) + replacement + text.substring(end)
+}
+
+/** Intent-driven benchmark with a single changing label, without the frame-time readout. */
+@Composable
+fun ShortChangeScreen(sample: String, plugins: Boolean) {
+    DisposableEffect(Unit) {
+        TextMorphDiagnostics.logTimings = true
+        onDispose { TextMorphDiagnostics.logTimings = false }
+    }
+    val values = remember(sample) {
+        if (sample == "price") listOf("$1,450.00", "$1,462.50")
+        else listOf("Your order is ready", "Your order is pending")
+    }
+    val text by cycling(values, 1500L)
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        TextMorph(text, plugins = if (plugins) listOf(numbers(), groups(), fade()) else null)
+    }
 }
 
 @Composable

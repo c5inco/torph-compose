@@ -12,8 +12,10 @@ class MainActivity : ComponentActivity() {
         des.c5inco.torph.compose.TextMorphDiagnostics.forceEagerPreparation = false
         enableEdgeToEdge()
         setContent {
+            val sample = intent.getStringExtra("shortChange")
             val mode = intent.getStringExtra("firstLayout")
-            if (mode == null) DemoApp()
+            if (sample != null) des.c5inco.torph.demo.screens.ShortChangeScreen(sample, intent.getBooleanExtra("plugins", false))
+            else if (mode == null) DemoApp()
             else des.c5inco.torph.demo.screens.FirstLayoutScreen(
                 mode, intent.getIntExtra("labels", 8), intent.getBooleanExtra("repeated", false),
                 intent.getBooleanExtra("logTimings", false),
