@@ -365,7 +365,8 @@ internal data class OdometerPlugin(val trend: Int) : MorphPlugin {
                     // Auto compares targets, but the visible wheel can still be approaching this digit.
                     if (trend == 0 && active.direction != dir) {
                         val ahead = ((segment.text.toInt() - active.currentGlyph.toInt()) * active.direction + 10) % 10
-                        if (ahead in 1..active.remainingRows) dir = active.direction
+                        val visible = if (active.fraction > 0f) 1 else 0
+                        if (ahead in 1..maxOf(active.remainingRows, visible)) dir = active.direction
                     }
                     // Reversing swaps the two visible rows, including across the 9/0 seam.
                     val reverse = active.direction != dir
@@ -374,7 +375,7 @@ internal data class OdometerPlugin(val trend: Int) : MorphPlugin {
                         else active.currentGlyph
                     val fraction = if (swap) 1f - active.fraction else active.fraction
                     strip(
-                        glyphs = digitSequence(first, segment.text, dir, fullTurn = first == segment.text && fraction > 0f),
+                        glyphs = digitSequence(first, segment.text, dir, fullTurn = !reverse && first == segment.text && fraction > 0f),
                         direction = dir,
                         fromProgress = fraction,
                         initialVelocity = if (reverse) -active.velocity else active.velocity,

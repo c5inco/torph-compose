@@ -3,6 +3,7 @@ package des.c5inco.torph.compose
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -17,6 +18,7 @@ import des.c5inco.torph.plugins.classic
 import des.c5inco.torph.plugins.fade
 import des.c5inco.torph.plugins.numbers
 import des.c5inco.torph.plugins.odometer
+import des.c5inco.torph.plugins.squash
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -98,7 +100,139 @@ class RetargetTest {
         change("keep two", listOf(morphPlugin("letters", extends = fade()) { letters = true }))
         assertEquals("keep two".map { it.toString() }, state.segments.map { it.text })
         change("keep six", listOf(fade()))
-        assertEquals(listOf("keep", " ", "six"), state.segments.map { it.text })
+        assertEquals(listOf("k", "e", "e", "p", " ", "six"), state.segments.map { it.text })
+    }
+
+    @Test fun movingWordSplitsWithoutReentry() = recutFlight(false, false)
+    @Test fun movingWordSplitsDuringEdit() = recutFlight(false, true)
+    @Test fun movingLettersSurviveCoarserCut() = recutFlight(true, false)
+    @Test fun movingLettersSurviveCoarserCutDuringEdit() = recutFlight(true, true)
+
+    private fun recutFlight(coarser: Boolean, edit: Boolean) {
+        val letters = morphPlugin("letters", extends = fade()) { letters = true }
+        start(listOf(if (coarser) letters else fade())) {
+            state.options = state.options.copy(ease = MorphEase.Spring())
+            change("one keep"); change("keep one")
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeBy(96)
+        rule.runOnIdle {
+            fun kept() = state.live.filter { !it.exiting && it.segment.index < 4 }.sortedBy { it.segment.index }
+            val old = kept()
+            val x = old.first().x.value
+            val velocity = old.first().x.velocityAt(state.lastFrameNanos)
+            assertTrue(abs(velocity) > 1f)
+            val before = pixels()
+            change(if (edit) "keep six" else "keep one", listOf(if (coarser) fade() else letters))
+            val parts = kept()
+            assertEquals(4, parts.size)
+            if (coarser) assertEquals(old, parts)
+            assertFalse(state.live.any { it.exiting && it.segment.text == "keep" })
+            assertEquals(x, parts.first().x.value, 0.01f)
+            for (part in parts) assertEquals(velocity, part.x.velocityAt(state.lastFrameNanos), 0.1f)
+            assertFrame(before)
+        }
+    }
+
+    @Test fun figureSplitKeepsVisibleInkAndChildren() = start(listOf(fade())) {
+        change("pay $1,450")
+        change("due $1,450")
+        val before = pixels()
+        change("due $1,450", listOf(numbers()))
+        val digits = state.live.filter { !it.exiting && it.segment.index >= 4 }
+        assertEquals(6, digits.size)
+        assertTrue(digits.all { !it.entering && it.alpha.value == 1f })
+        assertFrame(before)
+        change("due $1,450", listOf(fade()))
+        assertEquals(digits, state.live.filter { !it.exiting && it.segment.index >= 4 })
+        assertFrame(before)
+    }
+
+    private fun assertFrame(before: IntArray) {
+        val after = pixels()
+        val ink = before.sumOf { it ushr 24 }
+        val delta = before.indices.sumOf { abs((before[it] ushr 24) - (after[it] ushr 24)) }
+        assertTrue("delta=$delta ink=$ink", ink > 0 && delta < ink * 0.02)
+    }
+
+    @Test fun secondSquashReorderPreservesTransformedInk() {
+        start(listOf(squash())) {
+            change("Red Green Blue"); change("Blue Red Green")
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeBy(208)
+        rule.runOnIdle {
+            val m = state.live.first { it.segment.text == "R" && !it.exiting }.motion!!
+            assertTrue(abs(m.rotation.value) > 1f && abs(m.scaleY.value - 1f) > 0.01f)
+            val before = pixels()
+            change("Green Blue Red")
+            assertFrame(before)
+        }
+    }
+
+    @Test fun repeatedMovesDoNotCompoundLetterOrigins() = start(listOf(morphPlugin("move") {
+        letters = true
+        text { persist { slide(); from(rotation = 12f) } }
+    })) {
+        change("Red Blue")
+        repeat(4) { i ->
+            change(if (i % 2 == 0) "Blue Red" else "Red Blue")
+            val red = state.live.filter { !it.exiting && it.segment.text in listOf("R", "e", "d") && it.segment.index in
+                (if (i % 2 == 0) 5..7 else 0..2) }
+            assertEquals(3, red.size)
+            val center = (red.minOf { it.cell.left } + red.maxOf { it.cell.right }) / 2f
+            for (ls in red) assertEquals(center, ls.x.target + ls.width * ls.motion!!.originX, 0.1f)
+        }
+    }
+
+    @Test fun idleKeyframedAxisKeepsRotatedPivotCompensation() = start(listOf(morphPlugin("pivot") {
+        text { persist {
+            origin = TransformOrigin(1f, 1f)
+            keyframes { at(0f, offsetY = 0f); at(1f, offsetY = 0f) }
+        } }
+    })) {
+        change("A B"); change("B A")
+        val box = state.live.single { !it.exiting && it.segment.text == "A" }
+        box.motion!!.originX = 0f
+        box.motion!!.originY = 1f
+        box.motion!!.rotation.snapTo(30f)
+        box.y.snapTo(box.y.value)
+        val y = box.y.value
+        val before = pixels()
+        change("A B")
+        box.y.tick(0L)
+        assertEquals(y + box.width / 2f, box.y.value, 0.01f)
+        assertFrame(before)
+    }
+
+    @Test fun autoKeepsNeighbourDuringOvershoot() {
+        springRoll("19", "20")
+        rule.mainClock.advanceTimeBy(144)
+        rule.runOnIdle {
+            val unit = state.live.single { it.segment.index == 1 && !it.exiting }
+            val progress = unit.stripProgress.value
+            assertTrue(progress > 1f && progress < 2f)
+            change("11")
+            assertEquals("01", unit.strip!!.joinToString("") { it.layoutInput.text.text })
+            assertEquals(progress - 1f, unit.stripProgress.value, 0.001f)
+        }
+    }
+
+    @Test fun wordFallbackRetiresWheelKindBeforeNextExit() = start(listOf(odometer())) {
+        state.options = state.options.copy(segmentation = Segmentation.WORD)
+        change("7"); change("7", listOf(fade())); change("A")
+        val seven = state.live.single { it.exiting && it.segment.text == "7" }
+        assertNull(seven.morphSegment!!.kind)
+        assertEquals(0f, seven.alpha.target, 0f)
+    }
+
+    @Test fun paragraphCoarsensOnlyOversizedClaim() = start(listOf(odometer())) {
+        val huge = "9".repeat(301)
+        val prefix = "word ".repeat(151) + huge + " "
+        change(prefix + "12"); change(prefix + "13")
+        assertEquals(306, state.segments.size)
+        assertTrue(state.segments.any { it.text == huge })
+        assertNotNull(state.live.single { !it.exiting && it.segment.text == "3" }.strip)
     }
 
     @Test fun autoKeepsApproachingTarget() = start(listOf(odometer())) {

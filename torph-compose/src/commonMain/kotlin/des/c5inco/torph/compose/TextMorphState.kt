@@ -15,6 +15,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
@@ -593,10 +594,20 @@ public class TextMorphState internal constructor(
         plugins: List<MorphPlugin>,
         recut: Boolean,
     ): MorphDiffResult {
-        fun cut(cutters: List<MorphCutter>): MorphDiffResult =
-            diffMorph(old, newText, opts.locale, segmenter, cutters, opts.cursorIndex, recut)
         val segMode = opts.segmentation
         val maxSegs = opts.maxSegments
+        fun cut(cutters: List<MorphCutter>): MorphDiffResult {
+            // Bound a single claim even when the prose alone exceeds the paragraph budget.
+            val bounded = if (maxSegs <= 0 || newText.length <= maxSegs) cutters else cutters.map { cutter ->
+                object : MorphCutter by cutter {
+                    override fun segment(word: String, context: SegmentContext): List<MorphSegment>? {
+                        val parts = cutter.segment(word, context) ?: return null
+                        return if (parts.size > maxSegs) WholeWordFallbackCutter.segment(word, context) else parts
+                    }
+                }
+            }
+            return diffMorph(old, newText, opts.locale, segmenter, bounded, opts.cursorIndex, recut)
+        }
         if (segMode == Segmentation.WORD) {
             return capWords(old, cut(wordCapCutters(plugins, newText, opts)), opts)
         }
@@ -1329,6 +1340,9 @@ public class TextMorphState internal constructor(
         }
 
         // 4. Persisting segments slide to their new place; a moved or changed one runs its persist hook.
+        var runIndex = 0
+        var runLeft = 0f
+        var runRight = 0f
         for (i in persist.indices) {
             val ls = persistLive[i] ?: continue
             val (target, cell) = persistPlaces[i]!!
@@ -1360,19 +1374,21 @@ public class TextMorphState internal constructor(
                 was = old.text,
                 activeStrip = persistStrips[i],
             )
-            applyPersistPlan(ls, plan, target, cell, flags, moveSpec, fadeSpec, opts, now)
-        }
-        for (run in movingWords) {
-            val left = run.minOf { persistPlaces[it]!!.second.left }
-            val right = run.maxOf { persistPlaces[it]!!.second.right }
-            for (i in run) {
-                val ls = persistLive[i]!!
-                val motion = ls.motion ?: continue
-                if (ls.width > 0f) {
-                    val pivot = left + (right - left) * motion.originX
-                    motion.originX = (pivot - persistPlaces[i]!!.first.x) / ls.width
+            val run = movingWords.getOrNull(runIndex)
+            if (run != null && i in run) {
+                if (i == run.first) {
+                    runLeft = run.minOf { persistPlaces[it]!!.second.left }
+                    runRight = run.maxOf { persistPlaces[it]!!.second.right }
                 }
+                if (ls.width > 0f && (plan.needsExtendedMotion || ls.motion != null || ls.hasVisibleTransform() || plan.props[Prop.SCALE].has)) {
+                    val origin = if (plan.originSet) plan.origin else TransformOrigin.Center
+                    val pivot = runLeft + (runRight - runLeft) * origin.pivotFractionX
+                    plan.origin = TransformOrigin((pivot - target.x) / ls.width, origin.pivotFractionY)
+                    plan.originSet = true
+                }
+                if (i == run.last) runIndex++
             }
+            applyPersistPlan(ls, plan, target, cell, flags, moveSpec, fadeSpec, opts, now)
         }
 
         // 5. Entering segments: run members run their claimed run hook + decorations; others run
@@ -1597,7 +1613,7 @@ public class TextMorphState internal constructor(
         now: Long,
     ) {
         val transformed = ls.hasVisibleTransform()
-        if (transformed && plan.originSet) ls.compensatePivot(plan, now)
+        val compensated = transformed && plan.originSet && ls.compensatePivot(plan, now)
         val slideSpec = if (plan.hasSlide) {
             resolveChannelSpec(plan.slideEase, plan.slideDuration, moveSpec, opts, morphDuration, 0.5f)
         } else moveSpec
@@ -1612,7 +1628,7 @@ public class TextMorphState internal constructor(
                 if (t.keyframed) {
                     // The rebase may have stopped the axis, so whether it was moving comes from before it.
                     runKeyframes(ch, t, p, base = rest, startAbs = ch.value, restAbs = rest,
-                        firstOverride = if ((flags and activeFlag) != 0) ch.value else Float.NaN, fadeSpec, opts, now)
+                        firstOverride = if (compensated || (flags and activeFlag) != 0) ch.value else Float.NaN, fadeSpec, opts, now)
                 } else if (t.has) {
                     // A from() offset moves only an axis that was at rest. A moving axis retargets from
                     // where it is, keeping the velocity the rebase carried over.
@@ -1711,17 +1727,18 @@ public class TextMorphState internal constructor(
         return m.scaleX.value != 1f || m.scaleY.value != 1f || m.rotation.value != 0f
     }
 
-    private fun LiveSegment.compensatePivot(plan: MotionTrackPlan, now: Long) {
+    private fun LiveSegment.compensatePivot(plan: MotionTrackPlan, now: Long): Boolean {
         val m = motion
         val dx = width * (plan.origin.pivotFractionX - (m?.originX ?: 0.5f))
         val dy = height * (plan.origin.pivotFractionY - (m?.originY ?: 0.5f))
-        if (dx == 0f && dy == 0f) return
+        if (dx == 0f && dy == 0f) return false
         // drawLiveSegments rotates first, then scales. Offset the translation from changing pivots.
         val radians = Math.toRadians((m?.rotation?.value ?: 0f).toDouble())
         val c = cos(radians).toFloat()
         val s = sin(radians).toFloat()
         x.rebase((dx * c - dy * s) * scale.value * (m?.scaleX?.value ?: 1f) - dx, now)
         y.rebase((dx * s + dy * c) * scale.value * (m?.scaleY?.value ?: 1f) - dy, now)
+        return true
     }
 
     /** Applies a plan's origin and sizes its caret, creating the segment's extra channels only when needed. */
@@ -2287,7 +2304,7 @@ private object WholeWordFallbackCutter : MorphCutter {
     override fun segment(word: String, context: SegmentContext): List<MorphSegment> {
         val prev = context.previous
         if (prev != null && prev.size == 1 && prev[0].text == word) {
-            return listOf(prev[0])
+            return listOf(prev[0].copy(kind = null))
         }
         return listOf(MorphSegment(id = context.id(word), text = word))
     }

@@ -1083,6 +1083,7 @@ internal fun diffMorphWithMetrics(
     sharedBudget: CellBudget? = null,
     priorProbes: Long = 0L,
     recut: Boolean = false,
+    realIds: Set<String> = emptySet(),
 ): DiffMetrics {
     val old = if (declinedWords == null) stampOffsets(rawOld, 0) else rawOld
     val cellBudget = sharedBudget ?: CellBudget(MAX_LCS_CELLS)
@@ -1094,33 +1095,57 @@ internal fun diffMorphWithMetrics(
     val wholeResult = if (sharedBudget == null) tryWhole(newText, locale, segmenter, old, plugins) else null
 
     if (recut && old.isNotEmpty()) {
-        val byOffset = old.associateBy { it.index }
+        val byOffset = old.indices.associateBy { old[it].index }
         val reserved = old.mapTo(HashSet()) { it.id }
         val cuts = wholeResult ?: segmentMorphWithoutWhole(
             old.joinToString("") { it.text }, locale, segmenter, plugins, reserved,
             cursorIndex, cellBudget, previousWords = groupIntoWords(old).associateBy { it.segments.first().index },
         )
-        val retained = HashSet<String>()
+        // Explicit whole-hook moves win even when an earlier fresh part occupies their old range.
+        val explicit = wholeResult?.mapNotNullTo(HashSet()) { it.id.takeIf(reserved::contains) }.orEmpty()
+        val merges = HashMap<String, List<MorphSegment>>()
         val recutOld = cuts.map { part ->
-            val before = byOffset[part.index]
-            if (before != null && before.text == part.text) {
-                retained.add(before.id)
-                part.copy(id = before.id)
-            } else part.copy(id = alloc.take(part.id, reserved))
+            if (part.id in explicit) return@map part
+            val start = byOffset[part.index]
+            if (start != null && old[start].text == part.text && old[start].id !in explicit) {
+                return@map part.copy(id = old[start].id)
+            }
+            val id = alloc.take(part.id, reserved)
+            if (start != null && old[start].end < part.end) {
+                val end = byOffset[part.end] ?: old.size
+                val children = old.subList(start, end)
+                if (children.last().end == part.end && children.none { it.id in explicit } && joinedTextEquals(children, part.text)) {
+                    merges[id] = children
+                }
+            }
+            part.copy(id = id)
         }
-        if (wholeResult != null || joinedTextEquals(recutOld, newText)) {
-            return finish(buildDiffResult(old, recutOld, emptyMap()))
+        // A finer cut inherits the original box's channels. Cuts have already been validated
+        // at grapheme boundaries. Only complete, unchanged tiles can stand in for the parent.
+        val splits = LinkedHashMap<String, List<MorphSegment>>()
+        val cutStarts = recutOld.indices.associateBy { recutOld[it].index }
+        for (parent in old) {
+            val start = cutStarts[parent.index] ?: continue
+            if (parent.id in explicit || recutOld[start].end >= parent.end) continue
+            val end = cutStarts[parent.end] ?: recutOld.size
+            val tiles = recutOld.subList(start, end)
+            if (tiles.last().end == parent.end && tiles.none { it.id in explicit } && joinedTextEquals(tiles, parent.text)) {
+                splits[parent.id] = tiles
+            }
         }
-        val matched = diffMorphWithMetrics(
-            recutOld, newText, locale, segmenter, plugins, cursorIndex, sharedBudget = cellBudget,
-        ).result
-        // Only the original boxes actually exist on screen. A newly minted id must not revive
-        // a retired box, and only a surviving parent can supply a split.
-        reserved.removeAll(retained)
-        val splits = matched.splits.filterKeys { it in retained }
-        val segments = if (reserved.isEmpty()) matched.segments else {
-            for (part in matched.segments) alloc.reserve(part.id)
-            matched.segments.map { if (it.id in reserved) it.copy(id = alloc.take(it.id, reserved)) else it }
+        val matched = if (wholeResult != null || joinedTextEquals(recutOld, newText)) recutOld else {
+            val inner = diffMorphWithMetrics(
+                recutOld, newText, locale, segmenter, plugins, cursorIndex, sharedBudget = cellBudget, realIds = reserved,
+            ).result
+            for ((id, parts) in splits) splits[id] = parts.flatMap { inner.splits[it.id] ?: listOf(it) }
+            for ((id, parts) in inner.splits) if (id in reserved) splits[id] = parts
+            inner.segments
+        }
+        // Coarser virtual boxes are useful for matching, but intact ink stays on its live children.
+        val segments = if (merges.isEmpty()) matched else matched.flatMap { part ->
+            val children = merges[part.id]
+            if (children == null || !joinedTextEquals(children, part.text)) listOf(part)
+            else children.map { it.copy(index = part.index + it.index - children.first().index, kind = part.kind) }
         }
         return finish(buildDiffResult(old, segments, splits))
     }
@@ -1176,7 +1201,7 @@ internal fun diffMorphWithMetrics(
     val newSplit = splitByGraphemeSeparators(newText, locale, segmenter)
 
     // Only consult plugin touches/claim for the single-word fast path once cheap checks pass.
-    val eligibleForFastPath = declinedWords == null && !oldHasSeparators && !newSplit.hasAnySeparator &&
+    val eligibleForFastPath = realIds.isEmpty() && declinedWords == null && !oldHasSeparators && !newSplit.hasAnySeparator &&
         oldWords.size == 1 && oldWords[0].word != newText &&
         (oldWords[0].segments.size > 1 || oldWords[0].word.length <= 1 || containsComplexScript(oldWords[0].word)) &&
         matchesDefaultGraphemeIds(old)
@@ -1206,6 +1231,7 @@ internal fun diffMorphWithMetrics(
     }
 
     val held = old.mapTo(HashSet(old.size * 2)) { it.id }
+    if (realIds.isNotEmpty()) held.addAll(realIds)
     val newWordStrings = newSplit.words
     val newSeparators = newSplit.sepsBefore
     val trailingSeparators = newSplit.trailingSeps
@@ -1285,7 +1311,7 @@ internal fun diffMorphWithMetrics(
             val prev = oldById[seg.id]
             val id = if (
                 !alloc.has(seg.id) &&
-                (prev == null || (prev.text == seg.text && abs(seg.index - prev.index) <= maxShift))
+                (if (prev == null) seg.id !in realIds else prev.text == seg.text && abs(seg.index - prev.index) <= maxShift)
             ) {
                 alloc.reserve(seg.id)
                 seg.id
@@ -1670,6 +1696,7 @@ internal fun diffMorphWithMetrics(
             declinedWords = newlyDeclined,
             sharedBudget = cellBudget,
             priorProbes = priorProbes + alloc.suffixProbes,
+            realIds = realIds,
         )
     }
 
