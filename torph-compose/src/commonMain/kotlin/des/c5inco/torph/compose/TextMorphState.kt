@@ -1160,6 +1160,7 @@ public class TextMorphState internal constructor(
                     child.paragraphSlice = ParagraphSlice(bounds, slice.baseline, Rect(left, -1_000_000f, right, 1_000_000f))
                 }
                 child.morphSegment = part
+                child.motionKind = parent.motionKind
                 child.entering = parent.entering
                 child.x.copyFrom(parent.x, partX - parent.x.value)
                 child.y.copyFrom(parent.y, partY - parent.y.value)
@@ -1253,40 +1254,31 @@ public class TextMorphState internal constructor(
         // 2. Run detection (`groups()` and custom `runs` hooks): offer maximal contiguous stretches
         //    of entering or leaving non-newline segments (broken by survivors or line breaks) to
         //    plugins' `runs` hooks before ranking individual enters and exits.
-        var enterRunMembership: HashMap<String, ClaimedRunMember>? = null
-        var exitRunMembership: HashMap<String, ClaimedRunMember>? = null
+        var enterRunMembership: Array<ClaimedRunMember?>? = null
+        var exitRunMembership: Array<ClaimedRunMember?>? = null
         if (motionPipeline.hasRunHooks) {
             if (enters.isNotEmpty()) {
-                val enterIds = HashSet<String>(enters.size * 2)
-                for (s in enters) if (!s.isNewline) enterIds.add(s.id)
-                val runs = collectContiguousRuns(diff.segments) { it.id in enterIds }
-                for (runSegs in runs) {
+                forEachRun(diff.segments, enters, null) { start, runSegs ->
                     val pluginIndex = motionPipeline.claimRun(runSegs, MorphPhase.ENTER)
-                    if (pluginIndex < 0) continue
-                    val placedList = ArrayList<Pair<Offset, Rect>>(runSegs.size)
-                    val layouts = ArrayList<TextLayoutResult>(runSegs.size)
+                    if (pluginIndex < 0) return@forEachRun
+                    val members = enterRunMembership ?: arrayOfNulls<ClaimedRunMember>(enters.size).also { enterRunMembership = it }
                     val rects = ArrayList<Rect>(runSegs.size)
-                    for (seg in runSegs) {
+                    val run = ClaimedRun(pluginIndex, runSegs, rects)
+                    for (k in runSegs.indices) {
+                        val seg = runSegs[k]
                         val bridge = bridgeByMorphId.getValue(seg.id)
                         val placed = place(bridge, full)
                         val layout = segmentLayout(bridge)
                         val w = if (useParagraphFragments) placed.second.width else layout.size.width.toFloat()
                         val h = if (useParagraphFragments) placed.second.height else layout.size.height.toFloat()
                         val rect = Rect(placed.first.x, placed.first.y, placed.first.x + w, placed.first.y + h)
-                        placedList.add(placed)
-                        layouts.add(layout)
+                        members[start + k] = ClaimedRunMember(run, k, placed, layout)
                         rects.add(rect)
                     }
-                    val run = ClaimedRun(pluginIndex, runSegs, rects)
-                    val map = enterRunMembership ?: HashMap<String, ClaimedRunMember>().also { enterRunMembership = it }
-                    for (k in runSegs.indices) {
-                        map[runSegs[k].id] = ClaimedRunMember(run, k, placedList[k], layouts[k])
-                    }
+                    run.finishBounds()
                 }
             }
             if (exits.isNotEmpty()) {
-                val exitIds = HashSet<String>(exits.size * 2)
-                for (s in exits) if (!s.isNewline && byId[s.id] != null) exitIds.add(s.id)
                 val effectiveOld = if (diff.splits.isEmpty()) {
                     previousMorphSegments
                 } else {
@@ -1297,10 +1289,9 @@ public class TextMorphState internal constructor(
                         }
                     }
                 }
-                val runs = collectContiguousRuns(effectiveOld) { it.id in exitIds }
-                for (runSegs in runs) {
+                forEachRun(effectiveOld, exits, byId) { start, runSegs ->
                     val pluginIndex = motionPipeline.claimRun(runSegs, MorphPhase.EXIT)
-                    if (pluginIndex < 0) continue
+                    if (pluginIndex < 0) return@forEachRun
                     val rects = runSegs.map { seg ->
                         val ls = byId.getValue(seg.id)
                         val x = ls.x.value
@@ -1308,9 +1299,10 @@ public class TextMorphState internal constructor(
                         Rect(x, y, x + ls.width, y + ls.height)
                     }
                     val run = ClaimedRun(pluginIndex, runSegs, rects)
-                    val map = exitRunMembership ?: HashMap<String, ClaimedRunMember>().also { exitRunMembership = it }
+                    run.finishBounds()
+                    val members = exitRunMembership ?: arrayOfNulls<ClaimedRunMember>(exits.size).also { exitRunMembership = it }
                     for (k in runSegs.indices) {
-                        map[runSegs[k].id] = ClaimedRunMember(run, k, placed = null, layout = null)
+                        members[start + k] = ClaimedRunMember(run, k, placed = null, layout = null)
                     }
                 }
             }
@@ -1348,6 +1340,7 @@ public class TextMorphState internal constructor(
             val (target, cell) = persistPlaces[i]!!
             val flags = persistFlags[i]
             if ((flags and PERSIST_HOOK) == 0) {
+                if (persist[i].old.kind != persist[i].new.kind) ls.motionKind = null
                 settleSlide(ls.x, target.x, moveSpec, now)
                 settleSlide(ls.y, target.y, moveSpec, now)
                 for (p in Prop.ALPHA until Prop.COUNT) {
@@ -1373,7 +1366,9 @@ public class TextMorphState internal constructor(
                 leaving = leaving,
                 was = old.text,
                 activeStrip = persistStrips[i],
+                previousKind = ls.motionKind ?: old.kind,
             )
+            ls.motionKind = if (new.isNewline) null else motionPipeline.resolvedKind
             val run = movingWords.getOrNull(runIndex)
             if (run != null && i in run) {
                 if (i == run.first) {
@@ -1397,7 +1392,7 @@ public class TextMorphState internal constructor(
         for (i in enters.indices) {
             val new = enters[i]
             val bridgeNew = bridgeByMorphId.getValue(new.id)
-            val runMember = enterRunMembership?.get(new.id)
+            val runMember = enterRunMembership?.get(i)
             val placed = runMember?.placed ?: place(bridgeNew, full)
             val (target, cell) = placed
             val layout = runMember?.layout ?: segmentLayout(bridgeNew)
@@ -1429,6 +1424,7 @@ public class TextMorphState internal constructor(
             val startScale = enterStart(plan.props[Prop.SCALE], Prop.SCALE, 0f)
             val ls = makeLiveSegment(bridgeNew, layout, cell, Offset(startX, startY), startAlpha, startScale)
             ls.morphSegment = new
+            if (!new.isNewline) ls.motionKind = motionPipeline.resolvedKind
             ls.entering = true
             if (plan.clip) ls.clip = cell
             if (plan.needsExtendedMotion) {
@@ -1449,7 +1445,7 @@ public class TextMorphState internal constructor(
             val position = Offset(ls.x.value, ls.y.value)
             motionPipeline.slotLayout = ls.layout
             motionPipeline.slotBaseline = (ls.paragraphSlice?.baseline ?: ls.layout.firstBaseline) + ls.y.target - ls.cell.top
-            val runMember = exitRunMembership?.get(old.id)
+            val runMember = exitRunMembership?.get(i)
             val plan = when {
                 runMember != null -> motionPipeline.resolveRunMember(
                     pluginIndex = runMember.run.pluginIndex,
@@ -1465,7 +1461,8 @@ public class TextMorphState internal constructor(
                     runSegments = runMember.run.segments,
                 )
                 old.isNewline -> motionPipeline.lineBreakPlan()
-                else -> motionPipeline.resolve(MorphPhase.EXIT, old, position, ls.cell, position, exitRanks[i], arriving, leaving)
+                else -> motionPipeline.resolve(MorphPhase.EXIT, old, position, ls.cell, position, exitRanks[i], arriving, leaving,
+                    previousKind = ls.motionKind ?: old.kind)
             }
             if (plan.discarded || !plan.handled) {
                 live.remove(ls)
@@ -1481,22 +1478,26 @@ public class TextMorphState internal constructor(
         }
     }
 
-    /** Maximal contiguous stretches of segments in [all] satisfying [isMember]. */
-    private inline fun collectContiguousRuns(
+    // buildDiffResult emits each side as an ordered subsequence of its expanded paragraph.
+    private inline fun forEachRun(
         all: List<MorphSegment>,
-        isMember: (MorphSegment) -> Boolean,
-    ): List<List<MorphSegment>> {
-        val runs = ArrayList<List<MorphSegment>>()
-        var run: ArrayList<MorphSegment>? = null
+        side: List<MorphSegment>,
+        liveById: Map<String, LiveSegment>?,
+        visit: (Int, List<MorphSegment>) -> Unit,
+    ) {
+        var index = 0
+        var start = -1
         for (seg in all) {
-            if (isMember(seg)) {
-                (run ?: ArrayList<MorphSegment>().also { run = it }).add(seg)
-            } else {
-                run?.let { runs.add(it); run = null }
+            val moving = index < side.size && side[index].id == seg.id
+            if (moving && !seg.isNewline && (liveById == null || seg.id in liveById)) {
+                if (start < 0) start = index
+            } else if (start >= 0) {
+                visit(start, side.subList(start, index))
+                start = -1
             }
+            if (moving) index++
         }
-        run?.let { runs.add(it) }
-        return runs
+        if (start >= 0) visit(start, side.subList(start, index))
     }
 
     /**
@@ -1508,13 +1509,13 @@ public class TextMorphState internal constructor(
         enters: List<MorphSegment>,
         exits: List<MorphSegment>,
         byId: HashMap<String, LiveSegment>,
-        enterRuns: Map<String, ClaimedRunMember>?,
-        exitRuns: Map<String, ClaimedRunMember>?,
+        enterRuns: Array<ClaimedRunMember?>?,
+        exitRuns: Array<ClaimedRunMember?>?,
     ) {
         if (enterRanks.size < enters.size) enterRanks = IntArray(enters.size)
         for (i in enters.indices) {
             val s = enters[i]
-            val excluded = s.isNewline || (enterRuns != null && s.id in enterRuns)
+            val excluded = s.isNewline || enterRuns?.get(i) != null
             enterRanks[i] = if (excluded) -1 else 1
         }
         morphArriving = rankInReadingOrder(enters.size, enterRanks) { enters[it].index }
@@ -1524,7 +1525,7 @@ public class TextMorphState internal constructor(
             val s = exits[i]
             val ls = byId[s.id]
             val counted = !s.isNewline && ls != null && ls.visibleForExit() &&
-                (exitRuns == null || s.id !in exitRuns)
+                exitRuns?.get(i) == null
             exitRanks[i] = if (counted) 1 else -1
         }
         morphLeaving = rankInReadingOrder(exits.size, exitRanks) { exits[it].index }
@@ -2278,7 +2279,22 @@ public class TextMorphState internal constructor(
         val segments: List<MorphSegment>,
         val rects: List<Rect>,
     ) {
-        val bounds = Rect(rects.minOf { it.left }, rects.minOf { it.top }, rects.maxOf { it.right }, rects.maxOf { it.bottom })
+        lateinit var bounds: Rect
+            private set
+
+        fun finishBounds() {
+            var left = Float.POSITIVE_INFINITY
+            var top = Float.POSITIVE_INFINITY
+            var right = Float.NEGATIVE_INFINITY
+            var bottom = Float.NEGATIVE_INFINITY
+            for (rect in rects) {
+                left = minOf(left, rect.left)
+                top = minOf(top, rect.top)
+                right = maxOf(right, rect.right)
+                bottom = maxOf(bottom, rect.bottom)
+            }
+            bounds = Rect(left, top, right, bottom)
+        }
     }
 
     private class ClaimedRunMember(

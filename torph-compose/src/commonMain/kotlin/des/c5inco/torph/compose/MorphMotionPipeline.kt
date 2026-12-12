@@ -218,7 +218,12 @@ internal class MotionContext {
     var kind: String = MorphKinds.TEXT
     var target: Offset = Offset.Zero
     var cell: Rect = Rect.Zero
-    var lineClear = 0f
+    var measureClear: (() -> Float)? = null
+    var lineClear = Float.NaN
+        get() {
+            if (field.isNaN()) field = measureClear?.invoke() ?: cell.height
+            return field
+        }
     var currentPosition: Offset = Offset.Zero
     /** A staying segment's `currentPosition - target`. */
     var persistDelta: Offset = Offset.Zero
@@ -290,7 +295,7 @@ internal class MotionContext {
 
 /** Reusable per-hook accumulator so hook calls allocate nothing beyond what they declare. */
 @OptIn(InternalTorphApi::class)
-internal class TrackDeclaration(val context: MotionContext) : RunTrackScope {
+internal class TrackDeclaration(val context: MotionContext, val props: Array<PropTrack>) : RunTrackScope {
     /** True only while a hook runs on this scope. */
     var running: Boolean = false
     var passed: Boolean = false
@@ -302,7 +307,6 @@ internal class TrackDeclaration(val context: MotionContext) : RunTrackScope {
         set(value) { checkRunning(); fadeRemoval = value && context.phase == MorphPhase.EXIT }
     var discarded: Boolean = false
 
-    val props: Array<PropTrack> = Array(Prop.COUNT) { PropTrack(UNSET_DURATION, Prop.rest(it)) }
     /** Bit per property in [props] this hook touched, so resetting and merging skip the rest. */
     var mask: Int = 0
 
@@ -411,8 +415,8 @@ internal class TrackDeclaration(val context: MotionContext) : RunTrackScope {
         return context.duration * (index * effectiveStep).toDouble()
     }
 
-    fun hasEffectFor(isDecoration: Boolean): Boolean {
-        if (clip || originSet || hasSlide || (!isDecoration && strip != null)) return true
+    fun hasDecoration(): Boolean {
+        if (clip || originSet || hasSlide) return true
         forEachProp(mask) { if (props[it].has) return true }
         return false
     }
@@ -732,19 +736,33 @@ internal class MotionTrackPlan {
         hasSlide = other.hasSlide; slideDelay = other.slideDelay; slideEase = other.slideEase; slideDuration = other.slideDuration
     }
 
-    fun merge(decl: TrackDeclaration, isDecoration: Boolean) {
-        if (decl.passed) return
-        if (isDecoration) {
-            if (!decl.hasEffectFor(isDecoration = true)) return
-            decorated = true
-        } else {
-            handled = true
-            removeOnFade = decl.removeOnFade
-            if (decl.discarded) {
-                discarded = true
-                return
-            }
+    /** Primary hooks write into our tracks. Resolve hook-wide defaults only after the hook returns. */
+    fun finishPrimary(decl: TrackDeclaration) {
+        handled = true
+        removeOnFade = decl.removeOnFade
+        discarded = decl.discarded
+        if (discarded) {
+            decl.reset()
+            return
         }
+        finishCommon(decl)
+        mask = decl.mask
+        decl.mask = 0 // The plan now owns resetting these tracks.
+        forEachProp(mask) { p ->
+            val t = props[p]
+            t.delay = resolveDelay(t.delay, decl.delay)
+            t.ease = t.ease ?: decl.trackEase
+            t.duration = resolveDuration(t.duration, decl.rawTrackDuration)
+        }
+        if (decl.strip != null) {
+            strip = decl.strip
+            stripDelay = resolveDelay(decl.stripDelay, decl.delay)
+            stripEase = decl.stripEase ?: decl.trackEase
+            stripDuration = resolveDuration(decl.stripDuration, decl.rawTrackDuration)
+        }
+    }
+
+    private fun finishCommon(decl: TrackDeclaration) {
         if (decl.clip) clip = true
         if (decl.originSet && !originSet) {
             originSet = true
@@ -757,7 +775,12 @@ internal class MotionTrackPlan {
             slideEase = decl.slideEase ?: decl.trackEase
             slideDuration = resolveDuration(decl.slideDuration, decl.rawTrackDuration)
         }
+    }
 
+    fun decorate(decl: TrackDeclaration) {
+        if (!decl.hasDecoration()) return
+        decorated = true
+        finishCommon(decl)
         forEachProp(decl.mask) { p ->
             val d = decl.props[p]
             if (!d.has) return@forEachProp
@@ -775,7 +798,7 @@ internal class MotionTrackPlan {
                 t.value = d.value
                 t.frameCount = 0
             }
-            if (isDecoration && hasSlide && Prop.isPosition(p) && !d.keyframed) {
+            if (hasSlide && Prop.isPosition(p) && !d.keyframed) {
                 t.delay = slideDelay
                 t.ease = slideEase
                 t.duration = slideDuration
@@ -784,14 +807,6 @@ internal class MotionTrackPlan {
                 t.ease = d.ease ?: decl.trackEase
                 t.duration = resolveDuration(d.duration, decl.rawTrackDuration)
             }
-        }
-
-        val declStrip = decl.strip
-        if (!isDecoration && declStrip != null && declStrip.glyphs.isNotEmpty() && strip == null) {
-            strip = declStrip
-            stripDelay = resolveDelay(decl.stripDelay, decl.delay)
-            stripEase = decl.stripEase ?: decl.trackEase
-            stripDuration = resolveDuration(decl.stripDuration, decl.rawTrackDuration)
         }
     }
 
@@ -815,20 +830,22 @@ internal class MotionTrackPlan {
  *    hooks run in list order and compose with the winning tracks.
  */
 internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotInk) -> SlotMask)? = null) {
-    private val context = MotionContext()
-    private val declaration = TrackDeclaration(context)
+    private val context = MotionContext().also { it.measureClear = ::lineClear }
     private val plan = MotionTrackPlan()
+    private val declaration = TrackDeclaration(context, plan.props)
+    private val decoration = TrackDeclaration(context, Array(Prop.COUNT) { PropTrack(UNSET_DURATION, Prop.rest(it)) })
+
+    private class Call(val index: Int, val hook: MotionHook, val ink: SlotInk? = null, val foreign: Boolean = false)
+    private class Dispatch(val primary: Array<Call>, val decorations: Array<Call>, val fallbackInk: SlotInk?)
+    private var tables: Map<String, Array<Dispatch>> = emptyMap()
 
     private var activePluginsRef: List<MorphPlugin>? = null
     private var resolvedPlugins: Array<MorphPlugin> = emptyArray()
-    private var kindTables: Array<Map<String, MotionHooks>> = emptyArray()
-    private var animateTables: Array<Map<String, MotionHooks>> = emptyArray()
-    private var decorateTables: Array<Map<String, MotionHooks>> = emptyArray()
     private var runTables: Array<RunHooks?> = emptyArray()
-    private var kindOwnerIndices: Map<String, Int> = emptyMap()
     private var retiredCandidates: Set<String> = emptySet()
     private var classifiers: List<(MorphSegment) -> String?> = emptyList()
-    private val classified = HashMap<String, String>()
+    private val classified = HashMap<String, String?>()
+    val resolvedKind: String get() = context.kind
     var slotLayout: TextLayoutResult? = null
     var slotBaseline: Float = 0f
     private var pluginStates: Array<Any?> = emptyArray()
@@ -862,7 +879,9 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
                 }
             }
         }
-        if (activePluginsRef !== plugins) {
+        // Equal keyed plugins can still close over different prepare state and callbacks.
+        if (activePluginsRef == null || resolvedPlugins.size != plugins.size ||
+            resolvedPlugins.indices.any { resolvedPlugins[it] !== plugins[it] }) {
             rebuildResolvedPlugins(plugins)
         }
         val count = resolvedPlugins.size
@@ -889,11 +908,8 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
     fun releasePlugins() {
         activePluginsRef = null
         resolvedPlugins = emptyArray()
-        kindTables = emptyArray()
-        animateTables = emptyArray()
-        decorateTables = emptyArray()
+        tables = emptyMap()
         runTables = emptyArray()
-        kindOwnerIndices = emptyMap()
         classifiers = emptyList()
         pluginStates = emptyArray()
         context.ease = MorphEase.Curve()
@@ -909,6 +925,7 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
         slotLayout = null
         context.clear()
         declaration.reset()
+        decoration.reset()
         plan.reset()
         pluginStates.fill(null)
     }
@@ -971,7 +988,7 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
         if (hook != null) {
             runRunHook(hook, pluginStates[pluginIndex])
         }
-        runDecorations()
+        runDecorations(dispatch())
         return plan
     }
 
@@ -986,6 +1003,7 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
         leaving: Int,
         was: String? = null,
         activeStrip: StripSnapshot? = null,
+        previousKind: String? = segment.kind,
     ): MotionTrackPlan {
         setContext(phase, segment, target, cell, currentPosition, index, arriving, leaving, was, activeStrip)
         context.inRun = false
@@ -995,15 +1013,18 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
         plan.reset()
         // A previous cutter's kind can outlive its owner when the plugin list changes.
         val kind = context.kind
-        val orphan = phase != MorphPhase.ENTER && kind != MorphKinds.TEXT && kind in retiredCandidates &&
-            kindOwnerIndices[kind]?.let { kindTables[it][kind]?.forPhase(phase) } == null &&
-            animateTables.none { it[kind]?.forPhase(phase) != null }
-        if (orphan) context.kind = MorphKinds.TEXT
-        runPrimary()
-        if (orphan && phase == MorphPhase.EXIT && !plan.handled && !plan.discarded) {
-            runHook({ fadeOut() }, null, isDecoration = false)
+        var table = dispatch()
+        val orphan = phase != MorphPhase.ENTER && kind != MorphKinds.TEXT && kind == previousKind &&
+            kind in retiredCandidates && table.primary.isEmpty() && classified[segment.id] == null
+        if (orphan) {
+            context.kind = MorphKinds.TEXT
+            table = dispatch()
         }
-        runDecorations()
+        runPrimary(table)
+        if (orphan && phase == MorphPhase.EXIT && !plan.handled && !plan.discarded) {
+            runHook(declaration, { fadeOut() }, null, foreignSlot = false)
+        }
+        runDecorations(table)
         return plan
     }
 
@@ -1034,12 +1055,14 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
         context.activeStrip = activeStrip
     }
 
-    private fun kindOf(segment: MorphSegment): String = if (classifiers.isEmpty()) {
-        segment.kind ?: MorphKinds.TEXT
-    } else {
-        classified.getOrPut(segment.id) {
-            classifiers.firstNotNullOfOrNull { it(segment) } ?: segment.kind ?: MorphKinds.TEXT
+    private fun kindOf(segment: MorphSegment): String {
+        if (classifiers.isNotEmpty()) {
+            if (!classified.containsKey(segment.id)) {
+                classified[segment.id] = classifiers.firstNotNullOfOrNull { it(segment) }
+            }
+            classified[segment.id]?.let { return it }
         }
+        return segment.kind ?: MorphKinds.TEXT
     }
 
     private fun lineClear(): Float {
@@ -1051,43 +1074,27 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
         return measureMask?.invoke(full, ink)?.clear(cell.height, baseline) ?: cell.height
     }
 
-    /**
-     * Primary motion hook: per plugin, select at most one hook (`animate` over owned `kinds`), so
-     * pass() always defers to the next plugin (never to `kinds` on the same plugin).
-     */
-    private fun runPrimary() {
-        val phase = context.phase
-        val kind = context.kind
-        val ownerIndex = kindOwnerIndices[kind] ?: -1
-        val owner = if (ownerIndex >= 0) kindTables[ownerIndex][kind] else null
-        for (i in resolvedPlugins.indices) {
-            val animation = animateTables[i][kind]
-            val override = animation?.forPhase(phase)
-            val hook = override ?: (if (ownerIndex == i) owner?.forPhase(phase) else null) ?: continue
-            val useOwner = override == null || (kind != MorphKinds.TEXT && owner != null)
-            plan.ink = if (useOwner) owner?.slot else animation?.slot
-            context.lineClear = lineClear()
-            if (runHook(hook, pluginStates[i], isDecoration = false, foreignSlot = useOwner && i != ownerIndex)) return
+    private fun dispatch(): Dispatch = (tables[context.kind] ?: tables.getValue(MorphKinds.ANY))[context.phase.ordinal]
+
+    private fun runPrimary(table: Dispatch) {
+        context.lineClear = Float.NaN
+        for (call in table.primary) {
+            if (plan.ink != call.ink) context.lineClear = Float.NaN
+            plan.ink = call.ink
+            if (runHook(declaration, call.hook, pluginStates[call.index], call.foreign)) return
         }
-        plan.ink = if (kind == MorphKinds.TEXT) null else owner?.slot
-        context.lineClear = lineClear()
+        plan.ink = table.fallbackInk
+        context.lineClear = Float.NaN
     }
 
     /**
      * Decorations run alongside whichever hook moved the segment, unless it was discarded or is an
      * unhandled exit (which the bare engine removes immediately).
      */
-    private fun runDecorations() {
-        val phase = context.phase
-        if (plan.discarded || (phase == MorphPhase.EXIT && !plan.handled)) return
-        val kind = context.kind
-        for (i in resolvedPlugins.indices) {
-            val decTable = decorateTables[i]
-            if (decTable.isEmpty()) continue
-            val kindDec = decTable[kind]?.forPhase(phase)
-            if (kindDec != null) runHook(kindDec, pluginStates[i], isDecoration = true)
-            val anyDec = decTable[MorphKinds.ANY]?.forPhase(phase)
-            if (anyDec != null) runHook(anyDec, pluginStates[i], isDecoration = true)
+    private fun runDecorations(table: Dispatch) {
+        if (plan.discarded || (context.phase == MorphPhase.EXIT && !plan.handled)) return
+        for (call in table.decorations) {
+            runHook(decoration, call.hook, pluginStates[call.index], foreignSlot = true)
         }
     }
 
@@ -1099,21 +1106,22 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
         declaration.running = true
         declaration.hook()
         declaration.running = false
-        if (!declaration.passed) {
-            plan.merge(declaration, isDecoration = false)
-        }
+        if (declaration.passed) declaration.reset() else plan.finishPrimary(declaration)
     }
 
-    private fun runHook(hook: MotionHook, pluginState: Any?, isDecoration: Boolean, foreignSlot: Boolean = false): Boolean {
+    private fun runHook(scope: TrackDeclaration, hook: MotionHook, pluginState: Any?, foreignSlot: Boolean): Boolean {
         context.state = pluginState
-        declaration.reset()
-        declaration.slotted = plan.slot
-        declaration.ignoreUnslottedMover = isDecoration || foreignSlot
-        declaration.running = true
-        declaration.hook()
-        declaration.running = false
-        if (declaration.passed) return false
-        plan.merge(declaration, isDecoration)
+        scope.reset()
+        scope.slotted = plan.slot
+        scope.ignoreUnslottedMover = foreignSlot
+        scope.running = true
+        scope.hook()
+        scope.running = false
+        if (scope.passed) {
+            scope.reset()
+            return false
+        }
+        if (scope === declaration) plan.finishPrimary(scope) else plan.decorate(scope)
         return true
     }
 
@@ -1124,23 +1132,39 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
         val animateArr = Array(count) { copied[it].animate }
         val decorateArr = Array(count) { copied[it].decorate }
         val runsArr = Array(count) { copied[it].runs }
-        var owners: HashMap<String, Int>? = null
-        for (i in 0 until count) {
-            val table = kindsArr[i]
-            if (table.isEmpty()) continue
-            val map = owners ?: HashMap<String, Int>().also { owners = it }
-            for (kind in table.keys) {
-                map[kind] = i
+        val keys = mutableSetOf(MorphKinds.TEXT, MorphKinds.ANY)
+        for (i in copied.indices) {
+            keys.addAll(kindsArr[i].keys)
+            keys.addAll(animateArr[i].keys)
+            keys.addAll(decorateArr[i].keys)
+        }
+        val compiled = keys.associateWith { kind ->
+            val ownerIndex = kindsArr.indexOfLast { kind in it }
+            val owner = kindsArr.getOrNull(ownerIndex)?.get(kind)
+            Array(MorphPhase.entries.size) { ordinal ->
+                val phase = MorphPhase.entries[ordinal]
+                val primary = ArrayList<Call>()
+                val decorations = ArrayList<Call>()
+                for (i in copied.indices) {
+                    // pass() skips the entire plugin, including any kind hook it overrides.
+                    val animation = animateArr[i][kind]
+                    val override = animation?.forPhase(phase)
+                    val hook = override ?: if (ownerIndex == i) owner?.forPhase(phase) else null
+                    if (hook != null) {
+                        val useOwner = override == null || (kind != MorphKinds.TEXT && owner != null)
+                        primary.add(Call(i, hook, if (useOwner) owner?.slot else animation.slot, useOwner && i != ownerIndex))
+                    }
+                    if (kind != MorphKinds.ANY) decorateArr[i][kind]?.forPhase(phase)?.let { decorations.add(Call(i, it)) }
+                    decorateArr[i][MorphKinds.ANY]?.forPhase(phase)?.let { decorations.add(Call(i, it)) }
+                }
+                Dispatch(primary.toTypedArray(), decorations.toTypedArray(), if (kind == MorphKinds.TEXT) null else owner?.slot)
             }
         }
         val newClassifiers = copied.mapNotNull { it.classify }
         // Publish together, after every user-supplied getter has succeeded.
         resolvedPlugins = copied
-        kindTables = kindsArr
-        animateTables = animateArr
-        decorateTables = decorateArr
+        tables = compiled
         runTables = runsArr
-        kindOwnerIndices = owners ?: emptyMap()
         classifiers = newClassifiers
         activePluginsRef = plugins
     }

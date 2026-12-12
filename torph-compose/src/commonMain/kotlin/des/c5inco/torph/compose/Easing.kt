@@ -40,37 +40,45 @@ public sealed interface MorphEase {
  * caches it, so the loop runs once for each set of parameters.
  */
 internal val MorphEase.Spring.settleDuration: Duration
-    get() {
-        synchronized(settleCacheLock) { settleCache[this] }?.let { return it.milliseconds }
-        val ms = springSettleMillis(stiffness.toDouble(), damping.toDouble(), mass.toDouble())
-        synchronized(settleCacheLock) { settleCache[this] = ms }
-        return ms.milliseconds
-    }
+    get() = timing().duration
 
 /**
  * This spring's position over its [settleDuration] as an [Easing] from 0 to 1, ending exactly at 1:
  * upstream's `linear()` curve, for a track that runs the spring over a duration of its own.
  */
-internal fun MorphEase.Spring.asTimedEasing(): Easing {
-    val settle = settleDuration.inWholeMilliseconds / 1000.0
-    val omega0 = sqrt(stiffness.toDouble() / mass)
-    val zeta = damping / (2 * sqrt(stiffness.toDouble() * mass))
-    return Easing { f -> if (f >= 1f) 1f else springPosition(f * settle, omega0, zeta).toFloat() }
+internal fun MorphEase.Spring.asTimedEasing(): Easing = timing()
+
+private class SpringTiming(val spring: MorphEase.Spring) : Easing {
+    private val omega0 = sqrt(spring.stiffness.toDouble() / spring.mass)
+    private val zeta = spring.damping / (2 * sqrt(spring.stiffness.toDouble() * spring.mass))
+    val duration = springSettleMillis(omega0, zeta).milliseconds
+    private val seconds = duration.inWholeMilliseconds / 1000.0
+
+    override fun transform(fraction: Float): Float =
+        if (fraction >= 1f) 1f else springPosition(fraction * seconds, omega0, zeta).toFloat()
+}
+
+// Most overrides in one morph use the same immutable spring. Keep that hit off the LRU lock.
+@Volatile private var lastTiming: SpringTiming? = null
+
+private fun MorphEase.Spring.timing(): SpringTiming {
+    lastTiming?.let { if (it.spring == this) return it }
+    val timing = synchronized(settleCache) { settleCache[this] } ?: SpringTiming(this).also {
+        synchronized(settleCache) { settleCache[this] = it }
+    }
+    lastTiming = timing
+    return timing
 }
 
 private const val SETTLE_CACHE_MAX = 64
-private val settleCacheLock = Any()
 
-/** Bounded LRU cache of settle times (ms) by spring, so filling it evicts only the oldest entry. */
-private val settleCache = object : LinkedHashMap<MorphEase.Spring, Long>(SETTLE_CACHE_MAX, 0.75f, true) {
-    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<MorphEase.Spring, Long>): Boolean =
+private val settleCache = object : LinkedHashMap<MorphEase.Spring, SpringTiming>(SETTLE_CACHE_MAX, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<MorphEase.Spring, SpringTiming>): Boolean =
         size > SETTLE_CACHE_MAX
 }
 
 /** Upstream torph's `computeDuration` at precision 0.001, step for step. */
-private fun springSettleMillis(stiffness: Double, damping: Double, mass: Double): Long {
-    val omega0 = sqrt(stiffness / mass)
-    val zeta = damping / (2 * sqrt(stiffness * mass))
+private fun springSettleMillis(omega0: Double, zeta: Double): Long {
     val step = 0.001
     var settledSince = 0.0
     var t = 0.0

@@ -38,6 +38,8 @@ internal class LiveSegment(
     val id: Long get() = segment.id
     /** The new-diff segment on the plugin path; null on the default (`plugins == null`) path. */
     var morphSegment: MorphSegment? = null
+    /** Effective kind at the last dispatch, which can differ from the cutter's tag. */
+    var motionKind: String? = null
     val x = Channel(initial.x)
     val y = Channel(initial.y)
     val alpha = Channel(initialAlpha)

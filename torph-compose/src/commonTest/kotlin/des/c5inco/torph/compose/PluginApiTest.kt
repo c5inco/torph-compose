@@ -42,6 +42,13 @@ class PluginApiTest {
     }
 
     @Test
+    fun newClassifierDoesNotRetireAnUnrelatedOldHook() {
+        val old = morphPlugin("old") { kind("accent") { exit { to(alpha = 0f) } } }
+        val current = morphPlugin("new", extends = fade()) { classify { "accent" } }
+        assertFalse(resolve(listOf(current), MorphPhase.EXIT, text(1, "x"), previous = listOf(old)).handled)
+    }
+
+    @Test
     fun previouslySilentKindStillDisappearsOnListChange() {
         val old = morphPlugin("silent") { kind("silent") {} }
         val segment = text(1, "x").copy(kind = "silent")

@@ -3,7 +3,10 @@ package des.c5inco.torph.compose
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
+import androidx.compose.runtime.State
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontSynthesis
 import androidx.compose.ui.text.font.FontWeight
@@ -22,9 +25,16 @@ internal class SlotMask(private val above: Float, private val below: Float, priv
 }
 
 internal class SlotMaskCache {
-    private data class Key(val face: Typeface?, val em: Float, val ink: SlotInk, val clip: MorphClip)
+    private data class Key(val face: Typeface, val em: Float, val ink: SlotInk)
     private val masks = LinkedHashMap<Key, SlotMask>(8, 0.75f, true)
-    fun isEmpty() = masks.isEmpty()
+    private var lastKey: Key? = null
+    private var lastMask: SlotMask? = null
+    private var explicitClip: MorphClip? = null
+    private var explicitMask: SlotMask? = null
+    private var resolver: FontFamily.Resolver? = null
+    private var style: TextStyle? = null
+    private var font: State<Any>? = null
+    fun isEmpty() = masks.isEmpty() && explicitMask == null
 
     fun measure(layout: TextLayoutResult, em: Float, ink: SlotInk, clip: MorphClip): SlotMask {
         val glyphs = when (ink) {
@@ -32,24 +42,38 @@ internal class SlotMaskCache {
             SlotInk.Figures -> "0123456789\$€£¥%,."
             is SlotInk.Glyphs -> ink.text
         }
+        if (clip != MorphClip.Default) {
+            if (explicitClip != clip) {
+                explicitClip = clip
+                explicitMask = SlotMask(0f, 0f, 0f, clip)
+            }
+            return explicitMask!!
+        }
         val input = layout.layoutInput
-        val style = input.style
-        val typeface = if (clip != MorphClip.Default) null else input.fontFamilyResolver.resolve(
-            style.fontFamily, style.fontWeight ?: FontWeight.Normal,
-            style.fontStyle ?: FontStyle.Normal, style.fontSynthesis ?: FontSynthesis.All,
-        ).value as? Typeface ?: Typeface.DEFAULT
-        val key = Key(typeface, em, ink, clip)
-        masks[key]?.let { return it }
-        val mask = if (typeface == null) SlotMask(0f, 0f, 0f, clip) else {
+        val s = input.style
+        if (resolver !== input.fontFamilyResolver || style !== s) {
+            font = input.fontFamilyResolver.resolve(
+                s.fontFamily, s.fontWeight ?: FontWeight.Normal,
+                s.fontStyle ?: FontStyle.Normal, s.fontSynthesis ?: FontSynthesis.All,
+            )
+            resolver = input.fontFamilyResolver
+            style = s
+        }
+        // Read the resolved state even on hits: a downloaded font may have replaced its fallback.
+        val typeface = font!!.value as? Typeface ?: Typeface.DEFAULT
+        lastKey?.let { if (it.face == typeface && it.em == em && it.ink == ink) return lastMask!! }
+        val key = Key(typeface, em, ink)
+        val mask = masks[key] ?: run {
             val paint = Paint(Paint.ANTI_ALIAS_FLAG)
             paint.typeface = typeface
             paint.textSize = em
             val bounds = Rect()
             paint.getTextBounds(glyphs, 0, glyphs.length, bounds)
-            SlotMask(-bounds.top.toFloat(), bounds.bottom.toFloat(), 0.15f * em, null)
+            if (masks.size == 8) masks.remove(masks.keys.first())
+            SlotMask(-bounds.top.toFloat(), bounds.bottom.toFloat(), 0.15f * em, null).also { masks[key] = it }
         }
-        if (masks.size == 8) masks.remove(masks.keys.first())
-        masks[key] = mask
+        lastKey = key
+        lastMask = mask
         return mask
     }
 }
