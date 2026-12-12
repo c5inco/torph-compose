@@ -1,5 +1,6 @@
 package des.c5inco.torph.compose
 
+import android.os.Debug
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.ImageBitmap
@@ -12,6 +13,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
+import des.c5inco.torph.core.Segmentation
+import des.c5inco.torph.plugins.MaskSide
 import des.c5inco.torph.plugins.classic
 import des.c5inco.torph.plugins.mask
 import des.c5inco.torph.plugins.numbers
@@ -26,13 +29,16 @@ class SlotEngineTest {
     @get:Rule val rule = createComposeRule()
     private lateinit var state: TextMorphState
 
-    private fun start(from: String, to: String, vararg plugins: MorphPlugin) {
+    private fun start(from: String, to: String, vararg plugins: MorphPlugin,
+        style: TextStyle = TextStyle(fontSize = 32.sp), clip: MorphClip = MorphClip.lineBox(),
+        segmentation: Segmentation = Segmentation.AUTO) {
         rule.mainClock.autoAdvance = false
         rule.setContent { state = rememberTextMorphState() }
         rule.runOnIdle {
-            state.style = TextStyle(fontSize = 32.sp)
+            state.style = style
             state.options = MorphOptions(plugins = plugins.toList(), duration = 640.milliseconds,
-                ease = MorphEase.Curve(MorphEasings.Linear), clip = MorphClip.lineBox())
+                segmentation = segmentation,
+                ease = MorphEase.Curve(MorphEasings.Linear), clip = clip)
             change(from)
             change(to)
         }
@@ -45,7 +51,232 @@ class SlotEngineTest {
     }
 
     private fun digit(value: String) = state.live.single { it.segment.text == value }
-    private fun movement(value: String): Float = digit(value).let { it.motion!!.moverY.value / it.cell.height }
+    private fun glyphs(value: String) = digit(value).strip?.map { it.layoutInput.text.text }
+
+    @Test fun rotationDoesNotCreateMoverChannels() {
+        start("a", "b", morphPlugin("rotate") { text { enter { from(rotation = 90f) } } })
+        rule.runOnIdle {
+            val word = digit("b")
+            assertNotNull(word.motion)
+            assertNull(word.channelOrNull(Prop.MOVER_X))
+            assertNull(word.channelOrNull(Prop.MOVER_Y))
+        }
+    }
+
+    @Test fun textOnlyClassicSkipsInkAndFigureMorphsReuseIt() {
+        start("a", "b", classic(), clip = MorphClip.Default)
+        rule.runOnIdle {
+            assertNull(state.slotMasks.cached)
+            change("1")
+            val first = checkNotNull(state.slotMasks.cached)
+            change("2")
+            assertSame(first, state.slotMasks.cached)
+        }
+    }
+
+    @Test fun customExitCanRemoveAtFadeEndWithoutASlot() {
+        start("a", "b", morphPlugin("short") {
+            text { exit {
+                to(offsetX = 100f)
+                to(alpha = 0f, duration = 160.milliseconds)
+                removeOnFade = true
+            } }
+        })
+        rule.mainClock.advanceTimeBy(160)
+        rule.runOnIdle { assertFalse(state.live.any { it.exiting }) }
+    }
+
+    @Test fun wheelFirstRollsAndFadesAffixes() {
+        start("1", "3%", odometer(), classic())
+        rule.mainClock.advanceTimeBy(320)
+        rule.runOnIdle {
+            assertEquals(listOf("1", "2", "3"), glyphs("3"))
+            assertEquals(0.5f, digit("%").alpha.value, 0.001f)
+            assertNull(digit("%").motion?.slot)
+        }
+    }
+
+    @Test fun classicFirstSlidesTheWholeFigureAndRetargetsMidSlide() {
+        start("1", "3%", classic(), odometer())
+        rule.mainClock.advanceTimeBy(160)
+        rule.runOnIdle {
+            assertNull(glyphs("3"))
+            assertEquals(-0.75f, movement("3"), 0.001f)
+            assertEquals(0.75f, movement("%"), 0.001f)
+            change("4%")
+        }
+        rule.mainClock.advanceTimeBy(160)
+        rule.runOnIdle {
+            assertEquals(-0.3125f, movement("3"), 0.001f)
+            assertEquals(0.5f, movement("%"), 0.001f)
+        }
+    }
+
+    @Test fun pairedReplacementKeepsTheFadingPlacesAlpha() {
+        start("1", "35", odometer())
+        rule.mainClock.advanceTimeBy(80)
+        rule.runOnIdle {
+            change("45")
+            assertEquals(0.25f, digit("4").alpha.value, 0.001f)
+        }
+    }
+
+    @Test fun disappearingWheelExitsFromTheVisibleFraction() {
+        start("1", "5", odometer())
+        rule.mainClock.advanceTimeBy(240)
+        rule.runOnIdle { change("") }
+        rule.mainClock.advanceTimeBy(160)
+        rule.runOnIdle {
+            assertEquals(listOf("1", "2", "3", "4", "5"), glyphs("5"))
+            assertEquals(1.5f, digit("5").stripProgress.value, 0.001f)
+            assertEquals(0.5f, digit("5").alpha.value, 0.001f)
+            assertEquals(-0.5f, movement("5"), 0.001f)
+        }
+        rule.mainClock.advanceTimeBy(160)
+        rule.runOnIdle { assertTrue(state.live.isEmpty()) }
+    }
+
+    @Test fun competingEntriesCannotBothDrawOneExit() {
+        val counts = mutableListOf<Pair<Int, Int>>()
+        val competing = object : MorphPlugin by classic() {
+            private var exit = 0L
+            override fun prepare(context: MorphPrepareContext): Any {
+                exit = context.diff.exit.single().id
+                return context.diff.enter.map { it.id }
+            }
+            override fun pairedEntries(state: Any?) = (state as List<*>).associate { it as Long to exit }
+            override val animate = mapOf(MorphKinds.DIGIT to MotionHooks(enter = StripHook {
+                strip(listOf("1", segment.text), 1, fromX = -80f, claimedExitId = exit)
+            }))
+            override val decorate = mapOf("*" to MotionHooks(enter = { counts += arriving to leaving }))
+        }
+        start("1", "34", competing)
+        rule.runOnIdle {
+            assertEquals(listOf("1", "3"), glyphs("3"))
+            assertNull(glyphs("4"))
+            assertEquals(digit("4").cell.left, digit("4").x.value, 1f)
+            assertEquals(listOf(1 to 0, 1 to 0), counts)
+        }
+    }
+
+    @Test fun alternatePairWinsAfterPassWithoutReclassifying() = alternatePair(passFirst = true)
+    @Test fun alternatePairWinsDuringProbe() = alternatePair(passFirst = false)
+
+    private fun alternatePair(passFirst: Boolean) {
+        val calls = mutableListOf<String>()
+        val counts = mutableListOf<Pair<Int, Int>>()
+        val other = object : MorphPlugin {
+            override val name = "other"
+            override val classify: (des.c5inco.torph.core.Segment) -> String? = { calls += it.text; null }
+            override fun prepare(context: MorphPrepareContext) = context.diff.enter.first().id to context.diff.exit.last().id
+            override fun pairedEntries(state: Any?) = (state as Pair<*, *>).let { mapOf(it.first as Long to it.second as Long) }
+            override val animate = if (passFirst) mapOf(MorphKinds.DIGIT to MotionHooks(enter = { pass() })) else emptyMap()
+            override val decorate = mapOf("*" to MotionHooks(enter = { counts += arriving to leaving }))
+        }
+        start("12", "34", other, odometer())
+        rule.runOnIdle {
+            assertEquals(listOf("1", "2", "3"), glyphs("3"))
+            assertEquals(listOf("2", "3", "4"), glyphs("4"))
+            assertEquals(listOf(0 to 0, 0 to 0), counts)
+            assertEquals(1, calls.count { it == "3" })
+        }
+    }
+
+    private fun pixels(): IntArray {
+        val bitmap = ImageBitmap(768, 384)
+        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(bitmap), Size(768f, 384f)) {
+            translate(128f, 80f) { state.drawLiveSegments(this) }
+        }
+        return IntArray(768 * 384).also { bitmap.readPixels(it) }
+    }
+
+    @Test fun leftExitStaysOutsideWindow() = sideways(MaskSide.Left, -1)
+    @Test fun rightExitStaysOutsideWindow() = sideways(MaskSide.Right, 1)
+
+    private fun sideways(side: MaskSide, sign: Int) {
+        val long = morphPlugin("long") { decorate("*") { exit { to(scale = 0.75f, duration = 640.milliseconds) } } }
+        start("window", "", mask(side), long, segmentation = Segmentation.WORD)
+        rule.mainClock.advanceTimeBy(320)
+        rule.runOnIdle {
+            val word = digit("window")
+            val em = with(word.layout.layoutInput.density) { 32.sp.toPx() }
+            assertEquals(-sign * (word.cell.width + 0.2f * em), word.motion!!.slot!!.moverX.value, 0.01f)
+            assertTrue(pixels().all { it == 0 })
+        }
+    }
+
+    @Test fun carriedSlotRebasesFromFragmentToSecondLine() {
+        start("1", "2", numbers(), style = TextStyle(fontSize = 32.sp, lineHeight = 20.sp))
+        rule.mainClock.advanceTimeBy(160)
+        rule.runOnIdle {
+            val two = digit("2")
+            assertNotNull(two.paragraphSlice)
+            state.options = state.options.copy(plugins = null)
+            change("x\n2")
+            assertSame(two, digit("2"))
+            assertNull(two.paragraphSlice)
+            assertEquals(two.cell.top - two.y.target, two.motion!!.slot!!.slotTop, 0.001f)
+            assertEquals(two.cell.left - two.x.target, two.motion!!.slot!!.slotLeft, 0.001f)
+        }
+    }
+
+    @Test fun persistingSlotRefreshesItsInkForTheNewFontSize() {
+        start("x\n1", "x\n2", numbers(), clip = MorphClip.Default)
+        rule.mainClock.advanceTimeBy(160)
+        rule.runOnIdle {
+            val two = digit("2")
+            val before = two.motion!!.slot!!.mask.band(two.cell.height)
+            state.style = TextStyle(fontSize = 64.sp)
+            change("x\n2%")
+            assertSame(two, digit("2"))
+            assertEquals(64.sp, two.layout.layoutInput.style.fontSize)
+            assertEquals(2 * before, two.motion!!.slot!!.mask.band(two.cell.height), 0.001f)
+        }
+    }
+
+    @Test fun tightSecondLineKeepsItsInk() = checkInk("x\nÅÿ", "x\nB", false)
+    @Test fun bidiFragmentKeepsItsInk() = checkInk("א Åÿ", "א B", true)
+
+    private fun checkInk(from: String, to: String, fragments: Boolean) {
+        start(from, to, mask(), style = TextStyle(fontSize = 32.sp, lineHeight = 20.sp), clip = MorphClip.Default)
+        rule.runOnIdle {
+            val word = digit("Åÿ")
+            assertEquals(fragments, word.paragraphSlice != null)
+            val masked = pixels()
+            word.motion = null
+            val bare = pixels()
+            assertTrue(bare.any { it != 0 })
+            // Compositing through saveLayer can round alpha by one level.
+            val difference = bare.indices.maxOf { kotlin.math.abs((bare[it] ushr 24) - (masked[it] ushr 24)) }
+            assertTrue("maximum alpha difference $difference", difference <= 1)
+        }
+    }
+
+    @Test fun defaultExitDoesNotRebuildTwoMasksEveryFrame() {
+        start("1", "2", numbers(), clip = MorphClip.Default)
+        rule.mainClock.advanceTimeBy(160)
+        rule.runOnIdle { state.options = state.options.copy(plugins = null); change("") }
+        rule.mainClock.advanceTimeBy(160)
+        rule.runOnIdle {
+            val two = digit("2")
+            assertNotNull(two.clip)
+            assertNotNull(two.motion?.slot)
+            val scope = CanvasDrawScope()
+            val canvas = Canvas(ImageBitmap(256, 256))
+            val density = Density(1f)
+            fun draw() = scope.draw(density, LayoutDirection.Ltr, canvas, Size(256f, 256f)) { state.drawLiveSegments(this) }
+            repeat(10) { draw() }
+            val cached = checkNotNull(two.softClip)
+            fun bytes() = Debug.getRuntimeStat("art.gc.bytes-allocated")!!.toLong()
+            val before = bytes()
+            repeat(512) { draw() }
+            val perFrame = (bytes() - before) / 512
+            android.util.Log.i("SlotEngineTest", "interrupted bytes/frame=$perFrame")
+            assertSame(cached, two.softClip)
+            assertTrue("$perFrame bytes/frame", perFrame <= 13107)
+        }
+    }
+    private fun movement(value: String): Float = digit(value).let { it.motion!!.slot!!.moverY.value / it.cell.height }
 
     @Test fun numbersFadeOverAQuarterAndLeaveAfterFortyFivePercent() {
         start("1", "2%", numbers())
@@ -140,7 +371,7 @@ class SlotEngineTest {
         start("a", "b", mask())
         rule.mainClock.advanceTimeBy(80)
         rule.runOnIdle {
-            assertTrue(digit("b").motion!!.moverY.isDelayed)
+            assertTrue(digit("b").motion!!.slot!!.moverY.isDelayed)
             change("c")
         }
         rule.mainClock.advanceTimeBy(128)
@@ -161,7 +392,7 @@ class SlotEngineTest {
             classify { "badge" }
             kind("badge") {
                 slot = true
-                ink = ""
+                ink = SlotInk.Hard
                 enter { from(offsetY = cell.height / 2, moverY = cell.height) }
             }
         }

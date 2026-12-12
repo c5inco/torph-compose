@@ -1,6 +1,7 @@
 package des.c5inco.torph.plugins
 
 import des.c5inco.torph.compose.MorphPlugin
+import des.c5inco.torph.compose.SlotInk
 import des.c5inco.torph.compose.morphPlugin
 
 public enum class SlotDirection { Up, Down }
@@ -13,7 +14,7 @@ private val slots = SlotDirection.entries.associateWith { direction ->
     morphPlugin("slot", extends = classic(), key = direction) {
         text {
             slot = true
-            ink = ""
+            ink = SlotInk.Hard
             enter {
                 val d = delta
                 from(offsetX = d.x, offsetY = d.y, moverY = sign * cell.height)

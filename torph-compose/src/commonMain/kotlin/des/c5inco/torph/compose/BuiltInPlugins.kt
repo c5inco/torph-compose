@@ -131,6 +131,9 @@ internal data object NumbersPlugin : MorphPlugin {
         val from = morphState.enterPairs[segment.id]
         if (from != null) {
             val previous = snapshot(from.id)
+            if (wheel && previous != null && previous.alpha < 1f) {
+                from(alpha = previous.alpha, duration = duration / 2, ease = LinearEase)
+            }
             val activeStrip = previous?.activeStrip
             if (previous != null && activeStrip != null && activeStrip.direction == roll) {
                 // Mid-roll interruption in the same direction: start from the digit currently on
@@ -251,6 +254,12 @@ internal data object FadeTextPlugin : MorphPlugin {
     override val animate: Map<String, MotionHooks> = mapOf(MorphKinds.TEXT to UpstreamFadeHooks)
 }
 
+/** A wheel listed after a figure owner still supplies its ordinary text fallback. */
+internal data object OdometerText : MorphPlugin {
+    override val name = "odometer"
+    override val kinds = mapOf(MorphKinds.TEXT to UpstreamFadeHooks)
+}
+
 /** The old diff still supplies the figure's direction and place, until cutting moves to plugins. */
 internal data class OdometerPlugin(val trend: Int) : MorphPlugin by NumbersPlugin {
     override val name: String = "odometer"
@@ -264,7 +273,9 @@ internal data class OdometerPlugin(val trend: Int) : MorphPlugin by NumbersPlugi
             slot = true,
             enter = StripHook { with(NumbersPlugin) { rollDigitEnter(direction(segment), wheel = true) } },
             exit = {
-                to(moverY = -direction(segment) * cell.height, alpha = 0f, duration = duration / 2, ease = LinearEase)
+                val travel = -direction(segment) * cell.height
+                if (slotted) to(moverY = travel, alpha = 0f, duration = duration / 2, ease = LinearEase)
+                else to(offsetY = travel, alpha = 0f, duration = duration / 2, ease = LinearEase)
             },
         ),
     )
@@ -285,7 +296,7 @@ internal data object NumbersOwnerPlugin : MorphPlugin {
             val d = delta
             to(offsetX = d.x, offsetY = d.y, moverY = lineClear)
             to(alpha = 0f, duration = duration * 0.45, ease = LinearEase)
-            (this as TrackDeclaration).removeOnFade = true
+            removeOnFade = true
         },
     )
     override val kinds: Map<String, MotionHooks> = mapOf(MorphKinds.DIGIT to hooks, MorphKinds.SYMBOL to hooks)

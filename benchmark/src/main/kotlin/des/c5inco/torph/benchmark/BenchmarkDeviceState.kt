@@ -6,16 +6,20 @@ import android.util.Log
 import android.view.Display
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
-import org.junit.rules.ExternalResource
+import org.junit.rules.TestRule
+import org.junit.runner.Description
+import org.junit.runners.model.Statement
 
 /** Keep animations on and avoid refresh-mode switches, restoring the phone's settings afterward. */
-internal class BenchmarkDeviceState : ExternalResource() {
-    private lateinit var device: UiDevice
-    private val originals = LinkedHashMap<Pair<String, String>, String>()
+internal class BenchmarkDeviceState : TestRule {
+    override fun apply(base: Statement, description: Description) = object : Statement() {
+        override fun evaluate() = runWithSettings(base)
+    }
 
-    override fun before() {
+    private fun runWithSettings(base: Statement) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        device = UiDevice.getInstance(instrumentation)
+        val device = UiDevice.getInstance(instrumentation)
+        val originals = LinkedHashMap<Pair<String, String>, String>()
         val display = instrumentation.context.getSystemService(DisplayManager::class.java)
             .getDisplay(Display.DEFAULT_DISPLAY)
         val mode = display.mode
@@ -33,6 +37,7 @@ internal class BenchmarkDeviceState : ExternalResource() {
             require(original == "null" || original.toFloatOrNull() != null) { "Unexpected $key: $original" }
             originals[namespace to key] = original
         }
+        var failure: Throwable? = null
         try {
             for ((namespace, key, value) in settings) {
                 device.executeShellCommand("settings put $namespace $key $value")
@@ -46,17 +51,25 @@ internal class BenchmarkDeviceState : ExternalResource() {
                     "refreshRates=${display.supportedModes.map { it.refreshRate }.distinct()} " +
                     "requestedRefreshRate=$refreshRate",
             )
+            base.evaluate()
         } catch (error: Throwable) {
-            restore()
+            failure = error
             throw error
+        } finally {
+            restoreSettings(originals, failure, device::executeShellCommand)
         }
     }
+}
 
-    override fun after() = restore()
-
-    private fun restore() {
-        // Reverse order restores the minimum before the peak.
-        for ((setting, original) in originals.entries.toList().asReversed()) {
+internal fun restoreSettings(
+    originals: Map<Pair<String, String>, String>,
+    failure: Throwable?,
+    execute: (String) -> String,
+) {
+    var first = failure
+    // Reverse order restores the minimum before the peak.
+    for ((setting, original) in originals.entries.toList().asReversed()) {
+        try {
             val (namespace, key) = setting
             val command = if (original == "null") {
                 "settings delete $namespace $key"
@@ -64,12 +77,13 @@ internal class BenchmarkDeviceState : ExternalResource() {
                 require(original.toFloatOrNull() != null) { "Unexpected $key: $original" }
                 "settings put $namespace $key $original"
             }
-            device.executeShellCommand(command)
-            check(device.executeShellCommand("settings get $namespace $key").trim() == original) {
+            execute(command)
+            check(execute("settings get $namespace $key").trim() == original) {
                 "Could not restore $key to $original"
             }
+        } catch (error: Throwable) {
+            if (first == null) first = error else first.addSuppressed(error)
         }
-        Log.i("TorphBenchmarkDevice", "restored=$originals")
-        originals.clear()
     }
+    if (failure == null && first != null) throw first
 }

@@ -91,7 +91,7 @@ internal fun TextMorphState.drawLiveSegments(scope: DrawScope) = with(scope) {
             }
         } else {
             val clip = ls.clip
-            if (clip != null) {
+            if (clip != null && ls.motion?.slot == null) {
                 val padY = clip.height * clipSpec.overflow
                 val softClip = ls.softClip(
                     clip.left - ls.width * 0.5f, clip.top - padY, clip.right + ls.width * 0.5f, clip.bottom + padY,
@@ -158,25 +158,26 @@ private inline fun DrawScope.withSegmentTransform(ls: LiveSegment, x: Float, y: 
 
 /** The mask follows only the outer box. Cache its gradient in box-local coordinates. */
 private inline fun DrawScope.withMover(ls: LiveSegment, m: SegmentMotion, x: Float, y: Float, block: DrawScope.() -> Unit) {
-    val mask = m.slot
-    if (mask == null) {
+    val slot = m.slot
+    if (slot == null) {
         block()
         return
     }
     val h = ls.cell.height
-    val pad = if (mask === SlotMask.Hard || m.moverX.active) 0f else ls.width * 0.5f
-    val left = m.slotLeft - pad
-    val right = m.slotLeft + ls.cell.width + pad
-    val top = m.slotTop - mask.top(h)
-    val bottom = m.slotTop + h + mask.bottom(h)
+    val mask = slot.mask
+    val pad = if (mask === SlotMask.Hard || slot.horizontal) 0f else ls.width * 0.5f
+    val left = slot.slotLeft - pad
+    val right = slot.slotLeft + ls.cell.width + pad
+    val top = slot.slotTop - mask.top(h, slot.baseline)
+    val bottom = slot.slotTop + h + mask.bottom(h, slot.baseline)
     val band = mask.band(h)
     translate(x, y) {
         clipRect(left, top, right, bottom) {
             if (band <= 0f) {
-                translate(m.moverX.value - x, m.moverY.value - y, block)
+                translate(slot.moverX.value - x, slot.moverY.value - y, block)
             } else {
                 drawWithSoftClip(ls.softClip(left, top, right, bottom, band)) {
-                    translate(m.moverX.value - x, m.moverY.value - y, block)
+                    translate(slot.moverX.value - x, slot.moverY.value - y, block)
                 }
             }
         }

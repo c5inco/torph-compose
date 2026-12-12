@@ -70,7 +70,9 @@ class BaselineProfileGenerator {
         // The default look skips the motion pipeline, so only plugins exercise it.
         visit("Plugins") {
             // Advance all samples together, including the price carry and classic counter.
-            device.wait(Until.findObject(By.checkable(true)), 5_000).click()
+            checkNotNull(device.wait(Until.findObject(By.checkable(true)), 5_000)) {
+                "Plugins auto-advance switch not found within 5 seconds"
+            }.click()
             Thread.sleep(5_000)
             repeat(4) {
                 device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 4, 20)

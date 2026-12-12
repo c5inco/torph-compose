@@ -5,6 +5,7 @@ import androidx.compose.animation.core.FloatTweenSpec
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
 import des.c5inco.torph.core.Segment
@@ -289,7 +290,12 @@ internal class TrackDeclaration(val context: MotionContext) : MotionTrackScope {
     /** True only while a hook runs on this scope. */
     var running: Boolean = false
     var passed: Boolean = false
-    var removeOnFade = false
+    override var slotted = false
+    var decoration = false
+    private var fadeRemoval = false
+    override var removeOnFade: Boolean
+        get() = fadeRemoval
+        set(value) { checkRunning(); fadeRemoval = value && context.phase == MorphPhase.EXIT }
     var discarded: Boolean = false
 
     val props: Array<PropTrack> = Array(Prop.COUNT) { PropTrack(UNSET_DURATION, Prop.rest(it)) }
@@ -407,7 +413,7 @@ internal class TrackDeclaration(val context: MotionContext) : MotionTrackScope {
         running = false
         collecting = false
         passed = false
-        removeOnFade = false
+        fadeRemoval = false
         discarded = false
         delayValue = Duration.ZERO
         trackEaseValue = null
@@ -499,8 +505,14 @@ internal class TrackDeclaration(val context: MotionContext) : MotionTrackScope {
         set(p, v, delay, ease, duration)
     }
 
+    private fun accepts(p: Int): Boolean {
+        if (p < Prop.MOVER_X || slotted) return true
+        require(decoration) { "${Prop.name(p)} requires slot = true on kind ${context.kind}" }
+        return false
+    }
+
     private fun set(p: Int, v: Float, delay: Duration, ease: MorphEase?, duration: Duration) {
-        if (v.isNaN()) return
+        if (v.isNaN() || !accepts(p)) return
         val t = props[p]
         mask = mask or (1 shl p)
         t.has = true
@@ -549,7 +561,7 @@ internal class TrackDeclaration(val context: MotionContext) : MotionTrackScope {
     }
 
     private fun frame(p: Int, offset: Float, v: Float) {
-        if (v.isNaN()) return
+        if (v.isNaN() || !accepts(p)) return
         val t = props[p]
         mask = mask or (1 shl p)
         if (t.stamp != stamp) {
@@ -817,6 +829,9 @@ internal class MotionPipeline {
     private var kindOwnerIndices: Map<String, Int> = emptyMap()
     private var slots: Map<String, MotionHooks> = emptyMap()
     private var classifiers: List<(Segment) -> String?> = emptyList()
+    private val classified = HashMap<Long, String>()
+    var slotLayout: TextLayoutResult? = null
+    var exitBaseline: Float = 0f
     var slotInk: String = ""
         private set
     var mask: SlotMask = SlotMask.Hard
@@ -883,6 +898,8 @@ internal class MotionPipeline {
     }
 
     fun endMorph() {
+        classified.clear()
+        slotLayout = null
         alternatePairs.clear()
         mask = SlotMask.Hard
         context.clear()
@@ -995,7 +1012,7 @@ internal class MotionPipeline {
     ): MotionTrackPlan {
         setContext(phase, segment, target, cell, currentPosition, index, arriving, leaving, was = null)
         plan.copyFrom(primary)
-        context.lineClear = if (plan.slot && !plan.hardClip) mask.clear(cell.height) else cell.height
+        context.lineClear = lineClear()
         runDecorations()
         return plan
     }
@@ -1013,7 +1030,7 @@ internal class MotionPipeline {
     ) {
         context.phase = phase
         context.segment = segment
-        context.kind = classifiers.firstNotNullOfOrNull { it(segment) } ?: segment.kind.toKindKey()
+        context.kind = kindOf(segment)
         require(context.kind != MorphKinds.ANY) { "* is reserved for decorations" }
         context.target = target
         context.cell = cell
@@ -1025,6 +1042,24 @@ internal class MotionPipeline {
         context.leaving = leaving
     }
 
+    private fun kindOf(segment: Segment): String = if (classifiers.isEmpty()) segment.kind.toKindKey()
+        else classified.getOrPut(segment.id) { classifiers.firstNotNullOfOrNull { it(segment) } ?: segment.kind.toKindKey() }
+
+    fun usesSoftSlot(segment: Segment): Boolean {
+        if (segment.kind == SegmentKind.NEWLINE) return false
+        val hooks = slots[kindOf(segment)] ?: return false
+        return hooks.ink != SlotInk.Hard
+    }
+
+    private fun lineClear(): Float {
+        val cell = context.cell
+        if (!plan.slot || plan.hardClip) return cell.height
+        val full = slotLayout ?: return cell.height
+        val baseline = if (context.phase == MorphPhase.EXIT) exitBaseline
+            else full.getLineBaseline(full.getLineForOffset(context.segment.index)) - cell.top
+        return mask.clear(cell.height, baseline)
+    }
+
     /**
      * Primary motion hook: per plugin, select at most one hook (`animate` over owned `kinds`), so
      * pass() always defers to the next plugin (never to `kinds` on the same plugin).
@@ -1034,9 +1069,8 @@ internal class MotionPipeline {
         val kind = context.kind
         val slot = slots[kind]
         plan.slot = slot != null
-        plan.hardClip = slot?.ink == ""
-        val h = context.cell.height
-        context.lineClear = if (plan.slot && !plan.hardClip) mask.clear(h) else h
+        plan.hardClip = slot?.ink == SlotInk.Hard
+        context.lineClear = lineClear()
         val ownerIndex = kindOwnerIndices[kind] ?: -1
         for (i in from until resolvedPlugins.size) {
             val hook = animateTables[i][kind]?.forPhase(phase)
@@ -1070,6 +1104,8 @@ internal class MotionPipeline {
     private fun runHook(hook: MotionHook, pluginState: Any?, isDecoration: Boolean): Boolean {
         context.state = pluginState
         declaration.reset()
+        declaration.slotted = plan.slot
+        declaration.decoration = isDecoration
         declaration.running = true
         // A hook that throws aborts the morph, and endMorph's reset clears the flag then.
         declaration.hook()
@@ -1080,9 +1116,18 @@ internal class MotionPipeline {
     }
 
     private fun rebuildResolvedPlugins(plugins: List<MorphPlugin>) {
+        // Until cutting moves to plugins, one figure has one owner. A later wheel must not
+        // reclassify affixes or advertise pairs for a figure an earlier plugin already took.
         val count = plugins.size
-        val copied = Array(count) { plugins[it] }
-        val kindsArr = Array(count) { copied[it].kinds }
+        val copied = plugins.toTypedArray()
+        var figureOwner: MorphPlugin? = null
+        val kindsArr = Array(count) { i ->
+            val plugin = copied[i]
+            if (plugin is OdometerPlugin && figureOwner != null) copied[i] = OdometerText
+            val kinds = copied[i].kinds
+            if (figureOwner == null && MorphKinds.DIGIT in kinds) figureOwner = plugin
+            kinds
+        }
         val animateArr = Array(count) { copied[it].animate }
         val decorateArr = Array(count) { copied[it].decorate }
         var owners: HashMap<String, Int>? = null
@@ -1091,6 +1136,7 @@ internal class MotionPipeline {
             if (table.isEmpty()) continue
             val map = owners ?: HashMap<String, Int>().also { owners = it }
             for (kind in table.keys) {
+                if (kind == MorphKinds.DIGIT && figureOwner is OdometerPlugin && copied[i] !== figureOwner) continue
                 map[kind] = i
             }
         }
@@ -1110,7 +1156,13 @@ internal class MotionPipeline {
                 if (text.slot) { put(MorphKinds.TEXT, text); break }
             }
         }
-        slotInk = slots.values.map { it.ink ?: "0123456789\$€£¥%,." }.distinct().joinToString("")
+        slotInk = slots.values.map {
+            when (val ink = it.ink) {
+                SlotInk.Figures -> "0123456789\$€£¥%,."
+                SlotInk.Hard -> ""
+                is SlotInk.Glyphs -> ink.text
+            }
+        }.distinct().joinToString("")
         // Last, so a getter that throws leaves the list to be rebuilt on the next morph.
         activePluginsRef = plugins
     }

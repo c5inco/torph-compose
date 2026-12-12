@@ -11,6 +11,42 @@ import kotlin.test.*
 import kotlin.time.Duration.Companion.milliseconds
 
 class SlotTest {
+    @Test fun unslottedPrimaryRejectsMoversButDecorationKeepsOtherTracks() {
+        assertFailsWith<IllegalArgumentException> { enter(morphPlugin("bad") { text { enter { from(moverY = 1f) } } }) }
+        assertFailsWith<IllegalArgumentException> {
+            enter(morphPlugin("bad") { text { enter { keyframes { at(0f, moverX = 1f) } } } })
+        }
+        val plan = enter(morphPlugin("style") {
+            decorate("*") {
+                slot = true
+                enter { from(rotation = 5f, moverX = 8f); keyframes { at(0f, moverY = 9f) } }
+            }
+        }, classic())
+        assertFalse(plan.slot)
+        assertFalse(plan.props[Prop.MOVER_X].has)
+        assertFalse(plan.props[Prop.MOVER_Y].has)
+        assertEquals(5f, plan.props[Prop.ROTATION].value)
+    }
+
+    @Test fun firstClassifierWinsEvenForAnUnknownKind() {
+        val first = morphPlugin("first") { classify { "unknown" } }
+        val second = morphPlugin("second") { classify { "known" }; kind("known") { enter { from(alpha = 0f) } } }
+        assertFalse(enter(first, second, classic()).handled)
+        assertTrue(enter(second, first).handled)
+    }
+
+    @Test fun losingWheelDoesNotPreparePairsOrRequestSnapshots() {
+        val old = Segment(1, "1", 0, SegmentKind.DIGIT, 0, 0, 1)
+        val new = old.copy(id = 2, text = "2")
+        val diff = DiffResult(emptyList(), listOf(new), listOf(old), listOf(new), 3)
+        val pipeline = MotionPipeline()
+        pipeline.beginMorph(listOf(classic(), odometer()), MorphPrepareContext("1", "2", diff, 500.milliseconds, MorphEase.Curve()))
+        assertFalse(pipeline.needsSnapshots())
+        val pairs = mutableMapOf<Long, Long>()
+        pipeline.collectCandidatePairs(pairs, mutableSetOf())
+        assertTrue(pairs.isEmpty())
+    }
+
     private val cell = Rect(0f, 0f, 30f, 40f)
     private val letter = Segment(1, "x", 2)
 
@@ -24,7 +60,7 @@ class SlotTest {
     @Test fun customKindUsesItsOwnersMaskEvenWithAnEarlierOverride() {
         val base = morphPlugin("base") {
             classify { if (it.text == "x") "badge" else null }
-            kind("badge") { slot = true; ink = "Å"; enter { from(alpha = 0f) } }
+            kind("badge") { slot = true; ink = SlotInk.Glyphs("Å"); enter { from(alpha = 0f) } }
         }
         val child = morphPlugin("child", extends = base) { prepare { 1 } }
         val style = morphPlugin("style") {
@@ -33,7 +69,7 @@ class SlotTest {
         }
         val plan = enter(style, child)
         assertTrue(plan.slot)
-        assertEquals("Å", child.kinds.getValue("badge").ink)
+        assertEquals(SlotInk.Glyphs("Å"), child.kinds.getValue("badge").ink)
         assertEquals(3f, plan.offsetX)
         assertEquals(11f, plan.props[Prop.MOVER_X].value)
         assertEquals(10f, plan.props[Prop.MOVER_Y].values[0])
@@ -55,10 +91,10 @@ class SlotTest {
     @Test fun directionOptionsAndEquality() {
         assertEquals(-40f, enter(slot(SlotDirection.Down)).props[Prop.MOVER_Y].value)
         val digit = Segment(2, "8", 0, SegmentKind.DIGIT, 0, 0, 1)
-        assertEquals(listOf("0", "9", "8"), enter(odometer(Trend.Down), segment = digit).strip?.glyphs)
+        assertEquals(listOf("0", "9", "8"), enter(odometer(OdometerTrend.Down), segment = digit).strip?.glyphs)
         assertEquals(mask(clear = 0f), mask(clear = 0f))
         assertNotEquals(mask(), mask(letters = true))
         assertNotEquals(slot(), slot(SlotDirection.Down))
-        assertNotEquals(odometer(), odometer(Trend.Up))
+        assertNotEquals(odometer(), odometer(OdometerTrend.Up))
     }
 }

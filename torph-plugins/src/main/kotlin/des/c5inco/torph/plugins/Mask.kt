@@ -5,6 +5,7 @@ import des.c5inco.torph.compose.MorphEase
 import des.c5inco.torph.compose.MorphPlugin
 import des.c5inco.torph.compose.MorphPrepareContext
 import des.c5inco.torph.compose.MotionTrackScope
+import des.c5inco.torph.compose.SlotInk
 import des.c5inco.torph.compose.morphPlugin
 
 public enum class MaskSide { Below, Above, Left, Right, Auto }
@@ -31,7 +32,7 @@ public fun mask(
     return if (options == Defaults) DefaultMask else options.build()
 }
 
-/** Choose the arriving edge once per change. */
+/** Choose the arriving edge once per change. Remember the plugin if [from] captures state. */
 public fun mask(
     from: (MorphPrepareContext) -> MaskSide,
     stagger: Float = 0.04f,
@@ -63,7 +64,7 @@ private data class MaskOptions(
         }
         text {
             slot = true
-            ink = "ÅÉÖbdfghjklpqtyÿ"
+            ink = SlotInk.Glyphs("ÅÉÖbdfghjklpqtyÿ")
             enter {
                 val d = delta
                 from(offsetX = d.x, offsetY = d.y)

@@ -105,7 +105,7 @@ internal class LiveSegment(
         active = scale.tick(now) || active
         if (stripProgress.tick(now)) {
             active = true
-        } else if (strip != null) {
+        } else if (strip != null && !exiting) {
             strip = null
             entering = false
             clip = null
@@ -114,7 +114,12 @@ internal class LiveSegment(
         if (m != null) {
             if (m.removeOnFade && !alpha.active && alpha.value == 0f) return false
             active = m.tick(now) || active
-            if (!m.moverX.active && !m.moverY.active && !exiting && strip == null) m.slot = null
+            val slot = m.slot
+            if (slot != null) {
+                val moving = slot.moverX.tick(now) or slot.moverY.tick(now)
+                active = active || moving
+                if (!moving && strip == null && (!exiting || clip != null)) m.slot = null
+            }
         }
         return active
     }
@@ -133,23 +138,40 @@ internal fun LiveSegment.channel(p: Int): Channel = when (p) {
             Prop.SCALE_Y -> m.scaleY
             Prop.ROTATION -> m.rotation
             Prop.CARET -> m.caret
-            Prop.MOVER_X -> m.moverX
-            else -> m.moverY
+            Prop.MOVER_X -> m.ensureSlot().moverX
+            else -> m.ensureSlot().moverY
         }
     }
 }
 
 /** The channel for [p] when it exists, without creating [LiveSegment.motion]. */
-internal fun LiveSegment.channelOrNull(p: Int): Channel? = if (p <= Prop.SCALE || motion != null) channel(p) else null
+internal fun LiveSegment.channelOrNull(p: Int): Channel? = when (p) {
+    Prop.MOVER_X -> motion?.slot?.moverX
+    Prop.MOVER_Y -> motion?.slot?.moverY
+    else -> if (p <= Prop.SCALE || motion != null) channel(p) else null
+}
+
+internal class SlotMotion {
+    val moverX = Channel(0f)
+    val moverY = Channel(0f)
+    var mask = SlotMask.Hard
+    var horizontal = false
+    var slotLeft = 0f
+    var slotTop = 0f
+    var baseline = 0f
+
+    fun place(ls: LiveSegment, target: Offset) {
+        slotLeft = ls.cell.left - target.x
+        slotTop = ls.cell.top - target.y
+        baseline = (ls.paragraphSlice?.baseline ?: ls.layout.firstBaseline) - slotTop
+    }
+}
 
 /** A segment's properties beyond position, alpha and uniform scale. */
 internal class SegmentMotion {
-    val moverX = Channel(0f)
-    val moverY = Channel(0f)
-    var slot: SlotMask? = null
+    var slot: SlotMotion? = null
+    fun ensureSlot(): SlotMotion = slot ?: SlotMotion().also { slot = it }
     var removeOnFade = false
-    var slotLeft = 0f
-    var slotTop = 0f
     val scaleX = Channel(1f)
     val scaleY = Channel(1f)
     /** Degrees, clockwise. */
@@ -166,8 +188,6 @@ internal class SegmentMotion {
         active = scaleY.tick(now) || active
         active = rotation.tick(now) || active
         active = caret.tick(now) || active
-        active = moverX.tick(now) || active
-        active = moverY.tick(now) || active
         return active
     }
 }

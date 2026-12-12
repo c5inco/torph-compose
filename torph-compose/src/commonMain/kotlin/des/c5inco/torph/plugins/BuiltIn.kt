@@ -27,16 +27,16 @@ public fun fade(): MorphPlugin = FadeTextPlugin
 public fun numbers(): MorphPlugin = NumbersOwnerPlugin
 
 /** Turn with the figure's value, or always in one direction. */
-public enum class Trend { Auto, Up, Down }
+public enum class OdometerTrend { Auto, Up, Down }
 
-private val wheels = Trend.entries.associateWith { OdometerPlugin(when (it) {
-    Trend.Auto -> 0
-    Trend.Up -> 1
-    Trend.Down -> -1
+private val wheels = OdometerTrend.entries.associateWith { OdometerPlugin(when (it) {
+    OdometerTrend.Auto -> 0
+    OdometerTrend.Up -> 1
+    OdometerTrend.Down -> -1
 }) }
 
 /** Each place turns through the intermediate digits. New places turn from zero. */
-public fun odometer(trend: Trend = Trend.Auto): MorphPlugin = wheels.getValue(trend)
+public fun odometer(trend: OdometerTrend = OdometerTrend.Auto): MorphPlugin = wheels.getValue(trend)
 
 /**
  * Text grows from [from] of its size as it arrives and shrinks to it as it leaves, alongside whatever

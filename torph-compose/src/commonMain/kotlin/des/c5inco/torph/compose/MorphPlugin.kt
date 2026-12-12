@@ -69,6 +69,18 @@ public class MorphPrepareContext internal constructor(
 /** A motion hook: declares tracks for one segment on its [MotionTrackScope]. */
 public typealias MotionHook = MotionTrackScope.() -> Unit
 
+/** What a slot window must keep visible at rest. */
+public sealed interface SlotInk {
+    /** Digits and common numeric affixes. */
+    public data object Figures : SlotInk
+    /** Clip exactly to the cell, including any italic or accent overhang. */
+    public data object Hard : SlotInk
+    /** Measure representative glyphs to leave room for the soft fade. */
+    public data class Glyphs(val text: String) : SlotInk {
+        init { require(text.isNotEmpty()) { "Use SlotInk.Hard for a hard window" } }
+    }
+}
+
 /** The hooks a plugin has for one kind, one per side of the morph. A null hook is no hook. */
 public class MotionHooks(
     /** Runs for an arriving segment. */
@@ -77,10 +89,10 @@ public class MotionHooks(
     public val persist: MotionHook? = null,
     /** Runs for a leaving segment. */
     public val exit: MotionHook? = null,
-    /** Mask the mover inside the segment's box. Set on an owned kind or on `animate.text`. */
+    /** Mask the mover inside the box. Only owned kinds and `animate.text` set slot and ink, never decorations. */
     public val slot: Boolean = false,
-    /** Glyphs the mask must clear. Null uses figures and common affixes; empty uses a hard cell clip. */
-    public val ink: String? = null,
+    /** Ink the mask must clear. */
+    public val ink: SlotInk = SlotInk.Figures,
 ) {
     internal fun forPhase(phase: MorphPhase): MotionHook? = when (phase) {
         MorphPhase.ENTER -> enter
@@ -94,7 +106,8 @@ public class MotionHooks(
  *
  * For each segment, the first plugin in list order with a hook for the segment's kind and side moves
  * it: its [animate] hook, or its [kinds] hook when it owns that kind (the last plugin listing a kind
- * in [kinds] owns it). A hook that calls [MotionTrackScope.pass] defers to the next plugin. With no
+ * in [kinds] owns it). When combining odometer and sliding figures, the first figure plugin decides
+ * both digits and affixes. A hook that calls [MotionTrackScope.pass] defers to the next plugin. With no
  * hook left, an arriving segment appears, a staying one slides, and a leaving one disappears. Then
  * every plugin's [decorate] hooks for the kind, and for [MorphKinds.ANY], run alongside.
  *
@@ -125,7 +138,10 @@ public interface MorphPlugin {
      */
     public val letters: Boolean get() = false
 
-    /** First non-null motion kind wins. Does not change segmentation or matching. */
+    /**
+     * Pure classifier. The first non-null kind wins and is reused throughout the morph. This does
+     * not change matching. A kind without hooks appears on enter, slides on persist and disappears on exit.
+     */
     public val classify: ((Segment) -> String?)? get() = null
 
     /** Hooks for kinds this plugin owns, such as [MorphKinds.DIGIT]. */
@@ -196,6 +212,9 @@ public interface MotionTrackScope {
     /** The segment's cell: its horizontal extent and its line's height. */
     public val cell: Rect
 
+    /** Whether the resolved kind has a slot. A reused hook can also run under an unslotted owner. */
+    public val slotted: Boolean
+
     /** Vertical travel in pixels needed to clear the slot, including both fade margins. */
     public val lineClear: Float
 
@@ -260,6 +279,9 @@ public interface MotionTrackScope {
     /** Clip the segment to its cell, softened by `TextMorph(clip = ...)`, as rolling digits are. */
     public var clip: Boolean
 
+    /** On a primary exit, remove the segment once alpha settles at zero, even if other tracks remain. */
+    public var removeOnFade: Boolean
+
     /** The pivot for scale and rotation, as a fraction of the segment's box. Defaults to its centre. */
     public var origin: TransformOrigin
 
@@ -274,7 +296,8 @@ public interface MotionTrackScope {
      * are not declared. [rotation] is in degrees; [caret] is how visible a text-coloured bar 0.06 em
      * wide against the segment's right edge is, from 0 to 1. [delay], [ease] and [duration] override
      * the hook's. [moverX] and [moverY] translate the contents in pixels inside a slot, independently
-     * of the outer offsets. On exit their destinations are relative to the box, not the current mover.
+     * of the outer offsets. Declaring a mover (including a keyframe) without a slot throws in a
+     * primary hook. A decoration on an unslotted kind ignores just its mover tracks.
      */
     public fun from(
         offsetX: Float = Float.NaN,
@@ -292,7 +315,7 @@ public interface MotionTrackScope {
         duration: Duration? = null,
     )
 
-    /** Where properties end on exit. The parameters are as for [from]. */
+    /** Exit offsets are relative to the current position. Mover destinations are absolute within the box. */
     public fun to(
         offsetX: Float = Float.NaN,
         offsetY: Float = Float.NaN,
@@ -405,7 +428,7 @@ public class MorphPluginBuilder internal constructor(
 
     private var classifier = base?.classify
 
-    /** Assign a motion kind to a segment, or return null to defer to the next plugin. */
+    /** Supply a pure [MorphPlugin.classify] function, returning null to defer to the next plugin. */
     public fun classify(block: (Segment) -> String?) { classifier = block }
 
     /** This plugin's own [prepare], when set. */
@@ -578,7 +601,7 @@ public class MotionHooksBuilder internal constructor(existing: MotionHooks? = nu
     /** See [MotionHooks.slot]. */
     public var slot: Boolean = existing?.slot ?: false
     /** See [MotionHooks.ink]. */
-    public var ink: String? = existing?.ink
+    public var ink: SlotInk = existing?.ink ?: SlotInk.Figures
     private var enterHook: MotionHook? = existing?.enter
     private var persistHook: MotionHook? = existing?.persist
     private var exitHook: MotionHook? = existing?.exit
