@@ -1895,9 +1895,7 @@ public class TextMorphState internal constructor(
         val glyphs = stripTrack.glyphs
         ls.stripRoll = stripTrack.direction
         ls.strip = if (ls.morphSegment?.kind == MorphKinds.WHEEL_UP || ls.morphSegment?.kind == MorphKinds.WHEEL_DOWN) {
-            val previous = ls.strip as? WheelStrip
-            WheelStrip(glyphs.first().toInt(), glyphs.size, materializeStrip(DIGITS), stripTrack.direction,
-                stripTrack.fromProgress, previous?.neighbourAlpha(ls.stripProgress.value) ?: 0f)
+            WheelStrip(glyphs.first().toInt(), glyphs.size, materializeStrip(DIGITS), stripTrack.direction)
         } else materializeStrip(glyphs)
         ls.stripProgress.snapTo(stripTrack.fromProgress, stripTrack.initialVelocity)
         val spec = resolveChannelSpec(plan.stripEase, plan.stripDuration, fadeSpec, opts, morphDuration, 0.001f)

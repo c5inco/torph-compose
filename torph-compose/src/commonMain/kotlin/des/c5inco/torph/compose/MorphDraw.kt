@@ -7,7 +7,6 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -79,7 +78,7 @@ internal fun TextMorphState.drawLiveSegments(scope: DrawScope) = with(scope) {
                 val cell = if (ls.exiting) ls.clip else null
                 if (cell == null) {
                     withSegmentTransform(ls, x, y, ls.scale.value) {
-                        drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha, clipSpec)
+                        drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha)
                     }
                 } else {
                     val padY = cell.height * clipSpec.overflow
@@ -89,7 +88,7 @@ internal fun TextMorphState.drawLiveSegments(scope: DrawScope) = with(scope) {
                     )
                     drawWithSoftClip(outer) {
                         withSegmentTransform(ls, x, y, ls.scale.value) {
-                            drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha, clipSpec)
+                            drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha)
                         }
                     }
                 }
@@ -104,11 +103,11 @@ internal fun TextMorphState.drawLiveSegments(scope: DrawScope) = with(scope) {
             val softClip = ls.softClip(left - ls.width * 0.5f, top - padY, left + ls.width * 1.5f, top + h + padY, padY + h * clipSpec.inset)
             drawWithSoftClip(softClip) {
                 withSegmentTransform(ls, x, y, ls.scale.value) {
-                    if (cell == null) drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha, clipSpec)
+                    if (cell == null) drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha)
                     else {
                         // Move only the visible slice of a frozen wheel through the fixed cell.
                         clipRect(x - ls.width * 0.5f, y - padY, x + ls.width * 1.5f, y + h + padY) {
-                            drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha, clipSpec)
+                            drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha)
                         }
                     }
                 }
@@ -232,61 +231,26 @@ private fun DrawScope.drawSegmentContent(ls: LiveSegment, x: Float, y: Float, al
 }
 
 /** Odometer: digit k sits k - progress cells away from the target, in the roll direction. */
-private fun DrawScope.drawStrip(
-    ls: LiveSegment, strip: List<TextLayoutResult>, progress: Float, x: Float, y: Float, alpha: Float, clip: MorphClip,
-) {
+private fun DrawScope.drawStrip(ls: LiveSegment, strip: List<TextLayoutResult>, progress: Float, x: Float, y: Float, alpha: Float) {
     val h = ls.cell.height
     val centerX = x + ls.width / 2f
     val wheel = strip as? WheelStrip
-    val slice = ls.paragraphSlice
-    val first: Int
-    val last: Int
-    val pair = kotlin.math.floor(progress).toInt()
-    val wide = wheel != null && clip.overflow > MorphClip.Default.overflow
-    if (wheel == null) {
-        first = (progress - 1f).toInt().coerceAtLeast(0)
-        last = (progress + 2f).toInt().coerceAtMost(strip.size - 1)
-    } else if (!wide) {
-        first = pair
-        last = pair + 1
-    } else {
-        // The local clip already includes the slot, mover and any fixed exit window. A wide
-        // mask can expose both neighbours, including rows beyond either end of the roll.
-        val bounds = wheel.visibleBounds
-        if (h <= 0f || !drawContext.canvas.nativeCanvas.getClipBounds(bounds)) return
-        // Each fallback font has its own baseline. The destination uses the paragraph slice.
-        val top = if (slice == null) y else y + minOf(0f, slice.baseline - wheel.above)
-        val bottom = if (slice == null) y + wheel.rowHeight else y + maxOf(slice.bounds.height, slice.baseline + wheel.below)
-        val a = progress + ls.stripRoll * (bounds.top - bottom - wheel.shadowBelow) / h
-        val b = progress + ls.stripRoll * (bounds.bottom - top + wheel.shadowAbove) / h
-        first = minOf(pair, kotlin.math.ceil(minOf(a, b)).toInt())
-        last = maxOf(pair + 1, kotlin.math.floor(maxOf(a, b)).toInt())
-    }
-    val exposure = if (wide) wheel.neighbourAlpha(progress) else 1f
-    if (exposure < 1f && wheel != null) {
-        // The opaque pair can itself paint a full cell away. Close only the overflow at
-        // rest, including when a spring approaches the destination from the other side.
-        val margin = h * clip.overflow * exposure
-        val bounds = wheel.visibleBounds
-        drawContext.canvas.save()
-        drawContext.canvas.clipRect(bounds.left.toFloat(), y - margin, bounds.right.toFloat(), y + h + margin)
-    }
+    val first = if (wheel != null) kotlin.math.floor(progress).toInt() else (progress - 1f).toInt().coerceAtLeast(0)
+    val last = if (wheel != null) first + 1 else (progress + 2f).toInt().coerceAtMost(strip.size - 1)
     var k = first
     while (k <= last) {
         val layout = wheel?.row(k) ?: strip[k]
-        val opacity = if (k == pair || k == pair + 1) alpha else alpha * exposure
+        val slice = ls.paragraphSlice
         val dy = y + (slice?.baseline?.minus(layout.firstBaseline) ?: 0f) + ls.stripRoll * (k - progress) * h
         val dx = if (slice == null) centerX - layout.size.width / 2f
             else centerX - (layout.getLineRight(0) - layout.getLineLeft(0)) / 2f - layout.getLineLeft(0)
         if (slice != null && k == strip.lastIndex) {
-            drawSegmentContent(ls, x, y + ls.stripRoll * (k - progress) * h, opacity)
+            drawSegmentContent(ls, x, y + ls.stripRoll * (k - progress) * h, alpha)
         } else {
-            drawText(layout, topLeft = Offset(dx, dy), alpha = opacity)
+            drawText(layout, topLeft = Offset(dx, dy), alpha = alpha)
         }
-        if (k == last) break
         k++
     }
-    if (exposure < 1f) drawContext.canvas.restore()
 }
 
 private val layerPaint = Paint()

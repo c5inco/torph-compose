@@ -9,7 +9,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
@@ -19,7 +18,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import des.c5inco.torph.plugins.odometer
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -89,37 +87,6 @@ class MorphClipDrawTest {
     @Test
     fun numericOverloadPassesTheClipThrough() {
         assertTrue(inkOverflow(MorphClip.lineBox(), from = "1", to = "8", numeric = true) <= EDGE)
-    }
-
-    @Test fun unclippedLayerShowsWheelOutsideNodeBounds() {
-        var text by mutableStateOf("1")
-        lateinit var state: TextMorphState
-        rule.mainClock.autoAdvance = false
-        rule.setContent {
-            Box(Modifier.testTag(STAGE).background(Color.White).padding(48.dp)) {
-                state = rememberTextMorphState()
-                TextMorph(text, state = state, modifier = Modifier.testTag(TEXT).graphicsLayer { clip = false },
-                    style = TextStyle(fontSize = 24.sp, color = Color.Black), plugins = listOf(odometer()),
-                    duration = 640.milliseconds, ease = MorphEase.Curve(MorphEasings.Linear),
-                    clip = MorphClip(overflow = 0.8f), respectReducedMotion = false)
-            }
-        }
-        rule.mainClock.advanceTimeByFrame()
-        rule.waitForIdle()
-        text = "5"
-        rule.mainClock.advanceTimeByFrame()
-        rule.waitForIdle()
-        rule.mainClock.advanceTimeByFrame()
-        rule.mainClock.advanceTimeBy(320)
-        val stage = rule.onNodeWithTag(STAGE).fetchSemanticsNode().boundsInRoot
-        val box = rule.onNodeWithTag(TEXT).fetchSemanticsNode().boundsInRoot
-        val pixels = rule.onNodeWithTag(STAGE).captureToImage().toPixelMap()
-        fun ink(rows: IntRange) = rows.sumOf { y -> (0 until pixels.width).count { x -> pixels[x, y].red < INK } }
-        val above = ink(0 until (box.top - stage.top).toInt() - 1)
-        val below = ink((box.bottom - stage.top).toInt() + 1 until pixels.height)
-        val progress = rule.runOnIdle { state.live.single().stripProgress.value }
-        Log.i("WheelLayer", "progress=$progress above=$above below=$below")
-        assertTrue("progress=$progress above=$above below=$below", above > 0 && below > 0)
     }
 
     /** How far past the line box, in line heights, any frame of the roll from [from] to [to] inked. */
