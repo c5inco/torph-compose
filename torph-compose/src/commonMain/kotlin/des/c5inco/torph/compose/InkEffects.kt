@@ -103,7 +103,8 @@ internal class PaintedInk(
     private val glyphs: List<TextLayoutResult>,
     private val painter: MorphPainter,
 ) : MorphInk {
-    fun forChild(child: LiveSegment) = PaintedInk(child, glyphs, painter)
+    // A substitute face belongs to the whole parent, not to each of its letters.
+    fun forChild(child: LiveSegment) = if (glyphs.isEmpty()) PaintedInk(child, glyphs, painter) else null
     var displayed: String? = null
         private set
     private var scope: DrawScope? = null

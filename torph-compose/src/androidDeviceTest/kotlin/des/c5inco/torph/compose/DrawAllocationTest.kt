@@ -72,7 +72,37 @@ class DrawAllocationTest {
         assertTrue("allocated $perFrame bytes/frame for ${state.liveCount} live segments", perFrame < 16 * 1024)
     }
 
-    private fun allocatedBytes(): Long = Debug.getRuntimeStat("art.gc.bytes-allocated")?.toLongOrNull() ?: 0L
+    @Test fun simultaneousWordSplits() {
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent { state = rememberTextMorphState() }
+        rule.runOnIdle {
+            state.style = TextStyle(fontSize = 12.sp)
+            val words = listOf("bear", "duck", "frog", "goat", "lion", "bird", "mole", "wolf")
+            for (value in listOf("", words.joinToString(" "), words.joinToString(" ") { it + "s" })) {
+                state.text = value
+                state.measure(androidx.compose.ui.unit.Constraints(), androidx.compose.ui.unit.LayoutDirection.Ltr)
+                state.live.forEach { it.alpha.snapTo(1f) }
+            }
+            assertTrue("groups=${state.splitInk.size}", state.splitInk.size >= 6)
+            state.splitInk.forEach { it.progress.snapTo(0.5f) }
+            val canvas = androidx.compose.ui.graphics.Canvas(androidx.compose.ui.graphics.ImageBitmap(1200, 120))
+            androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(state.layoutResult!!.layoutInput.density,
+                androidx.compose.ui.unit.LayoutDirection.Ltr, canvas, androidx.compose.ui.geometry.Size(1200f, 120f)) {
+                repeat(100) { state.drawLiveSegments(this) }
+                val before = allocatedBytes()
+                repeat(1024) { state.drawLiveSegments(this) }
+                val bytes = (allocatedBytes() - before) / 1024
+                val boxes = state.live.size + state.splitInk.size
+                reportAllocation("split groups=${state.splitInk.size} boxes=$boxes bytes/frame=$bytes")
+                // Compose 1.12 paragraph paint plus eight buffers of process noise.
+                assertTrue("$bytes for $boxes boxes", bytes <= boxes * 40 + 128)
+                assertTrue(state.splitInk.all { it.bounds.width() < 400f })
+            }
+        }
+    }
+
+    private fun allocatedBytes(): Long = Debug.getRuntimeStat("art.gc.bytes-allocated").toLong()
 }
 
 internal fun reportAllocation(value: String) {

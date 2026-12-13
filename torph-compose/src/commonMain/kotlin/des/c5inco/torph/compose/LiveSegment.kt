@@ -203,6 +203,41 @@ internal fun LiveSegment.channelOrNull(p: Int): Channel? = when (p) {
 
 internal class SplitInk(val parent: LiveSegment) {
     val progress = Channel(0f)
+    val children = ArrayList<LiveSegment>()
+    val nested = ArrayList<SplitInk>()
+    val bounds = android.graphics.RectF()
+    private lateinit var anchor: LiveSegment
+    private var offset = Offset.Zero
+
+    fun add(child: LiveSegment) {
+        if (children.isEmpty()) {
+            anchor = child
+            offset = Offset(child.x.value - parent.x.value, child.y.value - parent.y.value)
+        }
+        children.add(child)
+        child.split = this
+    }
+
+    fun follow() {
+        parent.x.snapTo(anchor.x.value - offset.x)
+        parent.y.snapTo(anchor.y.value - offset.y)
+    }
+
+    fun measureInk() {
+        bounds.setEmpty()
+        include(parent)
+        for (i in children.indices) include(children[i])
+        for (i in nested.indices) bounds.union(nested[i].bounds)
+    }
+
+    private fun include(ls: LiveSegment) {
+        val shadow = ls.layout.layoutInput.style.shadow
+        val pad = ls.height + 3f * (ls.motion?.blur?.value ?: 0f) +
+            (shadow?.let { it.blurRadius * 3f + it.offset.getDistance() } ?: 0f)
+        val x = ls.x.value
+        val y = ls.y.value
+        bounds.union(x - pad, y - pad, x + ls.width + pad, y + ls.height + pad)
+    }
 }
 
 internal class SlotMotion {

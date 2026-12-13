@@ -547,6 +547,38 @@ class RetargetTest {
         }
     }
 
+    @Test fun splitPaintsSubstituteOnce() {
+        var calls = 0
+        start(listOf(morphPlugin("face", extends = fade()) {
+            text { enter {
+                if (segment.text == "world") {
+                    from { effect = 1f }
+                    draw(listOf("W")) { calls++; it.glyph(0) }
+                }
+            } }
+        })) {
+            change(""); change("go world"); change("go worlds")
+            state.splitInk.single().progress.snapTo(0.5f)
+            assertTrue(pixels().any { it != 0 })
+            assertEquals(1, calls)
+        }
+    }
+
+    @Test fun splitTracksRetargetedChildren() {
+        start(listOf(fade())) { change("a office"); change("a much much longer office") }
+        rule.mainClock.advanceTimeBy(116)
+        rule.runOnIdle { change("a much much longer offices") }
+        repeat(3) {
+            rule.mainClock.advanceTimeByFrame()
+            rule.runOnIdle {
+                val ink = state.splitInk.single()
+                val first = state.live.first { it.split === ink }
+                assertEquals(first.x.value, ink.parent.x.value, 0.1f)
+                assertEquals(first.y.value, ink.parent.y.value, 0.1f)
+            }
+        }
+    }
+
     @Test fun splitAdvancesMovingParent() {
         start(listOf(fade())) {
             state.options = state.options.copy(ease = MorphEase.Spring())

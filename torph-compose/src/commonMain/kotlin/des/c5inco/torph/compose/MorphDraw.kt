@@ -67,6 +67,7 @@ internal fun TextMorphState.drawLiveSegments(scope: DrawScope) {
     val canvas = scope.drawContext.canvas.nativeCanvas
     val count = canvas.saveCount
     try {
+        for (j in splitInk.lastIndex downTo 0) splitInk[j].measureInk()
         drawGroup(scope, null)
     } catch (failure: PainterFailure) {
         canvas.restoreToCount(count)
@@ -76,24 +77,25 @@ internal fun TextMorphState.drawLiveSegments(scope: DrawScope) {
 }
 
 private fun TextMorphState.drawGroup(scope: DrawScope, group: SplitInk?): Unit = with(scope) {
-    val list = live
+    val list = group?.children ?: live
+    val groups = group?.nested ?: splitInk
     val debug = options.debug
     val clipSpec = options.clip
-    for (j in splitInk.indices) {
-        val ink = splitInk[j]
+    for (j in groups.indices) {
+        val ink = groups[j]
         val parent = ink.parent
         if (parent.split !== group) continue
         val canvas = drawContext.canvas.nativeCanvas
         val weight = (ink.progress.value * 255).toInt()
         // Add two complete images in isolation. A nested split belongs to the child
         // image, so the outer weight is applied exactly once to all its descendants.
-        canvas.saveLayer(null, null)
-        canvas.saveLayerAlpha(null, 255 - weight)
+        canvas.saveLayer(ink.bounds, null)
+        canvas.saveLayerAlpha(ink.bounds, 255 - weight)
         drawSegment(parent, parent.x.value, parent.y.value, parent.scale.value, parent.alpha.value, this@drawGroup)
         canvas.restore()
         if (weight > 0) {
             splitPaint.alpha = weight
-            canvas.saveLayer(null, splitPaint)
+            canvas.saveLayer(ink.bounds, splitPaint)
             drawGroup(scope, ink)
             canvas.restore()
         }

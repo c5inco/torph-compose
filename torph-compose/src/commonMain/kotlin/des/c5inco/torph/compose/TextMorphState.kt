@@ -1216,6 +1216,10 @@ public class TextMorphState internal constructor(
             // A slice of a ligature and a separately shaped letter need not have the same
             // outline. Hand off the entire old word, even if the paragraph itself was moving.
             val ink = SplitInk(parent)
+            parent.split?.let { outer ->
+                outer.children.remove(parent)
+                outer.nested.add(ink)
+            }
             ink.progress.animateTo(1f, FloatTweenSpec(64, 0, LinearEasing), lastFrameNanos)
             splitInk.add(ink)
             for (part in parts) {
@@ -1236,7 +1240,7 @@ public class TextMorphState internal constructor(
                     val right = if (bounds.right == slice.bounds.right) clip?.right ?: bounds.right else bounds.right
                     child.paragraphSlice = ParagraphSlice(bounds, slice.baseline, Rect(left, -1_000_000f, right, 1_000_000f))
                 }
-                child.split = ink
+                ink.add(child)
                 child.morphSegment = part
                 child.motionKind = parent.motionKind
                 child.entering = parent.entering
@@ -1547,6 +1551,7 @@ public class TextMorphState internal constructor(
                     previousKind = ls.motionKind)
             }
             if (plan.discarded || !plan.handled) {
+                ls.split?.children?.remove(ls)
                 live.remove(ls)
                 continue
             }
@@ -2122,7 +2127,6 @@ public class TextMorphState internal constructor(
         var active = handoffProgress.tick(now)
         for (j in splitInk.lastIndex downTo 0) {
             val ink = splitInk[j]
-            ink.parent.tick(now)
             if (ink.progress.tick(now)) active = true else splitInk.removeAt(j)
         }
         for (j in splitInk.indices) {
@@ -2136,12 +2140,15 @@ public class TextMorphState internal constructor(
             val moving = ls.tick(now)
             if (ls.split?.progress?.active == false) ls.split = null
             if (!moving && ls.exiting) {
+                ls.split?.children?.remove(ls)
                 live.removeAt(i)
                 continue
             }
             active = active || moving
             i++
         }
+        // Nested anchors move first, then their parents. Neither runs its old slide.
+        for (j in splitInk.lastIndex downTo 0) splitInk[j].follow()
         val wMoving = width.tick(now)
         val hMoving = height.tick(now)
         val sizeMoving = wMoving || hMoving
