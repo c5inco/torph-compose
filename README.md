@@ -142,6 +142,8 @@ For each segment, the first plugin in the list with a hook for its kind moves it
 
 With `odometer()` and `standard()` together, the first decides how the whole figure moves, including its symbols. Use `odometer(OdometerTrend.Down)` to force a direction. Remember `mask(from = { … })` if the lambda captures state: a new callback makes a different plugin.
 
+If you switch digit scripts mid-roll, `odometer()` keeps the wheel position but switches the destination glyph immediately. For example, a partially visible `6` becomes `٦` without a crossfade or an extra turn. A subsequent change continues from the visible rows, even if it reverses direction.
+
 Use `morphPlugin("wheel", extends = odometer()) { … }` to customize a wheel. Kotlin delegation (`object : MorphPlugin by odometer() {}`) does not carry the internal marker used to resolve figure ownership.
 
 Use `classify { if (it.text == "NEW") "badge" else null }` inside `morphPlugin` to route existing segments to `kind("badge")` hooks without changing matching. Keep classifiers pure. The first non-null result wins for the morph. Without hooks, a segment appears on enter, slides on persist and disappears on exit.

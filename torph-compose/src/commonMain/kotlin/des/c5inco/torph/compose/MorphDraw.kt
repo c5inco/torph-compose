@@ -377,11 +377,7 @@ internal fun DrawScope.drawRows(
         val dy = y + (slice?.baseline?.minus(layout.firstBaseline) ?: 0f) + ls.stripRoll * (k - progress) * h
         val dx = if (slice == null) centerX - layout.size.width / 2f
             else centerX - (layout.getLineRight(0) - layout.getLineLeft(0)) / 2f - layout.getLineLeft(0)
-        val previous = if (k == strip.lastIndex && wheel != null) wheel.previousFaceAlpha(progress) else 0f
-        if (previous > 0f) {
-            drawText(layout, topLeft = Offset(dx, dy), alpha = alpha * previous)
-            if (previous < 1f) drawSegmentContent(ls, x, y + ls.stripRoll * (k - progress) * h, alpha * (1f - previous))
-        } else if (k == strip.lastIndex && (slice != null || wheel != null && layout.layoutInput.text.text != ls.segment.text)) {
+        if (k == strip.lastIndex && slice != null) {
             drawSegmentContent(ls, x, y + ls.stripRoll * (k - progress) * h, alpha)
         } else {
             drawText(layout, topLeft = Offset(dx, dy), alpha = alpha)

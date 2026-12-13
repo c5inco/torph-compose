@@ -2050,7 +2050,8 @@ public class TextMorphState internal constructor(
         val zero = rows.last().codePointAt(0) - rows.last().digitValue()
         val digits = if (zero == '0'.code) DIGITS else List(10) { String(Character.toChars(zero + it)) }
         val initial = when {
-            previous != null && pos != row.toFloat() -> {
+            // The destination always uses its new script, even if it is already visible.
+            previous != null && pos != row.toFloat() && rows.size > 2 -> {
                 val a = previous.row(row)
                 val b = previous.row(row + 1)
                 if (source.stripRoll == direction) listOf(a, b) else listOf(b, a)
