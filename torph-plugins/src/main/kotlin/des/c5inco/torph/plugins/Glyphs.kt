@@ -7,13 +7,13 @@ import des.c5inco.torph.compose.MotionTrackScope
 import des.c5inco.torph.compose.morphPlugin
 import des.c5inco.torph.core.MorphSegment
 import des.c5inco.torph.core.MorphSegmenter
-import des.c5inco.torph.core.graphemeAwareRuns
+import des.c5inco.torph.core.pluginCutRanges
 import java.util.Locale
 import kotlin.math.ceil
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
-private fun String.characters() = graphemeAwareRuns(this, Locale.ROOT, MorphSegmenter).map { substring(it) }
+private fun String.characters() = pluginCutRanges(this, Locale.ROOT).map { substring(it) }
 
 private fun MorphPluginBuilder.byPosition() {
     individual()

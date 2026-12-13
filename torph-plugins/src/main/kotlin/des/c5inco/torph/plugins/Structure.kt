@@ -6,15 +6,14 @@ import androidx.compose.ui.graphics.lerp
 import des.c5inco.torph.compose.MorphPlugin
 import des.c5inco.torph.compose.morphPlugin
 import des.c5inco.torph.core.MorphSegment
-import des.c5inco.torph.core.MorphSegmenter
-import des.c5inco.torph.core.graphemeAwareRuns
+import des.c5inco.torph.core.pluginCutRanges
 import java.util.Locale
 import des.c5inco.torph.core.WholeContext
 
 private val joined = Regex("""[a-z0-9][A-Z]|[_/]|\w[.:-]\w""")
 private val tokenPattern = Regex("""[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+|[^A-Za-z0-9]""")
 private fun splitTokens(word: String): List<String> {
-    val ends = graphemeAwareRuns(word, Locale.ROOT, MorphSegmenter).mapTo(HashSet()) { it.last }
+    val ends = pluginCutRanges(word, Locale.ROOT).mapTo(HashSet()) { it.last }
     var start = 0
     return tokenPattern.findAll(word).mapNotNull {
         val end = it.range.last

@@ -177,10 +177,12 @@ private fun codePointStrings(text: String): List<String> {
 
 private fun splitOdometerParts(text: String): Triple<List<String>, List<String>, List<String>> {
     val match = ODOMETER_PARTS.matchEntire(text) ?: return Triple(emptyList(), emptyList(), emptyList())
+    fun affix(value: String) = if (value.length < 2) codePointStrings(value) else
+        des.c5inco.torph.core.pluginCutRanges(value, java.util.Locale.ROOT).map { value.substring(it) }
     return Triple(
-        codePointStrings(match.groupValues[1]),
+        affix(match.groupValues[1]),
         codePointStrings(match.groupValues[2]),
-        codePointStrings(match.groupValues[3]),
+        affix(match.groupValues[3]),
     )
 }
 
@@ -232,8 +234,9 @@ internal data class OdometerPlugin(val trend: Int) : MorphPlugin {
         val prevText = if (previous.isEmpty()) "" else buildString { for (s in previous) append(s.text) }
         val kind = directionKind(prevText, word, NumberSymbols.forLocale(context.locale))
         val (nextBefore, nextCore, nextAfter) = splitOdometerParts(word)
-        val perChar = previous.isNotEmpty() && previous.all { it.text.codePointCount(0, it.text.length) == 1 }
-        val (oldBefore, oldCore, oldAfter) = if (perChar) splitOdometerParts(prevText) else Triple(emptyList(), emptyList(), emptyList())
+        val parts = splitOdometerParts(prevText)
+        val (oldBefore, oldCore, oldAfter) = if (parts.first.size + parts.second.size + parts.third.size == previous.size)
+            parts else Triple(emptyList(), emptyList(), emptyList())
         var at = 0
         val wasBefore = previous.subList(at, at + oldBefore.size).also { at += oldBefore.size }
         val wasCore = previous.subList(at, at + oldCore.size).also { at += oldCore.size }

@@ -673,11 +673,15 @@ private fun allocSegmentId(part: String, index: Int, alloc: IdAllocator, held: S
         alloc.take(part, held)
     }
 
+/** Safe cut ranges for catalogue plugins using the default segmenter. */
+public fun pluginCutRanges(text: String, locale: Locale): List<IntRange> =
+    graphemeAwareRuns(text, locale, MorphSegmenter)
+
 /**
  * Splits [text] directly by grapheme boundaries while keeping contiguous complex-script words
  * intact (and respecting valid ICU sub-word breaks such as Thai word boundaries).
  */
-public fun graphemeAwareRuns(
+private fun graphemeAwareRuns(
     text: String,
     locale: Locale,
     segmenter: Segmenter,
@@ -689,17 +693,26 @@ public fun graphemeAwareRuns(
     val words = if (supplied.all { boundary[it.first] && boundary[it.last + 1] && !isWordExtender(text.codePointAt(it.first)) }) {
         supplied
     } else wordAwareRuns(text, locale, segmenter, repairOnly = true)
-    // Protect the entire word, including adjacent Latin letters in a mixed-script word.
+    // ICU joins numbers to adjacent letters. Only letter runs need contextual shaping;
+    // keep mixed alphabets, marks and joiners together, but allow figure and punctuation cuts.
     val out = ArrayList<IntRange>(gRanges.size)
     var k = 0
     for (word in words) {
         while (k < gRanges.size && gRanges[k].last < word.first) out.add(gRanges[k++])
         val protect = containsComplexScript(text, word.first, word.last + 1)
-        if (protect) out.add(word)
+        var start = -1
         while (k < gRanges.size && gRanges[k].first <= word.last) {
-            if (!protect) out.add(gRanges[k])
-            k++
+            val range = gRanges[k++]
+            val cp = text.codePointAt(range.first)
+            if (protect && (Character.isLetter(cp) || isWordExtender(cp))) {
+                if (start < 0) start = range.first
+            } else {
+                if (start >= 0) out.add(start until range.first)
+                start = -1
+                out.add(range)
+            }
         }
+        if (start >= 0) out.add(start..word.last)
     }
     while (k < gRanges.size) out.add(gRanges[k++])
     return out

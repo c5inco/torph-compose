@@ -664,6 +664,16 @@ class RetargetTest {
         assertTrue(state.isAnimating)
     }
 
+    @Test fun attachedArabicFiguresKeepTheirWheels() = start(listOf(odometer())) {
+        for (pattern in listOf("#ر.س", "س#", "دج#")) {
+            change(pattern.replace("#", "١٢٣")); change(pattern.replace("#", "١٢٤"))
+            val boxes = state.live.filterNot { it.exiting }
+            val digit = boxes.single { it.segment.text == "٤" }
+            assertEquals(listOf("٣", "٤"), digit.strip!!.map { it.layoutInput.text.text })
+            if (pattern == "دج#") assertTrue(boxes.any { it.segment.text == "دج" })
+        }
+    }
+
     @Test fun groupedExitFollowsSurvivingDigits() = start(listOf(odometer())) {
         change("1\u00a0234"); change("987")
         val leading = state.live.single { it.exiting && it.segment.text == "1" }
