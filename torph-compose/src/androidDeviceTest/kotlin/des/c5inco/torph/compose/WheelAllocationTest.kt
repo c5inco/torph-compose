@@ -25,15 +25,62 @@ class WheelAllocationTest {
 
     @Test fun defaultWindow() = measure(null)
     @Test fun tabularWindow() = measure("'tnum'")
+    @Test fun wideWindow() = measure(null, true)
+
+    // Compose 1.12 boxes a changed paint color (16 B) in addition to the 40 B
+    // paragraph paint cost. Budget each pass, including restoring the base color.
+    @Test fun neonInk() = painter(des.c5inco.torph.plugins.neon(), passes = 2)
+    @Test fun glitchInk() = painter(des.c5inco.torph.plugins.glitch(), passes = 3, tinted = true)
+    @Test fun shatterInk() = painter(des.c5inco.torph.plugins.shatter(), passes = 4)
+    @Test fun trendInk() = painter(des.c5inco.torph.plugins.trend(), passes = 1, tinted = true, numeric = true)
+
+    private fun painter(plugin: MorphPlugin, passes: Int, tinted: Boolean = false, numeric: Boolean = false) {
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent { state = rememberTextMorphState() }
+        rule.runOnIdle {
+            state.style = TextStyle(fontSize = 16.sp, color = Color.Black)
+            state.options = MorphOptions(plugins = listOf(plugin))
+            for (value in if (numeric) listOf("1", "2") else listOf("", "M")) {
+                state.text = value
+                state.measure(Constraints(), LayoutDirection.Ltr)
+            }
+            val ls = state.live.single { !it.exiting }
+            val motion = ls.motion!!
+            assertTrue(motion.painted != null)
+            ls.alpha.snapTo(1f)
+            state.live.filter { it.exiting }.forEach { it.alpha.snapTo(0f) }
+            val canvas = Canvas(ImageBitmap(200, 240))
+            CanvasDrawScope().draw(state.layoutResult!!.layoutInput.density, LayoutDirection.Ltr, canvas, Size(200f, 240f)) {
+                fun frames(count: Int) {
+                    repeat(count) {
+                        motion.effect.snapTo((it % 64 + 1) / 64f)
+                        state.drawLiveSegments(this)
+                    }
+                }
+                frames(1024)
+                Runtime.getRuntime().gc()
+                val samples = LongArray(3) {
+                    val before = Debug.getRuntimeStat("art.gc.bytes-allocated").toLong()
+                    frames(4096)
+                    (Debug.getRuntimeStat("art.gc.bytes-allocated").toLong() - before) / 4096
+                }
+                samples.sort()
+                reportAllocation("$plugin ${samples.contentToString()}")
+                val budget = passes * if (tinted) 56 else 40
+                assertTrue("$plugin allocated ${samples[1]} bytes/frame", samples[1] <= budget)
+            }
+        }
+    }
 
     // Sample repeated draws on one canvas to isolate row painting from the frame scheduler.
-    private fun measure(features: String?) {
+    private fun measure(features: String?, wide: Boolean = false) {
         lateinit var state: TextMorphState
         rule.mainClock.autoAdvance = false
         rule.setContent { state = rememberTextMorphState() }
         rule.runOnIdle {
             state.style = TextStyle(fontSize = 16.sp, color = Color.Black, fontFeatureSettings = features)
-            state.options = MorphOptions(plugins = listOf(odometer()))
+            state.options = MorphOptions(plugins = listOf(odometer()), clip = if (wide) MorphClip(overflow = 0.8f) else MorphClip.Default)
             for (digit in listOf("1", "5")) {
                 state.text = digit
                 state.measure(Constraints(), LayoutDirection.Ltr)
@@ -53,12 +100,12 @@ class WheelAllocationTest {
                             return strip.row(index - 1)
                         }
                     }, 1)
-                    for (step in -32..288) {
+                    for (step in if (wide) 0..0 else -32..288) {
                         rows.clear()
                         wheel.stripProgress.snapTo(step / 64f)
                         state.drawLiveSegments(this)
                         val digit = 1 + Math.floorDiv(step, 64)
-                        assertEquals("step=$step", listOf(digit, digit + 1), rows)
+                        assertEquals("step=$step", if (wide) listOf(digit) else listOf(digit, digit + 1), rows)
                     }
                     wheel.strip = strip
                     fun frames(count: Int, start: Int, steps: Int) {
@@ -76,8 +123,10 @@ class WheelAllocationTest {
                             (Debug.getRuntimeStat("art.gc.bytes-allocated").toLong() - before) / 4096
                         }
                         samples.sort()
+                        reportAllocation("$name wide=$wide features=$features ${samples.contentToString()}")
                         Log.i("WheelAllocation", "$name features=$features bytes/frame=${samples.contentToString()}")
-                        assertTrue("$name allocated ${samples[1]} bytes/frame", samples[1] <= 80)
+                        if (wide) assertTrue("$name allocated ${samples[1]} bytes/frame", samples[1] <= 160)
+                        else assertTrue("$name allocated ${samples[1]} bytes/frame", samples[1] <= 80)
                     }
                     window("negative", -32, 32)
                     window("first", 0, 32)

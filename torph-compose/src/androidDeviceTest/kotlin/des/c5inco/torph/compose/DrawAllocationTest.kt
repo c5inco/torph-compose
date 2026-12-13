@@ -30,8 +30,10 @@ class DrawAllocationTest {
     private val a = "lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua ut enim ad minim veniam quis nostrud exercitation ullamco laboris nisi 123 aliquip"
     private val b = "lorem ipsum dolor sat amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua ut enim ad minim veniam quis nostrud exercitation ullamco laboris nisi 987 aliquip!"
 
-    @Test
-    fun steadyStateDrawAllocatesLittle() {
+    @Test fun steadyStateDrawAllocatesLittle() = sample(null)
+    @Test fun classicDrawAllocatesLittle() = sample(listOf(des.c5inco.torph.plugins.classic()))
+
+    private fun sample(plugins: List<MorphPlugin>?) {
         var text by mutableStateOf(a)
         lateinit var state: TextMorphState
         rule.mainClock.autoAdvance = false
@@ -40,6 +42,7 @@ class DrawAllocationTest {
             TextMorph(
                 text = text,
                 state = state,
+                plugins = plugins,
                 style = TextStyle(fontSize = 16.sp),
                 segmentation = Segmentation.GRAPHEME,
                 duration = 4000.milliseconds,
@@ -57,7 +60,9 @@ class DrawAllocationTest {
         val frames = 60
         val before = allocatedBytes()
         repeat(frames) { rule.mainClock.advanceTimeByFrame() }
-        val perFrame = (allocatedBytes() - before) / frames
+        val bytes = allocatedBytes() - before
+        val perFrame = bytes / frames
+        reportAllocation("${if (plugins == null) "default" else "classic"} live=${state.liveCount} bytes=$bytes bytes/frame=$perFrame")
         Log.i("DrawAllocationTest", "live=${state.liveCount} bytes/frame=$perFrame")
         assertTrue("segments should still be animating", state.isAnimating)
         // TODO: Lower back to 12 KB once this builds against Compose 1.13 or later. Compose 1.12
@@ -68,4 +73,9 @@ class DrawAllocationTest {
     }
 
     private fun allocatedBytes(): Long = Debug.getRuntimeStat("art.gc.bytes-allocated")?.toLongOrNull() ?: 0L
+}
+
+internal fun reportAllocation(value: String) {
+    androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().sendStatus(2,
+        android.os.Bundle().apply { putString("allocation", value) })
 }

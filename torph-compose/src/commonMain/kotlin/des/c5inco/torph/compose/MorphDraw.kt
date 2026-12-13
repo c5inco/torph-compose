@@ -349,17 +349,28 @@ private fun DrawScope.drawRows(
     val exposure = if (wide) wheel.neighbourAlpha(progress) else 1f
     var k = first
     while (k <= last) {
-        val layout = wheel?.row(k) ?: strip[k]
         // Distance, not membership of the floor/ceil pair, is continuous across a row
         // boundary. Composite the whole row so shadows and brushes fade with the ink.
         val opacity = maxOf(exposure, 1f - 2f * kotlin.math.abs(k - progress))
+        if (opacity <= 0f) {
+            if (k == last) break
+            k++
+            continue
+        }
+        val layout = wheel?.row(k) ?: strip[k]
         if (opacity < 1f && kotlin.math.abs(k - progress) >= 0.5f) {
             val slot = ls.motion?.slot
             val start = y + (slot?.slotTop ?: 0f) - (slot?.moverY?.value ?: 0f)
             drawContext.canvas.save()
             drawContext.canvas.clipRect(x - ls.width, start - h * clip.overflow, x + 2 * ls.width, start + h * (1 + clip.overflow))
         }
-        if (opacity < 1f) drawContext.canvas.nativeCanvas.saveLayerAlpha(null, (255 * opacity).toInt())
+        if (opacity < 1f) {
+            val pad = checkNotNull(wheel)
+            drawContext.canvas.nativeCanvas.saveLayerAlpha(
+                x - ls.width - pad.shadowSide, y - h * (1f + clip.overflow) - pad.shadowAbove,
+                x + 2 * ls.width + pad.shadowSide, y + h * (2f + clip.overflow) + pad.shadowBelow,
+                (255 * opacity).toInt())
+        }
         val dy = y + (slice?.baseline?.minus(layout.firstBaseline) ?: 0f) + ls.stripRoll * (k - progress) * h
         val dx = if (slice == null) centerX - layout.size.width / 2f
             else centerX - (layout.getLineRight(0) - layout.getLineLeft(0)) / 2f - layout.getLineLeft(0)
@@ -379,10 +390,12 @@ private val layerPaint = Paint()
 
 /** A layer's bounds and the vertical gradient that fades its top and bottom [fadeHeight] out. */
 internal class SoftClip(val bounds: Rect, val fadeHeight: Float, val mask: Brush) {
-    val inverse by lazy {
+    private var cachedInverse: Brush? = null
+    val inverse: Brush get() {
+        cachedInverse?.let { return it }
         val band = (fadeHeight / bounds.height).coerceIn(0.01f, 0.49f)
-        Brush.verticalGradient(0f to Color.Black, band to Color.Transparent, 1f - band to Color.Transparent,
-            1f to Color.Black, startY = bounds.top, endY = bounds.bottom)
+        return Brush.verticalGradient(0f to Color.Black, band to Color.Transparent, 1f - band to Color.Transparent,
+            1f to Color.Black, startY = bounds.top, endY = bounds.bottom).also { cachedInverse = it }
     }
 }
 
