@@ -16,6 +16,7 @@ internal class WheelStrip(
     private val direction: Int,
     private val startProgress: Float = 0f,
     private val startAlpha: Float = 0f,
+    private val initial: List<TextLayoutResult> = emptyList(),
 ) : AbstractList<TextLayoutResult>() {
     val rowHeight = digits.maxOf { it.size.height }
     val above = digits.maxOf { it.firstBaseline }
@@ -43,9 +44,9 @@ internal class WheelStrip(
         if (index !in indices) throw IndexOutOfBoundsException(index.toString())
         return row(index)
     }
-    fun row(index: Int) = digits[Math.floorMod(firstDigit + index * direction, 10)]
+    fun row(index: Int) = initial.getOrNull(index) ?: digits[Math.floorMod(firstDigit + index * direction, 10)]
     fun refresh(layout: (TextLayoutResult) -> TextLayoutResult) =
-        WheelStrip(firstDigit, size, digits.map(layout), direction, startProgress, startAlpha)
+        WheelStrip(firstDigit, size, digits.map(layout), direction, startProgress, startAlpha, initial.map(layout))
 }
 
 /**

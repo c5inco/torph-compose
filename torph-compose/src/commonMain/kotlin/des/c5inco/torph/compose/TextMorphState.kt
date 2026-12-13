@@ -1979,22 +1979,36 @@ public class TextMorphState internal constructor(
         now: Long,
     ) {
         val glyphs = stripTrack.glyphs
+        val oldDirection = ls.stripRoll
         ls.stripRoll = stripTrack.direction
         ls.strip = if (ls.morphSegment?.kind == MorphKinds.WHEEL_UP || ls.morphSegment?.kind == MorphKinds.WHEEL_DOWN) {
             val previous = ls.strip as? WheelStrip
-            wheelStrip(glyphs, stripTrack.direction,
-                stripTrack.fromProgress, previous?.neighbourAlpha(ls.stripProgress.value) ?: 0f)
+            val pos = ls.stripProgress.value
+            val row = kotlin.math.floor(pos).toInt()
+            val pair = if (previous != null && pos != row.toFloat()) {
+                val a = previous.row(row)
+                val b = previous.row(row + 1)
+                if (oldDirection == stripTrack.direction) listOf(a, b) else listOf(b, a)
+            } else emptyList()
+            wheelStrip(glyphs, stripTrack.direction, stripTrack.fromProgress, previous?.neighbourAlpha(pos) ?: 0f, pair)
         } else materializeStrip(glyphs)
         ls.stripProgress.snapTo(stripTrack.fromProgress, stripTrack.initialVelocity)
         val spec = resolveChannelSpec(plan.stripEase, plan.stripDuration, fadeSpec, opts, morphDuration, 0.001f)
-        ls.stripProgress.animateTo(glyphs.lastIndex.toFloat(), spec, now, plan.stripDelay.inWholeNanoseconds)
+        ls.stripProgress.animateTo(ls.strip!!.lastIndex.toFloat(), spec, now, plan.stripDelay.inWholeNanoseconds)
     }
 
-    private fun wheelStrip(rows: List<String>, direction: Int, start: Float, alpha: Float): WheelStrip {
+    private fun wheelStrip(rows: List<String>, direction: Int, start: Float, alpha: Float,
+                           pair: List<TextLayoutResult> = emptyList()): WheelStrip {
         val first = rows.first().digitValue()
-        val zero = rows.first().codePointAt(0) - first
+        val zero = rows.last().codePointAt(0) - rows.last().digitValue()
         val digits = if (zero == '0'.code) DIGITS else List(10) { String(Character.toChars(zero + it)) }
-        return WheelStrip(first, rows.size, materializeStrip(digits), direction, start, alpha)
+        val initial = when {
+            pair.isNotEmpty() -> pair
+            rows.first() != digits[first] -> listOf(cachedSegmentLayout(rows.first()))
+            else -> emptyList()
+        }
+        val extra = if (rows.size == 2 && pair.size == 2 && pair[1].layoutInput.text.text != rows.last()) 10 else 0
+        return WheelStrip(first, rows.size + extra, materializeStrip(digits), direction, start, alpha, initial)
     }
 
     private fun slotMask(layout: TextLayoutResult, ink: SlotInk): SlotMask =

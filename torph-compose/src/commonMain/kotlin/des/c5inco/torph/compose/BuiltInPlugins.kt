@@ -57,11 +57,11 @@ internal fun digitSequence(from: String, to: String, roll: Int, fullTurn: Boolea
     val a = from.digitValue()
     val b = to.digitValue()
     val zero = to.codePointAt(0) - b
-    val steps = if (fullTurn) 10 else ((b - a) * roll + 10) % 10
+    val steps = if (fullTurn || (a == b && from != to)) 10 else ((b - a) * roll + 10) % 10
     val out = ArrayList<String>(steps + 1)
     for (k in 0..steps) {
         val d = if (roll > 0) (a + k) % 10 else (a - k + 10) % 10
-        out.add(String(Character.toChars(zero + d)))
+        out.add(if (k == 0) from else String(Character.toChars(zero + d)))
     }
     return out
 }
@@ -294,13 +294,13 @@ internal data class OdometerPlugin(val trend: Int) : MorphPlugin {
         var i = 0
         while (i < oldSegs.size) {
             val s = oldSegs[i]
-            if (isWordBreak(s.text)) {
+            if (isWordBreak(s)) {
                 i++
                 continue
             }
             val start = i
             var end = i + 1
-            while (end < oldSegs.size && !isWordBreak(oldSegs[end].text) && oldSegs[end].index == oldSegs[end - 1].end) {
+            while (end < oldSegs.size && !isWordBreak(oldSegs[end]) && oldSegs[end].index == oldSegs[end - 1].end) {
                 end++
             }
             // Scan this contiguous word: find any persisting wheel's NEW direction first, else a
@@ -345,8 +345,8 @@ internal data class OdometerPlugin(val trend: Int) : MorphPlugin {
         }
     }
 
-    private fun isWordBreak(text: String): Boolean =
-        text == " " || text == "\u00A0" || text == "\n" || text == "\r\n"
+    private fun isWordBreak(segment: MorphSegment): Boolean = segment.isNewline ||
+        segment.text == " " || (segment.text == "\u00A0" && segment.kind == null)
 
     private val wheelHooks = MotionHooks(
         slot = SlotInk.Figures,
@@ -373,7 +373,8 @@ internal data class OdometerPlugin(val trend: Int) : MorphPlugin {
                     // Reversing swaps the two visible rows, including across the 9/0 seam.
                     val reverse = active.direction != dir
                     val swap = reverse && active.fraction > 0f
-                    val first = if (swap) ((active.currentGlyph.digitValue() + active.direction + 10) % 10).toString()
+                    val first = if (swap) String(Character.toChars(active.currentGlyph.codePointAt(0) -
+                        active.currentGlyph.digitValue() + (active.currentGlyph.digitValue() + active.direction + 10) % 10))
                         else active.currentGlyph
                     val fraction = if (swap) 1f - active.fraction else active.fraction
                     strip(

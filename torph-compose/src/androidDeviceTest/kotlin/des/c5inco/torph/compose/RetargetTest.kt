@@ -608,6 +608,20 @@ class RetargetTest {
         assertTrue(state.isAnimating)
     }
 
+    @Test fun groupedExitFollowsSurvivingDigits() = start(listOf(odometer())) {
+        change("1\u00a0234"); change("987")
+        val leading = state.live.single { it.exiting && it.segment.text == "1" }
+        assertTrue(leading.motion!!.slot!!.moverY.target > 0f)
+    }
+
+    @Test fun reversedWheelPreservesArabicRows() = start(listOf(odometer())) {
+        change("١"); change("٥")
+        state.live.single().stripProgress.snapTo(1.4f)
+        change("0")
+        val rows = state.live.single().strip!!.map { it.layoutInput.text.text }
+        assertEquals(listOf("٣", "٢", "1", "0"), rows)
+    }
+
     @Test fun classicExitKeepsWheel() = start(listOf(odometer())) {
         change("1"); change("5")
         state.live.single().stripProgress.snapTo(1.4f)
