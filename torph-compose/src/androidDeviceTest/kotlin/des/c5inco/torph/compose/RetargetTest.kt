@@ -540,8 +540,14 @@ class RetargetTest {
         assertEquals(original.toDouble(), midpoint.toDouble(), original * 0.03)
     }
 
-    @androidx.annotation.RequiresApi(31)
-    @Test fun splitCopiesEffectInk() = start(listOf(morphPlugin("tint", extends = fade()) {
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 31)
+    @Test fun splitCopiesEffectInk() = checkSplitEffect(expectBlur = true)
+
+    @androidx.test.filters.SdkSuppress(maxSdkVersion = 30)
+    @Test fun splitCopiesEffectWithoutBlur() = checkSplitEffect(expectBlur = false)
+
+    @Suppress("NewApi") // Deliberately request blur on both sides of the engine's SDK gate.
+    private fun checkSplitEffect(expectBlur: Boolean) = start(listOf(morphPlugin("tint", extends = fade()) {
         text { enter { from { effect = 1f; blur = 4f }; draw { it.content(Color.Red) } } }
     })) {
         change(""); change("go world"); change("go worlds")
@@ -550,7 +556,7 @@ class RetargetTest {
         for (child in children) {
             val motion = child.motion!!
             assertEquals(1f, motion.effect.value, 0f)
-            assertNotNull(motion.blurred)
+            if (expectBlur) assertNotNull(motion.blurred) else assertNull(motion.blurred)
             assertEquals(child.width, motion.painted!!.width, 0f)
         }
     }
