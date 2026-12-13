@@ -644,10 +644,11 @@ public class TextMorphState internal constructor(
         if (segMode == Segmentation.WORD) {
             return capWords(old, cut(wordCapCutters(plugins, newText, opts)), opts)
         }
-        val baseCutters: List<MorphCutter> = if (segMode == Segmentation.GRAPHEME && plugins.none { it.letters }) {
-            plugins + LettersFallbackCutter
-        } else {
-            plugins
+        val baseCutters: List<MorphCutter> = when {
+            segMode == Segmentation.GRAPHEME && plugins.none { it.letters } -> plugins + LettersFallbackCutter
+            segMode == Segmentation.AUTO && newText.any { it in '\u2066'..'\u2069' } && plugins.none { it.letters } ->
+                plugins + IsolateCutter
+            else -> plugins
         }
         // Fast pre-check for `letters = true` on long plain strings so we skip building an oversized
         // per-grapheme diff only to throw it away.
@@ -800,7 +801,11 @@ public class TextMorphState internal constructor(
             for (s in segments) {
                 val cell = regionBounds(full, s, ranges, boxes)
                 val direction = full.getBidiRunDirection(s.index)
-                val singleRun = (s.index until s.end).all { full.getBidiRunDirection(it) == direction }
+                // Isolate controls may share a direction with digits at a different embedding
+                // level. Their bounding box can span unrelated ink between the two runs.
+                val singleRun = (s.index until s.end).all {
+                    full.getBidiRunDirection(it) == direction && full.layoutInput.text[it] !in '\u2066'..'\u2069'
+                }
                 val slice = if (singleRun) {
                     ParagraphSlice(cell, full.getLineBaseline(0) - cell.top,
                         clipRect = Rect(cell.left, -1_000_000f, cell.right, 1_000_000f))
@@ -2405,11 +2410,33 @@ private object LettersFallbackCutter : MorphCutter {
     override val letters: Boolean = true
 }
 
+private object IsolateCutter : MorphCutter by WholeWordFallbackCutter {
+    override fun claim(word: String, context: ClaimContext): Boolean = word.any { it in '\u2066'..'\u2069' }
+}
+
 private object WholeWordFallbackCutter : MorphCutter {
     override val name: String = "torph-whole-word-fallback"
     override fun claim(word: String, context: ClaimContext): Boolean = true
     override fun segment(word: String, context: SegmentContext): List<MorphSegment> {
         val prev = context.previous
+        // An isolate boundary can be at the opposite visual edge of the paragraph from
+        // the word beside it. Keep the zero-width control out of the word's placement box.
+        if (word.length > 1 && word.any { it in '\u2066'..'\u2069' }) {
+            return buildList {
+                fun appendPiece(start: Int, end: Int) {
+                    val text = word.substring(start, end)
+                    val previous = prev?.getOrNull(size)?.takeIf { it.text == text }
+                    add(MorphSegment(previous?.id ?: context.id(text), text))
+                }
+                var start = 0
+                for (i in word.indices) if (word[i] in '\u2066'..'\u2069') {
+                    if (start < i) appendPiece(start, i)
+                    appendPiece(i, i + 1)
+                    start = i + 1
+                }
+                if (start < word.length) appendPiece(start, word.length)
+            }
+        }
         if (prev != null && prev.size == 1 && prev[0].text == word) {
             return listOf(prev[0].copy(kind = null))
         }
