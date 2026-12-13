@@ -1327,7 +1327,7 @@ public class TextMorphState internal constructor(
                 continue
             }
             val activeStrip = ls.activeStripSnapshot(now)
-            val faceWidth = if (ls.motion?.painted?.displayed != null) ls.width else 0f
+            val faceWidth = if (ls.motion?.painted?.displayed != null || ls.strip is WheelStrip) ls.width else 0f
             var flags = 0
             if (ls.x.active) flags = flags or PERSIST_X_ACTIVE
             if (ls.y.active) flags = flags or PERSIST_Y_ACTIVE
@@ -2022,7 +2022,10 @@ public class TextMorphState internal constructor(
                 val b = previous.row(row + 1)
                 if (oldDirection == stripTrack.direction) listOf(a, b) else listOf(b, a)
             } else emptyList()
-            wheelStrip(glyphs, stripTrack.direction, stripTrack.fromProgress, previous?.neighbourAlpha(pos) ?: 0f, pair)
+            wheelStrip(glyphs, stripTrack.direction, stripTrack.fromProgress, previous?.neighbourAlpha(pos) ?: 0f, pair).apply {
+                pitch = previous?.pitch ?: ls.cell.height
+                baseline = previous?.baseline ?: (ls.motion?.slot?.baseline ?: 0f)
+            }
         } else materializeStrip(glyphs)
         ls.stripProgress.snapTo(stripTrack.fromProgress, stripTrack.initialVelocity)
         val spec = resolveChannelSpec(plan.stripEase, plan.stripDuration, fadeSpec, opts, morphDuration, 0.001f)
@@ -2039,8 +2042,7 @@ public class TextMorphState internal constructor(
             rows.first() != digits[first] -> listOf(cachedSegmentLayout(rows.first()))
             else -> emptyList()
         }
-        val extra = if (rows.size == 2 && pair.size == 2 && pair[1].layoutInput.text.text != rows.last()) 10 else 0
-        return WheelStrip(first, rows.size + extra, materializeStrip(digits), direction, start, alpha, initial)
+        return WheelStrip(first, rows.size, materializeStrip(digits), direction, start, alpha, initial)
     }
 
     private fun slotMask(layout: TextLayoutResult, ink: SlotInk): SlotMask =

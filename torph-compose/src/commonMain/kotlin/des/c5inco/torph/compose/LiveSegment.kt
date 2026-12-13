@@ -30,6 +30,16 @@ internal class WheelStrip(
     val shadowAbove = stroke + maxOf(0f, blur - (shadow?.offset?.y ?: 0f))
     val shadowBelow = stroke + maxOf(0f, blur + (shadow?.offset?.y ?: 0f))
     val shadowSide = stroke + blur + abs(shadow?.offset?.x ?: 0f)
+    // Keep the rolling grid anchored to its original baseline if fallback fonts change.
+    var pitch = 0f
+    var baseline = 0f
+    // A locale change may put the new destination directly on a visible old row.
+    private val changingFace = initial.getOrNull(lastIndex)?.let {
+        it.layoutInput.text != digits[Math.floorMod(firstDigit + lastIndex * direction, 10)].layoutInput.text
+    } == true
+
+    fun previousFaceAlpha(progress: Float): Float = if (!changingFace || startProgress == lastIndex.toFloat()) 0f
+        else ((lastIndex - progress) / (lastIndex - startProgress)).coerceIn(0f, 1f)
 
     // A stationary box has only one glyph. Bring the other rows in over half a cell and
     // fade them back out at the destination, carrying their opacity across a reversal.

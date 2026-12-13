@@ -699,6 +699,16 @@ class RetargetTest {
         assertTrue(leading.motion!!.slot!!.moverY.target > 0f)
     }
 
+    @Test fun adjacentScriptChangeKeepsFrameWithoutExtraTurn() = start(listOf(odometer())) {
+        change("3"); change("7")
+        val ls = state.live.single()
+        ls.stripProgress.snapTo(2.4f)
+        val before = pixels()
+        change("٦")
+        assertEquals(1f, ls.stripProgress.target, 0f)
+        assertFrame(before)
+    }
+
     @Test fun reversedWheelPreservesArabicRows() = start(listOf(odometer())) {
         change("١"); change("٥")
         state.live.single().stripProgress.snapTo(1.4f)

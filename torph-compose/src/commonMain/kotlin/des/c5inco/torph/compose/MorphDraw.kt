@@ -237,16 +237,18 @@ private inline fun DrawScope.withMover(ls: LiveSegment, m: SegmentMotion, x: Flo
         block()
         return
     }
-    val h = ls.cell.height
+    val wheel = ls.strip as? WheelStrip
+    val h = if (wheel != null && wheel.pitch > 0f) wheel.pitch else ls.cell.height
+    val baseline = if (wheel != null && wheel.pitch > 0f) wheel.baseline else slot.baseline
     val mask = slot.mask
     val pad = if (mask === SlotMask.Hard || slot.horizontal) 0f else ls.width * 0.5f
     val left = slot.slotLeft - pad
     val right = slot.slotLeft + ls.cell.width + pad
-    val top = slot.slotTop - mask.top(h, slot.baseline)
-    val bottom = slot.slotTop + h + mask.bottom(h, slot.baseline)
+    val gridTop = slot.slotTop + slot.baseline - baseline
+    val top = gridTop - mask.top(h, baseline)
+    val bottom = gridTop + h + mask.bottom(h, baseline)
     val band = mask.band(h)
     translate(x, y) {
-        val wheel = ls.strip as? WheelStrip
         if (wheel != null && mask.wide && band > 0f) {
             val inner = softClip(slot.softClip, left, top, right, bottom, band)
             slot.softClip = inner
@@ -318,9 +320,9 @@ private fun DrawScope.drawStrip(
 internal fun DrawScope.drawRows(
     ls: LiveSegment, strip: List<TextLayoutResult>, progress: Float, x: Float, y: Float, alpha: Float, clip: MorphClip,
 ) {
-    val h = ls.cell.height
-    val centerX = x + ls.width / 2f
     val wheel = strip as? WheelStrip
+    val h = if (wheel != null && wheel.pitch > 0f) wheel.pitch else ls.cell.height
+    val centerX = x + ls.width / 2f
     val slice = ls.paragraphSlice
     val first: Int
     val last: Int
@@ -374,7 +376,11 @@ internal fun DrawScope.drawRows(
         val dy = y + (slice?.baseline?.minus(layout.firstBaseline) ?: 0f) + ls.stripRoll * (k - progress) * h
         val dx = if (slice == null) centerX - layout.size.width / 2f
             else centerX - (layout.getLineRight(0) - layout.getLineLeft(0)) / 2f - layout.getLineLeft(0)
-        if (slice != null && k == strip.lastIndex) {
+        val previous = if (k == strip.lastIndex && wheel != null) wheel.previousFaceAlpha(progress) else 0f
+        if (previous > 0f) {
+            drawText(layout, topLeft = Offset(dx, dy), alpha = alpha * previous)
+            if (previous < 1f) drawSegmentContent(ls, x, y + ls.stripRoll * (k - progress) * h, alpha * (1f - previous))
+        } else if (k == strip.lastIndex && (slice != null || wheel != null && layout.layoutInput.text.text != ls.segment.text)) {
             drawSegmentContent(ls, x, y + ls.stripRoll * (k - progress) * h, alpha)
         } else {
             drawText(layout, topLeft = Offset(dx, dy), alpha = alpha)
