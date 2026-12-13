@@ -19,7 +19,7 @@ import org.junit.rules.TestRule
  *
  *     ./gradlew :torph-compose:generateBaselineProfile
  *
- * The rules are filtered to `des.c5inco.torph.**` and copied into
+ * The rules are filtered to the Compose and core libraries and copied into
  * torph-compose/src/main/generated/baselineProfiles.
  */
 @RunWith(AndroidJUnit4::class)
@@ -42,7 +42,7 @@ class BaselineProfileGenerator {
 
         visit("Perf") {
             for (chars in listOf(50, 200, 1000)) {
-                device.findObject(By.text("$chars chars"))?.click()
+                checkNotNull(device.findObject(By.text("$chars chars"))).click()
                 Thread.sleep(4_600) // three 1.5 s cycles
             }
         }
@@ -62,23 +62,30 @@ class BaselineProfileGenerator {
             }
         }
         visit("Typing") {
-            device.findObject(By.clazz("android.widget.EditText"))?.text = "Total 1,234.56 today"
-            Thread.sleep(700)
-            device.findObject(By.clazz("android.widget.EditText"))?.text = "Total 1,299.56 tomorrow"
-            Thread.sleep(700)
+            // Change a price, then split an existing word under the default look.
+            for (text in listOf("Total 1,299 today", "Total 1,300 today", "Total 1,300 to day")) {
+                checkNotNull(device.findObject(By.clazz("android.widget.EditText"))).text = text
+                Thread.sleep(700)
+            }
         }
         visit("Scripts") { Thread.sleep(3_000) }
-        // The default look skips the motion pipeline, so only plugins exercise it.
         visit("Plugins") {
             // Advance all samples together, including the price carry and classic counter.
             checkNotNull(device.wait(Until.findObject(By.checkable(true)), 5_000)) {
                 "Plugins auto-advance switch not found within 5 seconds"
             }.click()
             Thread.sleep(5_000)
-            repeat(6) {
-                device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 4, 20)
+            // Off-screen samples advance too, but only visible effects draw.
+            // Compose can omit scroll events during a morph. Stop at the final code sample.
+            val end = By.textContains("torph-plugins:<version>")
+            val x = device.displayWidth / 2
+            val height = device.displayHeight
+            repeat(30) {
+                if (device.hasObject(end)) return@visit
+                device.swipe(x, height * 3 / 4, x, height / 4, 100)
                 Thread.sleep(2_300)
             }
+            check(device.hasObject(end)) { "Did not reach the end of Plugins" }
         }
     }
 
