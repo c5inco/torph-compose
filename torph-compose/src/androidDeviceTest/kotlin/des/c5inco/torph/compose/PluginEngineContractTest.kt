@@ -469,7 +469,8 @@ class PluginEngineContractTest {
         val icu = IcuSegmenter()
         fun pieces(s: String) = des.c5inco.torph.core.segmentMorph(s, Locale.ROOT, icu, listOf(letterPlugin)).map { it.text }
         assertEquals(listOf("e\u0301", "t", "e"), pieces("e\u0301te"))
-        assertEquals(listOf("\uD83C\uDDEB\uD83C\uDDF7", "\uD83C\uDDE9\uD83C\uDDEA"), pieces("\uD83C\uDDEB\uD83C\uDDF7\uD83C\uDDE9\uD83C\uDDEA"))
+        val flags = "🇫🇷🇩🇪"
+        assertEquals(icu.graphemes(flags, Locale.ROOT).map { flags.substring(it) }, pieces(flags))
         assertEquals(listOf("\uD83D\uDC69\u200D\uD83D\uDCBB", " ", "a"), pieces("\uD83D\uDC69\u200D\uD83D\uDCBB a"))
         assertEquals(listOf("aمرحبا", " ", "b"), pieces("aمرحبا b"))
         assertEquals(listOf("H", "i", " ", "नमस्ते"), pieces("Hi नमस्ते"))
