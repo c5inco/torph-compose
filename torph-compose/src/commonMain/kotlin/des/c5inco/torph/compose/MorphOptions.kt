@@ -42,7 +42,7 @@ public data class MorphClip(val overflow: Float = 0.25f, val inset: Float = 0.1f
 }
 
 /** Everything that tunes a morph, held on [TextMorphState.options]. */
-public data class MorphOptions(
+public data class MorphOptions @Deprecated("Use plugins instead of the scale and numbers flags.") public constructor(
     /**
      * The morph's ease, used as given. `TextMorph` fills it from the first plugin with its own
      * [MorphPlugin.ease] when its `ease` is null.
@@ -77,6 +77,21 @@ public data class MorphOptions(
      */
     val plugins: List<MorphPlugin>? = null,
 ) {
+    @Suppress("DEPRECATION")
+    public constructor(
+        ease: MorphEase = MorphEase.Curve(),
+        duration: Duration = 400.milliseconds,
+        locale: Locale = Locale.getDefault(),
+        cursorIndex: Int? = null,
+        segmentation: Segmentation = Segmentation.AUTO,
+        sizeMode: MorphSizeMode = MorphSizeMode.Animate,
+        snap: Boolean = false,
+        clip: MorphClip = MorphClip.Default,
+        debug: Boolean = false,
+        maxSegments: Int = 300,
+        plugins: List<MorphPlugin>? = null,
+    ) : this(ease, duration, true, true, locale, cursorIndex, segmentation, sizeMode, snap, clip, debug, maxSegments, plugins)
+
     /** The constructor as it was before plugins, kept so code compiled against it still links. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
     public constructor(
