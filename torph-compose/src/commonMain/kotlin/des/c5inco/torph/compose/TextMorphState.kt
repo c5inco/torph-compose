@@ -901,6 +901,28 @@ public class TextMorphState internal constructor(
                     ls.stripProgress.snapTo(progress)
                 }
             }
+            if (!wheels.isNullOrEmpty() && claimedExitIds.isNotEmpty()) {
+                for (next in live) {
+                    if (!next.entering || next.strip == null || next.strip is WheelStrip) continue
+                    val digit = next.segment
+                    val key = rollKey(digit.group ?: continue, digit.place ?: continue)
+                    val old = map[rollExits[key]?.id ?: continue] ?: continue
+                    val wheel = old.strip as? WheelStrip ?: continue
+                    if (old.stripRoll == next.stripRoll) continue
+                    val pos = old.stripProgress.value
+                    val row = kotlin.math.ceil(pos).toInt()
+                    val fraction = row - pos
+                    val first = wheel.row(row).layoutInput.text.text
+                    val rows = digitSequence(first, digit.text, next.stripRoll, first == digit.text && fraction > 0f)
+                    next.strip = wheelStrip(rows, next.stripRoll, fraction, wheel.neighbourAlpha(pos))
+                    next.stripProgress.snapTo(fraction, -old.stripProgress.velocityAt(now))
+                    next.stripProgress.animateTo(rows.lastIndex.toFloat(), fadeSpec, now)
+                    next.motion = old.motion
+                    val target = Offset(next.x.target, next.y.target)
+                    next.x.snapTo(old.x.value); next.y.snapTo(old.y.value)
+                    next.x.animateTo(target.x, moveSpec, now); next.y.animateTo(target.y, moveSpec, now)
+                }
+            }
             if (carryingSlots) {
                 carryingSlots = false
                 for (ls in live) {

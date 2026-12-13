@@ -688,6 +688,17 @@ class RetargetTest {
         assertEquals(listOf("٣", "٢", "1", "0"), rows)
     }
 
+    @Test fun classicReverseKeepsWheel() = start(listOf(odometer())) {
+        change("1"); change("5")
+        state.live.single().stripProgress.snapTo(1.4f)
+        val before = pixels()
+        change("0", listOf(classic()))
+        assertFrame(before)
+        val digit = state.live.single()
+        assertEquals(0.6f, digit.stripProgress.value, 0.001f)
+        assertEquals("3210", digit.strip!!.joinToString("") { it.layoutInput.text.text })
+    }
+
     @Test fun classicExitKeepsWheel() = start(listOf(odometer())) {
         change("1"); change("5")
         state.live.single().stripProgress.snapTo(1.4f)
