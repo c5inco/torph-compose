@@ -60,7 +60,16 @@ internal class BlurredInk(private val ls: LiveSegment) {
         node.clipToBounds = false
     }
 
-    inline fun record(changing: Boolean, block: DrawScope.() -> Unit) {
+    fun recordPainted(painted: PaintedInk?) = record(painted != null) {
+        if (painted != null) painted.draw(this, 0f, 0f, 1f) else drawSegmentContent(ls, 0f, 0f, 1f)
+    }
+
+    fun recordRows(strip: List<TextLayoutResult>, progress: Float, clip: MorphClip) = record(true) {
+        drawRows(ls, strip, progress, 0f, 0f, 1f, clip)
+    }
+
+    // Inline only inside this API-gated class: beginRecording returns a platform RecordingCanvas.
+    private inline fun record(changing: Boolean, block: DrawScope.() -> Unit) {
         if (!changing && !dynamic && node.hasDisplayList()) return
         dynamic = changing
         val input = ls.layout.layoutInput

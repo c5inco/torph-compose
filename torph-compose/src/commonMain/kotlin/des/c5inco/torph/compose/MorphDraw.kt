@@ -177,9 +177,7 @@ private fun DrawScope.drawSegment(ls: LiveSegment, x: Float, y: Float, sc: Float
         when {
             android.os.Build.VERSION.SDK_INT >= 31 && m?.blurred != null && m.blur.value > 0.25f && canvas.isHardwareAccelerated -> {
                 val ink = m.blurred!!
-                ink.record(painted != null) {
-                    if (painted != null) painted.draw(this, 0f, 0f, 1f) else drawSegmentContent(ls, 0f, 0f, 1f)
-                }
+                ink.recordPainted(painted)
                 ink.draw(canvas, x, y, alpha, m.blur.value)
             }
             painted != null -> painted.draw(this, x, y, alpha)
@@ -310,12 +308,12 @@ private fun DrawScope.drawStrip(
     val m = ls.motion
     if (android.os.Build.VERSION.SDK_INT >= 31 && m?.blurred != null && m.blur.value > 0.25f && drawContext.canvas.nativeCanvas.isHardwareAccelerated) {
         val ink = m.blurred!!
-        ink.record(true) { drawRows(ls, strip, progress, 0f, 0f, 1f, clip) }
+        ink.recordRows(strip, progress, clip)
         ink.draw(drawContext.canvas.nativeCanvas, x, y, alpha, m.blur.value)
     } else drawRows(ls, strip, progress, x, y, alpha, clip)
 }
 
-private fun DrawScope.drawRows(
+internal fun DrawScope.drawRows(
     ls: LiveSegment, strip: List<TextLayoutResult>, progress: Float, x: Float, y: Float, alpha: Float, clip: MorphClip,
 ) {
     val h = ls.cell.height
