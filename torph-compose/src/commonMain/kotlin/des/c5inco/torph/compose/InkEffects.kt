@@ -46,21 +46,28 @@ internal class Projection(val lens: Lens) {
     }
 }
 
-/** Record once per layout. The animation only selects a cached half-pixel radius. */
+/** Record ordinary ink once. A painter or wheel can change its contents every frame. */
 @RequiresApi(31)
-internal class BlurredInk(ls: LiveSegment) {
+internal class BlurredInk(private val ls: LiveSegment) {
     private val node = RenderNode("torph")
     private val pad = 192
+    private val scope = CanvasDrawScope()
+    private var dynamic = false
     init {
-        val input = ls.layout.layoutInput
         val w = ls.width.toInt() + 2 * pad
         val h = ls.height.toInt() + 2 * pad
         node.setPosition(0, 0, w, h)
         node.clipToBounds = false
+    }
+
+    inline fun record(changing: Boolean, block: DrawScope.() -> Unit) {
+        if (!changing && !dynamic && node.hasDisplayList()) return
+        dynamic = changing
+        val input = ls.layout.layoutInput
         val canvas = node.beginRecording()
         try {
-            CanvasDrawScope().draw(input.density, input.layoutDirection, Canvas(canvas), Size(w.toFloat(), h.toFloat())) {
-                drawSegmentContent(ls, pad.toFloat(), pad.toFloat(), 1f)
+            scope.draw(input.density, input.layoutDirection, Canvas(canvas), Size(ls.width, ls.height)) {
+                translate(pad.toFloat(), pad.toFloat(), block)
             }
         } finally { node.endRecording() }
     }
