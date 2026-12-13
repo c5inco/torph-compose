@@ -73,7 +73,6 @@ internal class LiveSegment(
     /** Old-side paragraph region; avoids shaping old segments again on the first update. */
     var paragraphSlice: ParagraphSlice? = null
     var exiting = false
-    var hurryFrom = Channel.UNSET
     var split: SplitInk? = null
     var entering = false
     /** Clip rect for a digit sliding in or out of its cell, null otherwise. */
@@ -144,10 +143,6 @@ internal class LiveSegment(
     }
 
     fun tick(now: Long): Boolean {
-        return advance(if (hurryFrom == Channel.UNSET) now else now + 3 * (now - hurryFrom))
-    }
-
-    private fun advance(now: Long): Boolean {
         var active = x.tick(now)
         active = y.tick(now) || active
         active = alpha.tick(now) || active

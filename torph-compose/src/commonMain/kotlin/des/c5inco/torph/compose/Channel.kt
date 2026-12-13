@@ -27,6 +27,7 @@ internal class Channel(initial: Float) {
         private set
     private var delay = 0L
     private var duration = 0L
+    private var playbackRate = 1.0
     private var spec: FloatAnimationSpec? = null
     /** Velocity handed over by [snapTo] for the next [animateTo] to start with. */
     private var carried = 0f
@@ -82,6 +83,7 @@ internal class Channel(initial: Float) {
         kfOffsets = offsets
         kfValues = values
         duration = s.getDurationNanos(0f, 1f, 0f)
+        playbackRate = 1.0
         active = duration > 0L || delay > 0L
         inDelay = active && delay > 0L
         if (!active) { value = target; kfOffsets = null; kfValues = null }
@@ -97,6 +99,7 @@ internal class Channel(initial: Float) {
         start = other.start
         delay = other.delay
         duration = other.duration
+        playbackRate = other.playbackRate
         spec = other.spec
         carried = other.carried
         inDelay = other.inDelay
@@ -132,6 +135,7 @@ internal class Channel(initial: Float) {
         start = now
         if (from == target && v0 == 0f) { active = false; delay = 0L; inDelay = false; return }
         duration = s.getDurationNanos(from, target, v0)
+        playbackRate = 1.0
         active = duration > 0L || delay > 0L
         inDelay = active && delay > 0L
         if (!active) value = target
@@ -156,12 +160,24 @@ internal class Channel(initial: Float) {
         return s.getVelocityFromNanos(elapsed.coerceIn(0L, duration), from, target, v0)
     }
 
+    /** Re-anchor a detached exit at its current play time, including any remaining delay. */
+    fun capExit(now: Long, cap: Long) {
+        if (!active) return
+        val played = if (start == UNSET) 0L else now - start
+        val left = duration + delay - played
+        if (left <= cap) return
+        if (cap <= 0L) return snapTo(target)
+        delay -= played
+        start = now
+        playbackRate = left.toDouble() / cap
+    }
+
     /** Advance to [now]; returns true while still moving. */
     fun tick(now: Long): Boolean {
         if (!active) return false
         val s = spec ?: run { snapTo(target); return false }
         if (start == UNSET) start = now
-        val elapsed = now - start - delay
+        val elapsed = ((now - start) * playbackRate).toLong() - delay
         if (elapsed < 0L) {
             value = from
             inDelay = true

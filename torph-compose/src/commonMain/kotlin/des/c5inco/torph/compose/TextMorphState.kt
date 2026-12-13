@@ -273,6 +273,7 @@ public class TextMorphState internal constructor(
                 key.plugins.firstNotNullOfOrNull { it.tween(prev.text, key.text, context) }
             } else null
             sequence = null
+            hold?.interrupt(lastFrameNanos, (opts.duration * 0.3).inWholeNanoseconds)
             hold = null
             if (!frames.isNullOrEmpty()) {
                 require(frames.last().value == key.text && frames.first().atMs >= 0 &&
@@ -931,8 +932,6 @@ public class TextMorphState internal constructor(
             if (!ls.exiting) {
                 val id = ls.morphSegment?.id
                 if (id != null) map[id] = ls
-            } else if (ls.hurryFrom == Channel.UNSET) {
-                ls.hurryFrom = now
             }
         }
 
@@ -2046,6 +2045,7 @@ public class TextMorphState internal constructor(
                 if (run.next == run.frames.size) sequence = null
                 if (next != prev) {
                     passing = true
+                    hold?.interrupt(now, (options.duration * 0.3).inWholeNanoseconds)
                     hold = null
                     lastKey = next
                     try { apply(next, options, prev) } finally { passing = false }

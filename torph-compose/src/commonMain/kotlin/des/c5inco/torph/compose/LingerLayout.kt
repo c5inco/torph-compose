@@ -18,6 +18,7 @@ internal class LingerLayout(
 ) {
     private var start = Channel.UNSET
     private val targets = HashMap<LiveSegment, Offset>()
+    private val held = ArrayList<LiveSegment>()
     var size = finalSize
         private set
 
@@ -46,7 +47,11 @@ internal class LingerLayout(
         for (ls in live) {
             val segment = ls.morphSegment ?: continue
             val index = offsets[segment.id] ?: continue
-            if (ls.hurryFrom != Channel.UNSET || segment.isNewline || segment.text.isEmpty()) continue
+            if (segment.isNewline || segment.text.isEmpty()) continue
+            if (ls.exiting) {
+                if (segment.id !in exits) continue
+                held.add(ls)
+            }
             val bounds = layout.getBoundingBox(index)
             val line = layout.getLineForOffset(index)
             val x = minOf(bounds.left, layout.getBoundingBox(index + segment.text.lastIndex).left)
@@ -60,6 +65,13 @@ internal class LingerLayout(
             }
         }
         start = now
+    }
+
+    fun interrupt(now: Long, cap: Long) {
+        for (ls in held) {
+            for (p in 0 until Prop.COUNT) ls.channelOrNull(p)?.capExit(now, cap)
+            ls.stripProgress.capExit(now, cap)
+        }
     }
 
     fun closeIfDue(now: Long, width: Channel, height: Channel): Boolean {

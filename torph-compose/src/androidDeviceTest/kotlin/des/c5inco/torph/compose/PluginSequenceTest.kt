@@ -50,6 +50,26 @@ class PluginSequenceTest {
         }
     }
 
+    @Test fun ordinaryExitKeepsItsSpeed() = checkExit(0f, false)
+    @Test fun closedHoldKeepsItsSpeed() = checkExit(0.1f, false)
+    @Test fun interruptedHoldCapsRemainingTime() = checkExit(2f, true)
+
+    private fun checkExit(hold: Float, capped: Boolean) {
+        start(morphPlugin("long", extends = fade()) {
+            linger = hold
+            text { exit { to(alpha = 0f, duration = duration * 2, ease = MorphEase.Curve(MorphEasings.Linear)) } }
+        })
+        change("a"); change("b")
+        rule.mainClock.advanceTimeBy(96)
+        val old = rule.runOnIdle { state.live.single { it.exiting } }
+        val alpha = old.alpha.value
+        change("next")
+        rule.mainClock.advanceTimeBy(64)
+        rule.runOnIdle { assertEquals(if (capped) alpha * 56 / 120 else alpha - 0.08f, old.alpha.value, 0.01f) }
+        rule.mainClock.advanceTimeBy(64)
+        rule.runOnIdle { assertEquals(!capped, old in state.live) }
+    }
+
     @Test fun holdMeasuresTheRemovedWordThenClosesItsGap() {
         start(morphPlugin("hold", extends = fade()) {
             linger = 2f
