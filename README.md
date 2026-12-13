@@ -150,6 +150,8 @@ Set `slot = SlotInk.Figures` on a kind or on `text` and use `from(moverY = lineC
 
 `slotted` describes the resolved kind for the selected hook. A primary mover declaration without a slot throws, including in keyframes. If another plugin owns the kind without a slot, the engine ignores just the mover tracks. Decorations follow that same rule and cannot set `slot`. On exit, `to` offsets are relative to the current position, while mover destinations are absolute within the window. Set `removeOnFade = true` in a primary exit to remove the segment when its alpha reaches rest at zero.
 
+If a motion hook throws during measurement, `TextMorph` snaps to the target and rethrows the exception. If a hook fails during a scheduled tween frame, `TextMorph` logs the exception, cancels the animation and shows the final text without plugins until the next edit. Use `onAnimationCancel` to observe the cancellation.
+
 ### Clipping rolling digits
 
 Rolling digits are drawn through a vertical clip band around the line box with faded top and bottom edges, measured in fractions of the line height:
