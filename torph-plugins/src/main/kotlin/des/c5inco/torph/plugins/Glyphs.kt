@@ -58,7 +58,11 @@ public fun flap(glyphs: String = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:", flips
             val start = drum.indexOf(old.uppercase()).coerceAtLeast(0)
             val count = if (end < 0) 1 else ((end - start + drum.size) % drum.size).coerceIn(1, flips)
             val faces = List(count) { i -> if (i == count - 1) target else drum[(end - count + i + 1 + drum.size) % drum.size] }
-            draw(faces) { it.glyph(((1f - it.amount) * count).toInt().coerceIn(0, count - 1)) }
+            val persist = phase == MorphPhase.PERSIST
+            draw(faces + old) {
+                it.glyph(if (it.amount == 1f && persist) count
+                    else ((1f - it.amount) * count).toInt().coerceIn(0, count - 1))
+            }
             keyframes(ease = Linear) {
                 at(0f) { effect = 1f }
                 repeat(count) { i ->
@@ -102,7 +106,7 @@ public fun lookalike(families: List<String> = des.c5inco.torph.plugins.families,
             val delaySteps = (wait / rate).toFloat()
             draw(listOf(first) + steps) { ink ->
                 val t = (1f - ink.amount) * scale - delaySteps
-                ink.glyph(if (t < 0) 0 else (t.toInt() + 1).coerceAtMost(steps.size))
+                ink.glyph(if (t <= 0) 0 else (t.toInt() + 1).coerceAtMost(steps.size))
             }
         }
         text {

@@ -86,6 +86,8 @@ internal class PaintedInk(
     private val painter: MorphPainter,
 ) : MorphInk {
     fun forChild(child: LiveSegment) = PaintedInk(child, glyphs, painter)
+    var displayed: String? = null
+        private set
     private var scope: DrawScope? = null
     override val width get() = ls.width
     override val height get() = ls.height
@@ -95,11 +97,13 @@ internal class PaintedInk(
         checkNotNull(scope).drawSegmentContent(ls, 0f, 0f, 1f, color, shadow)
     override fun glyph(index: Int) {
         val layout = glyphs[index]
+        displayed = layout.layoutInput.text.text
         val y = (ls.paragraphSlice?.baseline ?: ls.layout.firstBaseline) - layout.firstBaseline
         checkNotNull(scope).drawText(layout, topLeft = Offset((width - layout.size.width) / 2f, y))
     }
     fun draw(target: DrawScope, x: Float, y: Float, alpha: Float) {
         scope = target
+        displayed = null
         val canvas = target.drawContext.canvas.nativeCanvas
         if (alpha < 1f) canvas.saveLayerAlpha(null, (alpha * 255).toInt())
         try { target.translate(x, y) { painter(this@PaintedInk) } } finally {

@@ -579,6 +579,31 @@ class RetargetTest {
         return IntArray(1200 * 320).also { image.readPixels(it) }
     }
 
+    @Test fun revealRetarget() = face(des.c5inco.torph.plugins.reveal(), 64)
+    @Test fun flapRetarget() = face(des.c5inco.torph.plugins.flap(), 112)
+    @Test fun lookalikeRetarget() = face(des.c5inco.torph.plugins.lookalike(listOf("ABCDEFGH")), 64)
+
+    private fun face(plugin: MorphPlugin, time: Long) {
+        start(listOf(plugin)) { change("A"); change("G") }
+        rule.mainClock.advanceTimeBy(time)
+        rule.runOnIdle {
+            val before = pixels()
+            val shown = state.live.single().motion!!.painted!!.displayed
+            assertNotEquals("G", shown)
+            change("H")
+            assertFrame(before)
+            assertEquals(shown, state.live.single().motion!!.painted!!.displayed)
+        }
+    }
+
+    @Test fun classicExitKeepsWheel() = start(listOf(odometer())) {
+        change("1"); change("5")
+        state.live.single().stripProgress.snapTo(1.4f)
+        val before = pixels()
+        change("", listOf(classic()))
+        assertFrame(before)
+    }
+
     @Test fun legacyDigitLeavesThroughTextFade() = start(listOf(classic())) {
         change("7"); change("A", listOf(fade()))
         assertEquals(0f, state.live.single { it.exiting }.alpha.target, 0f)

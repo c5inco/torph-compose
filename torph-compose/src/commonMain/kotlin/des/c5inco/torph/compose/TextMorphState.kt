@@ -281,8 +281,10 @@ public class TextMorphState internal constructor(
                 sequence = Sequence(key, frames)
                 beginGeneration()
             } else if (pending != null && key == prev) {
-                finishGeneration(cancelled = true)
-                snapToLayout(checkNotNull(layoutResult), Size(layoutResult!!.size.width.toFloat(), layoutResult!!.size.height.toFloat()), false)
+                if (!opts.snap) beginGeneration() else {
+                    val full = checkNotNull(layoutResult)
+                    snapToLayout(full, Size(full.size.width.toFloat(), full.size.height.toFloat()), false)
+                }
             } else {
                 lastKey = key
                 morphTrace(if (prev == null) "Morph:firstApply" else "Morph:apply") { apply(key, opts, prev) }
@@ -886,7 +888,15 @@ public class TextMorphState internal constructor(
         }
 
         try {
+            val wheels = if (carryingSlots) live.filter { !it.exiting && it.strip is WheelStrip }
+                .map { Triple(it, it.strip, it.stripProgress.value) } else null
             morphDefault(diff, full, map, moveSpec, fadeSpec, opts, now)
+            wheels?.forEach { (ls, strip, progress) ->
+                if (ls.exiting) {
+                    ls.strip = strip
+                    ls.stripProgress.snapTo(progress)
+                }
+            }
             if (carryingSlots) {
                 carryingSlots = false
                 for (ls in live) {
@@ -1284,6 +1294,7 @@ public class TextMorphState internal constructor(
                 continue
             }
             val activeStrip = ls.activeStripSnapshot(now)
+            val faceWidth = if (ls.motion?.painted?.displayed != null) ls.width else 0f
             var flags = 0
             if (ls.x.active) flags = flags or PERSIST_X_ACTIVE
             if (ls.y.active) flags = flags or PERSIST_Y_ACTIVE
@@ -1298,6 +1309,7 @@ public class TextMorphState internal constructor(
             }
             rebasePersisting(ls, bridgeNew, full, now)
             ls.cell = cell
+            if (faceWidth > 0f) ls.x.rebase((faceWidth - ls.width) / 2f, now)
             if (ls.strip == null) { ls.entering = false; ls.clip = null }
             val slot = ls.motion?.slot
             if (slot != null) {
@@ -1430,7 +1442,7 @@ public class TextMorphState internal constructor(
                 index = persistRanks[i],
                 arriving = arriving,
                 leaving = leaving,
-                was = old.text,
+                was = ls.motion?.painted?.displayed ?: old.text,
                 activeStrip = persistStrips[i],
                 previousKind = ls.motionKind,
             )
@@ -1716,6 +1728,9 @@ public class TextMorphState internal constructor(
                 continue
             }
             val ch = ls.channel(p)
+            // A new painter starts its own face sequence. Keep the angle, not the
+            // previous painter's index into a different set of faces.
+            if (p == Prop.EFFECT && plan.painting != null) ch.snapTo(enterStart(t, p, 0f))
             if (t.keyframed) {
                 runKeyframes(ch, t, p, base = 0f, startAbs = ch.value, restAbs = rest,
                     firstOverride = if (ch.active) ch.value else Float.NaN, fadeSpec, opts, now)

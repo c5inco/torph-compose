@@ -50,6 +50,21 @@ class PluginSequenceTest {
         }
     }
 
+    @Test fun tweenInterruptedAtCurrentFrameKeepsMoving() {
+        start(morphPlugin("steps", extends = fade()) {
+            tween { _, to, _ -> listOf(TweenFrame("b", 0), TweenFrame(to, 800)) }
+        })
+        change("a"); change("c")
+        rule.mainClock.advanceTimeBy(96)
+        change("b")
+        rule.runOnIdle { assertTrue(state.live.any { it.alpha.active }) }
+        rule.mainClock.advanceTimeBy(1200)
+        rule.runOnIdle {
+            assertEquals("b", state.layoutResult!!.layoutInput.text.text)
+            assertEquals(listOf("start", "cancel", "start", "complete"), events)
+        }
+    }
+
     @Test fun ordinaryExitKeepsItsSpeed() = checkExit(0f, false)
     @Test fun closedHoldKeepsItsSpeed() = checkExit(0.1f, false)
     @Test fun interruptedHoldCapsRemainingTime() = checkExit(2f, true)

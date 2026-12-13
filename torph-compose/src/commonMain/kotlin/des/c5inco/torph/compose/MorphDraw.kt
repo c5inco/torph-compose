@@ -102,7 +102,7 @@ internal fun TextMorphState.drawLiveSegments(scope: DrawScope, group: SplitInk? 
         if (strip != null) {
             if (ls.motion?.slot != null) {
                 val cell = if (ls.exiting) ls.clip else null
-                if (cell == null) {
+                if (cell == null || (x == cell.left && y == cell.top)) {
                     withSegmentTransform(ls, x, y, ls.scale.value) {
                         drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha, clipSpec)
                     }
