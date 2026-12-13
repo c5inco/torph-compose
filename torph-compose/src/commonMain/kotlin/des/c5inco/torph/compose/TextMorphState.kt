@@ -114,6 +114,7 @@ public class TextMorphState internal constructor(
     public val liveCount: Int get() = if (deferredLayout != null) segments.size else live.size
 
     private val preparedLive = ArrayList<LiveSegment>()
+    internal val splitInk = ArrayList<SplitInk>()
     private var preparingDeferred = false
     internal val preparedSegmentCount: Int get() = preparedLive.size
 
@@ -819,6 +820,7 @@ public class TextMorphState internal constructor(
         }
 
     private fun snapToLayout(full: TextLayoutResult, newSize: Size, notify: Boolean) {
+        splitInk.clear()
         finishGeneration(cancelled = true)
         handoffSource = null
         handoffProgress.snapTo(1f)
@@ -1156,6 +1158,11 @@ public class TextMorphState internal constructor(
             val motion = parent.motion
             val pivotX = parent.x.value + parent.width * (motion?.originX ?: 0.5f)
             val pivotY = parent.y.value + parent.height * (motion?.originY ?: 0.5f)
+            // A slice of a ligature and a separately shaped letter need not have the same
+            // outline. Hand off the entire old word, even if the paragraph itself was moving.
+            val ink = SplitInk(parent)
+            ink.progress.animateTo(1f, FloatTweenSpec(64, 0, LinearEasing), lastFrameNanos)
+            splitInk.add(ink)
             for (part in parts) {
                 val childSeg = Segment(nextId++, part.text, part.index, part.toLegacySegmentKind())
                 val local = if (start == 0) childSeg else childSeg.copy(index = part.index - start)
@@ -1174,6 +1181,7 @@ public class TextMorphState internal constructor(
                     val right = if (bounds.right == slice.bounds.right) clip?.right ?: bounds.right else bounds.right
                     child.paragraphSlice = ParagraphSlice(bounds, slice.baseline, Rect(left, -1_000_000f, right, 1_000_000f))
                 }
+                child.split = ink
                 child.morphSegment = part
                 child.motionKind = parent.motionKind
                 child.entering = parent.entering
@@ -1979,11 +1987,16 @@ public class TextMorphState internal constructor(
     private fun tick(now: Long): Boolean {
         lastFrameNanos = now
         var active = handoffProgress.tick(now)
+        for (j in splitInk.lastIndex downTo 0) {
+            val ink = splitInk[j]
+            if (ink.progress.tick(now)) active = true else splitInk.removeAt(j)
+        }
         if (!handoffProgress.active) handoffSource = null
         var i = 0
         while (i < live.size) {
             val ls = live[i]
             val moving = ls.tick(now)
+            if (ls.split?.progress?.active == false) ls.split = null
             if (!moving && ls.exiting) {
                 live.removeAt(i)
                 continue

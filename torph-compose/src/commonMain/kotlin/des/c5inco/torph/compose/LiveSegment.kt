@@ -74,6 +74,7 @@ internal class LiveSegment(
     var paragraphSlice: ParagraphSlice? = null
     var exiting = false
     var hurryFrom = Channel.UNSET
+    var split: SplitInk? = null
     var entering = false
     /** Clip rect for a digit sliding in or out of its cell, null otherwise. */
     var clip: Rect? = null
@@ -197,6 +198,10 @@ internal fun LiveSegment.channelOrNull(p: Int): Channel? = when (p) {
     Prop.MOVER_X -> motion?.slot?.moverX
     Prop.MOVER_Y -> motion?.slot?.moverY
     else -> if (p <= Prop.SCALE || motion != null) channel(p) else null
+}
+
+internal class SplitInk(val parent: LiveSegment) {
+    val progress = Channel(0f)
 }
 
 internal class SlotMotion {

@@ -496,6 +496,13 @@ class RetargetTest {
     }
 
     @Test fun scaledSplit() = splitFrame { it.scale.snapTo(0.65f) }
+    @Test fun splitKeepsMovingLigatureInk() = start(listOf(fade())) {
+        change("the office"); change("our office")
+        state.live.single { it.segment.text == "office" }.x.offsetBy(18f)
+        val before = pixels()
+        change("our offices")
+        assertFrame(before)
+    }
     @Test fun offsetSplit() = splitFrame { it.x.offsetBy(33f); it.y.offsetBy(12f) }
     @Test fun bidiSplit() = splitFrame("שלום") { it.x.offsetBy(14f) }
     @Test fun groupSplit() = splitFrame("one two six seven", group = true) {}
