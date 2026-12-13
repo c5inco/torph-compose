@@ -250,20 +250,21 @@ private inline fun DrawScope.withMover(ls: LiveSegment, m: SegmentMotion, x: Flo
     }
 }
 
-internal fun DrawScope.drawSegmentContent(ls: LiveSegment, x: Float, y: Float, alpha: Float, color: Color = Color.Unspecified) {
+internal fun DrawScope.drawSegmentContent(ls: LiveSegment, x: Float, y: Float, alpha: Float, color: Color = Color.Unspecified,
+                                          shadow: androidx.compose.ui.graphics.Shadow? = null) {
     val slice = ls.paragraphSlice
     if (slice == null) {
-        drawText(ls.layout, color = color, topLeft = Offset(x, y), alpha = alpha)
+        drawText(ls.layout, color = color, topLeft = Offset(x, y), alpha = alpha, shadow = shadow)
     } else {
         translate(x - slice.bounds.left, y - slice.bounds.top) {
             val rect = slice.clipRect
             if (rect != null) {
-                clipRect(rect.left, rect.top, rect.right, rect.bottom) { drawText(ls.layout, color = color, alpha = alpha) }
+                clipRect(rect.left, rect.top, rect.right, rect.bottom) { drawText(ls.layout, color = color, alpha = alpha, shadow = shadow) }
             } else {
                 val intervals = checkNotNull(slice.clipIntervals)
                 var i = 0
                 while (i < intervals.size) {
-                    clipRect(intervals[i], -1_000_000f, intervals[i + 1], 1_000_000f) { drawText(ls.layout, color = color, alpha = alpha) }
+                    clipRect(intervals[i], -1_000_000f, intervals[i + 1], 1_000_000f) { drawText(ls.layout, color = color, alpha = alpha, shadow = shadow) }
                     i += 2
                 }
             }

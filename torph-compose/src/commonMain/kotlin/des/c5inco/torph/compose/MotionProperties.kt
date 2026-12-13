@@ -43,7 +43,7 @@ public interface MorphInk {
     public val height: Float
     public val color: Color
     public val amount: Float
-    public fun content(color: Color = Color.Unspecified)
+    public fun content(color: Color = Color.Unspecified, shadow: androidx.compose.ui.graphics.Shadow? = null)
     public fun glyph(index: Int)
 }
 

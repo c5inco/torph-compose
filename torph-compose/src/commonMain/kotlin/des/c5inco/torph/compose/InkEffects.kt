@@ -90,7 +90,8 @@ internal class PaintedInk(
     override val height get() = ls.height
     override val color get() = ls.layout.layoutInput.style.color.takeOrElse { Color.Black }
     override val amount get() = ls.motion!!.effect.value
-    override fun content(color: Color) = checkNotNull(scope).drawSegmentContent(ls, 0f, 0f, 1f, color)
+    override fun content(color: Color, shadow: androidx.compose.ui.graphics.Shadow?) =
+        checkNotNull(scope).drawSegmentContent(ls, 0f, 0f, 1f, color, shadow)
     override fun glyph(index: Int) {
         val layout = glyphs[index]
         val y = (ls.paragraphSlice?.baseline ?: ls.layout.firstBaseline) - layout.firstBaseline

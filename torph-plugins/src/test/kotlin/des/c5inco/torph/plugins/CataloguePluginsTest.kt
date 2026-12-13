@@ -3,6 +3,12 @@ package des.c5inco.torph.plugins
 import androidx.compose.ui.unit.em
 import des.c5inco.torph.compose.MorphEase
 import des.c5inco.torph.compose.MorphKinds
+import des.c5inco.torph.core.MorphSegmenter
+import des.c5inco.torph.core.TweenContext
+import des.c5inco.torph.core.TweenFrame
+import des.c5inco.torph.core.diffMorph
+import des.c5inco.torph.core.segmentMorph
+import java.util.Locale
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -11,6 +17,33 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 class CataloguePluginsTest {
+    @Test
+    fun countUsesTargetPrecisionAndGroupingButKeepsFinalSpelling() {
+        val count = countup(steps = 2)
+        val ctx = TweenContext(400)
+        assertEquals(listOf(TweenFrame("$1,750.00", 0), TweenFrame("$2,000.00", 500)),
+            count.tween("$0", "$2,000.00", ctx))
+        assertNull(count.tween("1 of 3", "2 of 3", ctx))
+    }
+
+    @Test
+    fun rowsFollowNamesAcrossScoreChangesAndReorders() {
+        val plugins = listOf(rows { it.substringBefore(' ') })
+        val old = segmentMorph("Ada 10\nGrace 9", Locale.US, MorphSegmenter, plugins)
+        val next = diffMorph(old, "Grace 11\nAda 10", Locale.US, MorphSegmenter, plugins)
+        assertEquals(old.last().id, next.segments.first().id)
+        assertEquals(old.first().id, next.segments.last().id)
+    }
+
+    @Test
+    fun tokensKeepPathComponentsAndSplitCamelCase() {
+        val plugins = listOf(tokens())
+        val old = segmentMorph("src/FileName.kt", Locale.US, MorphSegmenter, plugins)
+        val next = diffMorph(old, "src/FileSize.kt", Locale.US, MorphSegmenter, plugins)
+        assertEquals(listOf("Name"), next.exit.map { it.text })
+        assertEquals(listOf("Size"), next.enter.map { it.text })
+    }
+
     @Test
     fun pluginsCompareEqualExactlyWhenTheirOptionsDo() {
         assertEquals(listOf(typewriter(), wave(), squash(), inflate()), listOf(typewriter(), wave(), squash(), inflate()))
