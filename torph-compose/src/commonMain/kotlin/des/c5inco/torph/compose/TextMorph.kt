@@ -28,8 +28,6 @@ import kotlin.time.Duration.Companion.milliseconds
  * @param ease Timing curve or spring. Null uses the first plugin's own [MorphPlugin.ease], else the
  *   default curve.
  * @param duration Duration for [MorphEase.Curve]; ignored for springs.
- * @param scale Scale entering/exiting segments between 0.5× and 1×. Ignored when [plugins] is set.
- * @param numbers Match digits by place value and roll them vertically. Ignored when [plugins] is set.
  * @param locale Drives grapheme/word boundaries and number symbols.
  * @param cursorIndex Caret position when the text is being edited; the number under the caret is
  *   matched by position instead of place so typing doesn't shift every digit.
@@ -43,9 +41,37 @@ import kotlin.time.Duration.Companion.milliseconds
  * @param onAnimationComplete Fired when every segment of that morph has settled.
  * @param onAnimationCancel Fired instead of complete when a newer morph superseded this one.
  * @param state Supply your own to inspect segments or share a state across containers.
- * @param plugins How segments move, such as `listOf(classic(), scale())`; see [MorphPlugin]. Null
- *   draws this library's default look, tuned by [numbers] and [scale].
+ * @param plugins How segments move, such as `listOf(numbers(), fade(), scale())`; see [MorphPlugin].
  */
+@Suppress("DEPRECATION")
+@Composable
+public fun TextMorph(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = TextStyle.Default,
+    color: Color = Color.Unspecified,
+    ease: MorphEase? = null,
+    duration: Duration = 400.milliseconds,
+    locale: Locale = Locale.current,
+    cursorIndex: Int? = null,
+    segmentation: Segmentation = Segmentation.AUTO,
+    sizeMode: MorphSizeMode = MorphSizeMode.Animate,
+    clip: MorphClip = MorphClip.Default,
+    disabled: Boolean = false,
+    respectReducedMotion: Boolean = true,
+    debug: Boolean = false,
+    onAnimationStart: (() -> Unit)? = null,
+    onAnimationComplete: (() -> Unit)? = null,
+    onAnimationCancel: (() -> Unit)? = null,
+    state: TextMorphState = rememberTextMorphState(),
+    plugins: List<MorphPlugin>? = null,
+): Unit = TextMorph(
+    text, modifier, style, color, ease, duration, true, true, locale, cursorIndex, segmentation,
+    sizeMode, clip, disabled, respectReducedMotion, debug, onAnimationStart, onAnimationComplete,
+    onAnimationCancel, state, plugins,
+)
+
+@Deprecated("Use plugins instead of the numbers and scale flags. See numbers(), odometer() and scale().")
 @Composable
 public fun TextMorph(
     text: String,
@@ -114,6 +140,34 @@ public fun TextMorph(
  * `TextMorph(formatNumber(value, decimals, locale))`. With [plugins] set, `numbers()` and `classic()`
  * slide digits behind a mask. Use `odometer()` to roll through intermediate digits.
  */
+@Composable
+public fun TextMorph(
+    value: Number,
+    modifier: Modifier = Modifier,
+    decimals: Int? = null,
+    style: TextStyle = TextStyle.Default,
+    color: Color = Color.Unspecified,
+    ease: MorphEase? = null,
+    duration: Duration = 400.milliseconds,
+    locale: Locale = Locale.current,
+    segmentation: Segmentation = Segmentation.AUTO,
+    sizeMode: MorphSizeMode = MorphSizeMode.Animate,
+    clip: MorphClip = MorphClip.Default,
+    disabled: Boolean = false,
+    respectReducedMotion: Boolean = true,
+    debug: Boolean = false,
+    onAnimationStart: (() -> Unit)? = null,
+    onAnimationComplete: (() -> Unit)? = null,
+    onAnimationCancel: (() -> Unit)? = null,
+    state: TextMorphState = rememberTextMorphState(),
+    plugins: List<MorphPlugin>? = null,
+): Unit = TextMorph(
+    formatNumber(value, decimals, locale.toJavaLocale()), modifier, style, color, ease, duration,
+    locale, null, segmentation, sizeMode, clip, disabled, respectReducedMotion, debug,
+    onAnimationStart, onAnimationComplete, onAnimationCancel, state, plugins,
+)
+
+@Deprecated("Use plugins instead of the scale flag. See scale().")
 @Composable
 public fun TextMorph(
     value: Number,

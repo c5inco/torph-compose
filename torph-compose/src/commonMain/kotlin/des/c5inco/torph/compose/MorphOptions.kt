@@ -50,8 +50,10 @@ public data class MorphOptions(
     val ease: MorphEase = MorphEase.Curve(),
     val duration: Duration = 400.milliseconds,
     /** Scale entering/exiting segments between 0.5 and 1. */
+    @Deprecated("Use the scale() plugin instead.")
     val scale: Boolean = true,
     /** Place-value matching and vertical rolling for numbers. */
+    @Deprecated("Use the numbers() or odometer() plugin instead.")
     val numbers: Boolean = true,
     val locale: Locale = Locale.getDefault(),
     /** Caret position for editable text: the number under the caret is matched by position, not place. */

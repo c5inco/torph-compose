@@ -41,7 +41,7 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 implementation("des.c5inco.torph:torph-compose:0.2.0") // brings :torph-core
-implementation("des.c5inco.torph:torph-plugins:0.2.0") // optional: mask(), slot(), typewriter(), wave(), squash(), inflate()
+implementation("des.c5inco.torph:torph-plugins:0.2.0") // optional: the plugin catalogue
 ```
 
 Run `./gradlew torphCoordinates` to print the current coordinates, or pass `-PVERSION_NAME=0.3.0-SNAPSHOT` to `publishLocal`.
@@ -74,7 +74,7 @@ Note:
 | --- | --- | --- |
 | `:torph-core` | Pure Kotlin/JVM: segmentation, place-value number matching, diff, spring math. Unit-tested. | nothing |
 | `:torph-compose` | Kotlin Multiplatform library (Android + Desktop JVM): `TextMorph`, `rememberTextMorphState`, `Modifier.textMorph`, easing helpers, the plugin API (`morphPlugin`) and `classic()`, `fade()`, `numbers()`, `odometer()`, `scale()`. | core, Compose foundation/animation/ui-text |
-| `:torph-plugins` | Android library: `mask()`, `slot()`, `typewriter()`, `wave()`, `squash()` and `inflate()` from torph's catalogue. | compose |
+| `:torph-plugins` | The [torph catalogue](https://torph.lochie.me/plugins) except `odometer()`, which ships in `:torph-compose`. | compose |
 | `:demo` | Material 3 app mirroring torph.lochie.me: Playground, Numbers, Typing, Multi-line, Scripts, Plugins, Interruption, Debug, Perf. | compose, plugins, Material 3 |
 
 ## API
@@ -88,8 +88,6 @@ fun TextMorph(
     color: Color = Color.Unspecified,
     ease: MorphEase? = null,          // null: the first plugin's own ease, else cubic-bezier(0.19, 1, 0.22, 1)
     duration: Duration = 400.milliseconds,                     // ignored for MorphEase.Spring
-    scale: Boolean = true,            // scale entering/exiting segments 0.5 <-> 1
-    numbers: Boolean = true,          // place-value matching + vertical roll
     locale: Locale = Locale.current,  // grapheme/word boundaries and number symbols
     cursorIndex: Int? = null,         // caret matching for editable fields
     segmentation: Segmentation = Segmentation.AUTO,  // GRAPHEME | WORD | AUTO
@@ -102,7 +100,7 @@ fun TextMorph(
     onAnimationComplete: (() -> Unit)? = null,
     onAnimationCancel: (() -> Unit)? = null,
     state: TextMorphState = rememberTextMorphState(),
-    plugins: List<MorphPlugin>? = null, // null: the default look, tuned by scale and numbers
+    plugins: List<MorphPlugin>? = null, // null: the default look
 )
 
 sealed interface MorphEase {
@@ -117,7 +115,7 @@ Lower level: `rememberTextMorphState()` + `Modifier.textMorph(state)` for custom
 
 ### Plugins
 
-As in torph 0.2, plugins decide how segments move. Leave `plugins` unset for this library's default look; set it and it replaces that look, `scale` and `numbers`:
+As in torph 0.2, plugins decide how segments move. A plugin list replaces the default look. The `scale` and `numbers` flags on `TextMorph` and `MorphOptions` are deprecated. Use `scale(from = 0.5f)` for half-size arrivals and departures, `numbers()` for sliding digits, or `odometer()` for a rolling strip.
 
 ```kotlin
 import des.c5inco.torph.plugins.*
@@ -164,7 +162,7 @@ TextMorph(value = count, clip = MorphClip(overflow = -0.1f, inset = 0.2f))
 
 ### Coming from torph
 
-`scale`, `numbers`, `decimals` (up to 3 fraction digits when unset), `debug`, `disabled`, `respectReducedMotion`, `cursorIndex`, `onAnimationStart`, `onAnimationComplete`, and `onAnimationCancel` match upstream names and defaults. Platform differences:
+`decimals` (up to 3 fraction digits when unset), `debug`, `disabled`, `respectReducedMotion`, `cursorIndex` and the start, complete and cancel callbacks keep their upstream names. Import `des.c5inco.torph.plugins.*` for both built-ins and catalogue plugins.
 
 | torph | here | why |
 | --- | --- | --- |
@@ -177,8 +175,11 @@ TextMorph(value = count, clip = MorphClip(overflow = -0.1f, inset = 0.2f))
 | `className`, `style`, `as` | `modifier`, `style: TextStyle`, `color` | Compose styling parameters. |
 | Container size always animates | `sizeMode`: `Animate` (default) or `Snap` | `Snap` skips the per-frame layout pass for fixed-size slots. |
 | Rolling digits clip at the line box (`0.15em` fade) | `clip: MorphClip` (`Default` overflows by `0.25` line height; `MorphClip.lineBox()` matches upstream) | Preserves this port's default look while offering `lineBox()` and `window()`. |
-| `plugins`, `key` | `plugins: List<MorphPlugin>?`; `extends = classic()` for `{ ...classic() }`; equal options instead of `key` | Hooks declare property tracks rather than calling `element.animate`. `words`, `caseless` and the rest of the catalogue are not ported yet. |
-| `segmentText`, `diffSegments`, number helpers | `segmentText`, `diffSegments`, `findNumericWords` in `torph-core` | Kotlin signatures. |
+| `plugins`, `key` | `plugins = listOf(slot(), words())` | Equal options preserve a morph across recompositions. Remember plugins with capturing lambdas. |
+| `element.animate` | `from { rotationY = 90f }`, `to { alpha = 0f }`, `keyframes { at(0.5f) { scale = 1.2f } }` | The engine interrupts and retargets property tracks. |
+| CSS blur | `blur()`, `smoke()` and the blur property require API 31 | Hardware canvases use `RenderEffect`. On older Android the engine skips blur and keeps the motion. |
+| `linger`, `tween` | A duration multiplier for deletions, or timed `TweenFrame` values | `redline()` holds removed text in the layout. `countup()` runs a sequence as one morph. |
+| Cutting and matching | `segmentMorph`, `diffMorph` in `torph-core` | Plugins can claim a word, cut it into parts or handle the entire string. |
 
 ## How it works
 
