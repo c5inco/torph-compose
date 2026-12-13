@@ -291,14 +291,25 @@ internal fun DrawScope.drawSegmentContent(ls: LiveSegment, x: Float, y: Float, a
         drawText(ls.layout, color = color, topLeft = Offset(x, y), alpha = alpha, shadow = shadow)
     } else {
         translate(x - slice.bounds.left, y - slice.bounds.top) {
+            // Under perspective the open ends of a paragraph slice can cross the camera
+            // plane. Android 7 then clips the opposite side, exposing neighbouring glyphs.
+            val pad = if (ls.motion?.projection != null) minOf(ls.width, ls.height) * 0.5f else 1_000_000f
+            val left = slice.bounds.left - pad
+            val right = slice.bounds.right + pad
+            val top = slice.bounds.top - pad
+            val bottom = slice.bounds.bottom + pad
             val rect = slice.clipRect
             if (rect != null) {
-                clipRect(rect.left, rect.top, rect.right, rect.bottom) { drawText(ls.layout, color = color, alpha = alpha, shadow = shadow) }
+                clipRect(maxOf(rect.left, left), maxOf(rect.top, top), minOf(rect.right, right), minOf(rect.bottom, bottom)) {
+                    drawText(ls.layout, color = color, alpha = alpha, shadow = shadow)
+                }
             } else {
                 val intervals = checkNotNull(slice.clipIntervals)
                 var i = 0
                 while (i < intervals.size) {
-                    clipRect(intervals[i], -1_000_000f, intervals[i + 1], 1_000_000f) { drawText(ls.layout, color = color, alpha = alpha, shadow = shadow) }
+                    clipRect(maxOf(intervals[i], left), top, minOf(intervals[i + 1], right), bottom) {
+                        drawText(ls.layout, color = color, alpha = alpha, shadow = shadow)
+                    }
                     i += 2
                 }
             }

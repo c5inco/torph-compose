@@ -207,6 +207,14 @@ class RetargetTest {
             assertSame(lens, motion.projection)
             assertEquals(1f, motion.originX, 0f)
             assertFrame(before)
+            // At this angle the A lies entirely to the left of its right-edge pivot.
+            // An inverted slice clip shows the neighbouring B on the other side instead.
+            val a = state.live.single { it.segment.text == "A" }
+            state.live.filter { it !== a }.forEach { it.alpha.snapTo(0f) }
+            val ink = pixels()
+            val pivot = 80f + a.x.value + a.width
+            assertTrue(ink.indices.any { ink[it] != 0 && it % 1200 < pivot })
+            assertFalse(ink.indices.any { ink[it] != 0 && it % 1200 > pivot + 1 })
             motion
         }
         rule.mainClock.advanceTimeBy(500)
