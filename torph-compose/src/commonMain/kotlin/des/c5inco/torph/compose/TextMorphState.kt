@@ -898,6 +898,7 @@ public class TextMorphState internal constructor(
             val wheels = if (carryingSlots) live.filter { !it.exiting && it.strip is WheelStrip }
                 .map { Triple(it, it.strip, it.stripProgress.value) } else null
             morphDefault(diff, full, map, moveSpec, fadeSpec, opts, now)
+            for (id in claimedExitIds) map[id]?.let { it.split?.children?.remove(it) }
             wheels?.forEach { (ls, strip, progress) ->
                 if (ls.exiting) {
                     ls.strip = strip
@@ -1028,6 +1029,26 @@ public class TextMorphState internal constructor(
         now: Long,
         hasPlugins: Boolean,
     ) {
+        // Inner groups decide first, so an outer group can follow a surviving nested word.
+        for (i in splitInk.lastIndex downTo 0) {
+            val ink = splitInk[i]
+            if (ink.reanchor()) continue
+            splitInk.removeAt(i)
+            val word = ink.parent
+            word.split?.nested?.remove(ink)
+            // All discarded means no exit. Otherwise leave once on the first piece's exit tracks.
+            val exit = ink.children.firstOrNull() ?: continue
+            live.removeAll(ink.children)
+            word.exiting = true
+            word.entering = false
+            word.x.copyFrom(exit.x, word.x.value - exit.x.value)
+            word.y.copyFrom(exit.y, word.y.value - exit.y.value)
+            word.alpha.copyFrom(exit.alpha)
+            word.scale.copyFrom(exit.scale)
+            exit.motion?.let { motion -> word.motion = SegmentMotion().apply { copyFrom(motion, word) } }
+            word.split?.children?.add(word)
+            live.add(word)
+        }
         // Container size.
         if (opts.sizeMode == MorphSizeMode.Snap) {
             width.snapTo(newSize.width, 0f); height.snapTo(newSize.height, 0f)
@@ -1265,7 +1286,8 @@ public class TextMorphState internal constructor(
                     val right = if (bounds.right == slice.bounds.right) clip?.right ?: bounds.right else bounds.right
                     child.paragraphSlice = ParagraphSlice(bounds, slice.baseline, Rect(left, -1_000_000f, right, 1_000_000f))
                 }
-                ink.add(child)
+                ink.children.add(child)
+                child.split = ink
                 child.morphSegment = part
                 child.motionKind = parent.motionKind
                 child.entering = parent.entering

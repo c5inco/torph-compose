@@ -219,13 +219,12 @@ internal class SplitInk(val parent: LiveSegment) {
     private lateinit var anchor: LiveSegment
     private var offset = Offset.Zero
 
-    fun add(child: LiveSegment) {
-        if (children.isEmpty()) {
-            anchor = child
-            offset = Offset(child.x.value - parent.x.value, child.y.value - parent.y.value)
-        }
-        children.add(child)
-        child.split = this
+    // Choose after exit hooks and pairing, before any of the new tracks advance.
+    fun reanchor(): Boolean {
+        val child = children.firstOrNull { !it.exiting } ?: nested.firstOrNull()?.parent ?: return false
+        anchor = child
+        offset = Offset(child.x.value - parent.x.value, child.y.value - parent.y.value)
+        return true
     }
 
     fun follow() {

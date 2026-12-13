@@ -579,6 +579,53 @@ class RetargetTest {
         }
     }
 
+    @Test fun splitFollowsSurvivorAfterDiscard() {
+        val plugin = morphPlugin("discard", extends = fade()) {
+            text { exit { discard() } }
+        }
+        start(listOf(plugin)) { change("i world") }
+        rule.mainClock.advanceTimeByFrame()
+        val offset = rule.runOnIdle {
+            change("WWWWWW orlds")
+            val ink = state.splitInk.single()
+            ink.children.first { !it.exiting }.x.value - ink.parent.x.value
+        }
+        rule.mainClock.advanceTimeBy(48)
+        rule.runOnIdle {
+            val ink = state.splitInk.single()
+            assertEquals(offset, ink.children.first { !it.exiting }.x.value - ink.parent.x.value, 0.1f)
+        }
+    }
+
+    @Test fun splitReanchorsDuringRecut() {
+        start(listOf(fade())) { change("a office"); change("a much much longer office") }
+        rule.mainClock.advanceTimeBy(116)
+        rule.runOnIdle { change("a much much longer offices") }
+        rule.mainClock.advanceTimeByFrame()
+        val offset = rule.runOnIdle {
+            change("a much much longer ices")
+            val ink = state.splitInk.single()
+            assertTrue(ink.children.first().exiting)
+            ink.children.first { !it.exiting }.x.value - ink.parent.x.value
+        }
+        rule.mainClock.advanceTimeBy(32)
+        rule.runOnIdle {
+            val ink = state.splitInk.single()
+            assertEquals(offset, ink.children.first { !it.exiting }.x.value - ink.parent.x.value, 0.1f)
+        }
+    }
+
+    @Test fun splitWithoutSurvivorsExitsAsAWord() = start(listOf(morphPlugin("turn", extends = fade()) {
+        text { exit { to { alpha = 0f; rotation = 30f } } }
+    })) {
+        change("go world"); change("go worlds")
+        val word = state.splitInk.single().parent
+        change("go")
+        assertTrue(state.splitInk.isEmpty())
+        assertTrue(word in state.live && word.exiting && word.alpha.target == 0f)
+        assertEquals(30f, word.motion!!.rotation.target, 0f)
+    }
+
     @Test fun splitAdvancesMovingParent() {
         start(listOf(fade())) {
             state.options = state.options.copy(ease = MorphEase.Spring())
