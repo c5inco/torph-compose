@@ -7,7 +7,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -19,7 +18,6 @@ import androidx.compose.ui.unit.dp
 import des.c5inco.torph.compose.MorphClip
 import des.c5inco.torph.compose.MorphEase
 import des.c5inco.torph.compose.TextMorph
-import des.c5inco.torph.compose.TextMorphDiagnostics
 import des.c5inco.torph.plugins.odometer
 import des.c5inco.torph.core.formatNumber
 import des.c5inco.torph.demo.Caption
@@ -37,12 +35,7 @@ private val clips = listOf("Default" to MorphClip.Default, "lineBox()" to MorphC
 
 @Composable
 fun NumbersScreen() {
-    // Log a per-change timing breakdown to logcat (adb logcat -s TextMorphPerf) while this
-    // screen is open. Off elsewhere so it never distorts the other screens.
-    DisposableEffect(Unit) {
-        TextMorphDiagnostics.logTimings = true
-        onDispose { TextMorphDiagnostics.logTimings = false }
-    }
+    LogMorphTimings()
     var value by rememberSaveable { mutableDoubleStateOf(1234.5) }
     var decimals by rememberSaveable { mutableIntStateOf(2) }
     var localeTag by rememberSaveable { mutableStateOf("en-US") }

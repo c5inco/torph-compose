@@ -25,7 +25,7 @@ import des.c5inco.torph.core.Segmentation
 fun FirstLayoutScreen(mode: String, count: Int, repeated: Boolean, log: Boolean) {
     TextMorphDiagnostics.traceSections = true
     TextMorphDiagnostics.forceEagerPreparation = !mode.contains("Lazy")
-    TextMorphDiagnostics.logTimings = log
+    if (log) LogMorphTimings()
     val markers = remember { FirstLayoutMarkers() }
     var changed by remember { mutableStateOf(false) }
     if (mode.contains("Change")) LaunchedEffect(Unit) {

@@ -70,13 +70,25 @@ private fun benchmarkPlugins() = when (LocalActivity.current?.intent?.getStringE
     else -> null
 }
 
+// Warm launches can compose the next screen before the previous activity disposes its own.
+private var timingScreens = 0
+
+@Composable
+internal fun LogMorphTimings() {
+    DisposableEffect(Unit) {
+        timingScreens++
+        TextMorphDiagnostics.logTimings = true
+        onDispose {
+            timingScreens--
+            if (timingScreens == 0) TextMorphDiagnostics.logTimings = false
+        }
+    }
+}
+
 /** Intent-driven benchmark with a single changing label, without the frame-time readout. */
 @Composable
 fun ShortChangeScreen(sample: String) {
-    DisposableEffect(Unit) {
-        TextMorphDiagnostics.logTimings = true
-        onDispose { TextMorphDiagnostics.logTimings = false }
-    }
+    LogMorphTimings()
     val values = remember(sample) {
         if (sample == "price") listOf("$1,450.00", "$1,462.50")
         else listOf("Your order is ready", "Your order is pending")
@@ -89,12 +101,7 @@ fun ShortChangeScreen(sample: String) {
 
 @Composable
 fun PerfScreen() {
-    // Log a per-change timing breakdown to logcat (adb logcat -s TextMorphPerf) while this
-    // screen is open. Off elsewhere so it never distorts the other screens.
-    DisposableEffect(Unit) {
-        TextMorphDiagnostics.logTimings = true
-        onDispose { TextMorphDiagnostics.logTimings = false }
-    }
+    LogMorphTimings()
     var size by rememberSaveable { mutableIntStateOf(200) }
     var running by rememberSaveable { mutableStateOf(true) }
     var mode by rememberSaveable { mutableStateOf(Segmentation.AUTO) }
