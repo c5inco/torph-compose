@@ -547,6 +547,21 @@ class RetargetTest {
         }
     }
 
+    @Test fun splitKeepsInkOutsidePainterBox() = start(listOf(morphPlugin("offset", extends = fade()) {
+        text { enter {
+            if (segment.text == "world") {
+                from { effect = 1f }
+                draw { ink -> translate(400f, 0f) { ink.content() } }
+            } else from { alpha = 0f }
+        } }
+    })) {
+        change(""); change("go world")
+        val before = pixels()
+        assertTrue(before.indices.any { it % 1200 > 400 && before[it] != 0 })
+        change("go worlds")
+        assertFrame(before)
+    }
+
     @Test fun splitPaintsSubstituteOnce() {
         var calls = 0
         start(listOf(morphPlugin("face", extends = fade()) {

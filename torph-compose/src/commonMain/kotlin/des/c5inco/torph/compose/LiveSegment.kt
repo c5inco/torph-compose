@@ -216,6 +216,8 @@ internal class SplitInk(val parent: LiveSegment) {
     val children = ArrayList<LiveSegment>()
     val nested = ArrayList<SplitInk>()
     val bounds = android.graphics.RectF()
+    var useCanvasClip = false
+        private set
     private lateinit var anchor: LiveSegment
     private var offset = Offset.Zero
 
@@ -234,12 +236,18 @@ internal class SplitInk(val parent: LiveSegment) {
 
     fun measureInk() {
         bounds.setEmpty()
+        useCanvasClip = false
         include(parent)
         for (i in children.indices) include(children[i])
-        for (i in nested.indices) bounds.union(nested[i].bounds)
+        for (i in nested.indices) {
+            if (nested[i].useCanvasClip) useCanvasClip = true
+            bounds.union(nested[i].bounds)
+        }
     }
 
     private fun include(ls: LiveSegment) {
+        // A custom painter can translate or draw arbitrarily far outside the text box.
+        if (ls.motion?.painted != null) useCanvasClip = true
         val shadow = ls.layout.layoutInput.style.shadow
         val pad = ls.height + 3f * (ls.motion?.blur?.value ?: 0f) +
             (shadow?.let { it.blurRadius * 3f + it.offset.getDistance() } ?: 0f)

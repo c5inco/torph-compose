@@ -89,13 +89,14 @@ private fun TextMorphState.drawGroup(scope: DrawScope, group: SplitInk?): Unit =
         val weight = (ink.progress.value * 255).toInt()
         // Add two complete images in isolation. A nested split belongs to the child
         // image, so the outer weight is applied exactly once to all its descendants.
-        canvas.saveLayer(ink.bounds, null)
-        canvas.saveLayerAlpha(ink.bounds, 255 - weight)
+        val bounds = if (ink.useCanvasClip) null else ink.bounds
+        canvas.saveLayer(bounds, null)
+        canvas.saveLayerAlpha(bounds, 255 - weight)
         drawSegment(parent, parent.x.value, parent.y.value, parent.scale.value, parent.alpha.value, this@drawGroup)
         canvas.restore()
         if (weight > 0) {
             splitPaint.alpha = weight
-            canvas.saveLayer(ink.bounds, splitPaint)
+            canvas.saveLayer(bounds, splitPaint)
             drawGroup(scope, ink)
             canvas.restore()
         }
