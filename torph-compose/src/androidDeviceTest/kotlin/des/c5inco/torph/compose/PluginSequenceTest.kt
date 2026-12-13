@@ -120,6 +120,22 @@ class PluginSequenceTest {
         rule.runOnIdle { assertEquals(!capped, old in state.live) }
     }
 
+    @Test fun redlineBreaksBetweenReplacedWords() {
+        start(des.c5inco.torph.plugins.redline())
+        change("abc\ndef")
+        rule.runOnIdle {
+            val width = state.textMeasurer.measure("abcabd", state.style).size.width
+            state.text = "abd\ndef"
+            state.measure(Constraints(maxWidth = width), LayoutDirection.Ltr)
+            val old = state.live.single { it.segment.text == "abc" }
+            val new = state.live.single { it.segment.text == "abd" }
+            val kept = state.live.single { it.segment.text == "def" }
+            assertTrue(new.y.target > old.y.target)
+            assertTrue(kept.y.target > new.y.target)
+            assertEquals(0f, new.x.target, 1f)
+        }
+    }
+
     @Test fun holdMeasuresTheRemovedWordThenClosesItsGap() {
         start(morphPlugin("hold", extends = fade()) {
             linger = 2f

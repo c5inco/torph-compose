@@ -34,7 +34,15 @@ internal class LingerLayout(
         }
         val offsets = HashMap<String, Int>()
         val merged = buildString {
-            fun emit(s: MorphSegment) { offsets[s.id] = length; append(s.text) }
+            var previousExit = false
+            fun emit(s: MorphSegment) {
+                val exit = s.id in exits
+                if (exit != previousExit && lastOrNull()?.isWhitespace() == false &&
+                    s.text.firstOrNull()?.isWhitespace() == false) append(' ')
+                offsets[s.id] = length
+                append(s.text)
+                previousExit = exit
+            }
             gaps[null]?.forEach { emit(it) }
             for (s in diff.segments) {
                 emit(s)
@@ -44,6 +52,7 @@ internal class LingerLayout(
         val input = full.layoutInput
         val layout = measurer.measure(merged, input.style, constraints = input.constraints, layoutDirection = input.layoutDirection)
         size = Size(layout.size.width.toFloat(), layout.size.height.toFloat())
+        val ranges = BidiRangeBounds()
         for (ls in live) {
             val segment = ls.morphSegment ?: continue
             val index = offsets[segment.id] ?: continue
@@ -52,9 +61,9 @@ internal class LingerLayout(
                 if (segment.id !in exits) continue
                 held.add(ls)
             }
-            val bounds = layout.getBoundingBox(index)
             val line = layout.getLineForOffset(index)
-            val x = minOf(bounds.left, layout.getBoundingBox(index + segment.text.lastIndex).left)
+            val end = minOf(index + segment.text.length, layout.getLineEnd(line))
+            val x = ranges.bounds(layout, index, end).left
             val y = layout.getLineBaseline(line) - (ls.paragraphSlice?.baseline ?: ls.layout.firstBaseline)
             if (!ls.exiting) targets[ls] = Offset(ls.x.target, ls.y.target)
             val left = x - (if (ls.paragraphSlice == null) ls.layout.getLineLeft(0) else 0f)
