@@ -35,6 +35,8 @@ public class MotionProperties internal constructor() {
         set(Prop.ROTATION_X, rotationX); set(Prop.ROTATION_Y, rotationY)
         set(Prop.SKEW_X, skewX); set(Prop.EFFECT, effect)
         set(Prop.MOVER_X, moverX); set(Prop.MOVER_Y, moverY)
+        // The caller passes SDK_INT, injectable for the pre-31 fallback test.
+        @Suppress("NewApi")
         if (sdk >= 31) set(Prop.BLUR, blur)
     }
 }

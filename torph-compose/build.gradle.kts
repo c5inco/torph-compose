@@ -25,6 +25,14 @@ val desktopCurrentOsArtifact = buildString {
     append(":${libs.versions.composeMultiplatform.get()}")
 }
 
+val apiVersions = androidComponents.sdkComponents.bootClasspath.map { files ->
+    files.first { it.asFile.name == "android.jar" }.asFile.parentFile.resolve("data/api-versions.xml")
+}
+tasks.withType<Test>().configureEach {
+    inputs.file(apiVersions)
+    systemProperty("apiVersions", apiVersions.get().absolutePath)
+}
+
 kotlin {
     jvmToolchain(17)
     explicitApi()
@@ -38,6 +46,10 @@ kotlin {
         // Compiled against 37.1 like the apps that use it, but no 37.1 API is used, so apps need only 37
         // (the floor Compose 1.12 sets). Left alone, AGP would require the minor version too.
         aarMetadata.minCompileSdk = 37
+        optimization {
+            consumerKeepRules.publish = true
+            consumerKeepRules.files.add(project.file("consumer-rules.pro"))
+        }
 
         withHostTestBuilder {}
         withDeviceTestBuilder {
