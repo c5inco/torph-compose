@@ -104,7 +104,12 @@ kotlin {
 // BaselineProfileGenerator driving :demo, and shipped in the AAR so apps compile the
 // text-change path ahead of time. Regenerate with ./gradlew :torph-compose:generateBaselineProfile.
 baselineProfile {
-    filter { include("des.c5inco.torph.**") }
+    filter {
+        include("des.c5inco.torph.compose.**")
+        include("des.c5inco.torph.core.**")
+        include("des.c5inco.torph.plugins.BuiltInKt")
+        include("des.c5inco.torph.plugins.OdometerTrend")
+    }
 }
 
 dependencies {
