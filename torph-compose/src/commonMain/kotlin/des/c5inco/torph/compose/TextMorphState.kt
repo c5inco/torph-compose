@@ -1822,11 +1822,12 @@ public class TextMorphState internal constructor(
     private fun LiveSegment.hasVisibleTransform(): Boolean {
         if (scale.value != 1f) return true
         val m = motion ?: return false
-        return m.scaleX.value != 1f || m.scaleY.value != 1f || m.rotation.value != 0f
+        return m.projected || m.scaleX.value != 1f || m.scaleY.value != 1f || m.rotation.value != 0f
     }
 
     private fun LiveSegment.compensatePivot(plan: MotionTrackPlan, now: Long): Boolean {
         val m = motion
+        if (m?.projected == true) return false
         val dx = width * (plan.origin.pivotFractionX - (m?.originX ?: 0.5f))
         val dy = height * (plan.origin.pivotFractionY - (m?.originY ?: 0.5f))
         if (dx == 0f && dy == 0f) return false
@@ -1844,7 +1845,8 @@ public class TextMorphState internal constructor(
         val needsSlot = plan.slot && (ls.entering || ls.exiting || plan.strip != null || ls.strip != null)
         val existing = ls.motion
         // Changing the pivot while a transform is visible would translate the ink on this frame.
-        val keepPivot = !plan.originSet && transformed
+        val keepProjection = existing?.projection != null && existing.projected
+        val keepPivot = keepProjection || (!plan.originSet && transformed)
         if (!plan.needsExtendedMotion && !plan.removeOnFade && !needsSlot) {
             if (existing != null) {
                 existing.removeOnFade = plan.removeOnFade
@@ -1858,7 +1860,7 @@ public class TextMorphState internal constructor(
         ls.channel(Prop.CARET) // creates ls.motion
         val m = ls.motion!!
         m.removeOnFade = plan.removeOnFade
-        if (plan.props[Prop.ROTATION_X].has || plan.props[Prop.ROTATION_Y].has || plan.props[Prop.SKEW_X].has) {
+        if (!keepProjection && (plan.props[Prop.ROTATION_X].has || plan.props[Prop.ROTATION_Y].has || plan.props[Prop.SKEW_X].has)) {
             m.projection = Projection(plan.lens ?: Lens(morphEm * 20f, 0f))
         }
         if (android.os.Build.VERSION.SDK_INT >= 31 && (m.blur.active || m.blur.value > 0f)) m.blurred = BlurredInk(ls)

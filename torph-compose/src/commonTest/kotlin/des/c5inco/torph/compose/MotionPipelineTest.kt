@@ -24,6 +24,13 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 class MotionPipelineTest {
+    @Test fun classicRejectsMixedListsWithAlternative() {
+        val failure = assertFailsWith<IllegalArgumentException> {
+            MorphOptions(plugins = listOf(des.c5inco.torph.plugins.classic(), fade()))
+        }
+        assertEquals("Use classic() alone, or standard() with other plugins", failure.message)
+    }
+
     @Test fun sdkGateDropsOnlyBlur() {
         val values = MotionProperties().apply { blur = 8f; rotationY = 42f; alpha = 0f }
         fun properties(sdk: Int) = buildMap {

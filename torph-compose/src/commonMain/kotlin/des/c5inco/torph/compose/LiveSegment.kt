@@ -238,6 +238,7 @@ internal class SegmentMotion {
     val blur = Channel(0f)
     val effect = Channel(0f)
     var projection: Projection? = null
+    val projected get() = rotationX.value != 0f || rotationY.value != 0f || skewX.value != 0f
     var blurred: BlurredInk? = null
     var painted: PaintedInk? = null
     /** How visible the caret against the segment's right edge is, from 0 to 1. */
@@ -254,6 +255,7 @@ internal class SegmentMotion {
         active = rotationX.tick(now) || active
         active = rotationY.tick(now) || active
         active = skewX.tick(now) || active
+        if (!projected && !rotationX.active && !rotationY.active && !skewX.active) projection = null
         if (blur.tick(now)) active = true else if (blur.value == 0f) blurred = null
         if (effect.tick(now)) active = true else if (effect.value == 0f) painted = null
         active = caret.tick(now) || active

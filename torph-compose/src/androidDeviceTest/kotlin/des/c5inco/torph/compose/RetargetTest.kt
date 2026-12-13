@@ -189,6 +189,30 @@ class RetargetTest {
         }
     }
 
+    @Test fun tiltedRetargetKeepsLensAndPivotUntilRest() {
+        start(listOf(morphPlugin("tilt") {
+            text { persist {
+                val left = target.x == 0f
+                origin = if (left) TransformOrigin(0f, 0f) else TransformOrigin(1f, 1f)
+                perspective(if (left) 500f else 100f)
+                from { rotationY = 60f }
+            } }
+        })) { change("A B"); change("B A") }
+        rule.mainClock.advanceTimeBy(80)
+        val m = rule.runOnIdle {
+            val motion = state.live.single { it.segment.text == "A" }.motion!!
+            val lens = motion.projection!!
+            val before = pixels()
+            change("A B")
+            assertSame(lens, motion.projection)
+            assertEquals(1f, motion.originX, 0f)
+            assertFrame(before)
+            motion
+        }
+        rule.mainClock.advanceTimeBy(500)
+        rule.runOnIdle { assertNull(m.projection) }
+    }
+
     @Test fun idleKeyframedAxisKeepsRotatedPivotCompensation() = start(listOf(morphPlugin("pivot") {
         text { persist {
             origin = TransformOrigin(1f, 1f)
