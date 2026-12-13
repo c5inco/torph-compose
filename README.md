@@ -191,7 +191,7 @@ TextMorph(value = count, clip = MorphClip(overflow = -0.1f, inset = 0.2f))
 
 ### Where catalogue effects differ on Android
 
-Compose shapes the text itself. Even with `letters` enabled, words that need contextual shaping stay together. Character boundaries follow Android's ICU version. For example, Android 7.0 moves adjacent flags such as 🇫🇷🇩🇪 together but treats 👩‍💻 as two pieces. The following effects also differ from [the web catalogue](https://torph.lochie.me/plugins):
+Compose shapes the text itself. Even with `letters` enabled, words that need contextual shaping stay together. Torph keeps joined emoji such as 👩‍💻 intact even on older Android versions. Adjacent flags follow the platform's ICU boundaries, so 🇫🇷🇩🇪 moves together on Android 7.0. The following effects also differ from [the web catalogue](https://torph.lochie.me/plugins):
 
 - `roll`, `reveal` and `flap` project flat text without CSS backface culling. `reveal` and `flap` sample the turn curves. `flap` has no inset clip and flips once for a case-only change. `lookalike` cycles substitutes on arrival as well as on replacement.
 - `stamp` shakes arriving boxes rather than the container and approximates the cubic drop with one midpoint. `smoke` interpolates drift, shear and rotation separately. `ripple` staggers from logical text offsets.

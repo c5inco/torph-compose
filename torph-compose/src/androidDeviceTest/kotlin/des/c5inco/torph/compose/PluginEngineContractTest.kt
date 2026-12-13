@@ -469,11 +469,22 @@ class PluginEngineContractTest {
         val icu = IcuSegmenter()
         fun pieces(s: String) = des.c5inco.torph.core.segmentMorph(s, Locale.ROOT, icu, listOf(letterPlugin)).map { it.text }
         assertEquals(listOf("e\u0301", "t", "e"), pieces("e\u0301te"))
-        for (text in listOf("🇫🇷🇩🇪", "👩‍💻 a")) {
-            assertEquals(icu.graphemes(text, Locale.ROOT).map { text.substring(it) }, pieces(text))
-        }
+        val flags = "🇫🇷🇩🇪"
+        assertEquals(icu.graphemes(flags, Locale.ROOT).map { flags.substring(it) }, pieces(flags))
+        assertEquals(listOf("👩‍💻", " ", "a"), pieces("👩‍💻 a"))
         assertEquals(listOf("aمرحبا", " ", "b"), pieces("aمرحبا b"))
         assertEquals(listOf("H", "i", " ", "नमस्ते"), pieces("Hi नमस्ते"))
         assertEquals(listOf("ภาษา", "ไทย"), pieces("ภาษาไทย"))
+    }
+
+    @Test fun lettersNeverCutAfterJoinersOrBeforeExtenders() {
+        val letters = morphPlugin("letters") { letters = true }
+        val icu = IcuSegmenter()
+        for (cluster in listOf("👩🏽‍💻", "a\u200Db", "✈️", "木\uDB40\uDD00", "x\u0301", "a\u20DD", "👍🏿")) {
+            val text = "X${cluster}Y"
+            val expected = listOf("X", cluster, "Y")
+            assertEquals(expected, icu.graphemes(text, Locale.ROOT).map { text.substring(it) })
+            assertEquals(expected, des.c5inco.torph.core.segmentMorph(text, Locale.ROOT, icu, listOf(letters)).map { it.text })
+        }
     }
 }
