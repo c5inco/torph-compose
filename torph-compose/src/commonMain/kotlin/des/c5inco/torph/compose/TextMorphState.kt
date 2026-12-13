@@ -912,14 +912,14 @@ public class TextMorphState internal constructor(
                     val key = rollKey(digit.group ?: continue, digit.place ?: continue)
                     val old = map[rollExits[key]?.id ?: continue] ?: continue
                     val wheel = old.strip as? WheelStrip ?: continue
-                    if (old.stripRoll == next.stripRoll) continue
+                    val sign = if (old.stripRoll == next.stripRoll) 1 else -1
                     val pos = old.stripProgress.value
-                    val row = kotlin.math.ceil(pos).toInt()
-                    val fraction = row - pos
+                    val row = if (sign == 1) kotlin.math.floor(pos).toInt() else kotlin.math.ceil(pos).toInt()
+                    val fraction = (pos - row) * sign
                     val first = wheel.row(row).layoutInput.text.text
                     val rows = digitSequence(first, digit.text, next.stripRoll, first == digit.text && fraction > 0f)
-                    next.strip = wheelStrip(rows, next.stripRoll, fraction, wheel.neighbourAlpha(pos))
-                    next.stripProgress.snapTo(fraction, -old.stripProgress.velocityAt(now))
+                    next.strip = wheelStrip(rows, next.stripRoll, fraction, old)
+                    next.stripProgress.snapTo(fraction, sign * old.stripProgress.velocityAt(now))
                     next.stripProgress.animateTo(rows.lastIndex.toFloat(), fadeSpec, now)
                     next.motion = old.motion
                     val target = Offset(next.x.target, next.y.target)
@@ -1809,7 +1809,7 @@ public class TextMorphState internal constructor(
             val row = kotlin.math.floor(pos).toInt()
             val first = old.row(row).layoutInput.text.text
             val rows = digitSequence(first, ls.segment.text, ls.stripRoll, first == ls.segment.text && pos != row.toFloat())
-            ls.strip = wheelStrip(rows, ls.stripRoll, pos - row, old.neighbourAlpha(pos))
+            ls.strip = wheelStrip(rows, ls.stripRoll, pos - row, ls)
             ls.stripProgress.snapTo(pos - row, ls.stripProgress.velocityAt(now))
             ls.stripProgress.animateTo(rows.lastIndex.toFloat(), fadeSpec, now)
         } else if (ls.strip != null && ls.strip!!.lastOrNull()?.layoutInput?.text?.text != ls.segment.text) {
@@ -2033,38 +2033,36 @@ public class TextMorphState internal constructor(
         now: Long,
     ) {
         val glyphs = stripTrack.glyphs
-        val oldDirection = ls.stripRoll
-        ls.stripRoll = stripTrack.direction
         ls.strip = if (ls.morphSegment?.kind == MorphKinds.WHEEL_UP || ls.morphSegment?.kind == MorphKinds.WHEEL_DOWN) {
-            val previous = ls.strip as? WheelStrip
-            val pos = ls.stripProgress.value
-            val row = kotlin.math.floor(pos).toInt()
-            val pair = if (previous != null && pos != row.toFloat()) {
-                val a = previous.row(row)
-                val b = previous.row(row + 1)
-                if (oldDirection == stripTrack.direction) listOf(a, b) else listOf(b, a)
-            } else emptyList()
-            wheelStrip(glyphs, stripTrack.direction, stripTrack.fromProgress, previous?.neighbourAlpha(pos) ?: 0f, pair).apply {
-                pitch = previous?.pitch ?: ls.cell.height
-                baseline = previous?.baseline ?: (ls.motion?.slot?.baseline ?: 0f)
-            }
+            wheelStrip(glyphs, stripTrack.direction, stripTrack.fromProgress, ls)
         } else materializeStrip(glyphs)
+        ls.stripRoll = stripTrack.direction
         ls.stripProgress.snapTo(stripTrack.fromProgress, stripTrack.initialVelocity)
         val spec = resolveChannelSpec(plan.stripEase, plan.stripDuration, fadeSpec, opts, morphDuration, 0.001f)
         ls.stripProgress.animateTo(ls.strip!!.lastIndex.toFloat(), spec, now, plan.stripDelay.inWholeNanoseconds)
     }
 
-    private fun wheelStrip(rows: List<String>, direction: Int, start: Float, alpha: Float,
-                           pair: List<TextLayoutResult> = emptyList()): WheelStrip {
+    private fun wheelStrip(rows: List<String>, direction: Int, start: Float, source: LiveSegment): WheelStrip {
+        val previous = source.strip as? WheelStrip
+        val pos = source.stripProgress.value
+        val row = kotlin.math.floor(pos).toInt()
         val first = rows.first().digitValue()
         val zero = rows.last().codePointAt(0) - rows.last().digitValue()
         val digits = if (zero == '0'.code) DIGITS else List(10) { String(Character.toChars(zero + it)) }
         val initial = when {
-            pair.isNotEmpty() -> pair
+            previous != null && pos != row.toFloat() -> {
+                val a = previous.row(row)
+                val b = previous.row(row + 1)
+                if (source.stripRoll == direction) listOf(a, b) else listOf(b, a)
+            }
             rows.first() != digits[first] -> listOf(cachedSegmentLayout(rows.first()))
             else -> emptyList()
         }
-        return WheelStrip(first, rows.size, materializeStrip(digits), direction, start, alpha, initial)
+        return WheelStrip(first, rows.size, materializeStrip(digits), direction, start,
+            previous?.neighbourAlpha(pos) ?: 0f, initial).apply {
+            pitch = previous?.pitch ?: source.cell.height
+            baseline = previous?.baseline ?: (source.motion?.slot?.baseline ?: 0f)
+        }
     }
 
     private fun slotMask(layout: TextLayoutResult, ink: SlotInk): SlotMask =
