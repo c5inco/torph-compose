@@ -227,11 +227,15 @@ private inline fun DrawScope.withMover(ls: LiveSegment, m: SegmentMotion, x: Flo
             // window. Ease the mask itself out, rather than cropping the resting glyph.
             val strength = wheel.neighbourAlpha(ls.stripProgress.value)
             val canvas = drawContext.canvas.nativeCanvas
-            canvas.saveLayer(null, null)
+            // A recording canvas may report only the node's bounds even when its layer
+            // doesn't clip. Include the full window and any resting shadow in the layer.
+            val l = left - wheel.shadowSide
+            val r = right + wheel.shadowSide
+            val t = top - wheel.shadowAbove
+            val b = bottom + wheel.shadowBelow
+            canvas.saveLayer(l, t, r, b, null)
             translate(slot.moverX.value - x, slot.moverY.value - y, block)
-            canvas.getClipBounds(wheel.visibleBounds)
-            val b = wheel.visibleBounds
-            drawRect(inner.inverse, Offset(b.left.toFloat(), b.top.toFloat()), Size(b.width().toFloat(), b.height().toFloat()),
+            drawRect(inner.inverse, Offset(l, t), Size(r - l, b - t),
                 alpha = strength, blendMode = BlendMode.DstOut)
             canvas.restore()
             return@translate
@@ -293,8 +297,7 @@ private fun DrawScope.drawStrip(
     } else {
         // The local clip already includes the slot, mover and any fixed exit window. A wide
         // mask can expose both neighbours, including rows beyond either end of the roll.
-        val bounds = wheel.visibleBounds
-        if (h <= 0f || !drawContext.canvas.nativeCanvas.getClipBounds(bounds)) return
+        if (h <= 0f) return
         // Each fallback font has its own baseline. The destination uses the paragraph slice.
         val top = if (slice == null) y else y + minOf(0f, slice.baseline - wheel.above)
         val bottom = if (slice == null) y + wheel.rowHeight else y + maxOf(slice.bounds.height, slice.baseline + wheel.below)

@@ -17,7 +17,6 @@ internal class WheelStrip(
     private val startProgress: Float = 0f,
     private val startAlpha: Float = 0f,
 ) : AbstractList<TextLayoutResult>() {
-    val visibleBounds = android.graphics.Rect()
     val rowHeight = digits.maxOf { it.size.height }
     val above = digits.maxOf { it.firstBaseline }
     val below = digits.maxOf { it.size.height - it.firstBaseline }
@@ -29,6 +28,7 @@ internal class WheelStrip(
     private val blur = (shadow?.blurRadius ?: 0f) * 3f + 2f
     val shadowAbove = stroke + maxOf(0f, blur - (shadow?.offset?.y ?: 0f))
     val shadowBelow = stroke + maxOf(0f, blur + (shadow?.offset?.y ?: 0f))
+    val shadowSide = stroke + blur + abs(shadow?.offset?.x ?: 0f)
 
     // A stationary box has only one glyph. Bring the other rows in over half a cell and
     // fade them back out at the destination, carrying their opacity across a reversal.
