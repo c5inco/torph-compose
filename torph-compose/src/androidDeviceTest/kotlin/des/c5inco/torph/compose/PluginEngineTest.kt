@@ -59,6 +59,27 @@ class PluginEngineTest {
         inflate(), listOf("Party time", "Pop!", "Let's go"),
         signature = "an arriving letter swells past full size") { it.entering && it.scale.value > 1.05f }
 
+    @Test
+    fun revealTurnsChangedPlaces() = interruptMidMorph(
+        des.c5inco.torph.plugins.reveal(), listOf("••••", "1234", "5678"),
+        signature = "a place turns edge-on") { abs(it.motion?.rotationY?.value ?: 0f) > 10f }
+
+    @Test
+    fun flapTurnsAroundTheHorizontalAxis() = interruptMidMorph(
+        des.c5inco.torph.plugins.flap(), listOf("DEPARTING", "BOARDING", "DELAYED"),
+        signature = "a drum turns") { abs(it.motion?.rotationX?.value ?: 0f) > 10f }
+
+    @Test
+    fun neonFlickersWhileChangingLetters() = interruptMidMorph(
+        des.c5inco.torph.plugins.neon(), listOf("OPEN", "CLOSED", "OPEN LATE"),
+        signature = "the glow changes strength") { (it.motion?.effect?.value ?: 0f) > 0.1f }
+
+    @Test
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 31)
+    fun smokeBlursWhileDrifting() = interruptMidMorph(
+        des.c5inco.torph.plugins.smoke(), listOf("Incense", "Campfire", "Extinguished"),
+        signature = "the blur radius grows") { (it.motion?.blur?.value ?: 0f) > 0.1f }
+
     /**
      * Morphs values[0] to values[1], interrupts with values[2] mid-flight, and checks that staying
      * letters carry on from where they are, that [signature] showed during the first morph, and that

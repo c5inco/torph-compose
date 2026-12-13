@@ -128,9 +128,13 @@ public fun glitch(colors: Pair<Color, Color> = Color(0xffff2a6d) to Color(0xff05
 /** Flicker like a fluorescent tube. Android text shadows also work below Android 12. */
 public fun neon(color: Color = Color.Unspecified): MorphPlugin = morphPlugin("neon", classic(), color) {
     individual()
+    prepare { context ->
+        val tint = color.takeOrElse { context.color.takeOrElse { Color.Black } }
+        List(11) { Shadow(tint, blurRadius = context.em * 0.04f * it) }
+    }
     fun MotionTrackScope.flicker(levels: FloatArray, arriving: Boolean) {
-        val unit = em
-        var shadows: Array<Shadow>? = null
+        @Suppress("UNCHECKED_CAST")
+        val glow = state as List<Shadow>
         keyframes(duration = duration * if (arriving) 1.6 else 0.5, ease = Linear,
             delay = if (arriving) duration * (index % 3 * 0.08) else null) {
             for (i in levels.indices) {
@@ -142,7 +146,6 @@ public fun neon(color: Color = Color.Unspecified): MorphPlugin = morphPlugin("ne
             if (!arriving) at(1f, alpha = 0f)
         }
         draw { ink ->
-            val glow = shadows ?: Array(11) { Shadow(color.takeOrElse { ink.color }, blurRadius = unit * 0.04f * it) }.also { shadows = it }
             val i = (ink.amount * 10f + 0.5f).toInt().coerceIn(0, 10)
             ink.content(shadow = glow[i]); ink.content(shadow = glow[i / 4])
         }

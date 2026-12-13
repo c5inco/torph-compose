@@ -2,6 +2,7 @@ package des.c5inco.torph.compose
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.unit.TextUnit
 import des.c5inco.torph.core.ClaimContext
@@ -77,6 +78,9 @@ public class MorphPrepareContext internal constructor(
     public val duration: Duration,
     /** The morph's ease, after a plugin's own [MorphPlugin.ease] was applied. */
     public val ease: MorphEase,
+    /** Target text colour and font size in pixels, for preparing shared ink before drawing. */
+    public val color: Color = Color.Unspecified,
+    public val em: Float = 0f,
 )
 
 /** A motion hook: declares tracks for one segment on its [MotionTrackScope]. */

@@ -939,7 +939,7 @@ public class TextMorphState internal constructor(
             morphDuration = if (ease is MorphEase.Spring) ease.settleDuration else opts.duration
             motionPipeline.beginMorph(
                 plugins,
-                MorphPrepareContext(fromText, toText, diff, morphDuration, opts.ease),
+                MorphPrepareContext(fromText, toText, diff, morphDuration, opts.ease, full.layoutInput.style.color, morphEm),
                 em = morphEm,
                 density = density,
                 anchors = anchorDeltas,
