@@ -19,6 +19,7 @@ import org.junit.runner.RunWith
 class MorphFontAndMotionTest {
     @get:Rule val rule = createComposeRule()
 
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 26) // captureToImage needs PixelCopy.request(Window, …).
     @Test fun deferredFontsPreserveEntryExitRollingAndInterruptedFrameParity() {
         val h = MorphParityHarness(rule)
         h.mount(MorphScene(text = "Wi", options = MorphOptions(plugins = listOf(classic()))))
@@ -68,6 +69,7 @@ class MorphFontAndMotionTest {
         }
     }
 
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 29) // Changing system settings needs adoptShellPermissionIdentity.
     @Test fun systemReducedMotionSnapsRealComposableAndRestoresSetting() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val resolver = instrumentation.targetContext.contentResolver

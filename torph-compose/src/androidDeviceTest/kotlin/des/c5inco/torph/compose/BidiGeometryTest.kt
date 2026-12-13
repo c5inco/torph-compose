@@ -13,6 +13,7 @@ import org.junit.Test
 import java.io.File
 
 /** Whole-paragraph selection geometry is independent of character-box edge selection. */
+@androidx.test.filters.SdkSuppress(minSdkVersion = 26) // captureToImage needs PixelCopy.request(Window, …).
 class BidiGeometryTest {
     @get:Rule val rule = createComposeRule()
 

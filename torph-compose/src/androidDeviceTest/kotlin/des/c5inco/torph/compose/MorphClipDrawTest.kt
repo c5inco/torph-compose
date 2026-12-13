@@ -34,6 +34,7 @@ import kotlin.time.Duration.Companion.milliseconds
  * top or bottom edge is measured as a fraction of the line height (negative: it stayed inside).
  */
 @RunWith(AndroidJUnit4::class)
+@androidx.test.filters.SdkSuppress(minSdkVersion = 26) // captureToImage needs PixelCopy.request(Window, …).
 class MorphClipDrawTest {
     @get:Rule
     val rule = createComposeRule()

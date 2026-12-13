@@ -26,6 +26,7 @@ import kotlin.random.Random
 class MorphRegressionTest {
     @get:Rule val rule = createComposeRule()
 
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 26) // captureToImage needs PixelCopy.request(Window, …).
     @Test fun fadeScaleRollingAndClipFramesMatchOnSoftwareAndHardware() {
         val h = MorphParityHarness(rule)
         h.mount(MorphScene(text = "12,345", options = MorphOptions(plugins = listOf(classic()))))
@@ -203,6 +204,7 @@ class MorphRegressionTest {
         rule.runOnIdle { assertEquals(listOf("start", "cancel", "start", "complete", "start", "complete"), h.actualEvents) }
     }
 
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 26) // captureToImage needs PixelCopy.request(Window, …).
     @Test fun retargetPreservesPersistingChannelValuesBeforeNextFrame() {
         val h = MorphParityHarness(rule)
         h.mount(MorphScene(text = "Hello world", options = MorphOptions(segmentation = Segmentation.WORD)))

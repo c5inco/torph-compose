@@ -374,6 +374,7 @@ private fun characterMetadata(layout: TextLayoutResult): JSONArray = JSONArray()
 }
 
 @RunWith(AndroidJUnit4::class)
+@androidx.test.filters.SdkSuppress(minSdkVersion = 26) // captureToImage needs PixelCopy.request(Window, …).
 class TypographyReferenceTest {
     @get:Rule val rule = createComposeRule()
 

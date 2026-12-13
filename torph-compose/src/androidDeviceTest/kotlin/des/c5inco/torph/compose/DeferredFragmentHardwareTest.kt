@@ -18,6 +18,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
+@androidx.test.filters.SdkSuppress(minSdkVersion = 26) // captureToImage needs PixelCopy.request(Window, …).
 class DeferredFragmentHardwareTest {
     @get:Rule val rule = createComposeRule()
     @Before fun prepare() = prepareTypographyDevice(rule)
