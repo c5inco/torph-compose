@@ -278,8 +278,11 @@ public class TextMorphState internal constructor(
                 }
             } else null
             sequence = null
-            hold?.interrupt(lastFrameNanos, (opts.duration * 0.3).inWholeNanoseconds)
-            hold = null
+            // Accepting the current frame keeps its temporary positions and their collapse targets.
+            if (key != prev || opts.snap) {
+                hold?.interrupt(lastFrameNanos, (opts.duration * 0.3).inWholeNanoseconds)
+                hold = null
+            }
             if (!frames.isNullOrEmpty() && frames.last().value == key.text && frames.first().atMs >= 0 &&
                 frames.indices.all { it == 0 || frames[it - 1].atMs <= frames[it].atMs }) {
                 sequence = Sequence(key, frames)

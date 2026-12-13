@@ -65,6 +65,22 @@ class PluginSequenceTest {
         }
     }
 
+    @Test fun acceptingHeldTweenFrameStillClosesTheGap() {
+        start(morphPlugin("held", extends = des.c5inco.torph.plugins.redline()) {
+            tween { _, to, _ -> listOf(TweenFrame("B", 0), TweenFrame(to, 800)) }
+        })
+        change("WWWWWW"); change("C")
+        rule.mainClock.advanceTimeBy(96)
+        rule.runOnIdle { assertTrue(state.live.single { !it.exiting }.x.target > 0f) }
+        change("B")
+        rule.mainClock.advanceTimeBy(2000)
+        rule.runOnIdle {
+            assertEquals(0f, state.live.single().x.value, 0.1f)
+            assertEquals(state.layoutResult!!.size.width, state.measure(Constraints(), LayoutDirection.Ltr).width)
+            assertEquals(listOf("start", "cancel", "start", "complete"), events)
+        }
+    }
+
     @Test fun invalidScheduleFallsBackToMorph() {
         start(morphPlugin("invalid", extends = fade()) {
             tween { _, to, _ -> listOf(TweenFrame("later", 300), TweenFrame(to, 20)) }
