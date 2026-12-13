@@ -1,0 +1,108 @@
+package des.c5inco.torph.compose
+
+import android.graphics.Matrix
+import android.graphics.RenderEffect
+import android.graphics.RenderNode
+import android.graphics.Shader
+import androidx.annotation.RequiresApi
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.drawText
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.tan
+
+/** Project the rotated z=0 plane directly. Android Camera's density-dependent distance
+ * otherwise changes the apparent lens between devices. */
+internal class Projection(val lens: Lens) {
+    private val matrix = Matrix()
+    private val values = FloatArray(9)
+
+    fun apply(canvas: android.graphics.Canvas, pivot: Offset, motion: SegmentMotion) {
+        val x = Math.toRadians(motion.rotationX.value.toDouble())
+        val y = Math.toRadians(motion.rotationY.value.toDouble())
+        val sx = sin(x).toFloat(); val cx = cos(x).toFloat()
+        val sy = sin(y).toFloat(); val cy = cos(y).toFloat()
+        val skew = tan(Math.toRadians(motion.skewX.value.toDouble())).toFloat()
+        val z = lens.originZ
+        values[0] = cy; values[1] = sy * sx + skew * cy; values[2] = -sy * cx * z
+        values[3] = 0f; values[4] = cx; values[5] = sx * z
+        values[6] = sy / lens.distance
+        values[7] = (sy * skew - cy * sx) / lens.distance
+        values[8] = 1f - z * (1f - cy * cx) / lens.distance
+        matrix.setValues(values)
+        canvas.translate(pivot.x, pivot.y)
+        canvas.concat(matrix)
+        canvas.translate(-pivot.x, -pivot.y)
+    }
+}
+
+/** Record once per layout. The animation only selects a cached half-pixel radius. */
+@RequiresApi(31)
+internal class BlurredInk(ls: LiveSegment) {
+    private val node = RenderNode("torph")
+    private val pad = 192
+    init {
+        val input = ls.layout.layoutInput
+        val w = ls.width.toInt() + 2 * pad
+        val h = ls.height.toInt() + 2 * pad
+        node.setPosition(0, 0, w, h)
+        node.clipToBounds = false
+        val canvas = node.beginRecording()
+        try {
+            CanvasDrawScope().draw(input.density, input.layoutDirection, Canvas(canvas), Size(w.toFloat(), h.toFloat())) {
+                drawSegmentContent(ls, pad.toFloat(), pad.toFloat(), 1f)
+            }
+        } finally { node.endRecording() }
+    }
+
+    fun draw(canvas: android.graphics.Canvas, x: Float, y: Float, alpha: Float, radius: Float) {
+        node.setRenderEffect(effects[(radius * 2).roundToInt().coerceIn(0, effects.lastIndex)])
+        node.alpha = alpha.coerceIn(0f, 1f)
+        node.translationX = x - pad
+        node.translationY = y - pad
+        canvas.drawRenderNode(node)
+    }
+
+    companion object {
+        private val effects = Array(129) { i ->
+            if (i == 0) null else RenderEffect.createBlurEffect(i / 2f, i / 2f, Shader.TileMode.DECAL)
+        }
+    }
+}
+
+internal class PaintedInk(
+    private val ls: LiveSegment,
+    private val glyphs: List<TextLayoutResult>,
+    private val painter: MorphPainter,
+) : MorphInk {
+    private var scope: DrawScope? = null
+    override val width get() = ls.width
+    override val height get() = ls.height
+    override val color get() = ls.layout.layoutInput.style.color.takeOrElse { Color.Black }
+    override val amount get() = ls.motion!!.effect.value
+    override fun content(color: Color) = checkNotNull(scope).drawSegmentContent(ls, 0f, 0f, 1f, color)
+    override fun glyph(index: Int) {
+        val layout = glyphs[index]
+        val y = (ls.paragraphSlice?.baseline ?: ls.layout.firstBaseline) - layout.firstBaseline
+        checkNotNull(scope).drawText(layout, topLeft = Offset((width - layout.size.width) / 2f, y))
+    }
+    fun draw(target: DrawScope, x: Float, y: Float, alpha: Float) {
+        scope = target
+        val canvas = target.drawContext.canvas.nativeCanvas
+        if (alpha < 1f) canvas.saveLayerAlpha(null, (alpha * 255).toInt())
+        try { target.translate(x, y) { painter(this@PaintedInk) } } finally {
+            if (alpha < 1f) canvas.restore()
+            scope = null
+        }
+    }
+}

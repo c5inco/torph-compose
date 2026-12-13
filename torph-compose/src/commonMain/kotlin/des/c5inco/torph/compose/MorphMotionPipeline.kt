@@ -28,9 +28,14 @@ internal object Prop {
     const val SCALE_Y: Int = 5
     const val ROTATION: Int = 6
     const val CARET: Int = 7
-    const val MOVER_X: Int = 8
-    const val MOVER_Y: Int = 9
-    const val COUNT: Int = 10
+    const val ROTATION_X = 8
+    const val ROTATION_Y = 9
+    const val SKEW_X = 10
+    const val BLUR = 11
+    const val EFFECT = 12
+    const val MOVER_X = 13
+    const val MOVER_Y = 14
+    const val COUNT = 15
 
     /** Offsets, rotation and the caret rest at 0 and add when composed; the rest rest at 1 and multiply. */
     fun additive(p: Int): Boolean = isPosition(p) || p >= ROTATION
@@ -46,6 +51,11 @@ internal object Prop {
         SCALE_Y -> "scaleY"
         ROTATION -> "rotation"
         CARET -> "caret"
+        ROTATION_X -> "rotationX"
+        ROTATION_Y -> "rotationY"
+        SKEW_X -> "skewX"
+        BLUR -> "blur"
+        EFFECT -> "effect"
         MOVER_X -> "moverX"
         else -> "moverY"
     }
@@ -349,6 +359,12 @@ internal class TrackDeclaration(val context: MotionContext, val props: Array<Pro
     /** True only while a [keyframes] block runs: the reused collector is valid only then. */
     private var collecting = false
     private val collector = object : MorphKeyframes {
+        override fun at(offset: Float, properties: MotionProperties.() -> Unit) {
+            val values = MotionProperties().apply(properties)
+            at(offset)
+            values.collect(android.os.Build.VERSION.SDK_INT) { p, v -> frame(p, offset, v) }
+        }
+
         override fun at(
             offset: Float,
             offsetX: Float,
@@ -423,6 +439,8 @@ internal class TrackDeclaration(val context: MotionContext, val props: Array<Pro
 
     fun reset() {
         running = false
+        lens = null
+        painting = null
         collecting = false
         passed = false
         fadeRemoval = false
@@ -441,6 +459,34 @@ internal class TrackDeclaration(val context: MotionContext, val props: Array<Pro
 
     private fun checkRunning() {
         check(running) { "A MotionTrackScope is valid only while its hook runs" }
+    }
+
+    var lens: Lens? = null
+    var painting: Painting? = null
+
+    override fun perspective(distance: Float, originZ: Float) {
+        checkRunning()
+        require(distance.isFinite() && distance > 0 && originZ.isFinite())
+        lens = Lens(distance, originZ)
+    }
+
+    override fun draw(glyphs: List<String>, painter: MorphPainter) {
+        checkRunning()
+        painting = Painting(glyphs, painter)
+    }
+
+    override fun from(delay: Duration?, ease: MorphEase?, duration: Duration?, properties: MotionProperties.() -> Unit) =
+        endpoint(false, delay, ease, duration, properties)
+
+    override fun to(delay: Duration?, ease: MorphEase?, duration: Duration?, properties: MotionProperties.() -> Unit) =
+        endpoint(true, delay, ease, duration, properties)
+
+    private fun endpoint(exit: Boolean, delay: Duration?, ease: MorphEase?, duration: Duration?, properties: MotionProperties.() -> Unit) {
+        checkRunning()
+        if (exit != (context.phase == MorphPhase.EXIT)) return
+        MotionProperties().apply(properties).collect(android.os.Build.VERSION.SDK_INT) { p, v ->
+            set(p, v, delay ?: UNSET_DURATION, ease, duration ?: UNSET_DURATION)
+        }
     }
 
     override fun from(
@@ -652,6 +698,8 @@ internal fun MotionTrackScope.snapshot(id: String): SegmentSnapshot? = (this as 
  * Merged track plan for one segment (winning motion hook plus any matching decorations).
  */
 internal class MotionTrackPlan {
+    var lens: Lens? = null
+    var painting: Painting? = null
     var handled: Boolean = false
     var decorated: Boolean = false
     var discarded: Boolean = false
@@ -710,6 +758,8 @@ internal class MotionTrackPlan {
 
     fun reset() {
         handled = false
+        lens = null
+        painting = null
         decorated = false
         discarded = false
         clip = false
@@ -724,6 +774,8 @@ internal class MotionTrackPlan {
 
     fun copyFrom(other: MotionTrackPlan) {
         handled = other.handled
+        lens = other.lens
+        painting = other.painting
         decorated = other.decorated
         discarded = other.discarded
         clip = other.clip
@@ -770,6 +822,8 @@ internal class MotionTrackPlan {
     }
 
     private fun finishCommon(decl: TrackDeclaration) {
+        if (lens == null) lens = decl.lens
+        if (painting == null) painting = decl.painting
         if (decl.clip) clip = true
         if (decl.originSet && !originSet) {
             originSet = true

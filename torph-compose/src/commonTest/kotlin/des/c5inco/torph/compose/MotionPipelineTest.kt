@@ -24,6 +24,29 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 class MotionPipelineTest {
+    @Test fun sdkGateDropsOnlyBlur() {
+        val values = MotionProperties().apply { blur = 8f; rotationY = 42f; alpha = 0f }
+        fun properties(sdk: Int) = buildMap {
+            values.collect(sdk) { p, v -> if (!v.isNaN()) put(p, v) }
+        }
+        val fallback = mapOf(Prop.ROTATION_Y to 42f, Prop.ALPHA to 0f)
+        assertEquals(fallback, properties(30))
+        assertEquals(fallback + (Prop.BLUR to 8f), properties(31))
+    }
+
+    @Test fun caughtInvalidFrameCannotReuseAnEarlierAlphaDeclaration() {
+        val plugin = des.c5inco.torph.compose.morphPlugin("caught") {
+            text { enter {
+                from(alpha = 0f)
+                assertFailsWith<IllegalArgumentException> { keyframes { at(1f) { alpha = 0.4f } } }
+                from { rotationX = 78f }
+            } }
+        }
+        val plan = resolveSingle(MotionPipeline(), listOf(plugin), MorphPhase.ENTER, MorphSegment("a", "a"))
+        assertFalse(plan.hasAlpha)
+        assertEquals(78f, plan.props[Prop.ROTATION_X].value)
+    }
+
     private val defaultDuration = 400.milliseconds
     private val linearEase = MorphEase.Curve(MorphEasings.Linear)
     private val sampleCell = Rect(10f, 20f, 30f, 60f) // height = 40f

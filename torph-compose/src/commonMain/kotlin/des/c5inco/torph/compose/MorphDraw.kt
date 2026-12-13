@@ -149,8 +149,15 @@ internal fun TextMorphState.drawLiveSegments(scope: DrawScope) = with(scope) {
 
 private fun DrawScope.drawSegment(ls: LiveSegment, x: Float, y: Float, sc: Float, alpha: Float, state: TextMorphState) {
     withSegmentTransform(ls, x, y, sc) {
-        drawSegmentContent(ls, x, y, alpha)
         val m = ls.motion
+        val painted = m?.painted
+        val canvas = drawContext.canvas.nativeCanvas
+        when {
+            painted != null -> painted.draw(this, x, y, alpha)
+            android.os.Build.VERSION.SDK_INT >= 31 && m?.blurred != null && m.blur.value > 0.25f && canvas.isHardwareAccelerated ->
+                m.blurred!!.draw(canvas, x, y, alpha, m.blur.value)
+            else -> drawSegmentContent(ls, x, y, alpha)
+        }
         if (m != null) {
             val caret = m.caret.value
             if (caret > 0.001f) {
@@ -183,7 +190,7 @@ private inline fun DrawScope.withSegmentTransform(ls: LiveSegment, x: Float, y: 
     val sx = sc * m.scaleX.value
     val sy = sc * m.scaleY.value
     val degrees = m.rotation.value
-    if (sx == 1f && sy == 1f && degrees == 0f) {
+    if (sx == 1f && sy == 1f && degrees == 0f && m.projection == null) {
         withMover(ls, m, x, y, block)
         return
     }
@@ -192,6 +199,7 @@ private inline fun DrawScope.withSegmentTransform(ls: LiveSegment, x: Float, y: 
         // Canvas order: points rotate first, then scale, as CSS `scale(...) rotate(...)` does.
         scale(sx, sy, pivot)
         rotate(degrees, pivot)
+        m.projection?.apply(this@withSegmentTransform.drawContext.canvas.nativeCanvas, pivot, m)
     }) { withMover(ls, m, x, y, block) }
 }
 
@@ -242,20 +250,20 @@ private inline fun DrawScope.withMover(ls: LiveSegment, m: SegmentMotion, x: Flo
     }
 }
 
-private fun DrawScope.drawSegmentContent(ls: LiveSegment, x: Float, y: Float, alpha: Float) {
+internal fun DrawScope.drawSegmentContent(ls: LiveSegment, x: Float, y: Float, alpha: Float, color: Color = Color.Unspecified) {
     val slice = ls.paragraphSlice
     if (slice == null) {
-        drawText(ls.layout, topLeft = Offset(x, y), alpha = alpha)
+        drawText(ls.layout, color = color, topLeft = Offset(x, y), alpha = alpha)
     } else {
         translate(x - slice.bounds.left, y - slice.bounds.top) {
             val rect = slice.clipRect
             if (rect != null) {
-                clipRect(rect.left, rect.top, rect.right, rect.bottom) { drawText(ls.layout, alpha = alpha) }
+                clipRect(rect.left, rect.top, rect.right, rect.bottom) { drawText(ls.layout, color = color, alpha = alpha) }
             } else {
                 val intervals = checkNotNull(slice.clipIntervals)
                 var i = 0
                 while (i < intervals.size) {
-                    clipRect(intervals[i], -1_000_000f, intervals[i + 1], 1_000_000f) { drawText(ls.layout, alpha = alpha) }
+                    clipRect(intervals[i], -1_000_000f, intervals[i + 1], 1_000_000f) { drawText(ls.layout, color = color, alpha = alpha) }
                     i += 2
                 }
             }

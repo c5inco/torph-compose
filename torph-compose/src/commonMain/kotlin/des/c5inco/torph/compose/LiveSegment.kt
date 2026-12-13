@@ -186,6 +186,11 @@ internal fun LiveSegment.channel(p: Int): Channel = when (p) {
             Prop.SCALE_X -> m.scaleX
             Prop.SCALE_Y -> m.scaleY
             Prop.ROTATION -> m.rotation
+            Prop.ROTATION_X -> m.rotationX
+            Prop.ROTATION_Y -> m.rotationY
+            Prop.SKEW_X -> m.skewX
+            Prop.BLUR -> m.blur
+            Prop.EFFECT -> m.effect
             Prop.CARET -> m.caret
             Prop.MOVER_X -> m.ensureSlot().moverX
             else -> m.ensureSlot().moverY
@@ -231,6 +236,14 @@ internal class SegmentMotion {
     val scaleY = Channel(1f)
     /** Degrees, clockwise. */
     val rotation = Channel(0f)
+    val rotationX = Channel(0f)
+    val rotationY = Channel(0f)
+    val skewX = Channel(0f)
+    val blur = Channel(0f)
+    val effect = Channel(0f)
+    var projection: Projection? = null
+    var blurred: BlurredInk? = null
+    var painted: PaintedInk? = null
     /** How visible the caret against the segment's right edge is, from 0 to 1. */
     val caret = Channel(0f)
     /** Pivot for scales and rotation, as fractions of the segment's box. */
@@ -242,6 +255,11 @@ internal class SegmentMotion {
         var active = scaleX.tick(now)
         active = scaleY.tick(now) || active
         active = rotation.tick(now) || active
+        active = rotationX.tick(now) || active
+        active = rotationY.tick(now) || active
+        active = skewX.tick(now) || active
+        if (blur.tick(now)) active = true else if (blur.value == 0f) blurred = null
+        if (effect.tick(now)) active = true else if (effect.value == 0f) painted = null
         active = caret.tick(now) || active
         return active
     }
@@ -252,6 +270,11 @@ internal class SegmentMotion {
         scaleX.copyFrom(other.scaleX)
         scaleY.copyFrom(other.scaleY)
         rotation.copyFrom(other.rotation)
+        rotationX.copyFrom(other.rotationX)
+        rotationY.copyFrom(other.rotationY)
+        skewX.copyFrom(other.skewX)
+        projection = other.projection
+        blur.copyFrom(other.blur)
         caret.copyFrom(other.caret)
         originX = other.originX
         originY = other.originY

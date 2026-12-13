@@ -316,6 +316,15 @@ public interface MotionTrackScope {
     /** The pivot for scale and rotation, as a fraction of the segment's box. Defaults to its centre. */
     public var origin: TransformOrigin
 
+    /** Perspective distance and z pivot in pixels. Defaults to 20 em and 0. */
+    public fun perspective(distance: Float, originZ: Float = 0f)
+
+    /** Draw the box in local coordinates while its effect track runs. */
+    public fun draw(glyphs: List<String> = emptyList(), painter: MorphPainter)
+
+    public fun from(delay: Duration? = null, ease: MorphEase? = null, duration: Duration? = null, properties: MotionProperties.() -> Unit)
+    public fun to(delay: Duration? = null, ease: MorphEase? = null, duration: Duration? = null, properties: MotionProperties.() -> Unit)
+
     /**
      * A delay that staggers segments in reading order, as upstream plugins do:
      * `index * min(step, cap / (count - 1)) * duration`, with `count` the segments on this side.
@@ -413,6 +422,8 @@ public interface RunTrackScope : MotionTrackScope {
 /** The frames of [MotionTrackScope.keyframes]. Valid only while its block runs; implemented only by the engine. */
 @SubclassOptInRequired(InternalTorphApi::class)
 public interface MorphKeyframes {
+    public fun at(offset: Float, properties: MotionProperties.() -> Unit)
+
     /**
      * A frame at [offset], from 0 to 1 and not before the previous frame. Only the properties given
      * are set here; the parameters are as for [MotionTrackScope.from].

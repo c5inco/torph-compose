@@ -1798,6 +1798,11 @@ public class TextMorphState internal constructor(
         ls.channel(Prop.CARET) // creates ls.motion
         val m = ls.motion!!
         m.removeOnFade = plan.removeOnFade
+        if (plan.props[Prop.ROTATION_X].has || plan.props[Prop.ROTATION_Y].has || plan.props[Prop.SKEW_X].has) {
+            m.projection = Projection(plan.lens ?: Lens(morphEm * 20f, 0f))
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 31 && (m.blur.active || m.blur.value > 0f)) m.blurred = BlurredInk(ls)
+        plan.painting?.let { m.painted = PaintedInk(ls, it.glyphs.map { glyph -> cachedSegmentLayout(glyph) }, it.painter) }
         if (plan.slot) {
             val slot = m.ensureSlot()
             slot.ink = checkNotNull(plan.ink)
