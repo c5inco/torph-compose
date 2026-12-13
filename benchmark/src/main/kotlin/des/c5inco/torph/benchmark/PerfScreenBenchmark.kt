@@ -71,12 +71,29 @@ class PerfScreenBenchmark {
 
     @Test fun morph200Grapheme() = morph(200, segmentation = "GRAPHEME")
 
-    @Test fun shortLabel() = shortChange("label", plugins = false)
-    @Test fun shortLabelPlugins() = shortChange("label", plugins = true)
-    @Test fun shortPrice() = shortChange("price", plugins = false)
-    @Test fun shortPricePlugins() = shortChange("price", plugins = true)
+    @Test fun morph200Classic() = morph(200, look = "classic")
+    @Test fun morph200Plugins() = morph(200, look = "plugins")
+    @Test fun morph200GraphemeClassic() = morph(200, segmentation = "GRAPHEME", look = "classic")
+    @Test fun morph200GraphemePlugins() = morph(200, segmentation = "GRAPHEME", look = "plugins")
+    @Test fun morph1000Classic() = morph(1000, look = "classic")
+    @Test fun morph1000Plugins() = morph(1000, look = "plugins")
 
-    private fun shortChange(sample: String, plugins: Boolean) = rule.measureRepeated(
+    @Test fun shortLabel() = shortChange("label")
+    @Test fun shortLabelClassic() = shortChange("label", "classic")
+    @Test fun shortLabelPlugins() = shortChange("label", "plugins")
+    @Test fun shortPrice() = shortChange("price")
+    @Test fun shortPriceClassic() = shortChange("price", "classic")
+    @Test fun shortPricePlugins() = shortChange("price", "plugins")
+
+    private fun launch(look: String?, sample: String? = null) = Intent(Intent.ACTION_MAIN).apply {
+        addCategory(Intent.CATEGORY_LAUNCHER)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        setClassName(PACKAGE, "des.c5inco.torph.demo.MainActivity")
+        putExtra("shortChange", sample)
+        putExtra("benchmarkLook", look)
+    }
+
+    private fun shortChange(sample: String, look: String? = null) = rule.measureRepeated(
         packageName = PACKAGE,
         metrics = listOf(FrameTimingMetric()),
         iterations = 3,
@@ -84,18 +101,17 @@ class PerfScreenBenchmark {
         compilationMode = CompilationMode.Partial(),
         setupBlock = {
             pressHome()
-            startActivityAndWait(Intent(Intent.ACTION_MAIN).apply {
-                addCategory(Intent.CATEGORY_LAUNCHER)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                setClassName(PACKAGE, "des.c5inco.torph.demo.MainActivity")
-                putExtra("shortChange", sample)
-                putExtra("plugins", plugins)
-            })
+            startActivityAndWait(launch(look, sample))
             Thread.sleep(1_600)
         },
     ) { Thread.sleep(4_800) }
 
-    private fun morph(chars: Int, edit: Boolean = false, segmentation: String = "AUTO") = rule.measureRepeated(
+    private fun morph(
+        chars: Int,
+        edit: Boolean = false,
+        segmentation: String = "AUTO",
+        look: String? = null,
+    ) = rule.measureRepeated(
         packageName = PACKAGE,
         metrics = listOf(FrameTimingMetric()),
         iterations = 3,
@@ -103,7 +119,7 @@ class PerfScreenBenchmark {
         compilationMode = CompilationMode.Partial(),
         setupBlock = {
             pressHome()
-            startActivityAndWait()
+            startActivityAndWait(launch(look))
             openPerf(chars, edit, segmentation)
         },
     ) {

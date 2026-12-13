@@ -1,6 +1,7 @@
 package des.c5inco.torph.demo.screens
 
 import android.view.Choreographer
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +30,7 @@ import des.c5inco.torph.demo.SectionTitle
 import des.c5inco.torph.demo.Stage
 import des.c5inco.torph.demo.ToggleRow
 import des.c5inco.torph.demo.cycling
+import des.c5inco.torph.plugins.classic
 import des.c5inco.torph.plugins.fade
 import des.c5inco.torph.plugins.groups
 import des.c5inco.torph.plugins.numbers
@@ -61,9 +63,16 @@ private fun withEditedWord(text: String, fraction: Float, seed: Int): String {
     return text.substring(0, start) + replacement + text.substring(end)
 }
 
+@Composable
+private fun benchmarkPlugins() = when (LocalActivity.current?.intent?.getStringExtra("benchmarkLook")) {
+    "classic" -> listOf(classic())
+    "plugins" -> listOf(numbers(), groups(), fade())
+    else -> null
+}
+
 /** Intent-driven benchmark with a single changing label, without the frame-time readout. */
 @Composable
-fun ShortChangeScreen(sample: String, plugins: Boolean) {
+fun ShortChangeScreen(sample: String) {
     DisposableEffect(Unit) {
         TextMorphDiagnostics.logTimings = true
         onDispose { TextMorphDiagnostics.logTimings = false }
@@ -74,7 +83,7 @@ fun ShortChangeScreen(sample: String, plugins: Boolean) {
     }
     val text by cycling(values, 1500L)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        TextMorph(text, plugins = if (plugins) listOf(numbers(), groups(), fade()) else null)
+        TextMorph(text, plugins = benchmarkPlugins())
     }
 }
 
@@ -152,6 +161,7 @@ fun PerfScreen() {
         TextMorph(
             text = text,
             state = state,
+            plugins = benchmarkPlugins(),
             segmentation = mode,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface,
