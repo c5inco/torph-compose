@@ -80,6 +80,8 @@ internal class BlurredInk(ls: LiveSegment) {
     }
 }
 
+internal class PainterFailure(val error: Exception) : RuntimeException(error)
+
 internal class PaintedInk(
     private val ls: LiveSegment,
     private val glyphs: List<TextLayoutResult>,
@@ -105,9 +107,13 @@ internal class PaintedInk(
         scope = target
         displayed = null
         val canvas = target.drawContext.canvas.nativeCanvas
-        if (alpha < 1f) canvas.saveLayerAlpha(null, (alpha * 255).toInt())
-        try { target.translate(x, y) { painter(this@PaintedInk) } } finally {
-            if (alpha < 1f) canvas.restore()
+        val count = if (alpha < 1f) canvas.saveLayerAlpha(null, (alpha * 255).toInt()) else canvas.save()
+        try {
+            target.translate(x, y) { painter(this@PaintedInk) }
+        } catch (failure: Exception) {
+            throw PainterFailure(failure)
+        } finally {
+            canvas.restoreToCount(count)
             scope = null
         }
     }

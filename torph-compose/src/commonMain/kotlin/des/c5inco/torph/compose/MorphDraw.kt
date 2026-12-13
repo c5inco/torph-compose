@@ -49,10 +49,10 @@ internal fun TextMorphState.draw(scope: DrawScope) = with(scope) {
             canvas.saveLayer(handoffBounds, layerPaint)
             handoffPaint.alpha = handoffProgress.value
             canvas.saveLayer(handoffBounds, handoffPaint)
-            drawLiveSegments(this)
-            canvas.restore()
-            drawText(source, alpha = 1f - handoffProgress.value, blendMode = BlendMode.Plus)
-            canvas.restore()
+            try {
+                try { drawLiveSegments(this) } finally { canvas.restore() }
+                drawText(source, alpha = 1f - handoffProgress.value, blendMode = BlendMode.Plus)
+            } finally { canvas.restore() }
         }
     }
 }
@@ -63,7 +63,19 @@ private val splitPaint = android.graphics.Paint().apply {
     xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.ADD)
 }
 
-internal fun TextMorphState.drawLiveSegments(scope: DrawScope, group: SplitInk? = null): Unit = with(scope) {
+internal fun TextMorphState.drawLiveSegments(scope: DrawScope) {
+    val canvas = scope.drawContext.canvas.nativeCanvas
+    val count = canvas.saveCount
+    try {
+        drawGroup(scope, null)
+    } catch (failure: PainterFailure) {
+        canvas.restoreToCount(count)
+        recoverPainter()
+        throw failure.error
+    }
+}
+
+private fun TextMorphState.drawGroup(scope: DrawScope, group: SplitInk?): Unit = with(scope) {
     val list = live
     val debug = options.debug
     val clipSpec = options.clip
@@ -77,12 +89,12 @@ internal fun TextMorphState.drawLiveSegments(scope: DrawScope, group: SplitInk? 
         // image, so the outer weight is applied exactly once to all its descendants.
         canvas.saveLayer(null, null)
         canvas.saveLayerAlpha(null, 255 - weight)
-        drawSegment(parent, parent.x.value, parent.y.value, parent.scale.value, parent.alpha.value, this@drawLiveSegments)
+        drawSegment(parent, parent.x.value, parent.y.value, parent.scale.value, parent.alpha.value, this@drawGroup)
         canvas.restore()
         if (weight > 0) {
             splitPaint.alpha = weight
             canvas.saveLayer(null, splitPaint)
-            drawLiveSegments(scope, ink)
+            drawGroup(scope, ink)
             canvas.restore()
         }
         canvas.restore()
@@ -147,10 +159,10 @@ internal fun TextMorphState.drawLiveSegments(scope: DrawScope, group: SplitInk? 
                     padY + clip.height * clipSpec.inset,
                 )
                 drawWithSoftClip(softClip) {
-                    drawSegment(ls, x, y, ls.scale.value, alpha, this@drawLiveSegments)
+                    drawSegment(ls, x, y, ls.scale.value, alpha, this@drawGroup)
                 }
             } else {
-                drawSegment(ls, x, y, ls.scale.value, alpha, this@drawLiveSegments)
+                drawSegment(ls, x, y, ls.scale.value, alpha, this@drawGroup)
             }
         }
         if (debug) drawDebug(textMeasurer, ls, x, y)

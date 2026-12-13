@@ -596,6 +596,18 @@ class RetargetTest {
         }
     }
 
+    @Test fun throwingPainterSnapsAndIsNotRetried() = start(listOf(morphPlugin("bad") {
+        text { enter { from { effect = 1f }; draw { error("broken ink") } } }
+    })) {
+        change(""); change("b")
+        assertThrows(IllegalStateException::class.java) { pixels() }
+        assertFalse(state.isAnimating)
+        assertTrue(pixels().any { it != 0 })
+        assertEquals("b", state.live.single().segment.text)
+        change("c", listOf(fade()))
+        assertTrue(state.isAnimating)
+    }
+
     @Test fun classicExitKeepsWheel() = start(listOf(odometer())) {
         change("1"); change("5")
         state.live.single().stripProgress.snapTo(1.4f)

@@ -270,14 +270,18 @@ public class TextMorphState internal constructor(
         if (key != (pending?.goal ?: prev) || (pending != null && opts.snap) || refreshFonts || (deferredLayout != null && opts.debug)) {
             val frames = if (prev != null && prev.text != key.text && !opts.snap && key.plugins != null) {
                 val context = TweenContext(opts.duration.inWholeMilliseconds)
-                key.plugins.firstNotNullOfOrNull { it.tween(prev.text, key.text, context) }
+                try {
+                    key.plugins.firstNotNullOfOrNull { it.tween(prev.text, key.text, context) }
+                } catch (failure: Exception) {
+                    recoverInk(key)
+                    throw failure
+                }
             } else null
             sequence = null
             hold?.interrupt(lastFrameNanos, (opts.duration * 0.3).inWholeNanoseconds)
             hold = null
-            if (!frames.isNullOrEmpty()) {
-                require(frames.last().value == key.text && frames.first().atMs >= 0 &&
-                    frames.indices.all { it == 0 || frames[it - 1].atMs <= frames[it].atMs })
+            if (!frames.isNullOrEmpty() && frames.last().value == key.text && frames.first().atMs >= 0 &&
+                frames.indices.all { it == 0 || frames[it - 1].atMs <= frames[it].atMs }) {
                 sequence = Sequence(key, frames)
                 beginGeneration()
             } else if (pending != null && key == prev) {
@@ -2034,6 +2038,26 @@ public class TextMorphState internal constructor(
         finishGeneration(cancelled = true, immediate = true)
     }
 
+    internal fun recoverPainter() = recoverInk(sequence?.goal ?: checkNotNull(lastKey))
+
+    private fun recoverInk(goal: LayoutKey) {
+        sequence = null
+        hold = null
+        splitInk.clear()
+        handoffSource = null
+        handoffProgress.snapTo(1f)
+        if (lastKey == goal && layoutResult != null) {
+            val full = checkNotNull(layoutResult)
+            snapToLayout(full, Size(full.size.width.toFloat(), full.size.height.toFloat()), false)
+        } else {
+            // A scheduled cutter may itself be broken. Show the raw goal without
+            // invoking the plugin again, and bridge these boxes on the next edit.
+            lastKey = goal
+            apply(goal.copy(plugins = null), options.copy(snap = true), null)
+        }
+        sizeTick.intValue++
+    }
+
     private fun ensureLoop() {
         if (loop?.isActive == true) return
         loop = scope.launch {
@@ -2063,7 +2087,14 @@ public class TextMorphState internal constructor(
                     hold?.interrupt(now, (options.duration * 0.3).inWholeNanoseconds)
                     hold = null
                     lastKey = next
-                    try { apply(next, options, prev) } finally { passing = false }
+                    try {
+                        apply(next, options, prev)
+                    } catch (failure: Exception) {
+                        recoverInk(run.goal)
+                        // There is no synchronous caller to catch a frame callback error.
+                        android.util.Log.e("TextMorph", "Tween frame failed", failure)
+                        return false
+                    } finally { passing = false }
                     sizeTick.intValue++
                 }
             }

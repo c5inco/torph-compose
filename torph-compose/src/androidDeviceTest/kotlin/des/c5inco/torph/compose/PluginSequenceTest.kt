@@ -65,6 +65,41 @@ class PluginSequenceTest {
         }
     }
 
+    @Test fun invalidScheduleFallsBackToMorph() {
+        start(morphPlugin("invalid", extends = fade()) {
+            tween { _, to, _ -> listOf(TweenFrame("later", 300), TweenFrame(to, 20)) }
+        })
+        change("a"); change("b")
+        rule.runOnIdle { assertEquals("b", state.layoutResult!!.layoutInput.text.text) }
+    }
+
+    @Test fun failedScheduledCutSnapsOnce() = failedFrame(true)
+    @Test fun failedScheduledMotionSnapsOnce() = failedFrame(false)
+
+    private fun failedFrame(cutter: Boolean) {
+        var calls = 0
+        start(morphPlugin("broken", extends = fade()) {
+            tween { _, to, _ -> if (to == "b") listOf(TweenFrame("x", 0), TweenFrame(to, 800)) else null }
+            whole { value, ctx ->
+                if (cutter && value == "x") { calls++; error("broken cut") }
+                listOf(des.c5inco.torph.core.MorphSegment(ctx.id(), value))
+            }
+            text { enter { if (segment.text == "x") { calls++; error("broken motion") } } }
+        })
+        change("a"); change("b")
+        rule.mainClock.advanceTimeBy(64)
+        change("b")
+        rule.runOnIdle {
+            assertEquals(1, calls)
+            assertEquals("b", state.layoutResult!!.layoutInput.text.text)
+            assertEquals(false, state.isAnimating)
+            assertEquals(listOf("start", "cancel"), events)
+        }
+        change("c")
+        rule.mainClock.advanceTimeBy(1000)
+        rule.runOnIdle { assertEquals("c", state.layoutResult!!.layoutInput.text.text) }
+    }
+
     @Test fun ordinaryExitKeepsItsSpeed() = checkExit(0f, false)
     @Test fun closedHoldKeepsItsSpeed() = checkExit(0.1f, false)
     @Test fun interruptedHoldCapsRemainingTime() = checkExit(2f, true)
