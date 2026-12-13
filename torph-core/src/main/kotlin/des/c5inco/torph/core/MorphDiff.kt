@@ -587,7 +587,7 @@ private fun validateWholeCut(
     }
     if (cut.size <= 1) return true
     val text = joined.toString()
-    val boundaryMask = graphemeBoundaryMask(text, segmenter.graphemes(text, locale))
+    val boundaryMask = graphemeBoundaryMask(text, graphemeAwareRuns(text, locale, segmenter))
     var pos = 0
     for (i in 0 until cut.size - 1) {
         pos += cut[i].text.length
@@ -632,7 +632,7 @@ private fun validateSegmentCut(
         if (!word.regionMatches(pos, seg.text, 0, seg.text.length)) return false
         if (nextPos < word.length) {
             if (boundaryMask == null) {
-                boundaryMask = graphemeBoundaryMask(word, segmenter.graphemes(word, locale))
+                boundaryMask = graphemeBoundaryMask(word, graphemeAwareRuns(word, locale, segmenter))
             }
             if (!boundaryMask[nextPos]) return false
         }
@@ -677,7 +677,7 @@ private fun allocSegmentId(part: String, index: Int, alloc: IdAllocator, held: S
  * Splits [text] directly by grapheme boundaries while keeping contiguous complex-script words
  * intact (and respecting valid ICU sub-word breaks such as Thai word boundaries).
  */
-private fun graphemeAwareRuns(
+public fun graphemeAwareRuns(
     text: String,
     locale: Locale,
     segmenter: Segmenter,

@@ -17,6 +17,24 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 class CataloguePluginsTest {
+    @Test fun contextualWordsSurviveClaimedCutsAndRecuts() {
+        for (word in listOf("مرحبا", "किताब", "ภาษาไทย")) {
+            for (plugin in listOf(reveal(), flap(), lookalike(), tokens(), scramble(), wave(),
+                des.c5inco.torph.compose.morphPlugin("unsafe") {
+                    letters = true
+                    claim { _, _ -> true }
+                    segment { s, ctx -> s.map { des.c5inco.torph.core.MorphSegment(ctx.id(), it.toString()) } }
+                })) {
+                val plugins = listOf(plugin)
+                val old = segmentMorph("a/$word", Locale.US, MorphSegmenter, plugins)
+                assertTrue(old.any { word in it.text }, "${plugin.name}: $old")
+                if (plugin == tokens()) assertEquals(listOf("a", "/", word), old.map { it.text })
+                val next = diffMorph(old, "b/$word", Locale.US, MorphSegmenter, plugins)
+                assertTrue(next.segments.any { word in it.text }, "${plugin.name}: $next")
+            }
+        }
+    }
+
     @Test
     fun countUsesTargetPrecisionAndGroupingButKeepsFinalSpelling() {
         val count = countup(steps = 2)
