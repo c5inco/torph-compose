@@ -4,6 +4,10 @@ HLdes/c5inco/torph/core/IdAllocator;->**(**)**
 HLdes/c5inco/torph/core/NumbersCutter**;->**(**)**
 HLdes/c5inco/torph/compose/IcuSegmenter**;->**(**)**
 HLdes/c5inco/torph/compose/MotionPipeline;->**(**)**
+HLdes/c5inco/torph/compose/MorphDrawKt;->drawGroup**(**)**
+HLdes/c5inco/torph/compose/MorphDrawKt;->drawSegmentContent**(**)**
+HLdes/c5inco/torph/compose/MorphDrawKt;->drawStrip**(**)**
+HLdes/c5inco/torph/compose/MorphDrawKt;->drawRows**(**)**
 HLdes/c5inco/torph/compose/MotionTrackPlan;->**(**)**
 HLdes/c5inco/torph/compose/TrackDeclaration;->**(**)**
 HLdes/c5inco/torph/compose/TextMorphState;->runMorphDiff**(**)**
