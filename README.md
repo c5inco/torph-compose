@@ -210,7 +210,11 @@ Per text change (never per frame):
 4. The selected hooks describe tracks. Positions and other channels retarget from their current value and velocity. `classic()` runs the original motion directly.
 5. The container size animates (or snaps) to the new layout size.
 
-Per frame: one frame loop advances every channel, and one `drawText(cachedLayout, topLeft, alpha)` per live segment runs inside `drawBehind` in its own graphics layer. Channels are read only in layout and draw phases, never in composition (use `sizeMode = Snap` to also skip per-frame layout passes).
+Per frame, one loop advances every channel. Ordinary segments draw their cached layout once. Wheels and custom painters can draw several times. Only layout and drawing read the channels, so animation does not trigger recomposition. Use `sizeMode = Snap` to skip per-frame layout passes too.
+
+On hardware canvases, blur can reuse a recording of ordinary text. A blurred painter or rolling wheel re-records its `RenderNode` and allocates a Compose `Canvas` wrapper each frame. The software draw tests do not measure that cost.
+
+`DrawAllocationTest` measures process-wide ART allocations over 600 animated frames. Each 16 KiB allocation buffer changes the average by about 27 bytes per frame. The 16 KiB per-frame budget for the default and `classic()` is a regression ceiling, not a measure of GPU cost.
 
 ## Building from source
 
