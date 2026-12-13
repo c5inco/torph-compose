@@ -67,7 +67,8 @@ class WheelAllocationTest {
                 }
                 samples.sort()
                 reportAllocation("$plugin ${samples.contentToString()}")
-                val budget = passes * if (tinted) 56 else 40
+                // Two 16 KiB ART buffers over 4096 draws, less than one object per frame.
+                val budget = passes * (if (tinted) 56 else 40) + 8
                 assertTrue("$plugin allocated ${samples[1]} bytes/frame", samples[1] <= budget)
             }
         }

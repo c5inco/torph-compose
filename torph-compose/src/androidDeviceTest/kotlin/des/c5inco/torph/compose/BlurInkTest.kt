@@ -1,5 +1,6 @@
 package des.c5inco.torph.compose
 
+import androidx.compose.animation.core.FloatTweenSpec
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.size
@@ -59,8 +60,11 @@ class BlurInkTest {
                 state.measure(Constraints(), LayoutDirection.Ltr)
             }
             val ls = state.live.single()
-            if (wheel) { assertNotNull(ls.strip); ls.stripProgress.snapTo(1.4f) }
-            else assertNotNull(ls.motion!!.painted)
+            if (wheel) {
+                assertNotNull(ls.strip)
+                ls.stripProgress.snapTo(1.4f)
+                ls.stripProgress.animateTo(4f, FloatTweenSpec(10_000), Channel.UNSET)
+            } else assertNotNull(ls.motion!!.painted)
             assertNotNull(ls.motion!!.blurred)
             fun software(r: Float): IntArray {
                 ls.motion!!.blur.snapTo(r)
@@ -78,6 +82,11 @@ class BlurInkTest {
             radius.floatValue = r
             rule.mainClock.advanceTimeByFrame()
             val image = rule.onNodeWithTag("ink").captureToImage()
+            if (wheel) rule.runOnIdle {
+                val ls = state.live.single()
+                assertTrue(ls.strip is WheelStrip && ls.stripProgress.active)
+                assertTrue(ls.stripProgress.value in 1.4f..1.5f)
+            }
             val pixels = IntArray(image.width * image.height)
             image.readPixels(pixels)
             return pixels.maxOf { 255 - (it and 255) }

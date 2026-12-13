@@ -45,7 +45,7 @@ class DrawAllocationTest {
                 plugins = plugins,
                 style = TextStyle(fontSize = 16.sp),
                 segmentation = Segmentation.GRAPHEME,
-                duration = 4000.milliseconds,
+                duration = 40_000.milliseconds,
                 respectReducedMotion = false,
             )
         }
@@ -57,7 +57,8 @@ class DrawAllocationTest {
         rule.waitForIdle() // Android measure/layout is outside the virtual frame clock.
         assertTrue("morph must start before allocation sampling", state.isAnimating)
         Runtime.getRuntime().gc()
-        val frames = 60
+        // ART counts 16 KiB buffers, so one buffer contributes about 27 bytes/frame here.
+        val frames = 600
         val before = allocatedBytes()
         repeat(frames) { rule.mainClock.advanceTimeByFrame() }
         val bytes = allocatedBytes() - before
