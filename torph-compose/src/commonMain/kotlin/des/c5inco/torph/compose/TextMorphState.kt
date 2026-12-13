@@ -39,6 +39,8 @@ import des.c5inco.torph.core.SegmentKind
 import des.c5inco.torph.core.SegmentOptions
 import des.c5inco.torph.core.Segmentation
 import des.c5inco.torph.core.Segmenter
+import des.c5inco.torph.core.TweenContext
+import des.c5inco.torph.core.TweenFrame
 import des.c5inco.torph.core.diffMorph
 import des.c5inco.torph.core.diffSegments
 import des.c5inco.torph.core.segmentMorph
@@ -165,6 +167,13 @@ public class TextMorphState internal constructor(
 
     private var nextId = 0L
     private var lastKey: LayoutKey? = null
+    private class Sequence(val goal: LayoutKey, val frames: List<TweenFrame>) {
+        var start = Channel.UNSET
+        var next = 0
+    }
+    private var sequence: Sequence? = null
+    private var passing = false
+    private var hold: LingerLayout? = null
     private val layoutCache = HashMap<String, TextLayoutResult>()
     // Created only for bidi content. The same neutral text can resolve in opposite directions
     // within one paragraph, so it must not reuse the other run's standalone layout.
@@ -257,9 +266,26 @@ public class TextMorphState internal constructor(
         // Keep an in-flight morph's frozen layouts until it settles when only fonts change.
         // Reading isAnimating here subscribes layout to completion, so the refresh is not lost.
         val refreshFonts = layoutResult?.multiParagraph?.intrinsics?.hasStaleResolvedFonts == true && !isAnimating
-        if (key != prev || refreshFonts || (deferredLayout != null && opts.debug)) {
-            lastKey = key
-            morphTrace(if (prev == null) "Morph:firstApply" else "Morph:apply") { apply(key, opts, prev) }
+        val pending = sequence
+        if (key != (pending?.goal ?: prev) || (pending != null && opts.snap) || refreshFonts || (deferredLayout != null && opts.debug)) {
+            val frames = if (prev != null && prev.text != key.text && !opts.snap && key.plugins != null) {
+                val context = TweenContext(opts.duration.inWholeMilliseconds)
+                key.plugins.firstNotNullOfOrNull { it.tween(prev.text, key.text, context) }
+            } else null
+            sequence = null
+            hold = null
+            if (!frames.isNullOrEmpty()) {
+                require(frames.last().value == key.text && frames.first().atMs >= 0 &&
+                    frames.indices.all { it == 0 || frames[it - 1].atMs <= frames[it].atMs })
+                sequence = Sequence(key, frames)
+                beginGeneration()
+            } else if (pending != null && key == prev) {
+                finishGeneration(cancelled = true)
+                snapToLayout(checkNotNull(layoutResult), Size(layoutResult!!.size.width.toFloat(), layoutResult!!.size.height.toFloat()), false)
+            } else {
+                lastKey = key
+                morphTrace(if (prev == null) "Morph:firstApply" else "Morph:apply") { apply(key, opts, prev) }
+            }
         }
         sizeTick.intValue // subscribe: re-measure while the size animates
         return constraints.constrain(IntSize(ceil(width.value).toInt(), ceil(height.value).toInt()))
@@ -933,6 +959,13 @@ public class TextMorphState internal constructor(
                 motionPipeline.setSnapshotLookup(snapshotLookup)
             }
             morphSegments(diff, previousMorphSegments, bridgeByMorphId, full, map, moveSpec, fadeSpec, opts, now)
+            if (diff.exit.isNotEmpty()) {
+                val linger = plugins.maxOfOrNull { it.linger } ?: 0f
+                if (linger > 0 && linger.isFinite()) {
+                    hold = LingerLayout((morphDuration * linger.toDouble()).inWholeNanoseconds, moveSpec, newSize, opts.sizeMode)
+                    hold!!.open(diff, previousMorphSegments, live, textMeasurer, full, now)
+                }
+            }
         } catch (t: Throwable) {
             snapToLayout(full, newSize, notify = false)
             throw t
@@ -940,7 +973,7 @@ public class TextMorphState internal constructor(
             clearMorphScratch()
         }
 
-        finishStartMorph(full, newSize, opts, fullHandoff, moveSpec, now, hasPlugins = true)
+        finishStartMorph(full, hold?.size ?: newSize, opts, fullHandoff, moveSpec, now, hasPlugins = true)
     }
 
     private fun finishStartMorph(
@@ -974,11 +1007,15 @@ public class TextMorphState internal constructor(
         }
         refreshHandoffBounds(full)
 
+        frameTick.intValue++
+        if (!passing) beginGeneration()
+    }
+
+    private fun beginGeneration() {
         // Exactly one of complete/cancel per morph: a new morph cancels the one in flight.
         finishGeneration(cancelled = true)
         generationAnimating = true
         isAnimating = true
-        frameTick.intValue++
         val start = onAnimationStart
         if (start != null) scope.launch { start() }
         ensureLoop()
@@ -1967,6 +2004,8 @@ public class TextMorphState internal constructor(
 
     /** Forgotten remembered states must not keep animating or leave a start without its cancel. */
     internal fun dispose() {
+        sequence = null
+        hold = null
         loop?.cancel()
         loop = null
         deferredLayout = null
@@ -1991,6 +2030,28 @@ public class TextMorphState internal constructor(
     /** Advance every channel to [now]; drop settled exits. Returns true while anything still moves. */
     private fun tick(now: Long): Boolean {
         lastFrameNanos = now
+        sequence?.let { run ->
+            if (run.start == Channel.UNSET) run.start = now
+            val elapsed = (now - run.start) / 1_000_000
+            val first = run.next
+            while (run.next < run.frames.size && run.frames[run.next].atMs <= elapsed) run.next++
+            if (first != run.next) {
+                val prev = lastKey
+                val next = run.goal.copy(text = run.frames[run.next - 1].value)
+                if (run.next == run.frames.size) sequence = null
+                if (next != prev) {
+                    passing = true
+                    hold = null
+                    lastKey = next
+                    try { apply(next, options, prev) } finally { passing = false }
+                    sizeTick.intValue++
+                }
+            }
+        }
+        if (hold?.closeIfDue(now, width, height) == true) {
+            hold = null
+            sizeTick.intValue++
+        }
         var active = handoffProgress.tick(now)
         for (j in splitInk.lastIndex downTo 0) {
             val ink = splitInk[j]
@@ -2016,7 +2077,7 @@ public class TextMorphState internal constructor(
         if (sizeMoving || lastSizeMoving) sizeTick.intValue++
         lastSizeMoving = sizeMoving
         frameTick.intValue++
-        return active || sizeMoving
+        return active || sizeMoving || sequence != null || hold != null
     }
 
     // endregion

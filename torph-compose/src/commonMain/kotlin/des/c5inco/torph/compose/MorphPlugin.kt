@@ -174,6 +174,9 @@ public class RunHooks(
  * Do not rely on which equal instance runs.
  */
 public interface MorphPlugin : MorphCutter {
+    /** Durations to keep removed text in the line before closing its gap. Longest wins. */
+    public val linger: Float get() = 0f
+
     /** The morph's ease when the caller sets none: the first plugin in the list with one wins. */
     public val ease: MorphEase? get() = null
 
@@ -473,6 +476,7 @@ public class MorphPluginBuilder internal constructor(
 ) {
     /** See [MorphPlugin.ease]. */
     public var ease: MorphEase? = base?.ease
+    public var linger: Float = base?.linger ?: 0f
 
     /** See [MorphCutter.letters]. */
     public var letters: Boolean = base?.letters ?: false
@@ -590,6 +594,7 @@ public class MorphPluginBuilder internal constructor(
                 key = key,
                 base = b,
                 ease = ease,
+                linger = linger,
                 letters = letters,
                 maxShift = maxShift,
                 fold = fold,
@@ -614,6 +619,7 @@ public class MorphPluginBuilder internal constructor(
                 key = key,
                 base = b,
                 ease = ease,
+                linger = linger,
                 letters = letters,
                 maxShift = maxShift,
                 fold = fold,
@@ -637,6 +643,7 @@ public class MorphPluginBuilder internal constructor(
             key = key,
             base = null,
             ease = ease,
+            linger = linger,
             letters = letters,
             maxShift = maxShift,
             fold = fold,
@@ -789,6 +796,7 @@ private class BuiltMorphPlugin(
     private val key: Any?,
     private val base: MorphPlugin?,
     override val ease: MorphEase?,
+    override val linger: Float,
     override val letters: Boolean,
     override val maxShift: Int?,
     override val fold: ((String) -> String)?,

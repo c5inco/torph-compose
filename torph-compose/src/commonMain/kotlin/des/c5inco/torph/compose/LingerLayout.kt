@@ -1,0 +1,78 @@
+package des.c5inco.torph.compose
+
+import androidx.compose.animation.core.FloatAnimationSpec
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
+import des.c5inco.torph.core.MorphDiffResult
+import des.c5inco.torph.core.MorphSegment
+
+/** A temporary paragraph for track changes. Only positions and size change at collapse;
+ * ink, strikes and exit animations continue on the same boxes. */
+internal class LingerLayout(
+    private val delay: Long,
+    private val spec: FloatAnimationSpec,
+    private val finalSize: Size,
+    private val mode: MorphSizeMode,
+) {
+    private var start = Channel.UNSET
+    private val targets = HashMap<LiveSegment, Offset>()
+    var size = finalSize
+        private set
+
+    fun open(diff: MorphDiffResult, old: List<MorphSegment>, live: List<LiveSegment>, measurer: TextMeasurer,
+             full: TextLayoutResult, now: Long) {
+        val exits = diff.exit.mapTo(HashSet()) { it.id }
+        val gaps = HashMap<String?, MutableList<MorphSegment>>()
+        var anchor: String? = null
+        for (segment in old) {
+            for (piece in diff.splits[segment.id] ?: listOf(segment)) {
+                if (piece.id in exits) gaps.getOrPut(anchor) { ArrayList() }.add(piece) else anchor = piece.id
+            }
+        }
+        val offsets = HashMap<String, Int>()
+        val merged = buildString {
+            fun emit(s: MorphSegment) { offsets[s.id] = length; append(s.text) }
+            gaps[null]?.forEach { emit(it) }
+            for (s in diff.segments) {
+                emit(s)
+                gaps[s.id]?.forEach { emit(it) }
+            }
+        }
+        val input = full.layoutInput
+        val layout = measurer.measure(merged, input.style, constraints = input.constraints, layoutDirection = input.layoutDirection)
+        size = Size(layout.size.width.toFloat(), layout.size.height.toFloat())
+        for (ls in live) {
+            val segment = ls.morphSegment ?: continue
+            val index = offsets[segment.id] ?: continue
+            if (ls.hurryFrom != Channel.UNSET || segment.isNewline || segment.text.isEmpty()) continue
+            val bounds = layout.getBoundingBox(index)
+            val line = layout.getLineForOffset(index)
+            val x = minOf(bounds.left, layout.getBoundingBox(index + segment.text.lastIndex).left)
+            val y = layout.getLineBaseline(line) - (ls.paragraphSlice?.baseline ?: ls.layout.firstBaseline)
+            if (!ls.exiting) targets[ls] = Offset(ls.x.target, ls.y.target)
+            val left = x - (if (ls.paragraphSlice == null) ls.layout.getLineLeft(0) else 0f)
+            if (ls.entering && !ls.exiting) {
+                ls.x.snapTo(left); ls.y.snapTo(y)
+            } else {
+                ls.x.animateTo(left, spec, now); ls.y.animateTo(y, spec, now)
+            }
+        }
+        start = now
+    }
+
+    fun closeIfDue(now: Long, width: Channel, height: Channel): Boolean {
+        if (start == Channel.UNSET) start = now
+        if (now - start < delay) return false
+        for ((ls, target) in targets) {
+            ls.x.animateTo(target.x, spec, now); ls.y.animateTo(target.y, spec, now)
+        }
+        if (mode == MorphSizeMode.Snap) {
+            width.snapTo(finalSize.width); height.snapTo(finalSize.height)
+        } else {
+            width.animateTo(finalSize.width, spec, now); height.animateTo(finalSize.height, spec, now)
+        }
+        return true
+    }
+}
