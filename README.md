@@ -115,7 +115,7 @@ Lower level: `rememberTextMorphState()` + `Modifier.textMorph(state)` for custom
 
 ### Plugins
 
-With no plugins, `TextMorph` uses `numbers()`, `groups()` and `fade()` with torph 0.2's word-first diff. **`classic()` means the original Compose look here.** Use it alone to keep the old diff, rolling digit strips and text scaling from 0.5. Disabling either deprecated flag without specifying plugins also keeps the old renderer.
+Omit `plugins` or pass `null` for `numbers()`, `groups()` and `fade()` with torph 0.2's word-first diff. An explicit `emptyList()` keeps the word-first diff with no motion hooks. **`classic()` means the original Compose look here.** Use it alone to keep the old diff, rolling digit strips and text scaling from 0.5. Disabling either deprecated flag without specifying plugins also selects the old renderer. Only that renderer reads the flags, including when selected with `classic()`.
 
 As in torph 0.2, plugins decide how segments move. A plugin list replaces the default look. The `scale` and `numbers` flags on `TextMorph` and `MorphOptions` are deprecated. Use `scale(from = 0.5f)` for half-size arrivals and departures, `numbers()` for sliding digits, or `odometer()` for a rolling strip.
 
@@ -181,16 +181,27 @@ TextMorph(value = count, clip = MorphClip(overflow = -0.1f, inset = 0.2f))
 | Rolling digits clip at the line box (`0.15em` fade) | `clip: MorphClip` (`Default` overflows by `0.25` line height; `MorphClip.lineBox()` matches upstream) | Preserves this port's default look while offering `lineBox()` and `window()`. |
 | `plugins`, `key` | `plugins = listOf(slot(), words())` | Equal options preserve a morph across recompositions. Remember plugins with capturing lambdas. |
 | `element.animate` | `from { rotationY = 90f }`, `to { alpha = 0f }`, `keyframes { at(0.5f) { scale = 1.2f } }` | The engine interrupts and retargets property tracks. |
-| CSS blur | `blur()`, `smoke()` and the blur property require API 31 | Hardware canvases use `RenderEffect`. On older Android the engine skips blur and keeps the motion. |
+| CSS blur | `blur()`, `smoke()` and the blur property require API 31 | Hardware canvases use `RenderEffect` in half-pixel steps up to 64 px. Software canvases and older Android keep the motion without blur. |
 | `linger`, `tween` | A duration multiplier for deletions, or timed `TweenFrame` values | `redline()` holds removed text in the layout. `countup()` runs a sequence as one morph. |
 | Cutting and matching | `segmentMorph`, `diffMorph` in `torph-core` | Plugins can claim a word, cut it into parts or handle the entire string. |
+
+### Where catalogue effects differ on Android
+
+Compose shapes the text itself. Even with `letters` enabled, words that need contextual shaping stay together. The following effects also differ from [the web catalogue](https://torph.lochie.me/plugins):
+
+- `roll`, `reveal` and `flap` project flat text without CSS backface culling. `reveal` and `flap` sample the turn curves. `flap` has no inset clip and flips once for a case-only change. `lookalike` cycles substitutes on arrival as well as on replacement.
+- `stamp` shakes arriving boxes rather than the container and approximates the cubic drop with one midpoint. `smoke` interpolates drift, shear and rotation separately. `ripple` staggers from logical text offsets.
+- `neon` uses two stepped shadows instead of three. Repainting can thicken edges. Its last flicker holds then fades, and the exit slide follows the morph easing. `glitch` paints the second displaced color over the first inside a local clip, reversing CSS shadow order.
+- `dissolve` uses hard circles of radius 0.058 em instead of tapered dots. `shatter` moves the fragments and box together and switches to whole ink for the last 2% of assembly.
+- `scramble` preselects substitutes and spaces them evenly over each interval, so the rate is approximate. It leaves multi-grapheme boxes intact. `rows` preserves newlines without empty row boxes and wraps to Android constraints.
+- `redline` measures removals and insertions in a temporary paragraph with spaces at replacement boundaries. Marks and colors interpolate linearly without the web underline's 20% to 70% hold. Interrupting a hold caps each remaining exit track at 30% of the new duration.
 
 ## How it works
 
 Per text change (never per frame):
 
 1. The full target string is measured once with `TextMeasurer` under the incoming constraints, so line breaks and kerning match `Text`.
-2. `diffMorph` pairs words, splitting changed words as needed. `numbers()` matches figures by place. Only `classic()` uses the original `diffSegments` path.
+2. `diffMorph` pairs words, splitting changed words as needed. `numbers()` matches figures by place. The legacy renderer selected by `classic()` or the deprecated flags uses `diffSegments`.
 3. Each segment gets a target rect from cached boundary positions for eligible ASCII word layouts, or character bounding boxes for other text, plus a cached single-segment `TextLayoutResult`. Geometry for unchanged leading lines is reused.
 4. The selected hooks describe tracks. Positions and other channels retarget from their current value and velocity. `classic()` runs the original motion directly.
 5. The container size animates (or snaps) to the new layout size.

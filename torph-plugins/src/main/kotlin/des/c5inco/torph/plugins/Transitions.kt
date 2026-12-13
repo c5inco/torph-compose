@@ -16,7 +16,8 @@ internal fun MorphPluginBuilder.individual() {
     runs { claim { _, _ -> true }; enter(null); exit(null) }
 }
 
-/** Letters rise into focus, then blur as they leave. */
+/** Letters rise into focus, then blur as they leave. Hardware blur caps at 64 px.
+ * Software canvases and Android below API 31 keep the motion without blur. */
 @RequiresApi(31)
 public fun blur(amount: TextUnit = 0.1.em, rise: TextUnit = 0.35.em, stagger: Float = 0.15f): MorphPlugin =
     morphPlugin("blur", standard(), Triple(amount, rise, stagger)) {
@@ -39,7 +40,8 @@ public fun blur(amount: TextUnit = 0.1.em, rise: TextUnit = 0.35.em, stagger: Fl
 private val drift = floatArrayOf(-0.5f, 0.35f, -0.2f, 0.6f, -0.4f, 0.15f, 0.5f, -0.3f)
 private val wisp = MorphEase.Curve(CubicBezierEasing(0.3f, 0.2f, 0.4f, 1f))
 
-/** Letters drift in alternating directions as they rise [rise] em. */
+/** Letters drift in alternating directions as they rise [rise] em. Hardware blur caps at 64 px.
+ * Software canvases and Android below API 31 keep the motion without blur. */
 @RequiresApi(31)
 public fun smoke(rise: Float = 1.4f): MorphPlugin = morphPlugin("smoke", standard(), rise) {
     letters = true

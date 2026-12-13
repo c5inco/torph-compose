@@ -20,6 +20,8 @@ public class MotionProperties internal constructor() {
     public var caret: Float = Float.NaN
     public var moverX: Float = Float.NaN
     public var moverY: Float = Float.NaN
+    /** Hardware blur radius in pixels, rounded to half pixels and capped at 64.
+     * Software canvases and Android below API 31 draw sharp ink. */
     @get:RequiresApi(31) @set:RequiresApi(31)
     public var blur: Float = Float.NaN
     /** Amount passed to the custom draw hook. Rests at zero. */

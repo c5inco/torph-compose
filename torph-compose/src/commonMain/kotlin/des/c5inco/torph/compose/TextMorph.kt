@@ -41,7 +41,9 @@ import kotlin.time.Duration.Companion.milliseconds
  * @param onAnimationComplete Fired when every segment of that morph has settled.
  * @param onAnimationCancel Fired instead of complete when a newer morph superseded this one.
  * @param state Supply your own to inspect segments or share a state across containers.
- * @param plugins How segments move, such as `listOf(numbers(), fade(), scale())`; see [MorphPlugin].
+ * @param plugins Null selects numbers, groups and fade. An empty list keeps word-first matching
+ * without motion hooks. Use `listOf(classic())` alone for the original Compose renderer, or
+ * combine `standard()` with other plugins for the web library's classic look. See [MorphPlugin].
  */
 @Suppress("DEPRECATION")
 @Composable
