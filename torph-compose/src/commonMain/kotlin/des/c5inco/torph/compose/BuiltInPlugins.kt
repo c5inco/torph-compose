@@ -7,7 +7,6 @@ import des.c5inco.torph.core.MorphSegment
 import des.c5inco.torph.core.NumberSymbols
 import des.c5inco.torph.core.NumbersCutter
 import des.c5inco.torph.core.SegmentContext
-import des.c5inco.torph.core.hasDigit
 
 /**
  * Simple fade plugin used by internal pipeline tests. The public `fade()` is [FadeTextPlugin],
@@ -55,14 +54,14 @@ internal data class ScalePlugin(
 
 /** Every digit from [from] to [to] moving in [roll] direction (wrapping 9 -> 0), in [to]'s script. */
 internal fun digitSequence(from: String, to: String, roll: Int, fullTurn: Boolean = false): List<String> {
-    val a = Character.getNumericValue(from[0]).coerceIn(0, 9)
-    val b = Character.getNumericValue(to[0]).coerceIn(0, 9)
-    val zero = to[0] - b
+    val a = from.digitValue()
+    val b = to.digitValue()
+    val zero = to.codePointAt(0) - b
     val steps = if (fullTurn) 10 else ((b - a) * roll + 10) % 10
     val out = ArrayList<String>(steps + 1)
     for (k in 0..steps) {
         val d = if (roll > 0) (a + k) % 10 else (a - k + 10) % 10
-        out.add((zero + d).toString())
+        out.add(String(Character.toChars(zero + d)))
     }
     return out
 }
@@ -138,10 +137,12 @@ internal data object GroupsPlugin : MorphPlugin {
 }
 
 // Upstream odometer figure & part patterns.
-private val ODOMETER_FIGURE = Regex("^[^0-9\\s]{0,3}[0-9][0-9.,:'\\u00A0\\u202F]*[^0-9\\s]{0,3}$")
-private val ODOMETER_PARTS = Regex("^([^0-9]*)([0-9](?:.*[0-9])?)([^0-9]*)$")
+private val ODOMETER_FIGURE = Regex("""^[^\p{Nd}\s]{0,3}\p{Nd}[\p{Nd}.,:'٫٬\u00A0\u202F]*[^\p{Nd}\s]{0,3}$""")
+private val ODOMETER_PARTS = Regex("""^([^\p{Nd}]*)(\p{Nd}(?:.*\p{Nd})?)([^\p{Nd}]*)$""")
 
-private fun isAsciiDigit(s: String): Boolean = s.length == 1 && s[0] in '0'..'9'
+internal fun String.digitValue(): Int = Character.digit(codePointAt(0), 10)
+
+private fun isWheelDigit(s: String): Boolean = s.codePointCount(0, s.length) == 1 && s.digitValue() >= 0
 
 private fun isOdometerFigure(word: String): Boolean {
     if (!ODOMETER_FIGURE.matches(word)) return false
@@ -189,9 +190,9 @@ private fun figureNumericValue(text: String, symbols: NumberSymbols): Double {
     val core = match.groupValues[2]
     val cleaned = buildString(core.length) {
         if (before.endsWith(symbols.decimalSeparator)) append("0.")
-        for (c in core) when (c) {
-            in '0'..'9' -> append(c)
-            symbols.decimalSeparator -> append('.')
+        for (c in codePointStrings(core)) when {
+            c.digitValue() >= 0 -> append(c.digitValue())
+            c[0] == symbols.decimalSeparator || c[0] == '٫' -> append('.')
         }
     }
     val n = cleaned.toDoubleOrNull() ?: 0.0
@@ -216,7 +217,8 @@ internal data class OdometerPlugin(val trend: Int) : MorphPlugin {
 
     override val runs: RunHooks = GroupsPlugin.runs
 
-    override fun touches(value: String): Boolean = hasDigit(value)
+    override val groupedDigits: Boolean = true
+    override fun touches(value: String): Boolean = value.indices.any { Character.isDigit(value.codePointAt(it)) }
 
     override fun claim(word: String, context: ClaimContext): Boolean = isOdometerFigure(word)
 
@@ -248,7 +250,7 @@ internal data class OdometerPlugin(val trend: Int) : MorphPlugin {
                     MorphSegment(
                         id = kept?.id ?: context.id(),
                         text = ch,
-                        kind = if (isAsciiDigit(ch)) kind else null,
+                        kind = if (isWheelDigit(ch)) kind else if (ch == "\u00A0") MorphKinds.TEXT else null,
                     ),
                 )
             }
@@ -350,7 +352,7 @@ internal data class OdometerPlugin(val trend: Int) : MorphPlugin {
         slot = SlotInk.Figures,
         enter = {
             val dir = wheelDirectionFromKind(kind) ?: if (trend < 0) -1 else 1
-            if (isAsciiDigit(segment.text)) {
+            if (isWheelDigit(segment.text)) {
                 strip(digitSequence("0", segment.text, dir), dir)
             }
             from(alpha = 0f, duration = duration / 2, ease = LinearEase)
@@ -358,20 +360,20 @@ internal data class OdometerPlugin(val trend: Int) : MorphPlugin {
         persist = {
             slide()
             val prev = was
-            if (prev != null && prev != segment.text && isAsciiDigit(prev) && isAsciiDigit(segment.text)) {
+            if (prev != null && prev != segment.text && isWheelDigit(prev) && isWheelDigit(segment.text)) {
                 var dir = wheelDirectionFromKind(kind) ?: if (trend < 0) -1 else 1
                 val active = activeStrip()
                 if (active != null) {
                     // Auto compares targets, but the visible wheel can still be approaching this digit.
                     if (trend == 0 && active.direction != dir) {
-                        val ahead = ((segment.text.toInt() - active.currentGlyph.toInt()) * active.direction + 10) % 10
+                        val ahead = ((segment.text.digitValue() - active.currentGlyph.digitValue()) * active.direction + 10) % 10
                         val visible = if (active.fraction > 0f) 1 else 0
                         if (ahead in 1..maxOf(active.remainingRows, visible)) dir = active.direction
                     }
                     // Reversing swaps the two visible rows, including across the 9/0 seam.
                     val reverse = active.direction != dir
                     val swap = reverse && active.fraction > 0f
-                    val first = if (swap) ((active.currentGlyph.toInt() + active.direction + 10) % 10).toString()
+                    val first = if (swap) ((active.currentGlyph.digitValue() + active.direction + 10) % 10).toString()
                         else active.currentGlyph
                     val fraction = if (swap) 1f - active.fraction else active.fraction
                     strip(

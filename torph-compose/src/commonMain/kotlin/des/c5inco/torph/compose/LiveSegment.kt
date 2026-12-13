@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.text.TextLayoutResult
 import des.c5inco.torph.core.MorphSegment
 import des.c5inco.torph.core.Segment
+import kotlin.math.abs
 import kotlin.math.floor
 
 /** A spring can carry a wheel beyond either end of its scheduled rows. */
@@ -13,13 +14,38 @@ internal class WheelStrip(
     override val size: Int,
     private val digits: List<TextLayoutResult>,
     private val direction: Int,
+    private val startProgress: Float = 0f,
+    private val startAlpha: Float = 0f,
 ) : AbstractList<TextLayoutResult>() {
+    val visibleBounds = android.graphics.Rect()
+    val rowHeight = digits.maxOf { it.size.height }
+    val above = digits.maxOf { it.firstBaseline }
+    val below = digits.maxOf { it.size.height - it.firstBaseline }
+    private val style = digits.first().layoutInput.style
+    private val stroke = (style.drawStyle as? androidx.compose.ui.graphics.drawscope.Stroke)?.let {
+        it.width * maxOf(1f, it.miter) / 2f
+    } ?: 0f
+    private val shadow = style.shadow
+    private val blur = (shadow?.blurRadius ?: 0f) * 3f + 2f
+    val shadowAbove = stroke + maxOf(0f, blur - (shadow?.offset?.y ?: 0f))
+    val shadowBelow = stroke + maxOf(0f, blur + (shadow?.offset?.y ?: 0f))
+
+    // A stationary box has only one glyph. Bring the other rows in over half a cell and
+    // fade them back out at the destination, carrying their opacity across a reversal.
+    fun neighbourAlpha(progress: Float): Float {
+        val travel = abs(progress - startProgress)
+        val remaining = abs(lastIndex - progress)
+        val span = abs(lastIndex - startProgress).coerceAtMost(0.5f)
+        return if (span == 0f) 0f else minOf(1f, startAlpha + travel * 2f, remaining / span)
+    }
+
     override fun get(index: Int): TextLayoutResult {
         if (index !in indices) throw IndexOutOfBoundsException(index.toString())
         return row(index)
     }
     fun row(index: Int) = digits[Math.floorMod(firstDigit + index * direction, 10)]
-    fun refresh(layout: (TextLayoutResult) -> TextLayoutResult) = WheelStrip(firstDigit, size, digits.map(layout), direction)
+    fun refresh(layout: (TextLayoutResult) -> TextLayoutResult) =
+        WheelStrip(firstDigit, size, digits.map(layout), direction, startProgress, startAlpha)
 }
 
 /**
@@ -47,6 +73,7 @@ internal class LiveSegment(
     /** Old-side paragraph region; avoids shaping old segments again on the first update. */
     var paragraphSlice: ParagraphSlice? = null
     var exiting = false
+    var hurryFrom = Channel.UNSET
     var entering = false
     /** Clip rect for a digit sliding in or out of its cell, null otherwise. */
     var clip: Rect? = null
@@ -116,6 +143,10 @@ internal class LiveSegment(
     }
 
     fun tick(now: Long): Boolean {
+        return advance(if (hurryFrom == Channel.UNSET) now else now + 3 * (now - hurryFrom))
+    }
+
+    private fun advance(now: Long): Boolean {
         var active = x.tick(now)
         active = y.tick(now) || active
         active = alpha.tick(now) || active
@@ -129,7 +160,7 @@ internal class LiveSegment(
         }
         val m = motion
         if (m != null) {
-            if (m.removeOnFade && !alpha.active && alpha.value == 0f) return false
+            if (exiting && m.removeOnFade && !alpha.active && alpha.value == 0f) return false
             active = m.tick(now) || active
             val slot = m.slot
             if (slot != null) {

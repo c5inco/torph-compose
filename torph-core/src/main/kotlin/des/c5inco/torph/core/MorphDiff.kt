@@ -410,7 +410,8 @@ private fun isSeparatorText(text: String): Boolean =
 private fun isLineBreakText(text: String): Boolean =
     text == "\n" || text == "\r\n"
 
-private fun isSeparatorSegment(seg: MorphSegment): Boolean = isSeparatorText(seg.text)
+private fun isSeparatorSegment(seg: MorphSegment): Boolean = isSeparatorText(seg.text) &&
+    !(seg.text == "\u00A0" && seg.kind != null)
 
 private fun isSpaceRun(text: String, start: Int = 0, end: Int = text.length): Boolean {
     if (start >= end) return false
@@ -447,6 +448,7 @@ private fun splitByGraphemeSeparators(
     text: String,
     locale: Locale,
     segmenter: Segmenter,
+    plugins: List<MorphCutter>,
 ): GraphemeSplitText {
     val gRanges = segmenter.graphemes(text, locale)
     val words = ArrayList<String>()
@@ -468,7 +470,8 @@ private fun splitByGraphemeSeparators(
                     hasSpaceOrLineBreak = true
                     " "
                 }
-                '\u00A0' -> "\u00A0"
+                '\u00A0' -> if (gStart > 0 && gEnd < text.length && Character.isDigit(text.codePointBefore(gStart)) &&
+                    Character.isDigit(text.codePointAt(gEnd)) && plugins.any { it.groupedDigits }) null else "\u00A0"
                 '\n' -> {
                     hasSpaceOrLineBreak = true
                     "\n"
@@ -824,7 +827,7 @@ private fun segmentMorphWithoutWhole(
     previousWords: Map<Int, WordGroup>? = null,
 ): List<MorphSegment> {
     if (text.isEmpty()) return emptyList()
-    val split = splitByGraphemeSeparators(text, locale, segmenter)
+    val split = splitByGraphemeSeparators(text, locale, segmenter, plugins)
     val letters = plugins.any { it.letters }
     val byWord = !letters && split.hasSpaceOrLineBreak
     val claimCtx = ClaimContext(locale)
@@ -1233,7 +1236,7 @@ internal fun diffMorphWithMetrics(
 
     val oldWords = groupIntoWords(old)
     val oldHasSeparators = old.any { isSeparatorSegment(it) }
-    val newSplit = splitByGraphemeSeparators(newText, locale, segmenter)
+    val newSplit = splitByGraphemeSeparators(newText, locale, segmenter, plugins)
 
     // Only consult plugin touches/claim for the single-word fast path once cheap checks pass.
     val eligibleForFastPath = realIds.isEmpty() && declinedWords == null && !oldHasSeparators && !newSplit.hasAnySeparator &&

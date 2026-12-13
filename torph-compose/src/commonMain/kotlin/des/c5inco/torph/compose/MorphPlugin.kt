@@ -795,6 +795,8 @@ private class BuiltMorphPlugin(
     override val runs: RunHooks?,
     private val prepareFn: ((MorphPrepareContext) -> Any?)?,
 ) : MorphPlugin {
+    override val groupedDigits: Boolean get() = base?.groupedDigits == true
+
     override fun touches(value: String): Boolean? = when {
         touchesFn != null -> touchesFn.invoke(value)
         claimFn != null -> null

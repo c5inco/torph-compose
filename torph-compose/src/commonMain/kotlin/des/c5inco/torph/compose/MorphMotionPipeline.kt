@@ -576,6 +576,7 @@ internal class TrackDeclaration(val context: MotionContext, val props: Array<Pro
         mask = mask or (1 shl p)
         if (t.stamp != stamp) {
             t.stamp = stamp
+            t.has = false
             t.frameCount = 0
         }
         t.addFrame(offset, v)

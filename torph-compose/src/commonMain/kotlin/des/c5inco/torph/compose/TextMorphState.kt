@@ -898,6 +898,8 @@ public class TextMorphState internal constructor(
             if (!ls.exiting) {
                 val id = ls.morphSegment?.id
                 if (id != null) map[id] = ls
+            } else if (ls.hurryFrom == Channel.UNSET) {
+                ls.hurryFrom = now
             }
         }
 
@@ -1679,6 +1681,17 @@ public class TextMorphState internal constructor(
         val stripTrack = plan.strip
         if (stripTrack != null) {
             applyStripTrack(ls, stripTrack, plan, fadeSpec, opts, now)
+        } else if (ls.strip is WheelStrip && ls.strip!!.last().layoutInput.text.text != ls.segment.text &&
+            ls.segment.text.codePointCount(0, ls.segment.text.length) == 1 && ls.segment.text.digitValue() >= 0) {
+            // A custom persist can supply its own motion without replacing a running drum.
+            val old = ls.strip as WheelStrip
+            val pos = ls.stripProgress.value
+            val row = kotlin.math.floor(pos).toInt()
+            val first = old.row(row).layoutInput.text.text
+            val rows = digitSequence(first, ls.segment.text, ls.stripRoll, first == ls.segment.text && pos != row.toFloat())
+            ls.strip = wheelStrip(rows, ls.stripRoll, pos - row, old.neighbourAlpha(pos))
+            ls.stripProgress.snapTo(pos - row, ls.stripProgress.velocityAt(now))
+            ls.stripProgress.animateTo(rows.lastIndex.toFloat(), fadeSpec, now)
         } else if (ls.strip != null && ls.strip!!.lastOrNull()?.layoutInput?.text?.text != ls.segment.text) {
             ls.strip = null
             ls.stripProgress.snapTo(0f)
@@ -1895,11 +1908,20 @@ public class TextMorphState internal constructor(
         val glyphs = stripTrack.glyphs
         ls.stripRoll = stripTrack.direction
         ls.strip = if (ls.morphSegment?.kind == MorphKinds.WHEEL_UP || ls.morphSegment?.kind == MorphKinds.WHEEL_DOWN) {
-            WheelStrip(glyphs.first().toInt(), glyphs.size, materializeStrip(DIGITS), stripTrack.direction)
+            val previous = ls.strip as? WheelStrip
+            wheelStrip(glyphs, stripTrack.direction,
+                stripTrack.fromProgress, previous?.neighbourAlpha(ls.stripProgress.value) ?: 0f)
         } else materializeStrip(glyphs)
         ls.stripProgress.snapTo(stripTrack.fromProgress, stripTrack.initialVelocity)
         val spec = resolveChannelSpec(plan.stripEase, plan.stripDuration, fadeSpec, opts, morphDuration, 0.001f)
         ls.stripProgress.animateTo(glyphs.lastIndex.toFloat(), spec, now, plan.stripDelay.inWholeNanoseconds)
+    }
+
+    private fun wheelStrip(rows: List<String>, direction: Int, start: Float, alpha: Float): WheelStrip {
+        val first = rows.first().digitValue()
+        val zero = rows.first().codePointAt(0) - first
+        val digits = if (zero == '0'.code) DIGITS else List(10) { String(Character.toChars(zero + it)) }
+        return WheelStrip(first, rows.size, materializeStrip(digits), direction, start, alpha)
     }
 
     private fun slotMask(layout: TextLayoutResult, ink: SlotInk): SlotMask =

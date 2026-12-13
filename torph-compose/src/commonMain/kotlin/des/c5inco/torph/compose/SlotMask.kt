@@ -14,6 +14,7 @@ import kotlin.math.ceil
 
 /** Ink reach from the baseline. Line-height trimming can place it differently in each cell. */
 internal class SlotMask(private val above: Float, private val below: Float, private val fade: Float, private val clip: MorphClip?) {
+    val wide = clip != null && clip.overflow > MorphClip.Default.overflow
     fun top(h: Float, baseline: Float): Float = clip?.let { h * it.overflow } ?: ceil(maxOf(0f, above + fade - baseline))
     fun bottom(h: Float, baseline: Float): Float = clip?.let { h * it.overflow } ?: ceil(maxOf(0f, below + fade + baseline - h))
     fun band(h: Float): Float = clip?.let { h * (it.overflow + it.inset) } ?: fade

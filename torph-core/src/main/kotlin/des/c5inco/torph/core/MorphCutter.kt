@@ -92,6 +92,9 @@ public interface MorphCutter {
     /** Namespaces this plugin's generated ids and LCS tokens; must not contain U+0000. */
     public val name: String
 
+    /** Keep a non-breaking space between decimal digits inside the figure offered to claim. */
+    public val groupedDigits: Boolean get() = false
+
     /**
      * When true, plain text is cut per grapheme cluster rather than per word.
      * Words in scripts requiring contextual shaping still stay whole.

@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -78,7 +79,7 @@ internal fun TextMorphState.drawLiveSegments(scope: DrawScope) = with(scope) {
                 val cell = if (ls.exiting) ls.clip else null
                 if (cell == null) {
                     withSegmentTransform(ls, x, y, ls.scale.value) {
-                        drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha)
+                        drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha, clipSpec)
                     }
                 } else {
                     val padY = cell.height * clipSpec.overflow
@@ -88,7 +89,7 @@ internal fun TextMorphState.drawLiveSegments(scope: DrawScope) = with(scope) {
                     )
                     drawWithSoftClip(outer) {
                         withSegmentTransform(ls, x, y, ls.scale.value) {
-                            drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha)
+                            drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha, clipSpec)
                         }
                     }
                 }
@@ -103,11 +104,11 @@ internal fun TextMorphState.drawLiveSegments(scope: DrawScope) = with(scope) {
             val softClip = ls.softClip(left - ls.width * 0.5f, top - padY, left + ls.width * 1.5f, top + h + padY, padY + h * clipSpec.inset)
             drawWithSoftClip(softClip) {
                 withSegmentTransform(ls, x, y, ls.scale.value) {
-                    if (cell == null) drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha)
+                    if (cell == null) drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha, clipSpec)
                     else {
                         // Move only the visible slice of a frozen wheel through the fixed cell.
                         clipRect(x - ls.width * 0.5f, y - padY, x + ls.width * 1.5f, y + h + padY) {
-                            drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha)
+                            drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha, clipSpec)
                         }
                     }
                 }
@@ -195,6 +196,23 @@ private inline fun DrawScope.withMover(ls: LiveSegment, m: SegmentMotion, x: Flo
     val bottom = slot.slotTop + h + mask.bottom(h, slot.baseline)
     val band = mask.band(h)
     translate(x, y) {
+        val wheel = ls.strip as? WheelStrip
+        if (wheel != null && mask.wide && band > 0f) {
+            val inner = softClip(slot.softClip, left, top, right, bottom, band)
+            slot.softClip = inner
+            // At rest even the destination's shadow must be able to extend outside the
+            // window. Ease the mask itself out, rather than cropping the resting glyph.
+            val strength = wheel.neighbourAlpha(ls.stripProgress.value)
+            val canvas = drawContext.canvas.nativeCanvas
+            canvas.saveLayer(null, null)
+            translate(slot.moverX.value - x, slot.moverY.value - y, block)
+            canvas.getClipBounds(wheel.visibleBounds)
+            val b = wheel.visibleBounds
+            drawRect(inner.inverse, Offset(b.left.toFloat(), b.top.toFloat()), Size(b.width().toFloat(), b.height().toFloat()),
+                alpha = strength, blendMode = BlendMode.DstOut)
+            canvas.restore()
+            return@translate
+        }
         clipRect(left, top, right, bottom) {
             if (band <= 0f) {
                 translate(slot.moverX.value - x, slot.moverY.value - y, block)
@@ -231,16 +249,52 @@ private fun DrawScope.drawSegmentContent(ls: LiveSegment, x: Float, y: Float, al
 }
 
 /** Odometer: digit k sits k - progress cells away from the target, in the roll direction. */
-private fun DrawScope.drawStrip(ls: LiveSegment, strip: List<TextLayoutResult>, progress: Float, x: Float, y: Float, alpha: Float) {
+private fun DrawScope.drawStrip(
+    ls: LiveSegment, strip: List<TextLayoutResult>, progress: Float, x: Float, y: Float, alpha: Float, clip: MorphClip,
+) {
     val h = ls.cell.height
     val centerX = x + ls.width / 2f
     val wheel = strip as? WheelStrip
-    val first = if (wheel != null) kotlin.math.floor(progress).toInt() else (progress - 1f).toInt().coerceAtLeast(0)
-    val last = if (wheel != null) first + 1 else (progress + 2f).toInt().coerceAtMost(strip.size - 1)
+    val slice = ls.paragraphSlice
+    val first: Int
+    val last: Int
+    val pair = kotlin.math.floor(progress).toInt()
+    val wide = wheel != null && clip.overflow > MorphClip.Default.overflow
+    if (wheel == null) {
+        first = (progress - 1f).toInt().coerceAtLeast(0)
+        last = (progress + 2f).toInt().coerceAtMost(strip.size - 1)
+    } else if (!wide) {
+        first = pair
+        last = pair + 1
+    } else {
+        // The local clip already includes the slot, mover and any fixed exit window. A wide
+        // mask can expose both neighbours, including rows beyond either end of the roll.
+        val bounds = wheel.visibleBounds
+        if (h <= 0f || !drawContext.canvas.nativeCanvas.getClipBounds(bounds)) return
+        // Each fallback font has its own baseline. The destination uses the paragraph slice.
+        val top = if (slice == null) y else y + minOf(0f, slice.baseline - wheel.above)
+        val bottom = if (slice == null) y + wheel.rowHeight else y + maxOf(slice.bounds.height, slice.baseline + wheel.below)
+        val slot = ls.motion?.slot
+        val start = y + (slot?.slotTop ?: 0f) - (slot?.moverY?.value ?: 0f)
+        val a = progress + ls.stripRoll * (start - h * clip.overflow - bottom - wheel.shadowBelow) / h
+        val b = progress + ls.stripRoll * (start + h * (1 + clip.overflow) - top + wheel.shadowAbove) / h
+        first = minOf(pair, kotlin.math.ceil(minOf(a, b)).toInt())
+        last = maxOf(pair + 1, kotlin.math.floor(maxOf(a, b)).toInt())
+    }
+    val exposure = if (wide) wheel.neighbourAlpha(progress) else 1f
     var k = first
     while (k <= last) {
         val layout = wheel?.row(k) ?: strip[k]
-        val slice = ls.paragraphSlice
+        // Distance, not membership of the floor/ceil pair, is continuous across a row
+        // boundary. Composite the whole row so shadows and brushes fade with the ink.
+        val opacity = maxOf(exposure, 1f - 2f * kotlin.math.abs(k - progress))
+        if (opacity < 1f && kotlin.math.abs(k - progress) >= 0.5f) {
+            val slot = ls.motion?.slot
+            val start = y + (slot?.slotTop ?: 0f) - (slot?.moverY?.value ?: 0f)
+            drawContext.canvas.save()
+            drawContext.canvas.clipRect(x - ls.width, start - h * clip.overflow, x + 2 * ls.width, start + h * (1 + clip.overflow))
+        }
+        if (opacity < 1f) drawContext.canvas.nativeCanvas.saveLayerAlpha(null, (255 * opacity).toInt())
         val dy = y + (slice?.baseline?.minus(layout.firstBaseline) ?: 0f) + ls.stripRoll * (k - progress) * h
         val dx = if (slice == null) centerX - layout.size.width / 2f
             else centerX - (layout.getLineRight(0) - layout.getLineLeft(0)) / 2f - layout.getLineLeft(0)
@@ -249,6 +303,9 @@ private fun DrawScope.drawStrip(ls: LiveSegment, strip: List<TextLayoutResult>, 
         } else {
             drawText(layout, topLeft = Offset(dx, dy), alpha = alpha)
         }
+        if (opacity < 1f) drawContext.canvas.restore()
+        if (opacity < 1f && kotlin.math.abs(k - progress) >= 0.5f) drawContext.canvas.restore()
+        if (k == last) break
         k++
     }
 }
@@ -256,7 +313,13 @@ private fun DrawScope.drawStrip(ls: LiveSegment, strip: List<TextLayoutResult>, 
 private val layerPaint = Paint()
 
 /** A layer's bounds and the vertical gradient that fades its top and bottom [fadeHeight] out. */
-internal class SoftClip(val bounds: Rect, val fadeHeight: Float, val mask: Brush)
+internal class SoftClip(val bounds: Rect, val fadeHeight: Float, val mask: Brush) {
+    val inverse by lazy {
+        val band = (fadeHeight / bounds.height).coerceIn(0.01f, 0.49f)
+        Brush.verticalGradient(0f to Color.Black, band to Color.Transparent, 1f - band to Color.Transparent,
+            1f to Color.Black, startY = bounds.top, endY = bounds.bottom)
+    }
+}
 
 /**
  * The soft clip for these bounds, reusing the segment's previous one when nothing moved (the usual
