@@ -470,9 +470,9 @@ internal class TrackDeclaration(val context: MotionContext, val props: Array<Pro
         lens = Lens(distance, originZ)
     }
 
-    override fun draw(glyphs: List<String>, painter: MorphPainter) {
+    override fun draw(glyphs: List<String>, restartEffect: Boolean, painter: MorphPainter) {
         checkRunning()
-        painting = Painting(glyphs, painter)
+        painting = Painting(glyphs, restartEffect, painter)
     }
 
     override fun from(delay: Duration?, ease: MorphEase?, duration: Duration?, properties: MotionProperties.() -> Unit) =

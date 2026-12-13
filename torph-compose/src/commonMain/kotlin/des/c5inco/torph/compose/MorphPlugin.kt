@@ -326,8 +326,9 @@ public interface MotionTrackScope {
     /** Perspective distance and z pivot in pixels. Defaults to 20 em and 0. */
     public fun perspective(distance: Float, originZ: Float = 0f)
 
-    /** Draw the box in local coordinates while its effect track runs. */
-    public fun draw(glyphs: List<String> = emptyList(), painter: MorphPainter)
+    /** Draw the box in local coordinates while its effect track runs. Set [restartEffect]
+     * for a fresh sequence of faces whose indices cannot carry across a retarget. */
+    public fun draw(glyphs: List<String> = emptyList(), restartEffect: Boolean = false, painter: MorphPainter)
 
     public fun from(delay: Duration? = null, ease: MorphEase? = null, duration: Duration? = null, properties: MotionProperties.() -> Unit)
     public fun to(delay: Duration? = null, ease: MorphEase? = null, duration: Duration? = null, properties: MotionProperties.() -> Unit)

@@ -1764,7 +1764,7 @@ public class TextMorphState internal constructor(
             val ch = ls.channel(p)
             // A new painter starts its own face sequence. Keep the angle, not the
             // previous painter's index into a different set of faces.
-            if (p == Prop.EFFECT && plan.painting != null) ch.snapTo(enterStart(t, p, 0f))
+            if (p == Prop.EFFECT && plan.painting?.restartEffect == true) ch.snapTo(enterStart(t, p, 0f))
             if (t.keyframed) {
                 runKeyframes(ch, t, p, base = 0f, startAbs = ch.value, restAbs = rest,
                     firstOverride = if (ch.active) ch.value else Float.NaN, fadeSpec, opts, now)

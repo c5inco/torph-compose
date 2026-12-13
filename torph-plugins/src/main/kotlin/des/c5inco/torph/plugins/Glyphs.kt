@@ -32,7 +32,7 @@ public fun reveal(stagger: Float = 0.08f): MorphPlugin = morphPlugin("reveal", s
         persist {
             val old = was ?: return@persist
             if (old == segment.text) return@persist
-            draw(listOf(old)) { if (it.amount > 0.5f) it.glyph(0) else it.content() }
+            draw(listOf(old), restartEffect = true) { if (it.amount > 0.5f) it.glyph(0) else it.content() }
             val wait = duration * (index * stagger).toDouble()
             from(delay = wait, duration = duration * 2 / 3, ease = Linear) { effect = 1f }
             keyframes(delay = wait, duration = duration * 2 / 3, ease = Linear) {
@@ -59,7 +59,7 @@ public fun flap(glyphs: String = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:", flips
             val count = if (end < 0) 1 else ((end - start + drum.size) % drum.size).coerceIn(1, flips)
             val faces = List(count) { i -> if (i == count - 1) target else drum[(end - count + i + 1 + drum.size) % drum.size] }
             val persist = phase == MorphPhase.PERSIST
-            draw(faces + old) {
+            draw(faces + old, restartEffect = true) {
                 it.glyph(if (it.amount == 1f && persist) count
                     else ((1f - it.amount) * count).toInt().coerceIn(0, count - 1))
             }
@@ -104,7 +104,7 @@ public fun lookalike(families: List<String> = des.c5inco.torph.plugins.families,
             from(duration = time, ease = Linear) { effect = 1f }
             val scale = (time / rate).toFloat()
             val delaySteps = (wait / rate).toFloat()
-            draw(listOf(first) + steps) { ink ->
+            draw(listOf(first) + steps, restartEffect = true) { ink ->
                 val t = (1f - ink.amount) * scale - delaySteps
                 ink.glyph(if (t <= 0) 0 else (t.toInt() + 1).coerceAtMost(steps.size))
             }

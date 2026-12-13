@@ -635,6 +635,25 @@ class RetargetTest {
         return IntArray(1200 * 320).also { image.readPixels(it) }
     }
 
+    @Test fun continuousPainterRetainsProgress() {
+        start(listOf(morphPlugin("continuous", extends = fade()) {
+            text { persist {
+                from { effect = 1f }
+                draw { ink -> translate(30f * ink.amount, 0f) { ink.content() } }
+            } }
+        })) { change("i keep"); change("WWWWWW keep") }
+        rule.mainClock.advanceTimeBy(160)
+        rule.runOnIdle {
+            val effect = state.live.single { it.segment.text == "keep" }.motion!!.effect
+            val amount = effect.value
+            assertTrue(amount in 0.5f..0.8f)
+            val before = pixels()
+            change("WW keep")
+            assertEquals(amount, effect.value, 0f)
+            assertFrame(before)
+        }
+    }
+
     @Test fun revealRetarget() = face(des.c5inco.torph.plugins.reveal(), 64)
     @Test fun flapRetarget() = face(des.c5inco.torph.plugins.flap(), 112)
     @Test fun lookalikeRetarget() = face(des.c5inco.torph.plugins.lookalike(listOf("ABCDEFGH")), 64)

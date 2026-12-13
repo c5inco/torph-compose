@@ -51,5 +51,5 @@ public interface MorphInk {
 
 public typealias MorphPainter = DrawScope.(MorphInk) -> Unit
 
-internal class Painting(val glyphs: List<String>, val painter: MorphPainter)
+internal class Painting(val glyphs: List<String>, val restartEffect: Boolean, val painter: MorphPainter)
 internal class Lens(val distance: Float, val originZ: Float)
