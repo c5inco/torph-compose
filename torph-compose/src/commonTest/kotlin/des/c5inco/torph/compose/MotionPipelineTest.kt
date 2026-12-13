@@ -6,7 +6,7 @@ import des.c5inco.torph.core.MorphDiffResult
 import des.c5inco.torph.core.MorphSegment
 import des.c5inco.torph.core.PersistedSegment
 import des.c5inco.torph.plugins.OdometerTrend
-import des.c5inco.torph.plugins.classic
+import des.c5inco.torph.plugins.standard
 import des.c5inco.torph.plugins.groups
 import des.c5inco.torph.plugins.numbers
 import des.c5inco.torph.plugins.odometer
@@ -396,7 +396,7 @@ class MotionPipelineTest {
 
     @Test
     fun builtInClassicPluginsHandleTextSymbolsAndDigits() {
-        val plugins = listOf(classic())
+        val plugins = listOf(standard())
         val pipeline = MotionPipeline()
 
         // Plain text: fade without scale.
@@ -764,7 +764,7 @@ class MotionPipelineTest {
 
     @Test
     fun builtPluginInheritsCuttersAndRunsFromBase() {
-        val child = morphPlugin("child", extends = classic()) {}
+        val child = morphPlugin("child", extends = standard()) {}
         assertTrue(child.claim("$42", des.c5inco.torph.core.ClaimContext(java.util.Locale.US)))
         assertNotNull(child.runs?.enter)
         assertNotNull(child.runs?.exit)
@@ -774,7 +774,7 @@ class MotionPipelineTest {
     fun builtInPluginsSupportStructuralEquality() {
         assertEquals(ScalePlugin(from = 0.5f), ScalePlugin(from = 0.5f))
         assertNotEquals(ScalePlugin(from = 0.5f), ScalePlugin(from = 0.95f))
-        assertEquals(classic(), classic())
+        assertEquals(standard(), standard())
         assertEquals(numbers(), numbers())
         assertEquals(groups(), groups())
         assertEquals(fade(), fade())

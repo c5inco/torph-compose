@@ -12,7 +12,7 @@ import des.c5inco.torph.core.diffMorph
 import des.c5inco.torph.core.isNumericWord
 import des.c5inco.torph.core.segmentMorph
 import des.c5inco.torph.plugins.OdometerTrend
-import des.c5inco.torph.plugins.classic
+import des.c5inco.torph.plugins.standard
 import des.c5inco.torph.plugins.groups
 import des.c5inco.torph.plugins.numbers
 import des.c5inco.torph.plugins.odometer
@@ -101,8 +101,8 @@ class Phase4bUnitTest {
                 ctx.diff.enter.size
             }
         }
-        val old = segmentMorph("hello world", Locale.US, MorphSegmenter, listOf(classic()))
-        val diff = diffMorph(old, "hello words", Locale.US, MorphSegmenter, listOf(classic()))
+        val old = segmentMorph("hello world", Locale.US, MorphSegmenter, listOf(standard()))
+        val diff = diffMorph(old, "hello words", Locale.US, MorphSegmenter, listOf(standard()))
         val pipeline = MotionPipeline()
         pipeline.beginMorph(listOf(inspector), MorphPrepareContext("hello world", "hello words", diff, duration, linear))
         try {
@@ -115,10 +115,10 @@ class Phase4bUnitTest {
     }
 
     @Test
-    fun classicIncludesNumbersGroupsAndFadeMatchingUpstream() {
-        val c = classic()
-        assertNotNull(c.runs, "classic() must include groups() runs")
-        assertTrue(c.claim("$1,299", ClaimContext(Locale.US)), "classic() must claim numeric words via NumbersCutter")
+    fun standardIncludesNumbersGroupsAndFadeMatchingUpstream() {
+        val c = standard()
+        assertNotNull(c.runs, "standard() must include groups() runs")
+        assertTrue(c.claim("$1,299", ClaimContext(Locale.US)), "standard() must claim numeric words via NumbersCutter")
         assertTrue(MorphKinds.DIGIT in c.kinds)
         assertTrue(MorphKinds.SYMBOL in c.kinds)
         assertTrue(MorphKinds.TEXT in c.kinds)
@@ -345,7 +345,7 @@ class Phase4bUnitTest {
     fun keycapEmojiIsNotSplitByNumberOrOdometerClaimsOrLetters() {
         val keycap = "1\uFE0F\u20E3"
         val bareKeycap = "1\u20E3"
-        for (plugin in listOf(numbers(), classic(), odometer(), morphPlugin("l", extends = classic()) { letters = true })) {
+        for (plugin in listOf(numbers(), standard(), odometer(), morphPlugin("l", extends = standard()) { letters = true })) {
             val segs = segmentMorph("Step $keycap and $bareKeycap", Locale.US, MorphSegmenter, listOf(plugin))
             assertTrue(segs.any { it.text == keycap && it.kind == null }, "${plugin.name} must keep $keycap whole as plain text: $segs")
             assertTrue(segs.any { it.text == bareKeycap && it.kind == null }, "${plugin.name} must keep $bareKeycap whole as plain text: $segs")

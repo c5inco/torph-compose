@@ -10,13 +10,24 @@ import des.c5inco.torph.compose.ScaleTextPlugin
 
 /**
  * This library's look as one plugin: [numbers], [groups] and a [fade] for plain text, which it
- * owns, so a plugin built on it with `morphPlugin(name, extends = classic())` keeps whichever text
+ * owns, so a plugin built on it with `morphPlugin(name, extends = standard())` keeps whichever text
  * hooks it does not set. Digits slide in masked slots; a replaced run of six or more boxes
  * collapses and arrives as one shape. Use [odometer] for rolling intermediate digits.
  *
- * Leaving `TextMorph(plugins = ...)` unset still draws this library's older look on the legacy diff.
+ * This is the plugin called `classic()` in upstream torph 0.2.
  */
-public fun classic(): MorphPlugin = ClassicPlugin
+public fun standard(): MorphPlugin = ClassicPlugin
+
+/**
+ * The original Compose renderer: the old diff, rolling odometer strips and half-size text transitions.
+ * Pass `plugins = listOf(classic())` alone. Unlike upstream, where `classic()` is the 0.2 default,
+ * this selects a different renderer. Use [standard] to extend the 0.2 look.
+ */
+public fun classic(): MorphPlugin = LegacyRenderer
+
+internal data object LegacyRenderer : MorphPlugin {
+    override val name: String = "classic"
+}
 
 /** Plain text fades in where it lands and fades out where it leaves, sliding with its neighbours. */
 public fun fade(): MorphPlugin = FadeTextPlugin

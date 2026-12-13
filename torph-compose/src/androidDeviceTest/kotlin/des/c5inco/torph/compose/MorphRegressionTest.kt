@@ -1,5 +1,6 @@
 package des.c5inco.torph.compose
 
+import des.c5inco.torph.plugins.classic
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -27,7 +28,7 @@ class MorphRegressionTest {
 
     @Test fun fadeScaleRollingAndClipFramesMatchOnSoftwareAndHardware() {
         val h = MorphParityHarness(rule)
-        h.mount(MorphScene(text = "12,345"))
+        h.mount(MorphScene(text = "12,345", options = MorphOptions(plugins = listOf(classic()))))
         h.check("hardware-initial", settled = true, hardware = true)
         val clips = listOf(MorphClip.Default, MorphClip.lineBox(), MorphClip.window())
         for ((i, clip) in clips.withIndex()) {

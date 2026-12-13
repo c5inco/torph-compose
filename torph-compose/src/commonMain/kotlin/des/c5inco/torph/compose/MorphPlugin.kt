@@ -17,7 +17,7 @@ import kotlin.time.Duration
 
 /**
  * Marks engine internals that are public only so a plugin can delegate to another plugin, as the
- * plugins in `torph-plugins` delegate to `classic()`. They change without notice.
+ * plugins in `torph-plugins` delegate to `standard()`. They change without notice.
  */
 @RequiresOptIn(
     message = "Engine internals, public only so a plugin can delegate to another one. They change without notice.",
@@ -453,7 +453,7 @@ public interface MorphKeyframes {
 /**
  * Builds a plugin. With [extends], it starts from that plugin's cutting hooks, motion hooks, runs,
  * ease, letters and state, and each hook set here replaces only the one it names: upstream's
- * `{ ...classic(), ... }`.
+ * `{ ...classic(), ... }` (use `extends = standard()` here).
  *
  * With a [key], plugins built with the same [name], an equal [extends] and an equal key compare equal,
  * as upstream's `key` tells its plugins apart, so a list built on every recomposition does not restart

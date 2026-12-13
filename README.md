@@ -1,6 +1,6 @@
 # Torph for Jetpack Compose
 
-An unofficial port of [torph](https://github.com/lochie/torph) to Jetpack Compose: text that morphs between values. Characters shared between the old and new string glide to their new position, new ones fade in, removed ones fade out, and digits roll vertically by place value.
+An unofficial port of [torph](https://github.com/lochie/torph) to Jetpack Compose: text that morphs between values. Characters shared between the old and new string glide to their new position, new ones fade in, removed ones fade out, and digits slide vertically by place value.
 
 > **Personal project:** Not affiliated with or endorsed by Google or the upstream [torph](https://github.com/lochie/torph) project. See [License and attribution](#license-and-attribution).
 
@@ -15,7 +15,7 @@ TextMorph(value = 1234.5, decimals = 2) // or hand it a number
 | **Updates faster than the roll keep rolling** | **Rapid updates never snap** |
 | <img src="docs/media/timer.gif" alt="A stopwatch ticking every 80 ms, its last digits rolling continuously like an odometer" width="360"> | <img src="docs/media/typing.gif" alt="A sentence being typed one character at a time, wrapping across lines" width="360"> |
 
-Recorded from the `:demo` app on a Pixel 10 Pro.
+These recordings show `classic()` on a Pixel 10 Pro.
 
 ## Use it in your project
 
@@ -73,7 +73,7 @@ Note:
 | Module | What | Depends on |
 | --- | --- | --- |
 | `:torph-core` | Pure Kotlin/JVM: segmentation, place-value number matching, diff, spring math. Unit-tested. | nothing |
-| `:torph-compose` | Kotlin Multiplatform library (Android + Desktop JVM): `TextMorph`, `rememberTextMorphState`, `Modifier.textMorph`, easing helpers, the plugin API (`morphPlugin`) and `classic()`, `fade()`, `numbers()`, `odometer()`, `scale()`. | core, Compose foundation/animation/ui-text |
+| `:torph-compose` | Kotlin Multiplatform library (Android + Desktop JVM): `TextMorph`, `rememberTextMorphState`, `Modifier.textMorph`, easing helpers, the plugin API (`morphPlugin`) and `classic()`, `standard()`, `groups()`, `fade()`, `numbers()`, `odometer()`, `scale()`. | core, Compose foundation/animation/ui-text |
 | `:torph-plugins` | The [torph catalogue](https://torph.lochie.me/plugins) except `odometer()`, which ships in `:torph-compose`. | compose |
 | `:demo` | Material 3 app mirroring torph.lochie.me: Playground, Numbers, Typing, Multi-line, Scripts, Plugins, Interruption, Debug, Perf. | compose, plugins, Material 3 |
 
@@ -115,17 +115,20 @@ Lower level: `rememberTextMorphState()` + `Modifier.textMorph(state)` for custom
 
 ### Plugins
 
+With no plugins, `TextMorph` uses `numbers()`, `groups()` and `fade()` with torph 0.2's word-first diff. **`classic()` means the original Compose look here.** Use it alone to keep the old diff, rolling digit strips and text scaling from 0.5. Disabling either deprecated flag without specifying plugins also keeps the old renderer.
+
 As in torph 0.2, plugins decide how segments move. A plugin list replaces the default look. The `scale` and `numbers` flags on `TextMorph` and `MorphOptions` are deprecated. Use `scale(from = 0.5f)` for half-size arrivals and departures, `numbers()` for sliding digits, or `odometer()` for a rolling strip.
 
 ```kotlin
 import des.c5inco.torph.plugins.*
 
-TextMorph(text, plugins = listOf(classic(), scale()))   // masked digits, fading text and a 0.95 scale
+TextMorph(text, plugins = listOf(classic()))           // original Compose look
+TextMorph(text, plugins = listOf(standard(), scale()))   // masked digits, fading text and a 0.95 scale
 TextMorph(price, plugins = listOf(odometer()))          // turn through intermediate digits
 TextMorph(text, plugins = listOf(wave()))               // from torph-plugins
 
-// Your own, on top of classic(): hooks declare tracks, and the engine runs and interrupts them.
-val pop = morphPlugin("pop", extends = classic()) {
+// Your own, on top of standard(): hooks declare tracks, and the engine runs and interrupts them.
+val pop = morphPlugin("pop", extends = standard()) {
     text {
         enter { from(alpha = 0f, scale = 0f); delay = stagger(0.04f) }
         exit { to(alpha = 0f, scale = 0f) }
@@ -135,9 +138,9 @@ val pop = morphPlugin("pop", extends = classic()) {
 
 For each segment, the first plugin in the list with a hook for its kind moves it, and `pass()` hands it on. `decorate` hooks run alongside. A hook sets where properties start (`from`), end (`to`) or pass through (`keyframes`): offsets, alpha, scale, per-axis scale with an `origin`, rotation, and a caret. Built-in and catalogue plugins compare equal when their options do, so a new list on every recomposition changes nothing; give a plugin you build with `morphPlugin` a `key`, or remember it.
 
-`numbers()` slides digits from above and symbols from below, with a fade. `classic()` adds a fade for plain text. `mask()` and `slot()` keep those digits and slide words through soft and hard windows respectively. A leaving segment no plugin handles disappears at once, before decorations run.
+`numbers()` slides digits from above and symbols from below, with a fade. `standard()` adds a fade for plain text. `mask()` and `slot()` keep those digits and slide words through soft and hard windows respectively. A leaving segment no plugin handles disappears at once, before decorations run.
 
-With `odometer()` and `classic()` together, the first decides how the whole figure moves, including its symbols. Use `odometer(OdometerTrend.Down)` to force a direction. Remember `mask(from = { … })` if the lambda captures state: a new callback makes a different plugin.
+With `odometer()` and `standard()` together, the first decides how the whole figure moves, including its symbols. Use `odometer(OdometerTrend.Down)` to force a direction. Remember `mask(from = { … })` if the lambda captures state: a new callback makes a different plugin.
 
 Use `morphPlugin("wheel", extends = odometer()) { … }` to customize a wheel. Kotlin delegation (`object : MorphPlugin by odometer() {}`) does not carry the internal marker used to resolve figure ownership.
 
@@ -166,6 +169,7 @@ TextMorph(value = count, clip = MorphClip(overflow = -0.1f, inset = 0.2f))
 
 | torph | here | why |
 | --- | --- | --- |
+| `classic()` in torph 0.2 | Leave `plugins` unset, or extend `standard()` | `classic()` here restores the pre-plugin Compose renderer. |
 | Framework component or `MorphController.update()` | `TextMorph` composable, or `rememberTextMorphState()` + `Modifier.textMorph(state)` | Compose state and modifiers replace DOM controllers. |
 | `text` / `children`: string or number | Overloads: `text: String` and `value: Number` | Kotlin overloads replace union types. |
 | `duration`: milliseconds as a number | `duration: Duration`, default `400.milliseconds` | Typed Kotlin `Duration`. |
@@ -186,9 +190,9 @@ TextMorph(value = count, clip = MorphClip(overflow = -0.1f, inset = 0.2f))
 Per text change (never per frame):
 
 1. The full target string is measured once with `TextMeasurer` under the incoming constraints, so line breaks and kerning match `Text`.
-2. `diffSegments` pairs numeric words by order and matches digits by place value; everything else goes through a left-biased LCS on grapheme (or word) text.
+2. `diffMorph` pairs words, splitting changed words as needed. `numbers()` matches figures by place. Only `classic()` uses the original `diffSegments` path.
 3. Each segment gets a target rect from cached boundary positions for eligible ASCII word layouts, or character bounding boxes for other text, plus a cached single-segment `TextLayoutResult`. Geometry for unchanged leading lines is reused.
-4. Each segment's position, alpha, and scale are plain float channels retargeted from their current value and velocity: persist → glide to new position, enter → alpha/scale in (changed digits roll on an odometer strip), exit → alpha/scale out.
+4. The selected hooks describe tracks. Positions and other channels retarget from their current value and velocity. `classic()` runs the original motion directly.
 5. The container size animates (or snaps) to the new layout size.
 
 Per frame: one frame loop advances every channel, and one `drawText(cachedLayout, topLeft, alpha)` per live segment runs inside `drawBehind` in its own graphics layer. Channels are read only in layout and draw phases, never in composition (use `sizeMode = Snap` to also skip per-frame layout passes).

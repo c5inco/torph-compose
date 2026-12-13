@@ -22,7 +22,7 @@ private fun figure(text: String): CountFigure? {
 
 /** Count through English-style figures, using the destination's grouping and precision. */
 public fun countup(time: Duration = 1000.milliseconds, steps: Int = 24): MorphPlugin =
-    morphPlugin("countup", classic(), time to steps) {
+    morphPlugin("countup", standard(), time to steps) {
         require(time.isFinite() && !time.isNegative() && steps > 0)
         tween { from, to, _ ->
             val a = figure(from) ?: return@tween null
@@ -49,7 +49,7 @@ public fun countup(time: Duration = 1000.milliseconds, steps: Int = 24): MorphPl
 
 /** Flash arriving ink green on an increase and red on a decrease. */
 public fun trend(up: Color = Color(0xff4ade80), down: Color = Color(0xffff6b6b)): MorphPlugin =
-    morphPlugin("trend", classic(), up to down) {
+    morphPlugin("trend", standard(), up to down) {
         prepare {
             fun read(s: String) = s.filter { c -> c in "0123456789.-" }.toDoubleOrNull()
             val a = read(it.fromText); val b = read(it.toText)

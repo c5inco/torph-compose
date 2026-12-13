@@ -11,7 +11,7 @@ public fun slot(direction: SlotDirection = SlotDirection.Up): MorphPlugin = slot
 
 private val slots = SlotDirection.entries.associateWith { direction ->
     val sign = if (direction == SlotDirection.Up) 1f else -1f
-    morphPlugin("slot", extends = classic(), key = direction) {
+    morphPlugin("slot", extends = standard(), key = direction) {
         runs {
             claim { _, _ -> true }
             enter(null)

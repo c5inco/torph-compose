@@ -9,7 +9,7 @@ import androidx.compose.ui.unit.sp
 import des.c5inco.torph.core.MorphSegment
 import des.c5inco.torph.plugins.OdometerTrend
 import des.c5inco.torph.plugins.caseless
-import des.c5inco.torph.plugins.classic
+import des.c5inco.torph.plugins.standard
 import des.c5inco.torph.plugins.fade
 import des.c5inco.torph.plugins.groups
 import des.c5inco.torph.plugins.numbers
@@ -140,7 +140,7 @@ class Phase4bEngineTest {
                 duration = 400.milliseconds,
                 ease = linear,
                 respectReducedMotion = false,
-                plugins = listOf(classic()),
+                plugins = listOf(standard()),
             )
         }
         rule.mainClock.advanceTimeByFrame()
@@ -271,7 +271,7 @@ class Phase4bEngineTest {
     @Test
     fun wordsSwapsChangedWordsWholeAndCaselessPopsCaseChangesInPlace() {
         var text by mutableStateOf("Ship it Monday")
-        var plugins by mutableStateOf<List<MorphPlugin>>(listOf(words(), classic()))
+        var plugins by mutableStateOf<List<MorphPlugin>>(listOf(words(), standard()))
         lateinit var state: TextMorphState
         rule.mainClock.autoAdvance = false
         rule.setContent {
@@ -433,7 +433,7 @@ class Phase4bEngineTest {
                 duration = 400.milliseconds,
                 ease = linear,
                 respectReducedMotion = false,
-                plugins = listOf(classic()),
+                plugins = listOf(standard()),
             )
         }
         rule.mainClock.advanceTimeByFrame()

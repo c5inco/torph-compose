@@ -1,5 +1,6 @@
 package des.c5inco.torph.compose
 
+import des.c5inco.torph.plugins.classic
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
@@ -17,7 +18,7 @@ import androidx.compose.ui.unit.sp
 import des.c5inco.torph.core.MorphSegment
 import des.c5inco.torph.core.Segmentation
 import des.c5inco.torph.plugins.OdometerTrend
-import des.c5inco.torph.plugins.classic
+import des.c5inco.torph.plugins.standard
 import des.c5inco.torph.plugins.fade
 import des.c5inco.torph.plugins.numbers
 import des.c5inco.torph.plugins.odometer
@@ -280,7 +281,7 @@ class RetargetTest {
         }
     }
 
-    @Test fun changedGroupExtentPreservesFirstFrame() = start(listOf(classic())) {
+    @Test fun changedGroupExtentPreservesFirstFrame() = start(listOf(standard())) {
         change("abcdefgh"); change("ijklmnop")
         state.live.filterNot { it.exiting }.forEach { it.alpha.snapTo(0.8f); it.scale.snapTo(0.65f) }
         val before = pixels()
@@ -307,7 +308,7 @@ class RetargetTest {
         change("02"); change("12"); change("13")
         val original = state.live.single { !it.exiting && it.segment.text == "1" }
         assertEquals(MorphKinds.WHEEL_UP, original.motionKind)
-        change("14", null)
+        change("14", listOf(classic()))
         val one = state.live.single { !it.exiting && it.segment.text == "1" }
         assertSame(original, one)
         change("A", listOf(fade()))
@@ -507,7 +508,7 @@ class RetargetTest {
     @Test fun bidiSplit() = splitFrame("שלום") { it.x.offsetBy(14f) }
     @Test fun groupSplit() = splitFrame("one two six seven", group = true) {}
 
-    private fun splitFrame(prefix: String = "go", group: Boolean = false, adjust: (LiveSegment) -> Unit) = start(listOf(classic())) {
+    private fun splitFrame(prefix: String = "go", group: Boolean = false, adjust: (LiveSegment) -> Unit) = start(listOf(standard())) {
         change("")
         change("$prefix world")
         state.live.forEach { it.alpha.snapTo(0.8f) }
@@ -534,7 +535,7 @@ class RetargetTest {
         return IntArray(1200 * 320).also { image.readPixels(it) }
     }
 
-    @Test fun legacyDigitLeavesThroughTextFade() = start(null) {
+    @Test fun legacyDigitLeavesThroughTextFade() = start(listOf(classic())) {
         change("7"); change("A", listOf(fade()))
         assertEquals(0f, state.live.single { it.exiting }.alpha.target, 0f)
     }
@@ -590,13 +591,13 @@ class RetargetTest {
         change("longer d", listOf(letters))
         checkPosition()
         assertTrue(state.segments.all { it.text.length == 1 })
-        change("longer d", null)
+        change("longer d", listOf(classic()))
         checkPosition()
         change("longer d", listOf(fade()))
         checkPosition()
     }
 
-    @Test fun ordinaryExitKeepsActiveGroupPivot() = start(listOf(classic())) {
+    @Test fun ordinaryExitKeepsActiveGroupPivot() = start(listOf(standard())) {
         change("abcdef"); change("ghijkl")
         val last = state.live.single { it.segment.text == "l" }
         last.alpha.snapTo(0.6f)

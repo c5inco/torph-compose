@@ -39,7 +39,7 @@ class WordsAndCaselessTest {
         assertEquals("caseless", caseless().name)
         assertEquals("a", caseless().fold?.invoke("A"))
         assertEquals(1.0, caseless().affinity("hello", "HELLO"))
-        assertEquals(classic().affinity("I", "ı"), caseless().affinity("I", "ı"))
+        assertEquals(standard().affinity("I", "ı"), caseless().affinity("I", "ı"))
 
         val s1 = segmentMorph("hello world", Locale.US, MorphSegmenter, listOf(caseless()))
         val diff = diffMorph(s1, "Hello World", Locale.US, MorphSegmenter, listOf(caseless()))
@@ -53,13 +53,13 @@ class WordsAndCaselessTest {
     fun textReplacingCataloguePluginsHandRunsBackSoGroupsCannotSwallowThem() {
         val longRun = List(8) { i -> des.c5inco.torph.core.MorphSegment("id$i", "a", i) }
         for (plugin in listOf(typewriter(), wave(), squash(), inflate(), mask(), slot())) {
-            val runs = assertNotNull(plugin.runs, "${plugin.name} must claim runs to opt out of classic()'s groups()")
+            val runs = assertNotNull(plugin.runs, "${plugin.name} must claim runs to opt out of standard()'s groups()")
             assertTrue(runs.claim(longRun, des.c5inco.torph.compose.MorphPhase.ENTER), "${plugin.name} claims enter runs")
             assertTrue(runs.claim(longRun, des.c5inco.torph.compose.MorphPhase.EXIT), "${plugin.name} claims exit runs")
             assertNull(runs.enter, "${plugin.name} hands enter runs back to its own text hook")
             assertNull(runs.exit, "${plugin.name} hands exit runs back to its own text hook")
         }
-        // caseless() keeps classic()'s groups().
+        // caseless() keeps standard()'s groups().
         assertNotNull(caseless().runs?.enter)
         assertNotNull(caseless().runs?.exit)
     }

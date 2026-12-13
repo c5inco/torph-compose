@@ -56,7 +56,7 @@ private data class MaskOptions(
         require(clear in 0f..1f) { "clear must be between 0 and 1" }
     }
 
-    fun build() = morphPlugin("mask", extends = classic(), key = this) {
+    fun build() = morphPlugin("mask", extends = standard(), key = this) {
         letters = split
         runs {
             claim { _, _ -> true }

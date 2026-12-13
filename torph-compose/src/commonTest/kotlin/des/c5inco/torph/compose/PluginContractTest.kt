@@ -8,7 +8,7 @@ import des.c5inco.torph.core.MorphSegment
 import des.c5inco.torph.core.MorphSegmenter
 import des.c5inco.torph.core.PersistedSegment
 import des.c5inco.torph.core.segmentMorph
-import des.c5inco.torph.plugins.classic
+import des.c5inco.torph.plugins.standard
 import des.c5inco.torph.plugins.odometer
 import org.junit.Test
 import java.util.Locale
@@ -83,7 +83,7 @@ class PluginContractTest {
         assertEquals(20f, exit.props[Prop.OFFSET_X].values[0], "an exit ends wherever it likes")
 
         val decorated = morphPlugin("decorated") { decorate { enter { keyframes { at(1f, scale = 2f) } } } }
-        assertFailsWith<IllegalArgumentException> { resolve(listOf(classic(), decorated), MorphPhase.ENTER, text(1, "a")) }
+        assertFailsWith<IllegalArgumentException> { resolve(listOf(standard(), decorated), MorphPhase.ENTER, text(1, "a")) }
 
         // Ending at rest, or leaving the last frame out, is fine.
         val fine = morphPlugin("fine") {
@@ -101,7 +101,7 @@ class PluginContractTest {
 
     @Test
     fun aKeyMakesBuiltPluginsEqualByNameAndKey() {
-        fun pop(size: Float) = morphPlugin("pop", extends = classic(), key = size) { text { enter { from(scale = size) } } }
+        fun pop(size: Float) = morphPlugin("pop", extends = standard(), key = size) { text { enter { from(scale = size) } } }
         assertEquals(pop(0.5f), pop(0.5f))
         assertEquals(pop(0.5f).hashCode(), pop(0.5f).hashCode())
         assertNotEquals(pop(0.5f), pop(0.2f))
@@ -211,11 +211,11 @@ class PluginContractTest {
         val a = morphPlugin("a") {}
         val b = morphPlugin("b") {}
         assertNotEquals(morphPlugin("x", extends = a, key = 1) {}, morphPlugin("x", extends = b, key = 1) {})
-        assertNotEquals(morphPlugin("x", extends = classic(), key = 1) {}, morphPlugin("x", key = 1) {})
-        assertEquals(morphPlugin("x", extends = classic(), key = 1) {}, morphPlugin("x", extends = classic(), key = 1) {})
+        assertNotEquals(morphPlugin("x", extends = standard(), key = 1) {}, morphPlugin("x", key = 1) {})
+        assertEquals(morphPlugin("x", extends = standard(), key = 1) {}, morphPlugin("x", extends = standard(), key = 1) {})
         assertEquals(
-            morphPlugin("x", extends = classic(), key = 1) {}.hashCode(),
-            morphPlugin("x", extends = classic(), key = 1) {}.hashCode(),
+            morphPlugin("x", extends = standard(), key = 1) {}.hashCode(),
+            morphPlugin("x", extends = standard(), key = 1) {}.hashCode(),
         )
     }
 
@@ -288,7 +288,7 @@ class PluginContractTest {
     fun aTrackDurationSqueezesASpringIntoThatTime() {
         // As upstream turns a spring into a curve with a duration: wave's spring over 250 ms.
         val spring = MorphEase.Spring(stiffness = 320f, damping = 14f)
-        val opts = MorphOptions(ease = spring, plugins = listOf(classic()))
+        val opts = MorphOptions(ease = spring, plugins = listOf(standard()))
         val default = spring.toFloatSpec(duration, 0.001f)
         val spec = resolveChannelSpec(null, 250.milliseconds, default, opts, 995.milliseconds, 0.001f)
         assertEquals(250_000_000L, spec.getDurationNanos(0f, 1f, 0f))

@@ -1,5 +1,6 @@
 package des.c5inco.torph.compose
 
+import des.c5inco.torph.plugins.classic
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +45,7 @@ class MotionBehaviorParityTest {
         rule.setContent {
             state = rememberTextMorphState()
             TextMorph(
+                plugins = listOf(classic()),
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 24.sp),
@@ -88,6 +90,7 @@ class MotionBehaviorParityTest {
         rule.setContent {
             state = rememberTextMorphState()
             TextMorph(
+                plugins = listOf(classic()),
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 24.sp),
@@ -140,6 +143,7 @@ class MotionBehaviorParityTest {
             val density = LocalDensity.current
             state = rememberTextMorphState()
             TextMorph(
+                plugins = listOf(classic()),
                 text = text,
                 state = state,
                 modifier = Modifier.widthIn(max = with(density) { fixedMaxWidthPx.toDp() }),
@@ -181,6 +185,7 @@ class MotionBehaviorParityTest {
         rule.setContent {
             state = rememberTextMorphState()
             TextMorph(
+                plugins = listOf(classic()),
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 32.sp),
@@ -246,6 +251,7 @@ class MotionBehaviorParityTest {
         rule.setContent {
             state = rememberTextMorphState()
             TextMorph(
+                plugins = listOf(classic()),
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 32.sp),
@@ -296,6 +302,7 @@ class MotionBehaviorParityTest {
         rule.setContent {
             state = rememberTextMorphState()
             TextMorph(
+                plugins = listOf(classic()),
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 32.sp),
@@ -345,6 +352,7 @@ class MotionBehaviorParityTest {
         rule.setContent {
             state = rememberTextMorphState()
             TextMorph(
+                plugins = listOf(classic()),
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 24.sp),
@@ -382,6 +390,7 @@ class MotionBehaviorParityTest {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             TextMorph(
+                plugins = listOf(classic()),
                 text = text,
                 style = TextStyle(fontSize = 24.sp),
                 duration = 400.milliseconds,
@@ -425,6 +434,7 @@ class MotionBehaviorParityTest {
         rule.setContent {
             state = rememberTextMorphState()
             TextMorph(
+                plugins = listOf(classic()),
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 24.sp),
@@ -464,6 +474,7 @@ class MotionBehaviorParityTest {
         rule.setContent {
             state = rememberTextMorphState()
             TextMorph(
+                plugins = listOf(classic()),
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 24.sp),
@@ -507,6 +518,7 @@ class MotionBehaviorParityTest {
         rule.setContent {
             state = rememberTextMorphState()
             TextMorph(
+                plugins = listOf(classic()),
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 24.sp),
@@ -556,6 +568,7 @@ class MotionBehaviorParityTest {
         rule.setContent {
             state = rememberTextMorphState()
             TextMorph(
+                plugins = listOf(classic()),
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 24.sp),
@@ -603,6 +616,7 @@ class MotionBehaviorParityTest {
         rule.setContent {
             state = rememberTextMorphState()
             TextMorph(
+                plugins = listOf(classic()),
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 24.sp),

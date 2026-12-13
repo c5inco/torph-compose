@@ -59,10 +59,10 @@ class CataloguePluginsTest {
     }
 
     @Test
-    fun pluginsMoveLettersOnTopOfClassic() {
+    fun pluginsMoveLettersOnTopOfStandard() {
         for (plugin in listOf(typewriter(), wave(), squash(), inflate())) {
             assertTrue(plugin.letters, plugin.name)
-            assertTrue(MorphKinds.DIGIT in plugin.kinds, "${plugin.name} keeps classic's digits")
+            assertTrue(MorphKinds.DIGIT in plugin.kinds, "${plugin.name} keeps standard's digits")
             assertTrue(MorphKinds.TEXT in plugin.animate, "${plugin.name} moves text")
         }
         assertEquals(listOf("typewriter", "wave", "squash", "inflate"), listOf(typewriter(), wave(), squash(), inflate()).map { it.name })

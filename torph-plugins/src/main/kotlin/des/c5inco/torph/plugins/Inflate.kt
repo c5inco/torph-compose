@@ -20,7 +20,7 @@ private data class InflatePlugin(val overshoot: Float, val stagger: Float) : Mor
 
 private val Inflating = MorphEase.Curve(CubicBezierEasing(0.3f, 0.7f, 0.4f, 1f))
 
-private fun buildInflate(overshoot: Float, step: Float): MorphPlugin = morphPlugin("inflate", extends = classic()) {
+private fun buildInflate(overshoot: Float, step: Float): MorphPlugin = morphPlugin("inflate", extends = standard()) {
     val swell = 1f + overshoot
     letters = true
     runs {

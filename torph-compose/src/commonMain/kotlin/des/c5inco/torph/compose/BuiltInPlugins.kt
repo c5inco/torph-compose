@@ -452,11 +452,11 @@ internal data object NumbersOwnerPlugin : MorphPlugin, MorphCutter by NumbersCut
 }
 
 /**
- * `classic()`: `numbers()` + `groups()` + `fade()`, with fade as plain text's own kind as upstream
+ * `standard()`: `numbers()` + `groups()` + `fade()`, with fade as plain text's own kind as upstream
  * builds it, so a plugin extending it keeps whichever text hooks it does not set.
  */
 internal data object ClassicPlugin : MorphPlugin, MorphCutter by NumbersCutter {
-    override val name: String = "classic"
+    override val name: String = "standard"
 
     override val runs: RunHooks = GroupsPlugin.runs
 

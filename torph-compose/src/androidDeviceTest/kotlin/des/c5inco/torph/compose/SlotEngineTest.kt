@@ -1,5 +1,6 @@
 package des.c5inco.torph.compose
 
+import des.c5inco.torph.plugins.classic
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.ImageBitmap
@@ -14,7 +15,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
 import des.c5inco.torph.core.Segmentation
 import des.c5inco.torph.plugins.MaskSide
-import des.c5inco.torph.plugins.classic
+import des.c5inco.torph.plugins.standard
 import des.c5inco.torph.plugins.mask
 import des.c5inco.torph.plugins.numbers
 import des.c5inco.torph.plugins.odometer
@@ -222,7 +223,7 @@ class SlotEngineTest {
     @Test fun defaultExitStaysInsideItsCellAcrossMoverCompletion() {
         start("1", "2", numbers())
         rule.mainClock.advanceTimeBy(320)
-        rule.runOnIdle { state.options = state.options.copy(plugins = null); change("") }
+        rule.runOnIdle { state.options = state.options.copy(plugins = listOf(classic())); change("") }
         for (elapsed in listOf(16L, 288L, 16L, 16L)) {
             rule.mainClock.advanceTimeBy(elapsed)
             rule.runOnIdle {
@@ -244,8 +245,8 @@ class SlotEngineTest {
         }
     }
 
-    @Test fun textOnlyClassicSkipsInkAndFigureMorphsReuseIt() {
-        start("a", "b", classic(), clip = MorphClip.Default)
+    @Test fun textOnlyStandardSkipsInkAndFigureMorphsReuseIt() {
+        start("a", "b", standard(), clip = MorphClip.Default)
         rule.runOnIdle {
             assertTrue(state.slotMasks.isEmpty())
             change("1")
@@ -268,7 +269,7 @@ class SlotEngineTest {
     }
 
     @Test fun wheelFirstRollsAndFadesAffixes() {
-        start("1", "3%", odometer(), classic())
+        start("1", "3%", odometer(), standard())
         rule.mainClock.advanceTimeBy(320)
         rule.runOnIdle {
             assertEquals(listOf("1", "2", "3"), glyphs("3"))
@@ -277,8 +278,8 @@ class SlotEngineTest {
         }
     }
 
-    @Test fun classicFirstSlidesTheWholeFigureAndRetargetsMidSlide() {
-        start("1", "3%", classic(), odometer())
+    @Test fun standardFirstSlidesTheWholeFigureAndRetargetsMidSlide() {
+        start("1", "3%", standard(), odometer())
         rule.mainClock.advanceTimeBy(160)
         rule.runOnIdle {
             assertNull(glyphs("3"))
@@ -392,7 +393,7 @@ class SlotEngineTest {
         rule.runOnIdle {
             val two = digit("2")
             assertNotNull(two.paragraphSlice)
-            state.options = state.options.copy(plugins = null)
+            state.options = state.options.copy(plugins = listOf(classic()))
             change("x\n2")
             assertSame(two, digit("2"))
             assertNull(two.paragraphSlice)
@@ -410,7 +411,7 @@ class SlotEngineTest {
         rule.runOnIdle {
             val two = digit("2")
             val before = two.motion!!.slot!!.mask.band(two.cell.height)
-            state.options = state.options.copy(plugins = null)
+            state.options = state.options.copy(plugins = listOf(classic()))
             state.style = TextStyle(fontSize = 64.sp)
             change("x2")
             assertSame(two, digit("2"))
@@ -454,7 +455,7 @@ class SlotEngineTest {
     @Test fun defaultExitDoesNotRebuildTwoMasksEveryFrame() {
         start("1", "2", numbers(), clip = MorphClip.Default)
         rule.mainClock.advanceTimeBy(160)
-        rule.runOnIdle { state.options = state.options.copy(plugins = null); change("") }
+        rule.runOnIdle { state.options = state.options.copy(plugins = listOf(classic())); change("") }
         rule.mainClock.advanceTimeBy(160)
         rule.runOnIdle {
             val two = digit("2")
@@ -544,8 +545,8 @@ class SlotEngineTest {
         rule.runOnIdle { assertEquals(2.125f, digit("9").stripProgress.value, 0.001f) }
     }
 
-    @Test fun classicUsesTheSameSlotAsNumbers() {
-        start("8", "1", classic())
+    @Test fun standardUsesTheSameSlotAsNumbers() {
+        start("8", "1", standard())
         rule.mainClock.advanceTimeBy(160)
         rule.runOnIdle { assertEquals(-0.75f, movement("1"), 0.001f) }
     }

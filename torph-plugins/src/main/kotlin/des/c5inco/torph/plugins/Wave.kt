@@ -23,7 +23,7 @@ private data class WavePlugin(val height: TextUnit, val stagger: Float) : MorphP
 // Speeds up like a drop.
 private val Fall = MorphEase.Curve(CubicBezierEasing(0.4f, 0f, 1f, 1f))
 
-private fun buildWave(height: TextUnit, step: Float): MorphPlugin = morphPlugin("wave", extends = classic()) {
+private fun buildWave(height: TextUnit, step: Float): MorphPlugin = morphPlugin("wave", extends = standard()) {
     // Underdamped, so each letter lands with a little bounce.
     ease = MorphEase.Spring(stiffness = 320f, damping = 14f)
     letters = true

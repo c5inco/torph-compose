@@ -1,5 +1,6 @@
 package des.c5inco.torph.compose
 
+import des.c5inco.torph.plugins.classic
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -37,7 +38,7 @@ class DeferredFragmentHardwareTest {
             DisposableEffect(state) { onDispose { state.dispose() } }
             state
         }
-        val h = TypographyReferenceHarness(rule, "deferred-disjoint-runs", deferInitial = true, subject = subject)
+        val h = TypographyReferenceHarness(rule, "deferred-disjoint-runs", deferInitial = true, subject = subject, plugins = listOf(classic()))
         h.mount()
         for (case in listOf(
             TypographyCase("disjoint-bidi", "abc שלוםwxy xyz", Segmentation.WORD),
@@ -56,7 +57,7 @@ class DeferredFragmentHardwareTest {
     }
 
     @Test fun preparedFragmentsMatchBasicTextAndTheOracleDetectsDisplacement() {
-        val h = TypographyReferenceHarness(rule, "deferred-fragment-targets", deferInitial = true)
+        val h = TypographyReferenceHarness(rule, "deferred-fragment-targets", deferInitial = true, plugins = listOf(classic()))
         h.mount()
         val base = TypographyCase("", "", Segmentation.GRAPHEME)
         val cases = listOf(

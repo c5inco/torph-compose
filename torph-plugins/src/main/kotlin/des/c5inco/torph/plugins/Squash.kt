@@ -27,7 +27,7 @@ private val Tilt = floatArrayOf(-9f, 6f, -4f, 10f, -7f, 3f, 8f, -5f)
 
 private fun tilt(index: Int): Float = Tilt[Math.floorMod(index, Tilt.size)]
 
-private fun buildSquash(stretch: Float, hop: TextUnit): MorphPlugin = morphPlugin("squash", extends = classic()) {
+private fun buildSquash(stretch: Float, hop: TextUnit): MorphPlugin = morphPlugin("squash", extends = standard()) {
     val s = stretch
     val tallX = 1 - s / 2
     val tallY = 1 + s

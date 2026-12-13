@@ -1,6 +1,7 @@
 package des.c5inco.torph.compose
 
 import des.c5inco.torph.core.Segmentation
+import des.c5inco.torph.plugins.LegacyRenderer
 import java.util.Locale
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -41,6 +42,8 @@ public data class MorphClip(val overflow: Float = 0.25f, val inset: Float = 0.1f
     }
 }
 
+private val defaultPlugins = listOf(NumbersOwnerPlugin, GroupsPlugin, FadeTextPlugin)
+
 /** Everything that tunes a morph, held on [TextMorphState.options]. */
 public data class MorphOptions @Deprecated("Use plugins instead of the scale and numbers flags.") public constructor(
     /**
@@ -69,8 +72,8 @@ public data class MorphOptions @Deprecated("Use plugins instead of the scale and
     /** Above this many segments, fall back to word segmentation. */
     val maxSegments: Int = 300,
     /**
-     * How segments move; see [MorphPlugin]. Null draws this library's default look, tuned by [numbers]
-     * and [scale]. Set, it replaces that look and those two flags: the first plugin to claim a
+     * Null selects numbers, groups and fade on the word-first diff. Use `listOf(classic())` for
+     * the original renderer, or disable a legacy flag with no plugins. The first plugin to claim a
      * figure decides how its places match, and text is cut per letter when a plugin sets
      * [MorphPlugin.letters]. Pass a new list to change it: what the plugins declare is read once per
      * options instance.
@@ -128,6 +131,17 @@ public data class MorphOptions @Deprecated("Use plugins instead of the scale and
         ease, duration, scale, numbers, locale, cursorIndex, segmentation, sizeMode, snap, clip, debug, maxSegments, plugins,
     )
 
+    /** Null here is reserved for the direct Compose renderer. */
+    @Suppress("DEPRECATION")
+    internal val motionPlugins: List<MorphPlugin>? = when {
+        plugins == null -> if (numbers && scale) defaultPlugins else null
+        plugins.singleOrNull() === LegacyRenderer -> null
+        else -> {
+            require(LegacyRenderer !in plugins) { "Use classic() alone, or standard() with other plugins" }
+            plugins
+        }
+    }
+
     // Derived once per options instance: layout reads them on every pass.
     private var derived = false
     private var derivedNumbers = false
@@ -141,7 +155,7 @@ public data class MorphOptions @Deprecated("Use plugins instead of the scale and
 
     private fun derive() {
         if (derived) return
-        val list = plugins
+        val list = motionPlugins
         if (list == null) {
             derivedNumbers = numbers
             derivedLetters = false

@@ -1,5 +1,6 @@
 package des.c5inco.torph.compose
 
+import des.c5inco.torph.plugins.classic
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -196,7 +197,7 @@ class DeferredPreparationTest {
                 state.style = TextStyle(color = Color.Black, fontSize = 24.sp,
                     fontFamily = if (i == 1) FontFamily.Serif else FontFamily.Default,
                     fontFeatureSettings = "'pnum' 1")
-                state.options = MorphOptions(segmentation = Segmentation.GRAPHEME, clip = MorphClip.lineBox(inset = 0f))
+                state.options = MorphOptions(segmentation = Segmentation.GRAPHEME, plugins = listOf(classic()), clip = MorphClip.lineBox(inset = 0f))
                 state.text = if (i == 2) "١٢٣" else "12,345"
                 state.measure(Constraints(maxWidth = 900), LayoutDirection.Ltr)
                 state.text = if (i == 2) "٢٣٤" else "23,456"

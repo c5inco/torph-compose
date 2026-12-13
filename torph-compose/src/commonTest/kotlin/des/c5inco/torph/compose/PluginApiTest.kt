@@ -8,6 +8,8 @@ import des.c5inco.torph.core.MorphSegmenter
 import des.c5inco.torph.core.PersistedSegment
 import des.c5inco.torph.core.segmentMorph
 import des.c5inco.torph.plugins.classic
+import des.c5inco.torph.plugins.groups
+import des.c5inco.torph.plugins.standard
 import des.c5inco.torph.plugins.fade
 import des.c5inco.torph.plugins.numbers
 import des.c5inco.torph.plugins.odometer
@@ -134,23 +136,23 @@ class PluginApiTest {
         assertEquals(100.milliseconds, symbolPlan.alphaDuration)
         assertEquals(MorphEase.Curve(MorphEasings.Linear), symbolPlan.alphaEase)
 
-        // fade() alone does not touch digits; classic() owns text too.
+        // fade() alone does not touch digits; standard() owns text too.
         assertFalse(resolve(listOf(fade()), MorphPhase.ENTER, rolling).handled)
-        val textPlan = resolve(listOf(classic()), MorphPhase.ENTER, text(3, "hi"))
+        val textPlan = resolve(listOf(standard()), MorphPhase.ENTER, text(3, "hi"))
         assertEquals(0f, textPlan.alpha)
         assertEquals(100.milliseconds, textPlan.alphaDelay)
     }
 
     @Test
-    fun extendingClassicReplacesOnlyTheHooksItSets() {
-        val pop = morphPlugin("pop", extends = classic()) { text { enter { from(scale = 0f) } } }
+    fun extendingStandardReplacesOnlyTheHooksItSets() {
+        val pop = morphPlugin("pop", extends = standard()) { text { enter { from(scale = 0f) } } }
         val enter = resolve(listOf(pop), MorphPhase.ENTER, text(1, "a"))
         assertTrue(enter.hasScale)
-        assertFalse(enter.hasAlpha, "the enter hook set here replaces classic's")
+        assertFalse(enter.hasAlpha, "the enter hook set here replaces standard's")
         val exit = resolve(listOf(pop), MorphPhase.EXIT, text(1, "a"))
-        assertEquals(0f, exit.alpha, "classic's exit is kept")
+        assertEquals(0f, exit.alpha, "standard's exit is kept")
         val rolling = MorphSegment("2", "4", 0, MorphKinds.DIGIT)
-        assertEquals(-40f, resolve(listOf(pop), MorphPhase.ENTER, rolling).props[Prop.MOVER_Y].value, "classic's digits are kept")
+        assertEquals(-40f, resolve(listOf(pop), MorphPhase.ENTER, rolling).props[Prop.MOVER_Y].value, "standard's digits are kept")
     }
 
     @Test
@@ -271,7 +273,7 @@ class PluginApiTest {
 
     @Test
     fun builtInFactoriesCompareEqualWhenTheirOptionsDo() {
-        assertEquals(listOf(classic(), fade(), numbers(), scale()), listOf(classic(), fade(), numbers(), scale()))
+        assertEquals(listOf(standard(), fade(), numbers(), scale()), listOf(standard(), fade(), numbers(), scale()))
         assertEquals(scale(0.5f), scale(0.5f))
         assertNotEquals(scale(0.5f), scale())
         val custom = morphPlugin("custom") {}
@@ -280,13 +282,22 @@ class PluginApiTest {
     }
 
     @Test
+    fun defaultRunsTheThreeUpstreamPluginsAndClassicAloneSelectsTheOriginalRenderer() {
+        val options = MorphOptions()
+        assertEquals(listOf(numbers(), groups(), fade()), options.motionPlugins)
+        assertEquals(null, options.copy(plugins = listOf(classic())).motionPlugins)
+        assertEquals(emptyList(), options.copy(plugins = emptyList()).motionPlugins)
+        assertFailsWith<IllegalArgumentException> { options.copy(plugins = listOf(classic(), fade())) }
+    }
+
+    @Test
     fun optionsDeriveNumbersAndLettersFromThePlugins() {
         assertTrue(MorphOptions().segmentsNumbers)
         assertFalse(MorphOptions(numbers = false).segmentsNumbers)
         assertFalse(MorphOptions(plugins = listOf(fade())).segmentsNumbers, "with plugins, only a digit owner matches by place")
         assertTrue(MorphOptions(numbers = false, plugins = listOf(fade(), numbers())).segmentsNumbers)
-        assertFalse(MorphOptions(plugins = listOf(classic())).letters)
-        assertTrue(MorphOptions(plugins = listOf(classic(), morphPlugin("l") { letters = true })).letters)
+        assertFalse(MorphOptions(plugins = listOf(standard())).letters)
+        assertTrue(MorphOptions(plugins = listOf(standard(), morphPlugin("l") { letters = true })).letters)
     }
 
     @Test

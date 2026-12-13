@@ -43,7 +43,7 @@ private val tokenPlugin = morphPlugin("tokens") {
 }
 
 /** Keep each line by [key] as it moves through the list. */
-public fun rows(key: (String) -> String = { it }): MorphPlugin = morphPlugin("rows", classic(), key) {
+public fun rows(key: (String) -> String = { it }): MorphPlugin = morphPlugin("rows", standard(), key) {
     whole { value, ctx ->
         val was = ctx.previous.filter { it.kind == "row" }.associateBy { key(it.text) }.toMutableMap()
         val breaks = ctx.previous.filter { it.isNewline }
@@ -104,7 +104,7 @@ private fun byLine(value: String, ctx: WholeContext): List<MorphSegment> {
 
 /** Strike removed words and underline additions before closing the gaps. */
 public fun redline(linger: Float = 1.5f, removed: Color = Color(0xffff6b6b), added: Color = Color(0xff6bdc8b)): MorphPlugin =
-    morphPlugin("redline", classic(), Triple(linger, removed, added)) {
+    morphPlugin("redline", standard(), Triple(linger, removed, added)) {
         require(linger.isFinite() && linger >= 0f)
         this.linger = linger
         individual()

@@ -8,7 +8,7 @@ import des.c5inco.torph.core.MorphSegment
  * A changed word swaps whole, instead of morphing the letters it shares.
  *
  * Unlike motion plugins in this catalogue, `words()` only changes cutting and matching, so it
- * composes ahead of [classic] or another motion plugin such as [slot] without taking over its
+ * composes ahead of [standard] or another motion plugin such as [slot] without taking over its
  * motion hooks.
  */
 public fun words(): MorphPlugin = DefaultWords

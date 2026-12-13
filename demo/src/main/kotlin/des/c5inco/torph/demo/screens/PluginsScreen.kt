@@ -62,7 +62,7 @@ private val demos = listOf(
     ),
     PluginDemo(
         name = "classic",
-        blurb = "Count up through 100. Text fades and digits slide.",
+        blurb = "The original Compose look: text scales and digits roll.",
         values = (98..105).map { "$it views" },
         code = "TextMorph(text, plugins = listOf(classic()))",
         plugins = { listOf(classic()) },
@@ -195,8 +195,8 @@ fun PluginsScreen() {
 
         TextMorph(text, plugins = listOf(wave()))
 
-        // Your own, on top of classic():
-        val pop = morphPlugin("pop", extends = classic()) {
+        // Your own, on top of standard():
+        val pop = morphPlugin("pop", extends = standard()) {
             text {
                 enter { from(alpha = 0f, scale = 0f); delay = stagger(0.04f) }
                 exit { to(alpha = 0f, scale = 0f) }

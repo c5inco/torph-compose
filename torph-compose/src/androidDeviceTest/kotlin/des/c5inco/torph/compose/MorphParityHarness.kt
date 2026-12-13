@@ -134,7 +134,7 @@ internal class MorphParityHarness(
                 export(state)
                 val o = scene.options
                 TextMorph(
-                    scene.text, state = state, style = scene.style,
+                    scene.text, state = state, style = scene.style, plugins = o.plugins,
                     modifier = Modifier.widthIn(max = (scene.maxWidth / environment.density.density).dp),
                     ease = o.ease, duration = o.duration, scale = o.scale, numbers = o.numbers,
                     locale = Locale(o.locale.toLanguageTag()), cursorIndex = o.cursorIndex,

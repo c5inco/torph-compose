@@ -18,7 +18,7 @@ import des.c5inco.torph.compose.morphPlugin
 import kotlin.random.Random
 
 /** A halftone screen with [grain] em between dots at its sparsest. */
-public fun dissolve(grain: Float = 0.3f): MorphPlugin = morphPlugin("dissolve", classic(), grain) {
+public fun dissolve(grain: Float = 0.3f): MorphPlugin = morphPlugin("dissolve", standard(), grain) {
     require(grain.isFinite() && grain > 0f)
     letters = true
     individual()
@@ -58,7 +58,7 @@ private val gather = MorphEase.Curve(CubicBezierEasing(0.2f, 0.8f, 0.3f, 1f))
 private val fall = MorphEase.Curve(CubicBezierEasing(0.4f, 0f, 0.9f, 0.6f))
 
 /** Assemble the ink from four polygonal shards and let them fall away on exit. */
-public fun shatter(spread: Float = 0.5f): MorphPlugin = morphPlugin("shatter", classic(), spread) {
+public fun shatter(spread: Float = 0.5f): MorphPlugin = morphPlugin("shatter", standard(), spread) {
     individual()
     fun MotionTrackScope.fragments(drop: Float) {
         val unit = em
@@ -91,7 +91,7 @@ public fun shatter(spread: Float = 0.5f): MorphPlugin = morphPlugin("shatter", c
 
 /** Slice the box into a fresh series of hard cuts with split colour channels. */
 public fun glitch(colors: Pair<Color, Color> = Color(0xffff2a6d) to Color(0xff05d9e8), cuts: Int = 7): MorphPlugin =
-    morphPlugin("glitch", classic(), colors to cuts) {
+    morphPlugin("glitch", standard(), colors to cuts) {
         require(cuts > 0)
         individual()
         fun MotionTrackScope.bands(leaving: Boolean) {
@@ -126,7 +126,7 @@ public fun glitch(colors: Pair<Color, Color> = Color(0xffff2a6d) to Color(0xff05
     }
 
 /** Flicker like a fluorescent tube. Android text shadows also work below Android 12. */
-public fun neon(color: Color = Color.Unspecified): MorphPlugin = morphPlugin("neon", classic(), color) {
+public fun neon(color: Color = Color.Unspecified): MorphPlugin = morphPlugin("neon", standard(), color) {
     individual()
     prepare { context ->
         val tint = color.takeOrElse { context.color.takeOrElse { Color.Black } }

@@ -256,11 +256,11 @@ public class TextMorphState internal constructor(
         val opts = options
         // Plugins switched off, however the options were set: let go of their hooks, even with no
         // text change or a snapped one. One field check while nothing is held.
-        if (motionPipeline.holdsPlugins && opts.plugins == null && pluginsOverride == null) motionPipeline.releasePlugins()
+        if (motionPipeline.holdsPlugins && opts.motionPlugins == null && pluginsOverride == null) motionPipeline.releasePlugins()
         val maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth else Constraints.Infinity
         val key = LayoutKey(
             text, style, maxWidth, direction, opts.segmentation, opts.segmentsNumbers, opts.letters, opts.locale, opts.maxSegments,
-            pluginsOverride ?: opts.plugins,
+            pluginsOverride ?: opts.motionPlugins,
         )
         val prev = lastKey
         // Keep an in-flight morph's frozen layouts until it settles when only fonts change.
@@ -471,7 +471,7 @@ public class TextMorphState internal constructor(
 
         if (textChanged || segmentationChanged) {
             if (!onPluginPath && segments.isNotEmpty()) {
-                // Switching from default (`plugins == null`) path: bridge live legacy segments so
+                // Switching from the classic renderer path: bridge live legacy segments so
                 // persisting text keeps its LiveSegment and running tracks.
                 previousMorphSegments = segments.map { s ->
                     MorphSegment(
@@ -1027,7 +1027,7 @@ public class TextMorphState internal constructor(
     }
 
     /**
-     * Morph setup for the default look (`plugins == null`), done directly as 7d89b9f did, without
+     * Morph setup for classic(), done directly as 7d89b9f did, without
      * hook resolution, plan merging, reading-order ranking or snapshots. MotionBehaviorParityTest
      * pins it. Tracks a plugin morph left running are treated as the pipeline treated
      * them, so switching plugins off mid-morph lets delayed and keyframed tracks carry on.

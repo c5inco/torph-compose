@@ -56,7 +56,7 @@ class SlotTest {
 
     @Test fun throwingClassifierGetterLeavesThePreviousTablesUsable() {
         val pipeline = MotionPipeline()
-        val original = listOf(classic())
+        val original = listOf(standard())
         val diff = MorphDiffResult(emptyList(), listOf(letter), emptyList(), listOf(letter), emptyMap(), emptyMap(), emptyMap())
         val ctx = MorphPrepareContext("", "x", diff, 500.milliseconds, MorphEase.Curve())
         pipeline.beginMorph(original, ctx)
@@ -89,7 +89,7 @@ class SlotTest {
             decorate("*") {
                 enter { from(rotation = 5f, moverX = 8f); keyframes { at(0f, moverY = 9f) } }
             }
-        }, classic())
+        }, standard())
         assertFalse(plan.slot)
         assertFalse(plan.props[Prop.MOVER_X].has)
         assertFalse(plan.props[Prop.MOVER_Y].has)
@@ -99,7 +99,7 @@ class SlotTest {
     @Test fun firstClassifierWinsEvenForAnUnknownKind() {
         val first = morphPlugin("first") { classify { "unknown" } }
         val second = morphPlugin("second") { classify { "known" }; kind("known") { enter { from(alpha = 0f) } } }
-        assertFalse(enter(first, second, classic()).handled)
+        assertFalse(enter(first, second, standard()).handled)
         assertTrue(enter(second, first).handled)
     }
 
@@ -132,7 +132,7 @@ class SlotTest {
         val pipeline = MotionPipeline()
         var prepared = false
         val wheel = morphPlugin("wheel", extends = odometer()) { prepare { prepared = true } }
-        pipeline.beginMorph(listOf(classic(), wheel), MorphPrepareContext("1", "2", diff, 500.milliseconds, MorphEase.Curve()))
+        pipeline.beginMorph(listOf(standard(), wheel), MorphPrepareContext("1", "2", diff, 500.milliseconds, MorphEase.Curve()))
         assertTrue(prepared)
         val plan = pipeline.resolve(MorphPhase.ENTER, new, Offset.Zero, cell, Offset.Zero, 0, 1, 1)
         assertNull(plan.strip)

@@ -1,5 +1,6 @@
 package des.c5inco.torph.compose
 
+import des.c5inco.torph.plugins.classic
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -12,7 +13,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import des.c5inco.torph.core.SegmentKind
-import des.c5inco.torph.plugins.classic
+import des.c5inco.torph.plugins.standard
 import des.c5inco.torph.plugins.odometer
 import des.c5inco.torph.plugins.fade
 import des.c5inco.torph.plugins.inflate
@@ -216,7 +217,7 @@ class PluginEngineTest {
 
     @Test
     fun theFirstPluginsEaseAppliesWhenTextMorphSetsNone() {
-        var plugins by mutableStateOf<List<MorphPlugin>?>(listOf(classic(), wave()))
+        var plugins by mutableStateOf<List<MorphPlugin>?>(listOf(standard(), wave()))
         var ease by mutableStateOf<MorphEase?>(null)
         lateinit var state: TextMorphState
         rule.setContent {
@@ -228,7 +229,7 @@ class PluginEngineTest {
         ease = MorphEase.Curve(MorphEasings.Linear)
         rule.runOnIdle { assertEquals(MorphEase.Curve(MorphEasings.Linear), state.options.ease) }
         ease = null
-        plugins = listOf(classic())
+        plugins = listOf(standard())
         rule.runOnIdle { assertEquals(MorphEase.Curve(), state.options.ease) }
         plugins = null
         rule.runOnIdle { assertEquals(MorphEase.Curve(), state.options.ease) }
@@ -312,7 +313,7 @@ class PluginEngineTest {
         text = "Hello world"
         twinText = "Hello world"
         repeat(3) { rule.mainClock.advanceTimeByFrame() }
-        plugins = null
+        plugins = listOf(classic())
         text = "Hello world again"
         for (frame in 4..90) {
             rule.mainClock.advanceTimeByFrame()
@@ -433,7 +434,7 @@ class PluginEngineTest {
         rule.runOnIdle { assertTrue("the hook ran: $seen", "world" in seen) }
 
         // Off with no text change, then back on with the very same list instance.
-        plugins = null
+        plugins = listOf(classic())
         repeat(5) { rule.mainClock.advanceTimeByFrame() }
         plugins = list
         repeat(5) { rule.mainClock.advanceTimeByFrame() }
@@ -450,7 +451,7 @@ class PluginEngineTest {
     @Test
     fun lineBreaksNeverReachAHook() {
         val seen = ArrayList<String>()
-        val recorder = morphPlugin("recorder", extends = classic()) {
+        val recorder = morphPlugin("recorder", extends = standard()) {
             text {
                 enter { seen += segment.text; from(alpha = 0f) }
                 persist { seen += segment.text }

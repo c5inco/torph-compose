@@ -1,5 +1,6 @@
 package des.c5inco.torph.compose
 
+import des.c5inco.torph.plugins.classic
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -136,6 +137,7 @@ class TextMorphTest {
         rule.setContent {
             state = rememberTextMorphState()
             TextMorph(
+                plugins = listOf(classic()),
                 text = "00.%02d".format(hundredths % 100),
                 state = state,
                 style = TextStyle(fontSize = 24.sp),

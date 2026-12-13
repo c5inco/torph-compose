@@ -19,7 +19,7 @@ internal fun MorphPluginBuilder.individual() {
 /** Letters rise into focus, then blur as they leave. */
 @RequiresApi(31)
 public fun blur(amount: TextUnit = 0.1.em, rise: TextUnit = 0.35.em, stagger: Float = 0.15f): MorphPlugin =
-    morphPlugin("blur", classic(), Triple(amount, rise, stagger)) {
+    morphPlugin("blur", standard(), Triple(amount, rise, stagger)) {
         ease = MorphEase.Spring(stiffness = 265f, damping = 32.6f)
         letters = true
         maxShift = 3
@@ -41,7 +41,7 @@ private val wisp = MorphEase.Curve(CubicBezierEasing(0.3f, 0.2f, 0.4f, 1f))
 
 /** Letters drift in alternating directions as they rise [rise] em. */
 @RequiresApi(31)
-public fun smoke(rise: Float = 1.4f): MorphPlugin = morphPlugin("smoke", classic(), rise) {
+public fun smoke(rise: Float = 1.4f): MorphPlugin = morphPlugin("smoke", standard(), rise) {
     letters = true
     individual()
     text {
@@ -70,7 +70,7 @@ public fun smoke(rise: Float = 1.4f): MorphPlugin = morphPlugin("smoke", classic
 }
 
 /** Rotate the whole value about a horizontal axis behind its face. */
-public fun roll(direction: SlotDirection = SlotDirection.Up): MorphPlugin = morphPlugin("roll", classic(), direction) {
+public fun roll(direction: SlotDirection = SlotDirection.Up): MorphPlugin = morphPlugin("roll", standard(), direction) {
     val turn = if (direction == SlotDirection.Up) 90f else -90f
     whole { value, ctx -> if (value.isEmpty()) emptyList() else listOf(MorphSegment(ctx.id(), value, kind = "face")) }
     kind("face") {
@@ -88,7 +88,7 @@ public fun roll(direction: SlotDirection = SlotDirection.Up): MorphPlugin = morp
 }
 
 /** Stagger arrivals outward from the first differing character. */
-public fun ripple(spread: Float = 0.06f): MorphPlugin = morphPlugin("ripple", classic(), spread) {
+public fun ripple(spread: Float = 0.06f): MorphPlugin = morphPlugin("ripple", standard(), spread) {
     letters = true
     individual()
     prepare { it.fromText.commonPrefixWith(it.toText).length to it.toText.length }
@@ -105,7 +105,7 @@ public fun ripple(spread: Float = 0.06f): MorphPlugin = morphPlugin("ripple", cl
 }
 
 /** Drop new text onto the line and recoil at impact. */
-public fun stamp(lift: Float = 1.8f): MorphPlugin = morphPlugin("stamp", classic(), lift) {
+public fun stamp(lift: Float = 1.8f): MorphPlugin = morphPlugin("stamp", standard(), lift) {
     individual()
     text {
         enter {

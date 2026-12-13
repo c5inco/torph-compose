@@ -1,5 +1,6 @@
 package des.c5inco.torph.compose
 
+import des.c5inco.torph.plugins.classic
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.LayoutDirection
 import org.json.JSONArray
@@ -58,7 +59,7 @@ class BidiGeometryTest {
     }
 
     @Test fun rollingRetargetPreservesOriginsAndSettlesToIndependentReference() {
-        val h = TypographyReferenceHarness(rule, "bidi-animation")
+        val h = TypographyReferenceHarness(rule, "bidi-animation", plugins = listOf(classic()))
         h.mount()
         for (mode in Segmentation.entries) {
             var case = TypographyCase("rest-$mode", "שלום 123 (abc)", mode)

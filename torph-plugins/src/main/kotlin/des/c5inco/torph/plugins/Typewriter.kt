@@ -19,7 +19,7 @@ private val DefaultTypewriter: MorphPlugin by lazy { TypewriterPlugin(45.millise
 
 private data class TypewriterPlugin(val keystroke: Duration) : MorphPlugin by buildTypewriter(keystroke)
 
-private fun buildTypewriter(keystroke: Duration): MorphPlugin = morphPlugin("typewriter", extends = classic()) {
+private fun buildTypewriter(keystroke: Duration): MorphPlugin = morphPlugin("typewriter", extends = standard()) {
     letters = true
     runs {
         claim { _, _ -> true }

@@ -25,7 +25,7 @@ private fun MorphPluginBuilder.byPosition() {
 }
 
 /** Turn each changed place over and exchange its glyph edge-on. */
-public fun reveal(stagger: Float = 0.08f): MorphPlugin = morphPlugin("reveal", classic(), stagger) {
+public fun reveal(stagger: Float = 0.08f): MorphPlugin = morphPlugin("reveal", standard(), stagger) {
     byPosition()
     text {
         persist {
@@ -47,7 +47,7 @@ public fun reveal(stagger: Float = 0.08f): MorphPlugin = morphPlugin("reveal", c
 
 /** Flip forward through the drum, showing at most [flips] faces per change. */
 public fun flap(glyphs: String = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:", flips: Int = 6): MorphPlugin =
-    morphPlugin("flap", classic(), glyphs to flips) {
+    morphPlugin("flap", standard(), glyphs to flips) {
         require(flips > 0)
         val drum = glyphs.characters()
         byPosition()
@@ -78,7 +78,7 @@ private val families = listOf("OQØ0Dθo°", "Il1|!iíjJ", "S5\$sz2Z", "B83&Ee",
 
 /** Walk through a family of similar looking glyphs at a fixed rate. */
 public fun lookalike(families: List<String> = des.c5inco.torph.plugins.families, rate: Duration = 45.milliseconds): MorphPlugin =
-    morphPlugin("lookalike", classic(), families.toList() to rate) {
+    morphPlugin("lookalike", standard(), families.toList() to rate) {
         require(rate.isPositive() && rate.isFinite())
         byPosition()
         val groups = families.map { it.characters() }
@@ -113,7 +113,7 @@ public fun lookalike(families: List<String> = des.c5inco.torph.plugins.families,
 
 /** Cycle through random substitutes, locking each arriving letter in reading order. */
 public fun scramble(glyphs: String = "abcdefghijklmnopqrstuvwxyz0123456789", rate: Duration = 40.milliseconds,
-                    stagger: Float = 0.08f): MorphPlugin = morphPlugin("scramble", classic(), Triple(glyphs, rate, stagger)) {
+                    stagger: Float = 0.08f): MorphPlugin = morphPlugin("scramble", standard(), Triple(glyphs, rate, stagger)) {
     require(rate.isPositive() && rate.isFinite() && glyphs.isNotEmpty())
     val alphabet = glyphs.characters()
     letters = true

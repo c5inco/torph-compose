@@ -10,7 +10,7 @@ import java.util.Locale
 public fun caseless(): MorphPlugin = DefaultCaseless
 
 private val DefaultCaseless: MorphPlugin by lazy {
-    val base = classic()
+    val base = standard()
     morphPlugin("caseless", extends = base) {
         fold = { it.lowercase(Locale.ROOT) }
         affinity { from, to ->

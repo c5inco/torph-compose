@@ -1,5 +1,6 @@
 package des.c5inco.torph.compose
 
+import des.c5inco.torph.plugins.classic
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.getValue
@@ -13,7 +14,7 @@ import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import des.c5inco.torph.core.SegmentKind
 import des.c5inco.torph.core.Segmentation
-import des.c5inco.torph.plugins.classic
+import des.c5inco.torph.plugins.standard
 import des.c5inco.torph.plugins.odometer
 import des.c5inco.torph.plugins.squash
 import des.c5inco.torph.plugins.typewriter
@@ -88,14 +89,14 @@ class PluginEngineContractTest {
     }
 
     @Test
-    fun theDefaultLookScalesLineBreaksFromHalfSizeAsItAlwaysHas() {
+    fun theClassicLookScalesLineBreaksFromHalfSizeAsItAlwaysHas() {
         var text by mutableStateOf("one")
         var scale by mutableStateOf(true)
         lateinit var state: TextMorphState
         rule.mainClock.autoAdvance = false
         rule.setContent {
             state = rememberTextMorphState()
-            TextMorph(text = text, state = state, style = style, scale = scale, respectReducedMotion = false)
+            TextMorph(text = text, state = state, style = style, scale = scale, plugins = listOf(classic()), respectReducedMotion = false)
         }
         rule.mainClock.advanceTimeByFrame()
         text = "one\ntwo"
@@ -126,7 +127,7 @@ class PluginEngineContractTest {
         data class Seen(val text: String, val index: Int, val arriving: Int)
         val seen = ArrayList<Seen>()
         val palette = floatArrayOf(0f, 0.3f, 0.6f)
-        val fader = morphPlugin("digit-fader", extends = classic()) {
+        val fader = morphPlugin("digit-fader", extends = standard()) {
             kind(MorphKinds.DIGIT) { enter { seen += Seen(segment.text, index, arriving); from(alpha = palette[index]) } }
         }
         var text by mutableStateOf("1 a")
@@ -207,7 +208,7 @@ class PluginEngineContractTest {
 
     @Test
     fun aPlanThatSetsNoOriginTurnsAboutTheCentre() {
-        val turner = morphPlugin("turner", extends = classic()) {
+        val turner = morphPlugin("turner", extends = standard()) {
             text {
                 enter { origin = TransformOrigin(0f, 0f); from(alpha = 0f, rotation = 10f) }
                 persist { from(rotation = 5f) }
@@ -403,7 +404,7 @@ class PluginEngineContractTest {
     @Test
     fun deltaIsTheStayingNeighboursMoveThroughTheEngine() {
         val deltas = HashMap<String, Offset>()
-        val probe = morphPlugin("probe", extends = classic()) {
+        val probe = morphPlugin("probe", extends = standard()) {
             text {
                 enter { deltas[segment.text] = delta; from(alpha = 0f) }
                 exit { deltas[segment.text] = delta; to(alpha = 0f) }

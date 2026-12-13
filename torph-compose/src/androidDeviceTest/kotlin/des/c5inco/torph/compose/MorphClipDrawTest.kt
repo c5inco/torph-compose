@@ -1,5 +1,6 @@
 package des.c5inco.torph.compose
 
+import des.c5inco.torph.plugins.classic
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -133,10 +134,10 @@ class MorphClipDrawTest {
                 val modifier = Modifier.testTag(TEXT)
                 if (numeric) {
                     TextMorph(value = text.toInt(), modifier = modifier, style = style, ease = ease,
-                        duration = 600.milliseconds, clip = clip, respectReducedMotion = false)
+                        plugins = listOf(classic()), duration = 600.milliseconds, clip = clip, respectReducedMotion = false)
                 } else {
                     TextMorph(text = text, modifier = modifier, style = style, ease = ease,
-                        duration = 600.milliseconds, clip = clip, respectReducedMotion = false)
+                        plugins = listOf(classic()), duration = 600.milliseconds, clip = clip, respectReducedMotion = false)
                 }
             }
         }
