@@ -59,16 +59,32 @@ internal fun TextMorphState.draw(scope: DrawScope) = with(scope) {
 
 private val handoffPaint = Paint()
 
-internal fun TextMorphState.drawLiveSegments(scope: DrawScope) = with(scope) {
+private val splitPaint = android.graphics.Paint().apply {
+    xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.ADD)
+}
+
+internal fun TextMorphState.drawLiveSegments(scope: DrawScope, group: SplitInk? = null): Unit = with(scope) {
     val list = live
     val debug = options.debug
     val clipSpec = options.clip
     for (j in splitInk.indices) {
         val ink = splitInk[j]
         val parent = ink.parent
+        if (parent.split !== group) continue
         val canvas = drawContext.canvas.nativeCanvas
-        canvas.saveLayerAlpha(null, ((1f - ink.progress.value) * 255).toInt())
+        val weight = (ink.progress.value * 255).toInt()
+        // Add two complete images in isolation. A nested split belongs to the child
+        // image, so the outer weight is applied exactly once to all its descendants.
+        canvas.saveLayer(null, null)
+        canvas.saveLayerAlpha(null, 255 - weight)
         drawSegment(parent, parent.x.value, parent.y.value, parent.scale.value, parent.alpha.value, this@drawLiveSegments)
+        canvas.restore()
+        if (weight > 0) {
+            splitPaint.alpha = weight
+            canvas.saveLayer(null, splitPaint)
+            drawLiveSegments(scope, ink)
+            canvas.restore()
+        }
         canvas.restore()
     }
     var i = 0
@@ -79,11 +95,7 @@ internal fun TextMorphState.drawLiveSegments(scope: DrawScope) = with(scope) {
         if (ls.segment.kind == SegmentKind.NEWLINE) continue
         val alpha = ls.alpha.value
         if (alpha <= 0.001f && !debug) continue
-        val split = ls.split
-        if (split != null) {
-            if (split.progress.value == 0f) continue
-            drawContext.canvas.nativeCanvas.saveLayerAlpha(null, (255 * split.progress.value).toInt())
-        }
+        if (ls.split !== group) continue
         val x = ls.x.value
         val y = ls.y.value
         val strip = ls.strip
@@ -106,7 +118,6 @@ internal fun TextMorphState.drawLiveSegments(scope: DrawScope) = with(scope) {
                         }
                     }
                 }
-                if (split != null) drawContext.canvas.restore()
                 if (debug) drawDebug(textMeasurer, ls, x, y)
                 continue
             }
@@ -142,7 +153,6 @@ internal fun TextMorphState.drawLiveSegments(scope: DrawScope) = with(scope) {
                 drawSegment(ls, x, y, ls.scale.value, alpha, this@drawLiveSegments)
             }
         }
-        if (split != null) drawContext.canvas.restore()
         if (debug) drawDebug(textMeasurer, ls, x, y)
     }
 }

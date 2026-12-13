@@ -275,6 +275,9 @@ internal class SegmentMotion {
         skewX.copyFrom(other.skewX)
         projection = other.projection
         blur.copyFrom(other.blur)
+        effect.copyFrom(other.effect)
+        painted = other.painted?.forChild(child)
+        if (android.os.Build.VERSION.SDK_INT >= 31 && other.blurred != null) blurred = BlurredInk(child)
         caret.copyFrom(other.caret)
         originX = other.originX
         originY = other.originY

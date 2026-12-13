@@ -497,6 +497,50 @@ class RetargetTest {
     }
 
     @Test fun scaledSplit() = splitFrame { it.scale.snapTo(0.65f) }
+    @Test fun splitMidpointPreservesSharedInk() = start(listOf(fade())) {
+        change(""); change("go MMMM")
+        state.live.forEach { it.alpha.snapTo(1f) }
+        change("go MMMMs")
+        val progress = state.splitInk.single().progress
+        val original = pixels().sumOf { it ushr 24 }
+        progress.snapTo(0.5f)
+        val midpoint = pixels().sumOf { it ushr 24 }
+        assertEquals(original.toDouble(), midpoint.toDouble(), original * 0.03)
+    }
+
+    @androidx.annotation.RequiresApi(31)
+    @Test fun splitCopiesEffectInk() = start(listOf(morphPlugin("tint", extends = fade()) {
+        text { enter { from { effect = 1f; blur = 4f }; draw { it.content(Color.Red) } } }
+    })) {
+        change(""); change("go world"); change("go worlds")
+        val children = state.live.filter { it.split != null }
+        assertEquals(5, children.size)
+        for (child in children) {
+            val motion = child.motion!!
+            assertEquals(1f, motion.effect.value, 0f)
+            assertNotNull(motion.blurred)
+            assertEquals(child.width, motion.painted!!.width, 0f)
+        }
+    }
+
+    @Test fun splitAdvancesMovingParent() {
+        start(listOf(fade())) {
+            state.options = state.options.copy(ease = MorphEase.Spring())
+            change("i office"); change("longer office")
+        }
+        rule.mainClock.advanceTimeBy(80)
+        val x = rule.runOnIdle {
+            change("longer offices")
+            state.splitInk.single().parent.x.value
+        }
+        rule.mainClock.advanceTimeBy(32)
+        rule.runOnIdle {
+            assertTrue(state.splitInk.single().parent.x.value > x)
+            val before = pixels()
+            change("longer officer")
+            assertFrame(before)
+        }
+    }
     @Test fun splitKeepsMovingLigatureInk() = start(listOf(fade())) {
         change("the office"); change("our office")
         state.live.single { it.segment.text == "office" }.x.offsetBy(18f)

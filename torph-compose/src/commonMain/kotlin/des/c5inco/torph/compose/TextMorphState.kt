@@ -2060,7 +2060,12 @@ public class TextMorphState internal constructor(
         var active = handoffProgress.tick(now)
         for (j in splitInk.lastIndex downTo 0) {
             val ink = splitInk[j]
+            ink.parent.tick(now)
             if (ink.progress.tick(now)) active = true else splitInk.removeAt(j)
+        }
+        for (j in splitInk.indices) {
+            val parent = splitInk[j].parent
+            if (parent.split?.progress?.active == false) parent.split = null
         }
         if (!handoffProgress.active) handoffSource = null
         var i = 0

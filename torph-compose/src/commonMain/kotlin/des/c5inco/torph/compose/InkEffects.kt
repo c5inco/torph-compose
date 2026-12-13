@@ -85,6 +85,7 @@ internal class PaintedInk(
     private val glyphs: List<TextLayoutResult>,
     private val painter: MorphPainter,
 ) : MorphInk {
+    fun forChild(child: LiveSegment) = PaintedInk(child, glyphs, painter)
     private var scope: DrawScope? = null
     override val width get() = ls.width
     override val height get() = ls.height
