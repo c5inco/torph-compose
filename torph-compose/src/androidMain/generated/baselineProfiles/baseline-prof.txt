@@ -14,7 +14,7 @@ PLdes/c5inco/torph/compose/BidiRangeBounds;->prepare(Landroidx/compose/ui/text/T
 Ldes/c5inco/torph/compose/BlurredInk;
 PLdes/c5inco/torph/compose/BlurredInk;-><clinit>()V
 HPLdes/c5inco/torph/compose/BlurredInk;-><init>(Ldes/c5inco/torph/compose/LiveSegment;)V
-HPLdes/c5inco/torph/compose/BlurredInk;->draw(Landroid/graphics/Canvas;FFFF)V
+HPLdes/c5inco/torph/compose/BlurredInk;->draw(Landroidx/compose/ui/graphics/Canvas;FFFF)V
 PLdes/c5inco/torph/compose/BlurredInk;->recordPainted(Ldes/c5inco/torph/compose/PaintedInk;)V
 PLdes/c5inco/torph/compose/BlurredInk$Companion;-><init>()V
 PLdes/c5inco/torph/compose/BlurredInk$Companion;-><init>(Lkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -200,10 +200,10 @@ Ldes/c5inco/torph/compose/IcuSegmenter$Iterators;
 SPLdes/c5inco/torph/compose/IcuSegmenter$Iterators;-><init>(Landroid/icu/text/BreakIterator;Landroid/icu/text/BreakIterator;)V
 PLdes/c5inco/torph/compose/IcuSegmenter$Iterators;->getGrapheme()Landroid/icu/text/BreakIterator;
 SPLdes/c5inco/torph/compose/IcuSegmenter$Iterators;->getWord()Landroid/icu/text/BreakIterator;
-Ldes/c5inco/torph/compose/IcuSegmenter$pluginCuts$1;
-SPLdes/c5inco/torph/compose/IcuSegmenter$pluginCuts$1;-><init>(Ldes/c5inco/torph/compose/IcuSegmenter;)V
-HSPLdes/c5inco/torph/compose/IcuSegmenter$pluginCuts$1;->graphemes(Ljava/lang/String;Ljava/util/Locale;)Ljava/util/List;
-SPLdes/c5inco/torph/compose/IcuSegmenter$pluginCuts$1;->words(Ljava/lang/String;Ljava/util/Locale;)Ljava/util/List;
+Ldes/c5inco/torph/compose/IcuSegmenterKt$asciiCuts$1;
+SPLdes/c5inco/torph/compose/IcuSegmenterKt$asciiCuts$1;-><init>(Ldes/c5inco/torph/core/Segmenter;)V
+HSPLdes/c5inco/torph/compose/IcuSegmenterKt$asciiCuts$1;->graphemes(Ljava/lang/String;Ljava/util/Locale;)Ljava/util/List;
+SPLdes/c5inco/torph/compose/IcuSegmenterKt$asciiCuts$1;->words(Ljava/lang/String;Ljava/util/Locale;)Ljava/util/List;
 PLdes/c5inco/torph/compose/Lens;-><clinit>()V
 PLdes/c5inco/torph/compose/Lens;-><init>(FF)V
 PLdes/c5inco/torph/compose/Lens;->getDistance()F
@@ -736,7 +736,7 @@ PLdes/c5inco/torph/compose/ParagraphSlice;->setClipRect(Landroidx/compose/ui/geo
 Ldes/c5inco/torph/compose/Projection;
 PLdes/c5inco/torph/compose/Projection;-><clinit>()V
 HPLdes/c5inco/torph/compose/Projection;-><init>(Ldes/c5inco/torph/compose/Lens;)V
-HPLdes/c5inco/torph/compose/Projection;->apply-d-4ec7I(Landroid/graphics/Canvas;JLdes/c5inco/torph/compose/SegmentMotion;)V
+HPLdes/c5inco/torph/compose/Projection;->apply-d-4ec7I(Landroidx/compose/ui/graphics/Canvas;JLdes/c5inco/torph/compose/SegmentMotion;)V
 Ldes/c5inco/torph/compose/Prop;
 SPLdes/c5inco/torph/compose/Prop;-><clinit>()V
 SPLdes/c5inco/torph/compose/Prop;-><init>()V
@@ -849,9 +849,9 @@ Ldes/c5inco/torph/compose/SlotMaskCache;
 SPLdes/c5inco/torph/compose/SlotMaskCache;-><clinit>()V
 SPLdes/c5inco/torph/compose/SlotMaskCache;-><init>()V
 HPLdes/c5inco/torph/compose/SlotMaskCache;->measure(Landroidx/compose/ui/text/TextLayoutResult;FLdes/c5inco/torph/compose/SlotInk;Ldes/c5inco/torph/compose/MorphClip;)Ldes/c5inco/torph/compose/SlotMask;
-PLdes/c5inco/torph/compose/SlotMaskCache$Key;-><init>(Landroid/graphics/Typeface;FLdes/c5inco/torph/compose/SlotInk;)V
+PLdes/c5inco/torph/compose/SlotMaskCache$Key;-><init>(Ljava/lang/Object;FLdes/c5inco/torph/compose/SlotInk;)V
 PLdes/c5inco/torph/compose/SlotMaskCache$Key;->getEm()F
-PLdes/c5inco/torph/compose/SlotMaskCache$Key;->getFace()Landroid/graphics/Typeface;
+PLdes/c5inco/torph/compose/SlotMaskCache$Key;->getFace()Ljava/lang/Object;
 PLdes/c5inco/torph/compose/SlotMaskCache$Key;->getInk()Ldes/c5inco/torph/compose/SlotInk;
 PLdes/c5inco/torph/compose/SlotMaskCache$Key;->hashCode()I
 Ldes/c5inco/torph/compose/SlotMotion;
@@ -1553,7 +1553,6 @@ PLdes/c5inco/torph/plugins/OdometerTrend;-><clinit>()V
 PLdes/c5inco/torph/plugins/OdometerTrend;-><init>(Ljava/lang/String;I)V
 PLdes/c5inco/torph/plugins/OdometerTrend;->getEntries()Lkotlin/enums/EnumEntries;
 PLdes/c5inco/torph/plugins/OdometerTrend;->values()[Ldes/c5inco/torph/plugins/OdometerTrend;
-PLdes/c5inco/torph/demo/screens/TypingScreenKt$$ExternalSyntheticLambda4;->invoke(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 Ldes/c5inco/torph/compose/CharacterBoundingBoxes_androidKt;
 HSPLdes/c5inco/torph/compose/CharacterBoundingBoxes_androidKt;->fillCharacterBoundingBoxes-M8tDOmk(Landroidx/compose/ui/text/TextLayoutResult;J[FI)V
 HSPLdes/c5inco/torph/compose/CharacterBoundingBoxes_androidKt;->getSupportsSplitCaretHorizontalPosition()Z
