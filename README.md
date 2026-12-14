@@ -115,7 +115,7 @@ Lower level: `rememberTextMorphState()` + `Modifier.textMorph(state)` for custom
 
 ### Plugins
 
-Omit `plugins` or pass `null` for `numbers()`, `groups()` and `fade()` with torph 0.2's word-first diff. An explicit `emptyList()` keeps the word-first diff with no motion hooks. **`classic()` means the original Compose look here.** Use it alone to keep the old diff, rolling digit strips and text scaling from 0.5. Disabling either deprecated flag without specifying plugins also selects the old renderer. Only that renderer reads the flags, including when selected with `classic()`.
+Omit `plugins` or pass `null` for `numbers()`, `groups()` and `fade()` with torph 0.2's word-first diff. An explicit `emptyList()` keeps the word-first diff with no motion hooks. **`classic()` means the original Compose look here.** Use it alone to keep the old diff, rolling digit strips and text scaling from 0.5. It matches the previous look with one exception: leaving text is no longer cut off at a shrinking edge, so it finishes fading past the new width, as torph's does on the web. Disabling either deprecated flag without specifying plugins also selects the old renderer. Only that renderer reads the flags, including when selected with `classic()`.
 
 As in torph 0.2, plugins decide how segments move. A plugin list replaces the default look. The `scale` and `numbers` flags on `TextMorph` and `MorphOptions` are deprecated. Use `scale(from = 0.5f)` for half-size arrivals and departures, `numbers()` for sliding digits, or `odometer()` for a rolling strip.
 

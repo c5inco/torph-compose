@@ -21,7 +21,8 @@ public fun standard(): MorphPlugin = ClassicPlugin
 /**
  * The original Compose renderer: the old diff, rolling odometer strips and half-size text transitions.
  * Pass `plugins = listOf(classic())` alone. Unlike upstream, where `classic()` is the 0.2 default,
- * this selects a different renderer. Use [standard] to extend the 0.2 look.
+ * this selects a different renderer. Use [standard] to extend the 0.2 look. One change from the
+ * renderer before plugins: leaving text is no longer cut off at a shrinking edge.
  */
 public fun classic(): MorphPlugin = LegacyRenderer
 
