@@ -1,3 +1,6 @@
+// Keep the 0.2.0 JVM facade so compiled callers and the Baseline Profile still resolve.
+@file:JvmName("ReducedMotionKt")
+
 package des.c5inco.torph.compose
 
 import android.animation.ValueAnimator
@@ -19,7 +22,7 @@ public fun isReducedMotion(context: Context): Boolean {
 
 /** Reads the reduced-motion setting once per context; call [TextMorph] with `respectReducedMotion = false` to ignore it. */
 @Composable
-public fun rememberReducedMotion(): Boolean {
+public actual fun rememberReducedMotion(): Boolean {
     val context = LocalContext.current
     return remember(context) { isReducedMotion(context) }
 }

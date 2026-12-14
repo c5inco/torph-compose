@@ -1,8 +1,10 @@
 plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.android.library) apply false
+    alias(libs.plugins.android.kotlin.multiplatform.library) apply false
     alias(libs.plugins.android.test) apply false
     alias(libs.plugins.kotlin.jvm) apply false
+    alias(libs.plugins.kotlin.multiplatform) apply false
     alias(libs.plugins.compose.compiler) apply false
     alias(libs.plugins.androidx.baselineprofile) apply false
 }
@@ -56,10 +58,10 @@ tasks.register("torphCoordinates") {
     description = "Prints the Maven coordinates this checkout publishes."
     val summary = """
 
-        Torph for Jetpack Compose $torphVersion
+        Torph for Compose (Android + Desktop) $torphVersion
 
-          implementation("$torphGroup:torph-compose:$torphVersion")   // Compose UI + core
-          implementation("$torphGroup:torph-core:$torphVersion")      // core only, no Android
+          implementation("$torphGroup:torph-compose:$torphVersion")   // Compose UI + core; Gradle picks -android or -desktop
+          implementation("$torphGroup:torph-core:$torphVersion")      // core only, pure Kotlin/JVM
 
         ./gradlew publishLocal installs both into ~/.m2/repository. Add mavenLocal() to
         the repositories in your settings.gradle.kts to resolve them from there.

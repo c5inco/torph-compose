@@ -24,8 +24,24 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Core tests
         run: ./gradlew :torph-core:test
+      - name: Compose Desktop tests
+        run: ./gradlew :torph-compose:desktopTest
+      # Device tests need an emulator; compiling them here still catches source-set and
+      # dependency-wiring breaks. Host tests run on the JVM.
+      - name: Android host tests and device-test build
+        run: ./gradlew :torph-compose:testAndroidHostTest :torph-compose:assembleAndroidDeviceTest
       - name: Build libraries, demo and benchmark
-        run: ./gradlew :torph-compose:assembleRelease :demo:assembleDebug :benchmark:assembleBenchmark
+        run: ./gradlew :torph-compose:assembleRelease :torph-compose:desktopJar :demo:assembleDebug :benchmark:assembleBenchmark
+      # The Baseline Profile and the 0.2.0 ReducedMotionKt facade must ship in the Android AAR.
+      - name: Check Android AAR contents
+        run: |
+          aar=torph-compose/build/outputs/aar/torph-compose.aar
+          # Capture listings first: `unzip | grep -q` can fail with SIGPIPE under pipefail.
+          aar_listing=$(unzip -l "$aar")
+          grep 'baseline-prof.txt' <<<"$aar_listing" >/dev/null || { echo "baseline-prof.txt missing from $aar"; exit 1; }
+          unzip -p "$aar" classes.jar > "$RUNNER_TEMP/classes.jar"
+          jar_listing=$(unzip -l "$RUNNER_TEMP/classes.jar")
+          grep 'des/c5inco/torph/compose/ReducedMotionKt.class' <<<"$jar_listing" >/dev/null || { echo "ReducedMotionKt facade missing"; exit 1; }
       # Publishing for real also validates the POMs, and keeps the source-build path
       # people are told to use in the README working.
       - name: Validate publishing
