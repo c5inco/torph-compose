@@ -1,4 +1,10 @@
-"""Reject baseline profile rules Android would silently ignore."""
+"""Reject baseline profile rules Android would silently ignore.
+
+    check_profile.py DEXDUMP [--coverage]
+
+With --coverage, also print for each hand-written rule the methods it matches
+and the flags the generated profile gives each one ("-" when it lists none).
+"""
 
 import re
 import subprocess
@@ -10,6 +16,7 @@ from pathlib import Path
 apk = Path("demo/build/outputs/apk/nonMinifiedRelease/demo-nonMinifiedRelease.apk")
 symbols = set()
 owner = None
+coverage = "--coverage" in sys.argv[2:]
 with subprocess.Popen([sys.argv[1], apk], stdout=subprocess.PIPE, errors="replace") as dump:
     for line in dump.stdout:
         key, _, value = line.strip().partition(":")
@@ -38,5 +45,21 @@ for path in (root / "baselineProfiles/baseline-prof.txt", root / "generated/base
         pattern = re.compile(re.escape(rule).replace(r"\*\*", "[^>]*"))
         if not any(map(pattern.fullmatch, symbols)):
             missing.append(f"{path}:{number}: {line}")
+if coverage:
+    generated = {}
+    for line in (root / "generated/baselineProfiles/baseline-prof.txt").read_text().splitlines():
+        rule = line.lstrip("HSP")
+        generated[rule] = line[: len(line) - len(rule)] or "class"
+    for line in (root / "baselineProfiles/baseline-prof.txt").read_text().splitlines():
+        rule = line.partition("#")[0].strip()
+        if not rule:
+            continue
+        pattern = re.compile(re.escape(rule.lstrip("HSP")).replace(r"\*\*", "[^>]*"))
+        matched = sorted(s for s in symbols if "->" in s and pattern.fullmatch(s))
+        listed = sum(1 for s in matched if s in generated)
+        print(f"{rule}  ({listed}/{len(matched)} in generated profile)")
+        for symbol in matched:
+            owner, _, method = symbol.partition("->")
+            print(f"    {generated.get(symbol, '-'):5} {owner.rpartition('/')[2]}->{method}")
 if missing:
     sys.exit("Unmatched baseline profile rules:\n" + "\n".join(missing))
