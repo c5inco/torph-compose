@@ -9,7 +9,6 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.takeOrElse
 import des.c5inco.torph.compose.MorphEase
 import des.c5inco.torph.compose.MorphPlugin
@@ -24,7 +23,7 @@ public fun dissolve(grain: Float = 0.3f): MorphPlugin = morphPlugin("dissolve", 
     individual()
     fun MotionTrackScope.screen() {
         val unit = em
-        val dots = android.graphics.Path()
+        val dots = Halftone()
         draw { ink ->
             val step = ((0.07f + (grain - 0.07f) * ink.amount) * unit).coerceAtLeast(1f)
             dots.rewind()
@@ -32,13 +31,13 @@ public fun dissolve(grain: Float = 0.3f): MorphPlugin = morphPlugin("dissolve", 
             while (y < ink.height + step) {
                 var x = step / 2
                 while (x < ink.width + step) {
-                    dots.addCircle(x, y, unit * 0.058f, android.graphics.Path.Direction.CW)
+                    dots.addDot(x, y, unit * 0.058f)
                     x += step
                 }
                 y += step
             }
-            val canvas = drawContext.canvas.nativeCanvas
-            canvas.save(); canvas.clipPath(dots); ink.content(); canvas.restore()
+            val canvas = drawContext.canvas
+            canvas.save(); dots.clip(canvas); ink.content(); canvas.restore()
         }
     }
     text {

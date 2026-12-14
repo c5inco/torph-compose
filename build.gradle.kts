@@ -61,7 +61,7 @@ tasks.register("torphCoordinates") {
         Torph for Compose (Android + Desktop) $torphVersion
 
           implementation("$torphGroup:torph-compose:$torphVersion")   // Compose UI + core; Gradle picks -android or -desktop
-          implementation("$torphGroup:torph-plugins:$torphVersion")   // plugin catalogue (Android)
+          implementation("$torphGroup:torph-plugins:$torphVersion")   // plugin catalogue
           implementation("$torphGroup:torph-core:$torphVersion")      // core only, pure Kotlin/JVM
 
         ./gradlew publishLocal installs them all into ~/.m2/repository. Add mavenLocal() to

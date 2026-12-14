@@ -65,7 +65,7 @@ Note:
 - Android (`minSdk` 24+, `compileSdk` 37+, AGP 9.1+) or Compose for Desktop (JVM 17+).
 - Built against Compose Multiplatform `1.12.2` (Compose 1.12) on both targets; on Android its artifacts resolve to the matching `androidx.compose` 1.12 libraries. Depends only on `foundation`, `animation`, `ui`, and `ui-text` (not Material).
 - Desktop also depends on ICU4J (about 13 MB) for grapheme and dictionary word breaks; Android uses the platform's `android.icu`.
-- Published as a Kotlin Multiplatform module: `torph-compose` carries Gradle module metadata and resolves to `torph-compose-android` (AAR) or `torph-compose-desktop` (JAR). Build tools that ignore Gradle module metadata must depend on the platform artifact directly.
+- Published as a Kotlin Multiplatform module: `torph-compose` and `torph-plugins` carry Gradle module metadata and resolve to their `-android` (AAR) or `-desktop` (JAR) artifacts. Build tools that ignore Gradle module metadata must depend on the platform artifact directly.
 - `:torph-core` (`des.c5inco.torph:torph-core`) is pure Kotlin/JVM if you only want segmentation and diffing.
 
 ## Modules
@@ -74,7 +74,7 @@ Note:
 | --- | --- | --- |
 | `:torph-core` | Pure Kotlin/JVM: segmentation, place-value number matching, diff, spring math. Unit-tested. | nothing |
 | `:torph-compose` | Kotlin Multiplatform library (Android + Desktop JVM): `TextMorph`, `rememberTextMorphState`, `Modifier.textMorph`, easing helpers, the plugin API (`morphPlugin`) and `classic()`, `standard()`, `groups()`, `fade()`, `numbers()`, `odometer()`, `scale()`. | core, Compose foundation/animation/ui-text |
-| `:torph-plugins` | The [torph catalogue](https://torph.lochie.me/plugins) except `odometer()`, which ships in `:torph-compose`. | compose |
+| `:torph-plugins` | Kotlin Multiplatform library (Android + Desktop JVM): the [torph catalogue](https://torph.lochie.me/plugins) except `odometer()`, which ships in `:torph-compose`. | compose |
 | `:demo` | Material 3 app mirroring torph.lochie.me: Playground, Numbers, Typing, Multi-line, Scripts, Plugins, Interruption, Debug, Perf. | compose, plugins, Material 3 |
 
 ## API
@@ -185,7 +185,7 @@ TextMorph(value = count, clip = MorphClip(overflow = -0.1f, inset = 0.2f))
 | Rolling digits clip at the line box (`0.15em` fade) | `clip: MorphClip` (`Default` overflows by `0.25` line height; `MorphClip.lineBox()` matches upstream) | Preserves this port's default look while offering `lineBox()` and `window()`. |
 | `plugins`, `key` | `plugins = listOf(slot(), words())` | Equal options preserve a morph across recompositions. Remember plugins with capturing lambdas. |
 | `element.animate` | `from { rotationY = 90f }`, `to { alpha = 0f }`, `keyframes { at(0.5f) { scale = 1.2f } }` | The engine interrupts and retargets property tracks. |
-| CSS blur | `blur()`, `smoke()` and the blur property require API 31 | Hardware canvases use `RenderEffect` in half-pixel steps up to 64 px. Software canvases and older Android keep the motion without blur. |
+| CSS blur | `blur()`, `smoke()` and the blur property require API 31 on Android | Hardware canvases use `RenderEffect` in half-pixel steps up to 64 px. Software canvases and older Android keep the motion without blur. Desktop blurs through a Skia image filter on every canvas. |
 | `linger`, `tween` | A duration multiplier for deletions, or timed `TweenFrame` values | `redline()` holds removed text in the layout. `countup()` runs a sequence as one morph. |
 | Cutting and matching | `segmentMorph`, `diffMorph` in `torph-core` | Plugins can claim a word, cut it into parts or handle the entire string. |
 
@@ -226,6 +226,7 @@ Requires a JDK (uses a Java 17 toolchain) and, for Android modules, an Android S
 | `./gradlew publishLocal` | Build the three libraries into `~/.m2/repository`. |
 | `./gradlew :torph-core:test` | Core unit tests (pure JVM, no SDK needed). |
 | `./gradlew :torph-compose:desktopTest` | Compose UI and rendering tests on Desktop (headless JVM, no emulator needed). |
+| `./gradlew :torph-plugins:desktopTest` | Catalogue plugin tests on Desktop. |
 | `./gradlew :torph-compose:assembleRelease` | Build the Android library AAR. |
 | `./gradlew :demo:installDebug` | Install the demo app on a connected device or emulator. |
 | `./gradlew :torph-compose:connectedDebugAndroidTest` | Compose instrumentation tests (includes `DrawAllocationTest`). |

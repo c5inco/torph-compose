@@ -25,17 +25,17 @@ jobs:
       - name: Core tests
         run: ./gradlew :torph-core:test
       - name: Compose Desktop tests
-        run: ./gradlew :torph-compose:desktopTest
+        run: ./gradlew :torph-compose:desktopTest :torph-plugins:desktopTest
       # Device tests need an emulator; compiling them here still catches source-set and
       # dependency-wiring breaks. Host tests run on the JVM.
       - name: Android host tests and device-test build
-        run: ./gradlew :torph-compose:testAndroidHostTest :torph-plugins:testDebugUnitTest :torph-compose:assembleAndroidDeviceTest
+        run: ./gradlew :torph-compose:testAndroidHostTest :torph-plugins:testAndroidHostTest :torph-compose:assembleAndroidDeviceTest
       - name: Check baseline profile rules
         run: |
           ./gradlew :demo:assembleNonMinifiedRelease
           python3 .github/check_profile.py "$ANDROID_HOME/build-tools/36.0.0/dexdump"
       - name: Build libraries, demo and benchmark
-        run: ./gradlew :torph-compose:assembleRelease :torph-compose:desktopJar :torph-plugins:assembleRelease :demo:assembleDebug :benchmark:assembleBenchmark
+        run: ./gradlew :torph-compose:assembleRelease :torph-compose:desktopJar :torph-plugins:assembleRelease :torph-plugins:desktopJar :demo:assembleDebug :benchmark:assembleBenchmark
       # The Baseline Profile and the 0.2.0 ReducedMotionKt facade must ship in the Android AAR.
       - name: Check Android AAR contents
         run: |

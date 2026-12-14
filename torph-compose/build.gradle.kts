@@ -80,12 +80,8 @@ kotlin {
         commonTest.dependencies {
             implementation(libs.kotlin.test)
             implementation(libs.junit)
-        }
-        named("androidHostTest") {
-            dependencies {
-                // The catalogue's timing tests drive this module's pipeline, so they live here too.
-                implementation(project(":torph-plugins"))
-            }
+            // The catalogue's timing tests drive this module's pipeline, so they live here too.
+            implementation(project(":torph-plugins"))
         }
         named("desktopTest") {
             dependencies {
