@@ -14,7 +14,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             val sample = intent.getStringExtra("shortChange")
             val mode = intent.getStringExtra("firstLayout")
-            if (sample != null) des.c5inco.torph.demo.screens.ShortChangeScreen(sample)
+            if (intent.getBooleanExtra("classicWalk", false)) des.c5inco.torph.demo.screens.ClassicWalkScreen()
+            else if (sample != null) des.c5inco.torph.demo.screens.ShortChangeScreen(sample)
             else if (mode == null) DemoApp()
             else des.c5inco.torph.demo.screens.FirstLayoutScreen(
                 mode, intent.getIntExtra("labels", 8), intent.getBooleanExtra("repeated", false),

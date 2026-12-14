@@ -1,5 +1,6 @@
 package des.c5inco.torph.benchmark
 
+import android.content.Intent
 import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.benchmark.macro.junit4.BaselineProfileRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -87,6 +88,42 @@ class BaselineProfileGenerator {
             }
             check(device.hasObject(end)) { "Did not reach the end of Plugins" }
         }
+
+        // classic(), the pre-plugin renderer: the screens above barely reach its diff, setup and
+        // drawing, so give it its own time. Perf first, relaunched with every sample in classic().
+        startActivityAndWait(launch { putExtra("benchmarkLook", "classic") })
+        visit("Perf") {
+            for (chars in listOf(50, 200, 1000)) {
+                checkNotNull(device.findObject(By.text("$chars chars"))).click()
+                for (change in listOf("Replace text", "Edit one word")) {
+                    checkNotNull(device.findObject(By.text(change))).click()
+                    Thread.sleep(3_100) // two 1.5 s cycles
+                }
+                // Letters: one segment per character, below the 300-segment cap.
+                if (chars <= 200) {
+                    checkNotNull(device.findObject(By.text("GRAPHEME"))).click()
+                    Thread.sleep(3_100)
+                    checkNotNull(device.findObject(By.text("AUTO"))).click()
+                }
+            }
+            checkNotNull(device.findObject(By.text("Replace text"))).click()
+        }
+        // Then words, letters, rolling and interrupted digits, typing, whole strings entering and
+        // leaving, and long paragraphs, all in classic() at once.
+        startActivityAndWait(launch { putExtra("classicWalk", true) })
+        Thread.sleep(6_000)
+        // The paragraphs sit below the fold; bring them on screen so they draw too.
+        val x = device.displayWidth / 2
+        device.swipe(x, device.displayHeight * 3 / 4, x, device.displayHeight / 4, 100)
+        Thread.sleep(6_000)
+        device.pressBack()
+    }
+
+    private fun launch(extras: Intent.() -> Unit) = Intent(Intent.ACTION_MAIN).apply {
+        addCategory(Intent.CATEGORY_LAUNCHER)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        setClassName("des.c5inco.torph.demo", "des.c5inco.torph.demo.MainActivity")
+        extras()
     }
 
     private fun MacrobenchmarkScope.visit(screen: String, block: MacrobenchmarkScope.() -> Unit) {
