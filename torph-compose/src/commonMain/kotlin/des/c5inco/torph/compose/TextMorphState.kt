@@ -1943,7 +1943,7 @@ public class TextMorphState internal constructor(
             m.projection = Projection(plan.lens ?: Lens(morphEm * 20f, 0f))
         }
         if (android.os.Build.VERSION.SDK_INT >= 31 && (m.blur.active || m.blur.value > 0f)) m.blurred = BlurredInk(ls)
-        plan.painting?.let { m.painted = PaintedInk(ls, it.glyphs.map { glyph -> cachedSegmentLayout(glyph) }, it.painter) }
+        plan.painting?.let { m.painted = PaintedInk(ls, it.glyphs.map { glyph -> cachedSegmentLayout(glyph) }, it.painter) { text -> cachedSegmentLayout(text) } }
         if (plan.slot) {
             val slot = m.ensureSlot()
             slot.ink = checkNotNull(plan.ink)

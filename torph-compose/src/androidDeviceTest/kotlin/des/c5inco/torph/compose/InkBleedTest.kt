@@ -11,7 +11,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -24,6 +26,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.test.filters.SdkSuppress
+import des.c5inco.torph.plugins.fade
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -84,4 +87,32 @@ class InkBleedTest {
     @Test fun leavingBlurOutlivesShrinkingWidth() =
         assertExitInkPastNode(des.c5inco.torph.plugins.blur(), "Processing Transaction", "Transaction Safe")
 
+    @Test fun shadowInsideParagraphFollowsItsGlyphs() {
+        // As neon() is set up: letters entering one by one, each a slice of the paragraph.
+        val plugin = morphPlugin("red shadow", extends = fade()) {
+            letters = true
+            runs { claim { _, _ -> true }; enter(null); exit(null) }
+            text { enter {
+                // Only C casts a shadow: every slice draws the whole paragraph, so a shadow on all
+                // letters would reach past C's slice through its neighbours' slices anyway.
+                val casts = segment.text == "C"
+                from { effect = 1f }
+                draw { if (casts) it.content(Color.White, Shadow(Color.Red, Offset(16f, 0f))) else it.content() }
+            } }
+        }
+        show("OPEN", plugin)
+        changeAndWait("CLOSED", 160)
+        val cell = rule.runOnIdle { state.live.first { it.segment.text == "C" && !it.exiting }.cell }
+        val image = rule.onNodeWithTag("text").captureToImage().asAndroidBitmap()
+        fun red(x: Int) = (0 until image.height).any { y ->
+            val c = image.getPixel(x, y)
+            (c shr 16 and 255) > 80 && (c shr 8 and 255) < 60
+        }
+        val reach = (cell.right + 16 + 4).toInt()
+        // C's shadow, and only C's: a slice drawing the paragraph's shadow also shadows the
+        // neighbours it shares the paragraph with, as boxes cut at the slice edges.
+        assertTrue("no shadow beside C", (cell.right.toInt() until reach).any(::red))
+        val stray = (reach until image.width).filter(::red)
+        assertTrue("shadow beyond C's glyph at $stray", stray.isEmpty())
+    }
 }

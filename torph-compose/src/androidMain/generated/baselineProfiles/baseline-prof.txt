@@ -712,7 +712,7 @@ PLdes/c5inco/torph/compose/OdometerPlugin$prepare$$inlined$sortBy$1;-><init>()V
 PLdes/c5inco/torph/compose/OdometerPlugin$prepare$$inlined$sortBy$1;->compare(Ljava/lang/Object;Ljava/lang/Object;)I
 Ldes/c5inco/torph/compose/PaintedInk;
 PLdes/c5inco/torph/compose/PaintedInk;-><clinit>()V
-HPLdes/c5inco/torph/compose/PaintedInk;-><init>(Ldes/c5inco/torph/compose/LiveSegment;Ljava/util/List;Lkotlin/jvm/functions/Function2;)V
+HPLdes/c5inco/torph/compose/PaintedInk;-><init>(Ldes/c5inco/torph/compose/LiveSegment;Ljava/util/List;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;)V
 HPLdes/c5inco/torph/compose/PaintedInk;->content-DxMtmZc(JLandroidx/compose/ui/graphics/Shadow;)V
 HPLdes/c5inco/torph/compose/PaintedInk;->getAmount()F
 HPLdes/c5inco/torph/compose/PaintedInk;->getColor-0d7_KjU()J
