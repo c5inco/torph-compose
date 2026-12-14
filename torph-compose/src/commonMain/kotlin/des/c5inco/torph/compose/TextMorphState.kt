@@ -116,8 +116,11 @@ public class TextMorphState internal constructor(
     private var inkWidth = 0
     private var inkHeight = 0
 
-    /** Grows the layer's margins to the largest size this morph has had, plus [em] * 3 of bleed. */
-    internal fun updateInkBleed(size: IntSize, em: Float) {
+    /**
+     * Grows the layer's margins to the largest size this morph has had, plus [em] * 3 of bleed. The
+     * growth goes on the end side: right to left, text keeps its right edge and leaving ink is on the left.
+     */
+    internal fun updateInkBleed(size: IntSize, em: Float, direction: LayoutDirection) {
         if (!isAnimating) {
             inkWidth = size.width; inkHeight = size.height
             inkLeft = 0; inkTop = 0; inkRight = 0; inkBottom = 0
@@ -126,8 +129,10 @@ public class TextMorphState internal constructor(
         inkWidth = maxOf(inkWidth, size.width)
         inkHeight = maxOf(inkHeight, size.height)
         val bleed = kotlin.math.ceil(em * 3f).toInt()
-        inkLeft = bleed; inkTop = bleed
-        inkRight = bleed + inkWidth - size.width
+        val grown = inkWidth - size.width
+        inkLeft = if (direction == LayoutDirection.Rtl) bleed + grown else bleed
+        inkTop = bleed
+        inkRight = if (direction == LayoutDirection.Rtl) bleed else bleed + grown
         inkBottom = bleed + inkHeight - size.height
     }
 

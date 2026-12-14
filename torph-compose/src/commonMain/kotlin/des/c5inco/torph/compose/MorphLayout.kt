@@ -27,7 +27,7 @@ public fun Modifier.textMorph(state: TextMorphState): Modifier = this
     .layout { measurable, constraints ->
         val size = state.measure(constraints, layoutDirection)
         val style = state.style.fontSize
-        state.updateInkBleed(size, (if (style.isSp) style else 14.sp).toPx())
+        state.updateInkBleed(size, (if (style.isSp) style else 14.sp).toPx(), layoutDirection)
         val left = state.inkLeft
         val top = state.inkTop
         val placeable = measurable.measure(

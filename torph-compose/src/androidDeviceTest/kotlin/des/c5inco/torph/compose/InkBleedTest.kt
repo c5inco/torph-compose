@@ -2,9 +2,15 @@ package des.c5inco.torph.compose
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
+import org.junit.Assert.assertEquals
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,8 +21,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -86,6 +96,109 @@ class InkBleedTest {
     @SdkSuppress(minSdkVersion = 31)
     @Test fun leavingBlurOutlivesShrinkingWidth() =
         assertExitInkPastNode(des.c5inco.torph.plugins.blur(), "Processing Transaction", "Transaction Safe")
+
+    @Test fun leavingRtlWordsOutliveShrinkingWidth() {
+        text = "שלום עולם גדול מאוד"
+        var nodeX = 0f
+        var stageX = 0f
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            CompositionLocalProvider(LocalDensity provides Density(2f), LocalLayoutDirection provides LayoutDirection.Rtl) {
+                Box(Modifier.size(400.dp, 72.dp).background(Color.Black).testTag("stage")
+                    .onGloballyPositioned { stageX = it.positionInRoot().x }.padding(start = 24.dp),
+                    contentAlignment = Alignment.CenterStart) {
+                    TextMorph(text, Modifier.onGloballyPositioned { nodeX = it.positionInRoot().x - stageX },
+                        style = TextStyle(fontSize = 22.sp), color = Color.White, state = state,
+                        plugins = listOf(des.c5inco.torph.plugins.neon()))
+                }
+            }
+        }
+        rule.mainClock.advanceTimeBy(1000)
+        changeAndWait("שלום", 128)
+        val stage = rule.onNodeWithTag("stage").captureToImage().asAndroidBitmap()
+        var left = stage.width
+        for (x in 0 until stage.width) for (y in 0 until stage.height) {
+            if ((stage.getPixel(x, y) shr 8 and 255) > 40) { left = minOf(left, x); break }
+        }
+        // The leaving words sit left of the node, which now hugs "שלום" at the start (right) edge.
+        assertTrue("leaving ink starts at $left, node at ${nodeX.toInt()}", left < nodeX - 160)
+    }
+
+    @Test fun leavingLinesOutliveShrinkingHeight() {
+        text = "One\nTwo\nThree\nFour"
+        var nodeHeight = 0
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            CompositionLocalProvider(LocalDensity provides Density(2f)) {
+                Box(Modifier.size(400.dp, 240.dp).background(Color.Black).testTag("stage").padding(top = 8.dp),
+                    contentAlignment = Alignment.TopStart) {
+                    TextMorph(text, Modifier.onSizeChanged { nodeHeight = it.height },
+                        style = TextStyle(fontSize = 22.sp), color = Color.White, state = state,
+                        plugins = listOf(des.c5inco.torph.plugins.neon()))
+                }
+            }
+        }
+        rule.mainClock.advanceTimeBy(1000)
+        changeAndWait("One", 128)
+        val stage = rule.onNodeWithTag("stage").captureToImage().asAndroidBitmap()
+        var bottom = -1
+        for (y in 0 until stage.height) for (x in 0 until stage.width) {
+            if ((stage.getPixel(x, y) shr 8 and 255) > 40) { bottom = y; break }
+        }
+        assertTrue("leaving ink ends at $bottom, node at ${16 + nodeHeight}", bottom > 16 + nodeHeight + 60)
+    }
+
+    @Test fun growingLayerKeepsTheNodesBoundsAndParentClip() {
+        text = "OPEN LATE"
+        var taps = 0
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            CompositionLocalProvider(LocalDensity provides Density(2f)) {
+                Box(Modifier.size(400.dp, 72.dp).background(Color.Black).testTag("stage").padding(start = 24.dp),
+                    contentAlignment = Alignment.CenterStart) {
+                    // The parent clips at 100dp, inside "OPEN LATE" but past "OPEN": the leaving
+                    // LATE must not draw past it.
+                    Box(Modifier.size(100.dp, 72.dp).clipToBounds(), contentAlignment = Alignment.CenterStart) {
+                        TextMorph(text, Modifier.wrapContentWidth(Alignment.Start, unbounded = true).testTag("text").onSizeChanged { nodeWidth = it.width }
+                            .background(Color.Blue).clickable { taps++ },
+                            style = TextStyle(fontSize = 22.sp), color = Color.White, state = state,
+                            plugins = listOf(des.c5inco.torph.plugins.neon()))
+                    }
+                }
+            }
+        }
+        rule.mainClock.advanceTimeBy(1000)
+        changeAndWait("OPEN", 128)
+        assertTrue("the morph has settled too early", state.isAnimating)
+        assertTrue("node at $nodeWidth no longer inside the clip", nodeWidth + 12 < 200)
+
+        // Semantics bounds are the node's own size, not the grown layer's.
+        val node = rule.onNodeWithTag("text").fetchSemanticsNode()
+        assertEquals(nodeWidth, node.size.width)
+        assertEquals(48f, node.positionInRoot.x - rule.onNodeWithTag("stage").fetchSemanticsNode().positionInRoot.x, 0.5f)
+
+        val stage = rule.onNodeWithTag("stage").captureToImage().asAndroidBitmap()
+        val nodeRight = 48 + nodeWidth
+        fun blue(x: Int) = (0 until stage.height).any { y -> (stage.getPixel(x, y) and 255) > 200 && (stage.getPixel(x, y) shr 16 and 255) < 60 }
+        // The app's background covers the node, and stops at its edge.
+        assertTrue("no background inside the node", blue(nodeRight - 4))
+        assertTrue("background past the node's edge", (nodeRight + 2 until stage.width).none(::blue))
+        // No ink past the clipping parent.
+        assertTrue("ink past the clipping parent ends at ${inkRight(stage)}", inkRight(stage) < 48 + 200 + 2)
+
+        // A tap in the grown margin is not a tap on the text; one inside it is. The node keeps
+        // shrinking as each click advances the clock, so each reads its edge afresh.
+        rule.onNodeWithTag("stage").performTouchInput { click(Offset((48 + nodeWidth + 6).toFloat(), centerY)) }
+        rule.mainClock.advanceTimeByFrame()
+        assertTrue("the morph has settled too early", state.isAnimating)
+        assertEquals(0, taps)
+        rule.onNodeWithTag("stage").performTouchInput { click(Offset((48 + nodeWidth - 6).toFloat(), centerY)) }
+        rule.mainClock.advanceTimeByFrame()
+        assertEquals(1, taps)
+    }
 
     @Test fun shadowInsideParagraphFollowsItsGlyphs() {
         // As neon() is set up: letters entering one by one, each a slice of the paragraph.
