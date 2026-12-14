@@ -272,6 +272,37 @@ class MorphDiffTest {
     }
 
     @Test
+    fun `a single word replacing a single word is cut afresh, keeping only text-derived IDs`() {
+        val letters = object : MorphCutter {
+            override val name: String = "letters-only"
+            override val letters: Boolean = true
+        }
+        // Each chain's persisted text, from upstream 0.2.0's diffSegments with its classic plugin
+        // and with a letters plugin (as dissolve() sets).
+        fun persisted(plugins: List<MorphCutter>, vararg values: String): List<String> {
+            var segments = seg(values[0], plugins)
+            return values.drop(1).map { next ->
+                val r = diff(segments, next, plugins)
+                assertDiffInvariants(segments, next, r)
+                // A fresh box never takes an old ID unless it spells the same text.
+                val old = segments.associateBy { it.id }
+                for (s in r.segments) old[s.id]?.let { assertEquals(it.text, s.text) }
+                segments = r.segments
+                r.persist.joinToString("") { it.new.text }
+            }
+        }
+        // Minted letter IDs: nothing of "Reconnecting" slides into "Connected".
+        assertEquals(listOf("", ""), persisted(listOf(letters), "Signal lost", "Reconnecting", "Connected"))
+        assertEquals(listOf("", ""), persisted(listOf(NumbersCutter), "Signal lost", "Reconnecting", "Connected"))
+        // A whole word is not split to match the next one.
+        assertEquals(listOf("hello", ""), persisted(listOf(NumbersCutter), "hello world", "hello", "help"))
+        assertEquals(listOf("hello", "hel"), persisted(listOf(letters), "hello world", "hello", "help"))
+        // Text-derived IDs persist; minted ones beside them are held.
+        assertEquals(listOf("car", "car"), persisted(listOf(letters), "cart now", "card", "cars"))
+        assertEquals(listOf("a", "a"), persisted(listOf(NumbersCutter), "a b", "ab", "abc"))
+    }
+
+    @Test
     fun `single-word grapheme diffs persist shared character IDs`() {
         fun assertPersistedChars(from: String, to: String, expectedPersisted: List<String>) {
             val old = seg(from)
@@ -280,6 +311,7 @@ class MorphDiffTest {
             assertDiffInvariants(old, to, r)
         }
         assertPersistedChars("cart", "card", listOf("c", "a", "r"))
+        assertPersistedChars("Hello", "Help", listOf("H", "e", "l"))
         assertPersistedChars("café", "cafe", listOf("c", "a", "f"))
         assertPersistedChars(
             "abcdefghijklmnop",

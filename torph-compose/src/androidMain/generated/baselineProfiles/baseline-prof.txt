@@ -1315,7 +1315,6 @@ SPLdes/c5inco/torph/core/MorphDiffKt;->isWordExtender(I)Z
 HSPLdes/c5inco/torph/core/MorphDiffKt;->joinedTextEquals(Ljava/util/List;Ljava/lang/String;)Z
 SPLdes/c5inco/torph/core/MorphDiffKt;->lcsIndices$default(Ljava/util/List;Ljava/util/List;Ldes/c5inco/torph/core/CellBudget;JILjava/lang/Object;)Lkotlin/Pair;
 HSPLdes/c5inco/torph/core/MorphDiffKt;->lcsIndices(Ljava/util/List;Ljava/util/List;Ldes/c5inco/torph/core/CellBudget;J)Lkotlin/Pair;
-HPLdes/c5inco/torph/core/MorphDiffKt;->matchesDefaultGraphemeIds(Ljava/util/List;)Z
 PLdes/c5inco/torph/core/MorphDiffKt;->pluginCutRanges(Ljava/lang/String;Ljava/util/Locale;)Ljava/util/List;
 SPLdes/c5inco/torph/core/MorphDiffKt;->pluginIds$default(Ldes/c5inco/torph/core/MorphCutter;Ldes/c5inco/torph/core/IdAllocator;Ljava/util/Set;Ljava/util/Map;Ljava/util/Set;Ljava/util/Set;ILjava/lang/Object;)Lkotlin/jvm/functions/Function1;
 SPLdes/c5inco/torph/core/MorphDiffKt;->pluginIds$lambda$0$0(Ljava/lang/String;)Ljava/util/concurrent/atomic/AtomicLong;

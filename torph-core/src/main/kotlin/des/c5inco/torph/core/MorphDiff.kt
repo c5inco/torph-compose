@@ -1045,16 +1045,6 @@ private fun gapIndices(count: Int, matched: BooleanArray): IntArray {
     return gaps
 }
 
-private fun matchesDefaultGraphemeIds(segments: List<MorphSegment>): Boolean {
-    val seen = HashSet<String>(segments.size * 2)
-    for (seg in segments) {
-        val expected = if (seg.text in seen) "${seg.text}-${seg.index}" else seg.text
-        if (seg.id != expected) return false
-        seen.add(seg.id)
-    }
-    return true
-}
-
 private fun emitFreshTextWord(
     newWord: String,
     charOffset: Int,
@@ -1248,14 +1238,12 @@ internal fun diffMorphWithMetrics(
     }
 
     val oldWords = groupIntoWords(old)
-    val oldHasSeparators = old.any { isSeparatorSegment(it) }
     val newSplit = splitByGraphemeSeparators(newText, locale, segmenter, plugins)
 
-    // Only consult plugin touches/claim for the single-word fast path once cheap checks pass.
-    val eligibleForFastPath = realIds.isEmpty() && declinedWords == null && !oldHasSeparators && !newSplit.hasAnySeparator &&
-        oldWords.size == 1 && oldWords[0].word != newText &&
-        (oldWords[0].segments.size > 1 || oldWords[0].word.length <= 1 || containsComplexScript(oldWords[0].word)) &&
-        matchesDefaultGraphemeIds(old)
+    // Upstream: one old word replaced by one new word that no plugin touches is cut afresh, not
+    // matched. Only consult plugin touches/claim once the cheap checks pass.
+    val eligibleForFastPath = realIds.isEmpty() && declinedWords == null && !newSplit.hasSpaceOrLineBreak &&
+        oldWords.size == 1 && oldWords[0].word != newText
 
     if (eligibleForFastPath) {
         val oldWord = oldWords[0].word
@@ -1268,11 +1256,15 @@ internal fun diffMorphWithMetrics(
             }
         }
         if (!involved) {
+            // A default grapheme ID spells its own text, so a fresh cut that derives it again is the
+            // same letter and persists, as upstream's does. Every other old ID (minted, split or a
+            // separator's) is held: a fresh segment never takes an ID it did not derive.
             val segments = segmentMorphWithoutWhole(
                 text = newText,
                 locale = locale,
                 segmenter = segmenter,
                 plugins = plugins,
+                held = old.mapNotNullTo(HashSet()) { seg -> seg.id.takeUnless { it == seg.text || it == "${seg.text}-${seg.index}" } },
                 cursorIndex = cursorIndex,
                 cellBudget = cellBudget,
                 alloc = alloc,
