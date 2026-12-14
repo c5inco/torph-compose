@@ -30,6 +30,10 @@ jobs:
       # dependency-wiring breaks. Host tests run on the JVM.
       - name: Android host tests and device-test build
         run: ./gradlew :torph-compose:testAndroidHostTest :torph-plugins:testDebugUnitTest :torph-compose:assembleAndroidDeviceTest
+      - name: Check baseline profile rules
+        run: |
+          ./gradlew :demo:assembleNonMinifiedRelease
+          python3 .github/check_profile.py "$ANDROID_HOME/build-tools/36.0.0/dexdump"
       - name: Build libraries, demo and benchmark
         run: ./gradlew :torph-compose:assembleRelease :torph-compose:desktopJar :torph-plugins:assembleRelease :demo:assembleDebug :benchmark:assembleBenchmark
       # The Baseline Profile and the 0.2.0 ReducedMotionKt facade must ship in the Android AAR.
