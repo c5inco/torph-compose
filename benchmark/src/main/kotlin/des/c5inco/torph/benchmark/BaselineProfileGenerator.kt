@@ -1,7 +1,6 @@
 package des.c5inco.torph.benchmark
 
 import android.content.Intent
-import android.os.Bundle
 import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.benchmark.macro.junit4.BaselineProfileRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -134,21 +133,20 @@ class BaselineProfileGenerator {
      * BaselineProfileRule drops every rule profman prints with an inline cache (`+...`, b/216508418).
      * Those are the methods the JIT had optimised when a profile was saved, so on a phone they are
      * the hottest ones: per-frame drawing and morph setup. collect() leaves the merged profile on the
-     * device, so dump it again and keep those rules without their inline caches. The Gradle plugin
-     * merges every `-baseline-prof-` file in the test output and applies the module's filter.
+     * device, so dump it again and append those rules, without their inline caches, to the profile
+     * files collect() wrote. The Gradle plugin collects only files linked from benchmark-macro's
+     * own result message, so a separate file would be pulled but never merged.
      */
     private fun keepInlineCachedRules() {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val shell = UiDevice.getInstance(instrumentation)
+        val shell = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         shell.executeShellCommand("pm dump-profiles --dump-classes-and-methods $PACKAGE")
         val dump = shell.executeShellCommand("cat /data/misc/profman/$PACKAGE-primary.prof.txt").lines()
         check(dump.any { it.startsWith("L") }) { "No profile dumped for $PACKAGE: ${dump.take(3)}" }
         val rules = dump.filter { '+' in it && !it.startsWith("[") }.map { it.substringBefore('+') }
         val dir = File(checkNotNull(InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")))
-        val file = File(dir, "BaselineProfileGenerator_inlineCached-baseline-prof-.txt")
-        file.writeText(rules.joinToString("\n"))
-        // Only files reported this way become test artifacts the Gradle plugin collects.
-        instrumentation.sendStatus(2, Bundle().apply { putString("additionalTestOutputFile_inlineCached", file.absolutePath) })
+        val profiles = dir.listFiles { f -> f.name.startsWith("BaselineProfileGenerator_generate-baseline-prof") }
+        check(!profiles.isNullOrEmpty()) { "collect() wrote no profile in $dir" }
+        profiles.forEach { it.appendText(rules.joinToString("\n", prefix = "\n")) }
     }
 
     private fun launch(extras: Intent.() -> Unit) = Intent(Intent.ACTION_MAIN).apply {
