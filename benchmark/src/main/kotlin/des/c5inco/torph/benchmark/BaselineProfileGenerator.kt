@@ -1,12 +1,16 @@
 package des.c5inco.torph.benchmark
 
 import android.content.Intent
+import android.os.Bundle
 import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.benchmark.macro.junit4.BaselineProfileRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import java.io.File
 import org.junit.ClassRule
 import org.junit.Rule
 import org.junit.Test
@@ -26,6 +30,8 @@ import org.junit.rules.TestRule
 @RunWith(AndroidJUnit4::class)
 class BaselineProfileGenerator {
     companion object {
+        private const val PACKAGE = "des.c5inco.torph.demo"
+
         // A zero animator scale would profile only the snap path, skipping every plugin hook.
         @ClassRule @JvmField val deviceState: TestRule = BenchmarkDeviceState()
     }
@@ -34,9 +40,14 @@ class BaselineProfileGenerator {
     val rule = BaselineProfileRule()
 
     @Test
-    fun generate() = rule.collect(
+    fun generate() {
+        collect()
+        keepInlineCachedRules()
+    }
+
+    private fun collect() = rule.collect(
         // The plugin runs against :demo's non-minified release build, which has no id suffix.
-        packageName = "des.c5inco.torph.demo",
+        packageName = PACKAGE,
     ) {
         pressHome()
         startActivityAndWait()
@@ -117,6 +128,27 @@ class BaselineProfileGenerator {
         device.swipe(x, device.displayHeight * 3 / 4, x, device.displayHeight / 4, 100)
         Thread.sleep(6_000)
         device.pressBack()
+    }
+
+    /**
+     * BaselineProfileRule drops every rule profman prints with an inline cache (`+...`, b/216508418).
+     * Those are the methods the JIT had optimised when a profile was saved, so on a phone they are
+     * the hottest ones: per-frame drawing and morph setup. collect() leaves the merged profile on the
+     * device, so dump it again and keep those rules without their inline caches. The Gradle plugin
+     * merges every `-baseline-prof-` file in the test output and applies the module's filter.
+     */
+    private fun keepInlineCachedRules() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val shell = UiDevice.getInstance(instrumentation)
+        shell.executeShellCommand("pm dump-profiles --dump-classes-and-methods $PACKAGE")
+        val dump = shell.executeShellCommand("cat /data/misc/profman/$PACKAGE-primary.prof.txt").lines()
+        check(dump.any { it.startsWith("L") }) { "No profile dumped for $PACKAGE: ${dump.take(3)}" }
+        val rules = dump.filter { '+' in it && !it.startsWith("[") }.map { it.substringBefore('+') }
+        val dir = File(checkNotNull(InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")))
+        val file = File(dir, "BaselineProfileGenerator_inlineCached-baseline-prof-.txt")
+        file.writeText(rules.joinToString("\n"))
+        // Only files reported this way become test artifacts the Gradle plugin collects.
+        instrumentation.sendStatus(2, Bundle().apply { putString("additionalTestOutputFile_inlineCached", file.absolutePath) })
     }
 
     private fun launch(extras: Intent.() -> Unit) = Intent(Intent.ACTION_MAIN).apply {
