@@ -90,6 +90,7 @@ internal fun MotionTrackScope.fadeOut() {
     decl.setDirect(Prop.OFFSET_X, d.x, UNSET_DURATION, null, UNSET_DURATION)
     decl.setDirect(Prop.OFFSET_Y, d.y, UNSET_DURATION, null, UNSET_DURATION)
     decl.setDirect(Prop.ALPHA, 0f, UNSET_DURATION, LinearEase, duration * 0.25)
+    decl.composeAlpha = true
 }
 
 private val UpstreamFadeHooks = MotionHooks(enter = { fadeIn() }, exit = { fadeOut() })
@@ -446,6 +447,8 @@ internal data object NumbersOwnerPlugin : MorphPlugin, MorphCutter by NumbersCut
             }
             to(alpha = 0f, duration = duration * 0.45, ease = LinearEase)
             removeOnFade = true
+            // Upstream's exit fade composes over a digit's unfinished arrival fade.
+            (this as TrackDeclaration).composeAlpha = true
         },
     )
 

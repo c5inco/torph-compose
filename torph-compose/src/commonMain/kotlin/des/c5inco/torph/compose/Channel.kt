@@ -3,6 +3,7 @@ package des.c5inco.torph.compose
 import androidx.compose.animation.core.FloatAnimationSpec
 import androidx.compose.animation.core.FloatSpringSpec
 import androidx.compose.animation.core.FloatTweenSpec
+import androidx.compose.animation.core.LinearEasing
 import kotlin.time.Duration
 
 /**
@@ -141,6 +142,37 @@ internal class Channel(initial: Float) {
         if (!active) value = target
     }
 
+    /**
+     * Fades to [t] over [s] on top of this channel's unfinished animation, when that animation is
+     * heading away from [t]: the value is where the running animation would be, moved toward [t] by
+     * [s]'s progress, as a single-keyframe web animation composes over a running one. The curve is
+     * sampled into keyframes once, here; returns false, changing nothing, when there is no such
+     * animation to compose over.
+     */
+    fun composeTo(t: Float, s: FloatAnimationSpec, now: Long): Boolean {
+        val running = spec
+        if (!active || running == null || isKeyframed || playbackRate != 1.0 || start == UNSET || now == UNSET) return false
+        if (kotlin.math.abs(target - t) <= kotlin.math.abs(value - t)) return false
+        val nanos = s.getDurationNanos(0f, 1f, 0f)
+        if (nanos <= 0L) return false
+        val offsets = FloatArray(COMPOSE_FRAMES + 1)
+        val values = FloatArray(COMPOSE_FRAMES + 1)
+        for (k in 0..COMPOSE_FRAMES) {
+            val tau = nanos * k / COMPOSE_FRAMES
+            val elapsed = now + tau - start - delay
+            val under = when {
+                elapsed < 0L -> from
+                elapsed >= duration -> target
+                else -> running.getValueFromNanos(elapsed, from, target, v0)
+            }
+            offsets[k] = k.toFloat() / COMPOSE_FRAMES
+            values[k] = under + (t - under) * s.getValueFromNanos(tau, 0f, 1f, 0f)
+        }
+        offsets[COMPOSE_FRAMES] = 1f
+        animateKeyframes(offsets, values, FloatTweenSpec((nanos / 1_000_000L).toInt(), 0, LinearEasing), now)
+        return true
+    }
+
     fun velocityAt(now: Long): Float {
         val s = spec
         if (!active || s == null || start == UNSET || now == UNSET) return 0f
@@ -204,6 +236,8 @@ internal class Channel(initial: Float) {
         const val UNSET = Long.MIN_VALUE
         /** Upper bound on per-channel delay (10 s) so absurd or infinite delays cannot hang the loop. */
         const val MAX_DELAY_NANOS: Long = 10_000_000_000L
+        /** Keyframes [composeTo] samples: under 16 ms apart for exits up to 190 ms. */
+        private const val COMPOSE_FRAMES = 12
     }
 }
 

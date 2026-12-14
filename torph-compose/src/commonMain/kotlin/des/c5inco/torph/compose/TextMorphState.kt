@@ -2050,7 +2050,8 @@ public class TextMorphState internal constructor(
                 ch.animateTo(ch.value + t.value, spec, now, t.delay.inWholeNanoseconds)
             } else {
                 val spec = resolveChannelSpec(t.ease, t.duration, fadeSpec, opts, morphDuration, 0.001f)
-                ch.animateTo(t.value, spec, now, t.delay.inWholeNanoseconds)
+                val composed = p == Prop.ALPHA && plan.composeAlpha && t.delay <= Duration.ZERO && ch.composeTo(t.value, spec, now)
+                if (!composed) ch.animateTo(t.value, spec, now, t.delay.inWholeNanoseconds)
             }
         }
         applyExtendedSetup(ls, plan, rest, transformed)

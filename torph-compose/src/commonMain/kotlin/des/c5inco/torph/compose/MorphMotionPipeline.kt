@@ -316,6 +316,11 @@ internal class TrackDeclaration(val context: MotionContext, val props: Array<Pro
         get() = fadeRemoval
         set(value) { checkRunning(); fadeRemoval = value && context.phase == MorphPhase.EXIT }
     var discarded: Boolean = false
+    /**
+     * On an exit, alpha fades from wherever an unfinished arrival fade would be, not from the value
+     * it has now: as upstream's single-keyframe `animate({ opacity: 0 })` composes over a running one.
+     */
+    var composeAlpha: Boolean = false
 
     /** Bit per property in [props] this hook touched, so resetting and merging skip the rest. */
     var mask: Int = 0
@@ -444,6 +449,7 @@ internal class TrackDeclaration(val context: MotionContext, val props: Array<Pro
         collecting = false
         passed = false
         fadeRemoval = false
+        composeAlpha = false
         discarded = false
         delayValue = Duration.ZERO
         trackEaseValue = null
@@ -707,6 +713,7 @@ internal class MotionTrackPlan {
     var ink: SlotInk? = null
     val slot: Boolean get() = ink != null
     var removeOnFade: Boolean = false
+    var composeAlpha: Boolean = false
 
     val props: Array<PropTrack> = Array(Prop.COUNT) { PropTrack(Duration.ZERO, Prop.rest(it)) }
     /** Bit per property in [props] that holds a track. */
@@ -765,6 +772,7 @@ internal class MotionTrackPlan {
         clip = false
         ink = null
         removeOnFade = false
+        composeAlpha = false
         forEachProp(mask) { props[it].reset() }
         mask = 0
         originSet = false; origin = TransformOrigin.Center
@@ -781,6 +789,7 @@ internal class MotionTrackPlan {
         clip = other.clip
         ink = other.ink
         removeOnFade = other.removeOnFade
+        composeAlpha = other.composeAlpha
         forEachProp(mask and other.mask.inv()) { props[it].reset() }
         forEachProp(other.mask) { props[it].copyFrom(other.props[it]) }
         mask = other.mask
@@ -793,6 +802,7 @@ internal class MotionTrackPlan {
     fun finishPrimary(decl: TrackDeclaration) {
         handled = true
         removeOnFade = decl.removeOnFade
+        composeAlpha = decl.composeAlpha && decl.context.phase == MorphPhase.EXIT
         discarded = decl.discarded
         if (discarded) {
             decl.reset()
