@@ -1,8 +1,5 @@
 package des.c5inco.torph.compose
 
-import android.graphics.Paint
-import android.graphics.Rect
-import android.graphics.Typeface
 import androidx.compose.runtime.State
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -26,7 +23,7 @@ internal class SlotMask(private val above: Float, private val below: Float, priv
 }
 
 internal class SlotMaskCache {
-    private data class Key(val face: Typeface, val em: Float, val ink: SlotInk)
+    private data class Key(val face: Any, val em: Float, val ink: SlotInk)
     private val masks = LinkedHashMap<Key, SlotMask>(8, 0.75f, true)
     private var lastKey: Key? = null
     private var lastMask: SlotMask? = null
@@ -61,17 +58,13 @@ internal class SlotMaskCache {
             style = s
         }
         // Read the resolved state even on hits: a downloaded font may have replaced its fallback.
-        val typeface = font!!.value as? Typeface ?: Typeface.DEFAULT
+        val typeface = inkFace(font!!.value)
         lastKey?.let { if (it.face == typeface && it.em == em && it.ink == ink) return lastMask!! }
         val key = Key(typeface, em, ink)
         val mask = masks[key] ?: run {
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-            paint.typeface = typeface
-            paint.textSize = em
-            val bounds = Rect()
-            paint.getTextBounds(glyphs, 0, glyphs.length, bounds)
+            val bounds = glyphInkBounds(typeface, em, glyphs)
             if (masks.size == 8) masks.remove(masks.keys.first())
-            SlotMask(-bounds.top.toFloat(), bounds.bottom.toFloat(), 0.15f * em, null).also { masks[key] = it }
+            SlotMask(-bounds.top, bounds.bottom, 0.15f * em, null).also { masks[key] = it }
         }
         lastKey = key
         lastMask = mask

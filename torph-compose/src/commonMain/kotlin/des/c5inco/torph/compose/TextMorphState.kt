@@ -1947,7 +1947,7 @@ public class TextMorphState internal constructor(
         if (!keepProjection && (plan.props[Prop.ROTATION_X].has || plan.props[Prop.ROTATION_Y].has || plan.props[Prop.SKEW_X].has)) {
             m.projection = Projection(plan.lens ?: Lens(morphEm * 20f, 0f))
         }
-        if (android.os.Build.VERSION.SDK_INT >= 31 && (m.blur.active || m.blur.value > 0f)) m.blurred = BlurredInk(ls)
+        if (effectApiLevel >= 31 && (m.blur.active || m.blur.value > 0f)) m.blurred = BlurredInk(ls)
         plan.painting?.let { m.painted = PaintedInk(ls, it.glyphs.map { glyph -> cachedSegmentLayout(glyph) }, it.painter) { text -> cachedSegmentLayout(text) } }
         if (plan.slot) {
             val slot = m.ensureSlot()
@@ -2194,7 +2194,7 @@ public class TextMorphState internal constructor(
                     } catch (failure: Exception) {
                         recoverInk(run.goal)
                         // There is no synchronous caller to catch a frame callback error.
-                        android.util.Log.e("TextMorph", "Tween frame failed", failure)
+                        logMorphError("TextMorph", "Tween frame failed", failure)
                         return false
                     } finally { passing = false }
                     sizeTick.intValue++

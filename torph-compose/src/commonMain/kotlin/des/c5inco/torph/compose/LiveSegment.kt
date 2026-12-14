@@ -208,7 +208,7 @@ internal class SplitInk(val parent: LiveSegment) {
     val progress = Channel(0f)
     val children = ArrayList<LiveSegment>()
     val nested = ArrayList<SplitInk>()
-    val bounds = android.graphics.RectF()
+    val bounds = InkBounds()
     var useCanvasClip = false
         private set
     private lateinit var anchor: LiveSegment
@@ -320,7 +320,7 @@ internal class SegmentMotion {
         blur.copyFrom(other.blur)
         effect.copyFrom(other.effect)
         painted = other.painted?.forChild(child)
-        if (android.os.Build.VERSION.SDK_INT >= 31 && other.blurred != null) blurred = BlurredInk(child)
+        if (effectApiLevel >= 31 && other.blurred != null) blurred = BlurredInk(child)
         caret.copyFrom(other.caret)
         originX = other.originX
         originY = other.originY

@@ -7,7 +7,6 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -59,18 +58,14 @@ internal fun TextMorphState.draw(scope: DrawScope) = with(scope) {
 
 private val handoffPaint = Paint()
 
-private val splitPaint = android.graphics.Paint().apply {
-    xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.ADD)
-}
-
 internal fun TextMorphState.drawLiveSegments(scope: DrawScope) {
-    val canvas = scope.drawContext.canvas.nativeCanvas
-    val count = canvas.saveCount
+    val canvas = scope.drawContext.canvas
+    val count = canvas.inkSaveCount()
     try {
         for (j in splitInk.lastIndex downTo 0) splitInk[j].measureInk()
         drawGroup(scope, null)
     } catch (failure: PainterFailure) {
-        canvas.restoreToCount(count)
+        canvas.inkRestoreToCount(count)
         recoverPainter()
         throw failure.error
     }
@@ -85,22 +80,21 @@ private fun TextMorphState.drawGroup(scope: DrawScope, group: SplitInk?): Unit =
         val ink = groups[j]
         val parent = ink.parent
         if (parent.split !== group) continue
-        val canvas = drawContext.canvas.nativeCanvas
+        val canvas = drawContext.canvas
         val weight = (ink.progress.value * 255).toInt()
         // Add two complete images in isolation. A nested split belongs to the child
         // image, so the outer weight is applied exactly once to all its descendants.
         val bounds = if (ink.useCanvasClip) null else ink.bounds
-        canvas.saveLayer(bounds, null)
-        canvas.saveLayerAlpha(bounds, 255 - weight)
+        canvas.inkSaveLayer(bounds)
+        canvas.inkSaveLayerAlpha(bounds, 255 - weight)
         drawSegment(parent, parent.x.value, parent.y.value, parent.scale.value, parent.alpha.value, this@drawGroup)
-        canvas.restore()
+        canvas.inkRestore()
         if (weight > 0) {
-            splitPaint.alpha = weight
-            canvas.saveLayer(bounds, splitPaint)
+            canvas.inkSaveAddLayer(bounds, weight)
             drawGroup(scope, ink)
-            canvas.restore()
+            canvas.inkRestore()
         }
-        canvas.restore()
+        canvas.inkRestore()
     }
     var i = 0
     val n = list.size
@@ -176,9 +170,9 @@ private fun DrawScope.drawSegment(ls: LiveSegment, x: Float, y: Float, sc: Float
     withSegmentTransform(ls, x, y, sc) {
         val m = ls.motion
         val painted = m?.painted
-        val canvas = drawContext.canvas.nativeCanvas
+        val canvas = drawContext.canvas
         when {
-            android.os.Build.VERSION.SDK_INT >= 31 && m?.blurred != null && m.blur.value > 0.25f && canvas.isHardwareAccelerated -> {
+            effectApiLevel >= 31 && m?.blurred != null && m.blur.value > 0.25f && canvas.drawsBlur -> {
                 val ink = m.blurred!!
                 ink.recordPainted(painted)
                 ink.draw(canvas, x, y, alpha, m.blur.value)
@@ -227,7 +221,7 @@ private inline fun DrawScope.withSegmentTransform(ls: LiveSegment, x: Float, y: 
         // Canvas order: points rotate first, then scale, as CSS `scale(...) rotate(...)` does.
         scale(sx, sy, pivot)
         rotate(degrees, pivot)
-        m.projection?.apply(this@withSegmentTransform.drawContext.canvas.nativeCanvas, pivot, m)
+        m.projection?.apply(this@withSegmentTransform.drawContext.canvas, pivot, m)
     }) { withMover(ls, m, x, y, block) }
 }
 
@@ -256,18 +250,18 @@ private inline fun DrawScope.withMover(ls: LiveSegment, m: SegmentMotion, x: Flo
             // At rest even the destination's shadow must be able to extend outside the
             // window. Ease the mask itself out, rather than cropping the resting glyph.
             val strength = wheel.neighbourAlpha(ls.stripProgress.value)
-            val canvas = drawContext.canvas.nativeCanvas
+            val canvas = drawContext.canvas
             // A recording canvas may report only the node's bounds even when its layer
             // doesn't clip. Include the full window and any resting shadow in the layer.
             val l = left - wheel.shadowSide
             val r = right + wheel.shadowSide
             val t = top - wheel.shadowAbove
             val b = bottom + wheel.shadowBelow
-            canvas.saveLayer(l, t, r, b, null)
+            canvas.inkSaveLayer(l, t, r, b)
             translate(slot.moverX.value - x, slot.moverY.value - y, block)
             drawRect(inner.inverse, Offset(l, t), Size(r - l, b - t),
                 alpha = strength, blendMode = BlendMode.DstOut)
-            canvas.restore()
+            canvas.inkRestore()
             return@translate
         }
         clipRect(left, top, right, bottom) {
@@ -322,10 +316,10 @@ private fun DrawScope.drawStrip(
     ls: LiveSegment, strip: List<TextLayoutResult>, progress: Float, x: Float, y: Float, alpha: Float, clip: MorphClip,
 ) {
     val m = ls.motion
-    if (android.os.Build.VERSION.SDK_INT >= 31 && m?.blurred != null && m.blur.value > 0.25f && drawContext.canvas.nativeCanvas.isHardwareAccelerated) {
+    if (effectApiLevel >= 31 && m?.blurred != null && m.blur.value > 0.25f && drawContext.canvas.drawsBlur) {
         val ink = m.blurred!!
         ink.recordRows(strip, progress, clip)
-        ink.draw(drawContext.canvas.nativeCanvas, x, y, alpha, m.blur.value)
+        ink.draw(drawContext.canvas, x, y, alpha, m.blur.value)
     } else drawRows(ls, strip, progress, x, y, alpha, clip)
 }
 
@@ -380,7 +374,7 @@ internal fun DrawScope.drawRows(
         }
         if (opacity < 1f) {
             val pad = checkNotNull(wheel)
-            drawContext.canvas.nativeCanvas.saveLayerAlpha(
+            drawContext.canvas.inkSaveLayerAlpha(
                 x - ls.width - pad.shadowSide, y - h * (1f + clip.overflow) - pad.shadowAbove,
                 x + 2 * ls.width + pad.shadowSide, y + h * (2f + clip.overflow) + pad.shadowBelow,
                 (255 * opacity).toInt())

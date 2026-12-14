@@ -367,7 +367,7 @@ internal class TrackDeclaration(val context: MotionContext, val props: Array<Pro
         override fun at(offset: Float, properties: MotionProperties.() -> Unit) {
             val values = MotionProperties().apply(properties)
             at(offset)
-            values.collect(android.os.Build.VERSION.SDK_INT) { p, v -> frame(p, offset, v) }
+            values.collect(effectApiLevel) { p, v -> frame(p, offset, v) }
         }
 
         override fun at(
@@ -490,7 +490,7 @@ internal class TrackDeclaration(val context: MotionContext, val props: Array<Pro
     private fun endpoint(exit: Boolean, delay: Duration?, ease: MorphEase?, duration: Duration?, properties: MotionProperties.() -> Unit) {
         checkRunning()
         if (exit != (context.phase == MorphPhase.EXIT)) return
-        MotionProperties().apply(properties).collect(android.os.Build.VERSION.SDK_INT) { p, v ->
+        MotionProperties().apply(properties).collect(effectApiLevel) { p, v ->
             set(p, v, delay ?: UNSET_DURATION, ease, duration ?: UNSET_DURATION)
         }
     }
