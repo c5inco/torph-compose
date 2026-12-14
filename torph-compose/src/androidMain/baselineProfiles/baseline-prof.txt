@@ -42,3 +42,4 @@ HLdes/c5inco/torph/core/SegmentationKt;->segmentInternal**(**)**
 HLdes/c5inco/torph/core/SegmentationKt;->splitPlain**(**)**
 HLdes/c5inco/torph/core/SegmentationKt;->needsWordSegmentation(**)**
 HLdes/c5inco/torph/core/NumberMatcherKt;->**(**)**
+HSPLdes/c5inco/torph/compose/MorphLayoutKt**;->**(**)**

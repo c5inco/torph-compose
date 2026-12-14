@@ -310,12 +310,12 @@ Ldes/c5inco/torph/compose/MorphInk;
 Ldes/c5inco/torph/compose/MorphKeyframes;
 PLdes/c5inco/torph/compose/MorphKeyframes;->at$default(Ldes/c5inco/torph/compose/MorphKeyframes;FFFFFFFFFFFILjava/lang/Object;)V
 Ldes/c5inco/torph/compose/MorphLayoutKt;
-SPLdes/c5inco/torph/compose/MorphLayoutKt;->$r8$lambda$sZIuPdC6-tbNPzhBM-uUZnKUlbg(Landroidx/compose/ui/layout/Placeable;Landroidx/compose/ui/layout/Placeable$PlacementScope;)Lkotlin/Unit;
-HSPLdes/c5inco/torph/compose/MorphLayoutKt;->textMorph$lambda$0$0(Landroidx/compose/ui/layout/Placeable;Landroidx/compose/ui/layout/Placeable$PlacementScope;)Lkotlin/Unit;
+SPLdes/c5inco/torph/compose/MorphLayoutKt;->$r8$lambda$P67LST9DxiCEyJYDnvsMon4heyk(Landroidx/compose/ui/layout/Placeable;IILandroidx/compose/ui/layout/Placeable$PlacementScope;)Lkotlin/Unit;
+HSPLdes/c5inco/torph/compose/MorphLayoutKt;->textMorph$lambda$0$0(Landroidx/compose/ui/layout/Placeable;IILandroidx/compose/ui/layout/Placeable$PlacementScope;)Lkotlin/Unit;
 HSPLdes/c5inco/torph/compose/MorphLayoutKt;->textMorph$lambda$1(Ldes/c5inco/torph/compose/TextMorphState;Landroidx/compose/ui/graphics/drawscope/DrawScope;)Lkotlin/Unit;
 HSPLdes/c5inco/torph/compose/MorphLayoutKt;->textMorph(Landroidx/compose/ui/Modifier;Ldes/c5inco/torph/compose/TextMorphState;)Landroidx/compose/ui/Modifier;
 Ldes/c5inco/torph/compose/MorphLayoutKt$$ExternalSyntheticLambda0;
-SPLdes/c5inco/torph/compose/MorphLayoutKt$$ExternalSyntheticLambda0;-><init>(Landroidx/compose/ui/layout/Placeable;)V
+SPLdes/c5inco/torph/compose/MorphLayoutKt$$ExternalSyntheticLambda0;-><init>(Landroidx/compose/ui/layout/Placeable;II)V
 HSPLdes/c5inco/torph/compose/MorphLayoutKt$$ExternalSyntheticLambda0;->invoke(Ljava/lang/Object;)Ljava/lang/Object;
 Ldes/c5inco/torph/compose/MorphLayoutKt$$ExternalSyntheticLambda1;
 SPLdes/c5inco/torph/compose/MorphLayoutKt$$ExternalSyntheticLambda1;-><init>(Ldes/c5inco/torph/compose/TextMorphState;)V

@@ -104,6 +104,33 @@ public class TextMorphState internal constructor(
     public var isAnimating: Boolean by mutableStateOf(false)
         private set
 
+    // Margins the drawing layer keeps around the node while a morph runs; zero once it settles.
+    internal var inkLeft = 0
+        private set
+    internal var inkTop = 0
+        private set
+    internal var inkRight = 0
+        private set
+    internal var inkBottom = 0
+        private set
+    private var inkWidth = 0
+    private var inkHeight = 0
+
+    /** Grows the layer's margins to the largest size this morph has had, plus [em] * 3 of bleed. */
+    internal fun updateInkBleed(size: IntSize, em: Float) {
+        if (!isAnimating) {
+            inkWidth = size.width; inkHeight = size.height
+            inkLeft = 0; inkTop = 0; inkRight = 0; inkBottom = 0
+            return
+        }
+        inkWidth = maxOf(inkWidth, size.width)
+        inkHeight = maxOf(inkHeight, size.height)
+        val bleed = kotlin.math.ceil(em * 3f).toInt()
+        inkLeft = bleed; inkTop = bleed
+        inkRight = bleed + inkWidth - size.width
+        inkBottom = bleed + inkHeight - size.height
+    }
+
     /** Current segments of [text] with resolved ids; the `old` side of the next diff. */
     public var segments: List<Segment> = emptyList()
         private set
