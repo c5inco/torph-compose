@@ -44,6 +44,27 @@ class Phase4bUnitTest {
         }
     }
 
+    @Test fun swissGroupingKeepsTheOdometerWheelHook() {
+        val locale = Locale.forLanguageTag("de-CH")
+        val plugins = listOf(odometer(), numbers())
+        val from = "1’234.50"
+        val to = "1’232.50"
+        val old = segmentMorph(from, locale, MorphSegmenter, plugins)
+        val diff = diffMorph(old, to, locale, MorphSegmenter, plugins)
+        assertNull(diff.segments.single { it.text == "’" }.kind)
+        val changed = diff.persist.single { it.was == "4" }
+        assertEquals(MorphKinds.WHEEL_DOWN, changed.new.kind)
+        val pipeline = MotionPipeline()
+        pipeline.beginMorph(plugins, MorphPrepareContext(from, to, diff, duration, linear, locale = locale), em = 20f)
+        try {
+            val plan = pipeline.resolve(MorphPhase.PERSIST, changed.new, cell.topLeft, cell, cell.topLeft,
+                index = 0, arriving = 0, leaving = 0, was = changed.was)
+            assertEquals(listOf("4", "3", "2"), plan.strip?.glyphs)
+        } finally {
+            pipeline.endMorph()
+        }
+    }
+
     @Test fun autoKeepsLeadingDecimalSeparator() {
         val plugins = listOf(odometer())
         val old = segmentMorph("0.6", Locale.US, MorphSegmenter, plugins)

@@ -13,7 +13,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 private val decimalDigit = Regex("""\p{Nd}""")
-private val normalizedNumber = Regex("""(?:[0-9]{1,3}(?:,[0-9]{3})++|[0-9]+)(?:\.[0-9]+)?""")
+private val normalizedNumber = Regex("""[0-9]++(?:,[0-9]++)*+(?:\.[0-9]+)?""")
 private val amountPrefix = Regex("""(?:[+−\p{Sc}-]\s*)++$""")
 
 private class CountFigure(
@@ -31,10 +31,23 @@ private class CountFigure(
     }
 }
 
+// Java's groupingSize only describes the rightmost group. Android can emit a different
+// repeating width to its left, even for a locale that uses groups of three on Desktop.
+internal fun validGrouping(integer: String, sample: String, separator: Char): Boolean {
+    val pattern = sample.split(separator)
+    if (pattern.size < 3) return false
+    val primary = pattern.last().length
+    val secondary = pattern[pattern.lastIndex - 1].length
+    val groups = integer.split(',')
+    return groups.last().length == primary && groups.first().length in 1..secondary &&
+        (1 until groups.lastIndex).all { groups[it].length == secondary }
+}
+
 // NumberFormat.parse accepts partial input and misplaced grouping. Validate the whole amount
 // in a canonical alphabet, leaving the original label, sign and currency spelling untouched.
-private fun figure(text: String, symbols: DecimalFormatSymbols, firstOnly: Boolean = false): CountFigure? {
+private fun figure(text: String, locale: Locale, firstOnly: Boolean = false): CountFigure? {
     val start = decimalDigit.find(text)?.range?.first ?: return null
+    val symbols = DecimalFormatSymbols.getInstance(locale)
     val before = text.substring(0, start)
     val separators = ".,٫٬${symbols.decimalSeparator}${symbols.groupingSeparator}"
     if (before.isNotEmpty() && before.last() in separators && !before.last().isWhitespace()) return null
@@ -61,6 +74,10 @@ private fun figure(text: String, symbols: DecimalFormatSymbols, firstOnly: Boole
     if (!firstOnly && decimalDigit.containsMatchIn(after)) return null
     if (after.isNotEmpty() && after.first() in "+-−") return null
     if (!normalizedNumber.matches(core)) return null
+    if (',' in core) {
+        val sample = NumberFormat.getNumberInstance(locale).format(123456789012345L)
+        if (!validGrouping(core.substringBefore('.'), sample, symbols.groupingSeparator)) return null
+    }
     val n = core.replace(",", "").toDoubleOrNull()?.takeIf { it.isFinite() } ?: return null
     val prefix = amountPrefix.find(before)?.value.orEmpty()
     val label = before.dropLast(prefix.length)
@@ -82,9 +99,8 @@ public fun countup(time: Duration = 1000.milliseconds, steps: Int = 24): MorphPl
     morphPlugin("countup", standard(), time to steps) {
         require(time.isFinite() && !time.isNegative() && steps > 0)
         tween { from, to, context ->
-            val symbols = DecimalFormatSymbols.getInstance(context.locale)
-            val a = figure(from, symbols) ?: return@tween null
-            val b = figure(to, symbols) ?: return@tween null
+            val a = figure(from, context.locale) ?: return@tween null
+            val b = figure(to, context.locale) ?: return@tween null
             if (a.value == b.value || !(b.value - a.value).isFinite()) return@tween null
             val format = NumberFormat.getNumberInstance(context.locale).apply {
                 isGroupingUsed = ',' in b.core
@@ -104,15 +120,14 @@ public fun countup(time: Duration = 1000.milliseconds, steps: Int = 24): MorphPl
     }
 
 internal fun firstFigureValue(text: String, locale: Locale): Double =
-    figure(text, DecimalFormatSymbols.getInstance(locale), firstOnly = true)?.value ?: Double.NaN
+    figure(text, locale, firstOnly = true)?.value ?: Double.NaN
 
 /** Flash arriving ink green on an increase and red on a decrease. */
 public fun trend(up: Color = Color(0xff4ade80), down: Color = Color(0xffff6b6b)): MorphPlugin =
     morphPlugin("trend", standard(), up to down) {
         prepare {
-            val symbols = DecimalFormatSymbols.getInstance(it.locale)
-            val a = figure(it.fromText, symbols)?.value
-            val b = figure(it.toText, symbols)?.value
+            val a = figure(it.fromText, it.locale)?.value
+            val b = figure(it.toText, it.locale)?.value
             if (a == null || b == null || a == b) null else if (a < b) up else down
         }
         decorate {

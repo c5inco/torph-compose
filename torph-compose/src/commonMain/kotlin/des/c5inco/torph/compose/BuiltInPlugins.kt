@@ -94,7 +94,7 @@ internal data object GroupsPlugin : MorphPlugin {
 }
 
 // Upstream odometer figure & part patterns.
-private val ODOMETER_FIGURE = Regex("""^[^\p{Nd}\s]{0,3}\p{Nd}[\p{Nd}.,:'٫٬\u00A0\u202F]*[^\p{Nd}\s]{0,3}$""")
+private val ODOMETER_FIGURE = Regex("""^[^\p{Nd}\s]{0,3}\p{Nd}[\p{Nd}.,:'’٫٬\u00A0\u202F]*[^\p{Nd}\s]{0,3}$""")
 private val ODOMETER_PARTS = Regex("""^([^\p{Nd}]*)(\p{Nd}(?:.*\p{Nd})?)([^\p{Nd}]*)$""")
 
 internal fun String.digitValue(): Int = Character.digit(codePointAt(0), 10)

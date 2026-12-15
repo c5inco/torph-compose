@@ -8,6 +8,7 @@ import des.c5inco.torph.core.TweenContext
 import des.c5inco.torph.core.TweenFrame
 import des.c5inco.torph.core.diffMorph
 import des.c5inco.torph.core.segmentMorph
+import java.text.NumberFormat
 import java.util.Locale
 import org.junit.Test
 import kotlin.test.assertEquals
@@ -90,6 +91,32 @@ class CataloguePluginsTest {
         check(Locale.FRANCE, "0", "2${space}000,00 €", "1${space}750,00 €")
         check(Locale.forLanguageTag("ar-EG"), "٠", "−٢٬٠٠٠٫٠٠", "−١٬٧٥٠٫٠٠")
         check(Locale.forLanguageTag("bn-BD"), "০", "৮", "৭")
+    }
+
+    @Test
+    fun groupingFollowsTheRuntimeFormatter() {
+        val locale = Locale.forLanguageTag("en-IN")
+        val format = NumberFormat.getNumberInstance(locale)
+        val context = TweenContext(400.milliseconds, locale)
+        val target = format.format(123456)
+        val count = countup(steps = 2)
+        assertEquals(listOf(format.format(108024), target), count.tween("0", target, context)?.map { it.value })
+        assertEquals(123456.0, firstFigureValue("Total $target of 2", locale))
+        val foreign = if (target == "1,23,456") "123,456" else "1,23,456"
+        assertNull(count.tween("0", foreign, context))
+        assertTrue(firstFigureValue(foreign, locale).isNaN())
+        assertNull(count.tween("0", "1,23,456", TweenContext(400.milliseconds, Locale.US)))
+    }
+
+    @Test
+    fun secondaryGroupsAreCheckedEvenOnHostsWithUniformGrouping() {
+        val sample = "12,34,56,789"
+        for (value in listOf("1,234", "12,345", "1,23,456", "12,34,56,789")) {
+            assertTrue(validGrouping(value, sample, ','), value)
+        }
+        for (value in listOf("123,456", "1,2,345", "1,234,567", "12,34,56")) {
+            assertTrue(!validGrouping(value, sample, ','), value)
+        }
     }
 
     @Test

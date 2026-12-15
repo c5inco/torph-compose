@@ -69,6 +69,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.text.Bidi
+import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.max
 import kotlin.time.Duration.Companion.milliseconds
@@ -825,6 +826,9 @@ class DesktopTextMorphTest {
         decrease(Locale.GERMANY, "1.000,50 €", "999,99 €")
         decrease(Locale.forLanguageTag("ar-EG"), "١٠", "٩٫٥")
         decrease(Locale.forLanguageTag("ar-EG"), "−١", "−٢")
+        val india = Locale.forLanguageTag("en-IN")
+        decrease(india, NumberFormat.getNumberInstance(india).format(123456), "99999")
+        assertEquals(ink.height to Color.Unspecified, arrival("200000", "1,23,456", Locale.US))
         assertEquals(ink.height to Color.Unspecified, arrival("10", "1,2,3", Locale.GERMANY))
     }
 
