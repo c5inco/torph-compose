@@ -33,19 +33,27 @@ jobs:
       - name: Check baseline profile rules
         run: |
           ./gradlew :demo:assembleNonMinifiedRelease
-          python3 .github/check_profile.py "$ANDROID_HOME/build-tools/36.0.0/dexdump"
+          dexdump=$(ls -d "$ANDROID_HOME"/build-tools/*/dexdump | sort -V | tail -n 1)
+          python3 .github/check_profile.py "$dexdump"
       - name: Build libraries, demo and benchmark
         run: ./gradlew :torph-compose:assembleRelease :torph-compose:desktopJar :torph-plugins:assembleRelease :torph-plugins:desktopJar :demo:assembleDebug :benchmark:assembleBenchmark
-      # The Baseline Profile and the 0.2.0 ReducedMotionKt facade must ship in the Android AAR.
+      # The Baseline Profile, consumer R8 keep rules, and the 0.2.0 ReducedMotionKt facade must ship in the Android AAR.
       - name: Check Android AAR contents
         run: |
           aar=torph-compose/build/outputs/aar/torph-compose.aar
           # Capture listings first: `unzip | grep -q` can fail with SIGPIPE under pipefail.
           aar_listing=$(unzip -l "$aar")
           grep 'baseline-prof.txt' <<<"$aar_listing" >/dev/null || { echo "baseline-prof.txt missing from $aar"; exit 1; }
+          grep 'proguard.txt' <<<"$aar_listing" >/dev/null || { echo "proguard.txt missing from $aar"; exit 1; }
           unzip -p "$aar" classes.jar > "$RUNNER_TEMP/classes.jar"
           jar_listing=$(unzip -l "$RUNNER_TEMP/classes.jar")
           grep 'des/c5inco/torph/compose/ReducedMotionKt.class' <<<"$jar_listing" >/dev/null || { echo "ReducedMotionKt facade missing"; exit 1; }
+      # Verify R8 honors the AAR consumer keep rules so API 29/31 blur types never inline into MorphDrawKt.
+      - name: Check minified consumer blur DEX guard
+        run: |
+          ./gradlew :demo:assembleRelease
+          dexdump=$(ls -d "$ANDROID_HOME"/build-tools/*/dexdump | sort -V | tail -n 1)
+          PATH="$(dirname "$dexdump"):$PATH" sh demo/check-blur-dex.sh
       # Publishing for real also validates the POMs, and keeps the source-build path
       # people are told to use in the README working.
       - name: Validate publishing
