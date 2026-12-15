@@ -1,6 +1,5 @@
 package des.c5inco.torph.compose
 
-import des.c5inco.torph.plugins.classic
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
@@ -33,7 +32,7 @@ class RetargetTest {
     @get:Rule val rule = createComposeRule()
     private lateinit var state: TextMorphState
 
-    private fun start(plugins: List<MorphPlugin>?, test: () -> Unit) {
+    private fun start(plugins: List<MorphPlugin>, test: () -> Unit) {
         rule.mainClock.autoAdvance = false
         rule.setContent { state = rememberTextMorphState() }
         rule.runOnIdle {
@@ -43,7 +42,7 @@ class RetargetTest {
         }
     }
 
-    private fun change(value: String, plugins: List<MorphPlugin>? = state.options.plugins) {
+    private fun change(value: String, plugins: List<MorphPlugin> = state.options.plugins) {
         state.options = state.options.copy(plugins = plugins)
         state.text = value
         state.measure(Constraints(), LayoutDirection.Ltr)
@@ -69,7 +68,7 @@ class RetargetTest {
             val x = wheel.x.value
             change("1", listOf(odometer(OdometerTrend.Up)))
             assertSame(wheel, state.live.single())
-            assertEquals(MorphKinds.WHEEL_UP, wheel.morphSegment!!.kind)
+            assertEquals(MorphKinds.WHEEL_UP, wheel.segment.kind)
             assertEquals(x, wheel.x.value, 0f)
             assertEquals(value, progress.value, 0f)
             assertEquals(velocity, progress.velocityAt(state.lastFrameNanos), 0.001f)
@@ -82,13 +81,13 @@ class RetargetTest {
         val wheel = state.live.single()
         change("7", listOf(odometer(OdometerTrend.Up)))
         assertSame(wheel, state.live.single())
-        assertEquals(MorphKinds.WHEEL_UP, wheel.morphSegment!!.kind)
+        assertEquals(MorphKinds.WHEEL_UP, wheel.segment.kind)
         assertFalse(state.isAnimating)
     }
 
     @Test fun recutSuppliesPreviousToNewCutter() = start(listOf(odometer())) {
         change("8"); change("3")
-        val old = state.live.single().morphSegment!!
+        val old = state.live.single().segment
         var previous: List<MorphSegment>? = null
         val cutter = morphPlugin("custom") {
             claim { _, _ -> true }
@@ -96,7 +95,7 @@ class RetargetTest {
         }
         change("3", listOf(cutter))
         assertEquals(listOf(old), previous)
-        assertEquals(old.id, state.live.single { !it.exiting }.morphSegment!!.id)
+        assertEquals(old.id, state.live.single { !it.exiting }.segment.id)
     }
 
     @Test fun simultaneousEditRecutsUnchangedWords() = start(listOf(fade())) {
@@ -258,7 +257,7 @@ class RetargetTest {
         state.options = state.options.copy(segmentation = Segmentation.WORD)
         change("7"); change("7", listOf(fade())); change("A")
         val seven = state.live.single { it.exiting && it.segment.text == "7" }
-        assertNull(seven.morphSegment!!.kind)
+        assertNull(seven.segment.kind)
         assertEquals(0f, seven.alpha.target, 0f)
     }
 
@@ -336,11 +335,11 @@ class RetargetTest {
         assertNotNull(state.live.single { !it.exiting && it.segment.text == "3" }.strip)
     }
 
-    @Test fun legacyIntervalReplacesWheelHistory() = start(listOf(odometer())) {
+    @Test fun standardIntervalReplacesWheelHistory() = start(listOf(odometer())) {
         change("02"); change("12"); change("13")
         val original = state.live.single { !it.exiting && it.segment.text == "1" }
         assertEquals(MorphKinds.WHEEL_UP, original.motionKind)
-        change("14", listOf(classic()))
+        change("14", listOf(standard()))
         val one = state.live.single { !it.exiting && it.segment.text == "1" }
         assertSame(original, one)
         change("A", listOf(fade()))
@@ -833,37 +832,37 @@ class RetargetTest {
         assertEquals(listOf("٣", "٢", "1", "0"), rows)
     }
 
-    @Test fun classicContinuesWheel() = start(listOf(odometer())) {
+    @Test fun recutContinuesWheel() = start(listOf(odometer())) {
         change("1"); change("5")
         state.live.single().stripProgress.snapTo(1.4f)
         val before = pixels()
-        change("9", listOf(classic()))
+        change("9", listOf(odometer(), fade()))
         assertFrame(before)
         val digit = state.live.single()
         assertEquals(0.4f, digit.stripProgress.value, 0.001f)
         assertEquals("23456789", digit.strip!!.joinToString("") { it.layoutInput.text.text })
     }
 
-    @Test fun classicReverseKeepsWheel() = start(listOf(odometer())) {
+    @Test fun recutReverseKeepsWheel() = start(listOf(odometer())) {
         change("1"); change("5")
         state.live.single().stripProgress.snapTo(1.4f)
         val before = pixels()
-        change("0", listOf(classic()))
+        change("0", listOf(odometer(), fade()))
         assertFrame(before)
         val digit = state.live.single()
         assertEquals(0.6f, digit.stripProgress.value, 0.001f)
         assertEquals("3210", digit.strip!!.joinToString("") { it.layoutInput.text.text })
     }
 
-    @Test fun classicExitKeepsWheel() = start(listOf(odometer())) {
+    @Test fun recutExitKeepsWheel() = start(listOf(odometer())) {
         change("1"); change("5")
         state.live.single().stripProgress.snapTo(1.4f)
         val before = pixels()
-        change("", listOf(classic()))
+        change("", listOf(odometer(), fade()))
         assertFrame(before)
     }
 
-    @Test fun legacyDigitLeavesThroughTextFade() = start(listOf(classic())) {
+    @Test fun standardDigitLeavesThroughTextFade() = start(listOf(standard())) {
         change("7"); change("A", listOf(fade()))
         assertEquals(0f, state.live.single { it.exiting }.alpha.target, 0f)
     }
@@ -879,7 +878,7 @@ class RetargetTest {
         assertEquals(0f, wheel.alpha.target, 0f)
     }
 
-    @Test fun throwingWholeRetriesSameInputWithDeferredLayout() = start(null) {
+    @Test fun throwingWholeRetriesSameInputWithDeferredLayout() = start(defaultPlugins) {
         change("old")
         val deferred = state.deferredLayout!!
         var fail = true
@@ -906,7 +905,7 @@ class RetargetTest {
         assertTrue(state.isAnimating)
     }
 
-    @Test fun listAndPathChangesKeepLiveMotion() = start(listOf(fade())) {
+    @Test fun pluginListChangesKeepLiveMotion() = start(listOf(fade())) {
         change("one d"); change("longer d")
         val survivor = state.live.single { !it.exiting && it.segment.text == "d" }
         survivor.x.offsetBy(19f)
@@ -919,7 +918,7 @@ class RetargetTest {
         change("longer d", listOf(letters))
         checkPosition()
         assertTrue(state.segments.all { it.text.length == 1 })
-        change("longer d", listOf(classic()))
+        change("longer d", defaultPlugins)
         checkPosition()
         change("longer d", listOf(fade()))
         checkPosition()
@@ -944,7 +943,7 @@ class RetargetTest {
         assertTrue(state.live.all { it.exiting && it.strip != null && it.stripProgress.value == 2.4f })
     }
 
-    @Test fun wordFallbackDoesNotConsumeCursor() = start(null) {
+    @Test fun wordFallbackDoesNotConsumeCursor() = start(defaultPlugins) {
         val cursors = mutableListOf<Int?>()
         val plugin = morphPlugin("numeric") {
             claim { word, _ -> word.all { it.isDigit() } }

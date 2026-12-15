@@ -40,7 +40,7 @@ class FirstLayoutInvestigationTest {
         rule.runOnIdle {
             fun state(text: String, style: TextStyle = TextStyle(fontSize = 24.sp)) =
                 TextMorphState(measurer, scope, IcuSegmenter()).also {
-                    it.deferInitialPreparation = false // Explicit legacy segment-layout probe.
+                    it.deferInitialPreparation = false // Explicit eager segment-layout probe.
                     it.text = text; it.style = style
                     it.options = MorphOptions(segmentation = Segmentation.GRAPHEME)
                     it.measure(Constraints(maxWidth = 300), LayoutDirection.Ltr)
@@ -75,7 +75,7 @@ class FirstLayoutInvestigationTest {
                     val state = TextMorphState(measurer, scope, IcuSegmenter())
                     state.text = text
                     state.style = TextStyle(fontSize = 24.sp, color = Color.Black)
-                    state.options = MorphOptions(segmentation = mode, numbers = true)
+                    state.options = MorphOptions(segmentation = mode)
                     state.measure(Constraints(maxWidth = 300), LayoutDirection.Ltr)
                     val full = state.layoutResult!!
                     val w = full.size.width + 40

@@ -121,7 +121,7 @@ class PluginContractTest {
         val word = text(3, "a", 2)
         val diff = MorphDiffResult(listOf(PersistedSegment(old, new)), listOf(word), emptyList(), listOf(new, word), emptyMap(), emptyMap(), emptyMap())
         val pipeline = MotionPipeline()
-        pipeline.beginMorph(listOf(stateful), MorphPrepareContext("3", "4 a", diff, duration, linear), snapshotLookup = { null }, em = 20f)
+        pipeline.beginMorph(listOf(stateful), MorphPrepareContext("3", "4 a", diff, duration, linear), em = 20f)
         try {
             val roll = pipeline.resolve(MorphPhase.PERSIST, new, cell.topLeft, cell, cell.topLeft, 0, 1, 0, was = old.text)
             assertEquals(listOf("3", "4"), roll.strip?.glyphs, "odometer's digit hook rolls persisting digits")
@@ -263,7 +263,7 @@ class PluginContractTest {
         val word = text(4, "b", 2)
         val diff = MorphDiffResult(listOf(PersistedSegment(old, new)), listOf(word), listOf(gone), listOf(new, word), emptyMap(), emptyMap(), emptyMap())
         val pipeline = MotionPipeline()
-        pipeline.beginMorph(listOf(plugin), MorphPrepareContext("3 a", "4 b", diff, duration, linear), snapshotLookup = { null }, em = 20f)
+        pipeline.beginMorph(listOf(plugin), MorphPrepareContext("3 a", "4 b", diff, duration, linear), em = 20f)
         try {
             pipeline.resolve(MorphPhase.ENTER, word, cell.topLeft, cell, cell.topLeft, 0, 1, 1)
             pipeline.resolve(MorphPhase.EXIT, gone, cell.topLeft, cell, cell.topLeft, 0, 1, 1)
@@ -374,7 +374,7 @@ class PluginContractTest {
             replaces = emptyMap(),
             replacedBy = emptyMap(),
         )
-        pipeline.beginMorph(plugins, MorphPrepareContext("", segment.text, diff, duration, linear), snapshotLookup = { null }, em = 20f)
+        pipeline.beginMorph(plugins, MorphPrepareContext("", segment.text, diff, duration, linear), em = 20f)
         try {
             val plan = pipeline.resolve(phase, segment, cell.topLeft, cell, cell.topLeft, 0, 1, 1)
             return MotionTrackPlan().apply { copyFrom(plan) }

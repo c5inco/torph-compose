@@ -8,50 +8,6 @@ import des.c5inco.torph.core.NumberSymbols
 import des.c5inco.torph.core.NumbersCutter
 import des.c5inco.torph.core.SegmentContext
 
-/**
- * Simple fade plugin used by internal pipeline tests. The public `fade()` is [FadeTextPlugin],
- * which moves plain text only, as upstream's does.
- */
-internal data object FadePlugin : MorphPlugin {
-    override val name: String = "fade"
-
-    private val hooks = MotionHooks(
-        enter = { from(alpha = 0f) },
-        exit = { to(alpha = 0f) },
-    )
-
-    override val animate: Map<String, MotionHooks> = mapOf(
-        MorphKinds.TEXT to hooks,
-        MorphKinds.SYMBOL to hooks,
-        MorphKinds.DIGIT to hooks,
-    )
-}
-
-/**
- * Internal scale decoration used by pipeline tests. The public `scale()` is [ScaleTextPlugin].
- */
-internal data class ScalePlugin(
-    val from: Float = 0.95f,
-    internal val legacyKinds: Boolean = false,
-) : MorphPlugin {
-    override val name: String = "scale"
-
-    private val hooks = MotionHooks(
-        enter = { if (from != 1f) from(scale = from) else pass() },
-        exit = { if (from != 1f) to(scale = from) else pass() },
-    )
-
-    override val decorate: Map<String, MotionHooks> = if (legacyKinds) {
-        mapOf(
-            MorphKinds.TEXT to hooks,
-            MorphKinds.SYMBOL to hooks,
-            MorphKinds.DIGIT to hooks,
-        )
-    } else {
-        mapOf(MorphKinds.TEXT to hooks)
-    }
-}
-
 /** Every digit from [from] to [to] moving in [roll] direction (wrapping 9 -> 0), in [to]'s script. */
 internal fun digitSequence(from: String, to: String, roll: Int, fullTurn: Boolean = false): List<String> {
     val a = from.digitValue()
@@ -410,7 +366,7 @@ internal data class OdometerPlugin(val trend: Int) : MorphPlugin {
         },
     )
 
-    override val kinds: Map<String, MotionHooks> = ClassicPlugin.kinds + mapOf(
+    override val kinds: Map<String, MotionHooks> = StandardPlugin.kinds + mapOf(
         MorphKinds.WHEEL_UP to wheelHooks,
         MorphKinds.WHEEL_DOWN to wheelHooks,
     )
@@ -462,7 +418,7 @@ internal data object NumbersOwnerPlugin : MorphPlugin, MorphCutter by NumbersCut
  * `standard()`: `numbers()` + `groups()` + `fade()`, with fade as plain text's own kind as upstream
  * builds it, so a plugin extending it keeps whichever text hooks it does not set.
  */
-internal data object ClassicPlugin : MorphPlugin, MorphCutter by NumbersCutter {
+internal data object StandardPlugin : MorphPlugin, MorphCutter by NumbersCutter {
     override val name: String = "standard"
 
     override val runs: RunHooks = GroupsPlugin.runs

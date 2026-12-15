@@ -7,7 +7,6 @@ import des.c5inco.torph.core.MorphSegment
 import des.c5inco.torph.core.MorphSegmenter
 import des.c5inco.torph.core.PersistedSegment
 import des.c5inco.torph.core.segmentMorph
-import des.c5inco.torph.plugins.classic
 import des.c5inco.torph.plugins.groups
 import des.c5inco.torph.plugins.standard
 import des.c5inco.torph.plugins.fade
@@ -282,22 +281,10 @@ class PluginApiTest {
     }
 
     @Test
-    fun defaultRunsTheThreeUpstreamPluginsAndClassicAloneSelectsTheOriginalRenderer() {
+    fun defaultRunsTheThreeUpstreamPluginsAndAcceptsAnEmptyList() {
         val options = MorphOptions()
-        assertEquals(listOf(numbers(), groups(), fade()), options.motionPlugins)
-        assertEquals(null, options.copy(plugins = listOf(classic())).motionPlugins)
-        assertEquals(emptyList(), options.copy(plugins = emptyList()).motionPlugins)
-        assertFailsWith<IllegalArgumentException> { options.copy(plugins = listOf(classic(), fade())) }
-    }
-
-    @Test
-    fun optionsDeriveNumbersAndLettersFromThePlugins() {
-        assertTrue(MorphOptions().segmentsNumbers)
-        assertFalse(MorphOptions(numbers = false).segmentsNumbers)
-        assertFalse(MorphOptions(plugins = listOf(fade())).segmentsNumbers, "with plugins, only a digit owner matches by place")
-        assertTrue(MorphOptions(numbers = false, plugins = listOf(fade(), numbers())).segmentsNumbers)
-        assertFalse(MorphOptions(plugins = listOf(standard())).letters)
-        assertTrue(MorphOptions(plugins = listOf(standard(), morphPlugin("l") { letters = true })).letters)
+        assertEquals(listOf(numbers(), groups(), fade()), options.plugins)
+        assertEquals(emptyList(), options.copy(plugins = emptyList()).plugins)
     }
 
     @Test
@@ -356,7 +343,6 @@ class PluginApiTest {
         pipeline.beginMorph(
             plugins,
             MorphPrepareContext("", segment.text, diff, duration, linear),
-            snapshotLookup = { null },
             em = 20f,
             anchors = anchors,
             listChanged = previous != plugins,

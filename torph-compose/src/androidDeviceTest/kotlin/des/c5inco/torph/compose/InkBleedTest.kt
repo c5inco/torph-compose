@@ -44,7 +44,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.test.filters.SdkSuppress
-import des.c5inco.torph.plugins.classic
 import des.c5inco.torph.plugins.fade
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -298,7 +297,7 @@ class InkBleedTest {
         }
     }
 
-    @Test fun leavingClassicInkSurvivesOnPhysicalRightInLeftAlignedRtlHost() {
+    @Test fun leavingDefaultInkSurvivesOnPhysicalRightInLeftAlignedRtlHost() {
         text = "Processing Transaction"
         rule.mainClock.autoAdvance = false
         rule.setContent {
@@ -315,14 +314,13 @@ class InkBleedTest {
                         color = Color.White,
                         state = state,
                         sizeMode = MorphSizeMode.Snap,
-                        plugins = listOf(classic()),
                     )
                 }
             }
         }
         rule.mainClock.advanceTimeBy(1000)
-        changeAndWait("OK", 96)
-        assertTrue("classic morph should still be animating", state.isAnimating)
+        changeAndWait("OK", 48)
+        assertTrue("default morph should still be animating", state.isAnimating)
         val stage = rule.onNodeWithTag("stage").captureToImage().asAndroidBitmap()
         // Padding start in RTL is on the right edge, so the node's left edge is at x = 0.
         // Leaving "Processing Transaction" extends far past nodeWidth + 3em (~132 px) on the right.

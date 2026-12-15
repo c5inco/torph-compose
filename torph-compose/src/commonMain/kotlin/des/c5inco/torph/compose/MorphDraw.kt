@@ -21,7 +21,6 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.unit.sp
-import des.c5inco.torph.core.SegmentKind
 
 /** Per-frame draw: N cached `drawText` calls, no measurement, no allocation on the hot path. */
 internal fun TextMorphState.draw(scope: DrawScope) = with(scope) {
@@ -101,7 +100,7 @@ private fun TextMorphState.drawGroup(scope: DrawScope, group: SplitInk?): Unit =
     while (i < n) {
         val ls = list[i]
         i++
-        if (ls.segment.kind == SegmentKind.NEWLINE) continue
+        if (ls.segment.isNewline) continue
         val alpha = ls.alpha.value
         if (alpha <= 0.001f && !debug) continue
         if (ls.split !== group) continue
@@ -458,21 +457,13 @@ private fun DrawScope.drawDebug(textMeasurer: TextMeasurer, ls: LiveSegment, x: 
     val color = when {
         ls.exiting -> exitColor
         ls.entering -> enterColor
-        ls.segment.kind == SegmentKind.DIGIT -> rollColor
+        ls.segment.kind == MorphKinds.DIGIT || ls.segment.kind == MorphKinds.WHEEL_UP || ls.segment.kind == MorphKinds.WHEEL_DOWN -> rollColor
         else -> persistColor
     }
     val offset = Offset(x, y)
     drawRect(color, topLeft = offset, size = Size(ls.width, ls.height), style = Stroke(1f), alpha = 0.9f)
-    val label = textMeasurer.measure(AnnotatedString(debugLabel(ls)), debugStyle, maxLines = 1)
+    val label = textMeasurer.measure(AnnotatedString(ls.id.replace('\u0000', ':')), debugStyle, maxLines = 1)
     val labelTop = Offset(x, y - label.size.height)
     drawRect(color, topLeft = labelTop, size = Size(label.size.width.toFloat(), label.size.height.toFloat()), alpha = 0.85f)
     drawText(label, color = Color.White, topLeft = labelTop)
-}
-
-private fun debugLabel(ls: LiveSegment): String {
-    val s = ls.segment
-    return buildString {
-        append(s.id)
-        if (s.place != null) append(" p").append(s.place)
-    }
 }

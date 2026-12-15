@@ -1,6 +1,5 @@
 package des.c5inco.torph.compose
 
-import des.c5inco.torph.plugins.classic
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -12,7 +11,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import des.c5inco.torph.core.SegmentKind
 import des.c5inco.torph.plugins.standard
 import des.c5inco.torph.plugins.odometer
 import des.c5inco.torph.plugins.fade
@@ -132,7 +130,7 @@ class PluginEngineTest {
         assertTrue("mid-morph, $signature", signatureSeen)
 
         // Where each staying letter is on screen just before the interruption.
-        val before = HashMap<Long, Pair<Float, Float>>()
+        val before = HashMap<String, Pair<Float, Float>>()
         rule.runOnIdle { for (ls in state.live) if (!ls.exiting) before[ls.id] = ls.x.value to ls.y.value }
         text = values[2]
         rule.mainClock.advanceTimeByFrame()
@@ -217,7 +215,7 @@ class PluginEngineTest {
 
     @Test
     fun theFirstPluginsEaseAppliesWhenTextMorphSetsNone() {
-        var plugins by mutableStateOf<List<MorphPlugin>?>(listOf(standard(), wave()))
+        var plugins by mutableStateOf<List<MorphPlugin>>(listOf(standard(), wave()))
         var ease by mutableStateOf<MorphEase?>(null)
         lateinit var state: TextMorphState
         rule.setContent {
@@ -231,7 +229,7 @@ class PluginEngineTest {
         ease = null
         plugins = listOf(standard())
         rule.runOnIdle { assertEquals(MorphEase.Curve(), state.options.ease) }
-        plugins = null
+        plugins = defaultPlugins
         rule.runOnIdle { assertEquals(MorphEase.Curve(), state.options.ease) }
     }
 
@@ -240,7 +238,7 @@ class PluginEngineTest {
         val late = morphPlugin("late") {
             text { enter { from(alpha = 0f, offsetY = 10f, rotation = 20f, delay = 300.milliseconds) } }
         }
-        interruptPluginMorphWithDefault(late) { frame, twin ->
+        interruptPluginMorphWithEmptyList(late) { frame, twin ->
             // The plugin morph started at frame 1, so its delay runs until about frame 19.
             if (frame == 12) {
                 assertEquals("'world' still waits to fade in", 0f, twin.alpha.value)
@@ -263,23 +261,39 @@ class PluginEngineTest {
                 }
             }
         }
-        interruptPluginMorphWithDefault(hold) { frame, twin ->
+        interruptPluginMorphWithEmptyList(hold) { frame, twin ->
             // Linear over 400 ms from frame 1: alpha holds at 0 until about frame 21.
             if (frame == 16) assertEquals("'world' still holds", 0f, twin.alpha.value)
         }
     }
 
     @Test
-    fun switchingPluginsOffLeavesALongTweenRunning() {
+    fun removingTheRotationPluginSettlesTheTurnOverTheMorphDuration() {
         val slowTurn = morphPlugin("slow-turn") {
             text { enter { from(rotation = 30f, duration = 1000.milliseconds, ease = MorphEase.Curve(MorphEasings.Linear)) } }
         }
-        interruptPluginMorphWithDefault(slowTurn) { frame, twin ->
-            // A restart over the morph's 400 ms from frame 4 would be at rest by about frame 30.
-            // Linear from frame 2, so frame 32 is 480 ms into 1000 ms: 30 * (1 - 0.48) = 15.6.
-            // A tween shortened in both twins fails here.
-            if (frame == 32) assertEquals("'world' still turns, on time", 15.6f, twin.motion!!.rotation.value, 0.01f)
+        var text by mutableStateOf("Hello")
+        var plugins by mutableStateOf(listOf(slowTurn))
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(text, state = state, plugins = plugins, respectReducedMotion = false,
+                ease = MorphEase.Curve(MorphEasings.Linear), duration = 400.milliseconds)
         }
+        rule.mainClock.advanceTimeByFrame()
+        text = "Hello world"
+        repeat(3) { rule.mainClock.advanceTimeByFrame() }
+        val turn = rule.runOnIdle { state.live.single { it.segment.text == "world" }.motion!!.rotation }
+        plugins = emptyList()
+        text = "Hello world again"
+        rule.mainClock.advanceTimeByFrame()
+        val interrupted = rule.runOnIdle { turn.value }
+        assertTrue(interrupted in 25f..30f)
+        repeat(10) { rule.mainClock.advanceTimeByFrame() }
+        rule.runOnIdle { assertEquals(interrupted * 0.6f, turn.value, 0.01f) }
+        repeat(16) { rule.mainClock.advanceTimeByFrame() }
+        rule.runOnIdle { assertEquals(0f, turn.value, 0f) }
     }
 
     /**
@@ -288,9 +302,9 @@ class PluginEngineTest {
      * on undisturbed. On every later frame the interrupted "world" must match the twin's exactly,
      * and [observe] checks the twin really was mid-track.
      */
-    private fun interruptPluginMorphWithDefault(plugin: MorphPlugin, observe: (frame: Int, twin: LiveSegment) -> Unit) {
+    private fun interruptPluginMorphWithEmptyList(plugin: MorphPlugin, observe: (frame: Int, twin: LiveSegment) -> Unit) {
         var text by mutableStateOf("Hello")
-        var plugins by mutableStateOf<List<MorphPlugin>?>(listOf(plugin))
+        var plugins by mutableStateOf<List<MorphPlugin>>(listOf(plugin))
         var twinText by mutableStateOf("Hello")
         lateinit var state: TextMorphState
         lateinit var twin: TextMorphState
@@ -313,7 +327,7 @@ class PluginEngineTest {
         text = "Hello world"
         twinText = "Hello world"
         repeat(3) { rule.mainClock.advanceTimeByFrame() }
-        plugins = listOf(classic())
+        plugins = emptyList()
         text = "Hello world again"
         for (frame in 4..90) {
             rule.mainClock.advanceTimeByFrame()
@@ -421,7 +435,7 @@ class PluginEngineTest {
         val rise = morphPlugin("rise") { text { enter { seen += segment.text.trim(); from(offsetY = 20f) } } }
         val list = listOf(rise)
         var text by mutableStateOf("Hello")
-        var plugins by mutableStateOf<List<MorphPlugin>?>(list)
+        var plugins by mutableStateOf<List<MorphPlugin>>(list)
         lateinit var state: TextMorphState
         rule.mainClock.autoAdvance = false
         rule.setContent {
@@ -434,7 +448,7 @@ class PluginEngineTest {
         rule.runOnIdle { assertTrue("the hook ran: $seen", "world" in seen) }
 
         // Off with no text change, then back on with the very same list instance.
-        plugins = listOf(classic())
+        plugins = emptyList()
         repeat(5) { rule.mainClock.advanceTimeByFrame() }
         plugins = list
         repeat(5) { rule.mainClock.advanceTimeByFrame() }
@@ -473,7 +487,7 @@ class PluginEngineTest {
         rule.runOnIdle {
             assertTrue("hooks ran: $seen", "three" in seen && "zero" in seen)
             assertFalse("a hook saw a line break: $seen", seen.any { it.contains('\n') })
-            assertTrue("a leaving line break still fades", state.live.any { it.exiting && it.segment.kind == SegmentKind.NEWLINE })
+            assertTrue("a leaving line break still fades", state.live.any { it.exiting && it.segment.isNewline })
         }
         rule.mainClock.advanceTimeBy(4000)
         rule.waitForIdle()

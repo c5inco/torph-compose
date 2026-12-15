@@ -1,6 +1,5 @@
 package des.c5inco.torph.compose
 
-import des.c5inco.torph.plugins.classic
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -40,8 +39,8 @@ class MorphClipDrawTest {
     val rule = createComposeRule()
 
     @Test
-    fun defaultLetsRollingDigitsDrawAQuarterLinePastTheLineBox() {
-        val overflow = inkOverflow(MorphClip.Default, from = "1", to = "8")
+    fun quarterLineClipLetsRollingDigitsDrawPastTheLineBox() {
+        val overflow = inkOverflow(MorphClip(overflow = 0.25f, inset = 0.12f), from = "1", to = "8")
         assertTrue("neighbours peek out of the line box: $overflow", overflow > 0.05f)
         assertTrue("but no further than the quarter-line margin: $overflow", overflow <= 0.25f + EDGE)
     }
@@ -71,8 +70,6 @@ class MorphClipDrawTest {
         assertTrue("but no further than 10%: $overflow", overflow <= 0.1f + EDGE)
     }
 
-    // A tens digit rolling in or out has no digit at its place to roll from or to, so it slides
-    // through its cell's clip instead of an odometer strip.
     @Test
     fun enteringDigitsAreClipped() {
         assertTrue(inkOverflow(MorphClip.lineBox(), from = "5", to = "15") <= EDGE)
@@ -84,8 +81,8 @@ class MorphClipDrawTest {
     }
 
     @Test
-    fun enteringDigitsKeepTheDefaultMargin() {
-        assertTrue(inkOverflow(MorphClip.Default, from = "5", to = "15") > 0.05f)
+    fun enteringDigitsKeepTheRequestedMargin() {
+        assertTrue(inkOverflow(MorphClip(overflow = 0.25f, inset = 0.12f), from = "5", to = "15") > 0.05f)
     }
 
     @Test
@@ -135,10 +132,10 @@ class MorphClipDrawTest {
                 val modifier = Modifier.testTag(TEXT)
                 if (numeric) {
                     TextMorph(value = text.toInt(), modifier = modifier, style = style, ease = ease,
-                        plugins = listOf(classic()), duration = 600.milliseconds, clip = clip, respectReducedMotion = false)
+                        plugins = listOf(odometer()), duration = 600.milliseconds, clip = clip, respectReducedMotion = false)
                 } else {
                     TextMorph(text = text, modifier = modifier, style = style, ease = ease,
-                        plugins = listOf(classic()), duration = 600.milliseconds, clip = clip, respectReducedMotion = false)
+                        plugins = listOf(odometer()), duration = 600.milliseconds, clip = clip, respectReducedMotion = false)
                 }
             }
         }

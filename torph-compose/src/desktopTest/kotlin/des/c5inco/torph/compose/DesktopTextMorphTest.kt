@@ -45,7 +45,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import des.c5inco.torph.core.MorphSegment
-import des.c5inco.torph.core.SegmentKind
 import des.c5inco.torph.core.Segmentation
 import des.c5inco.torph.core.diffMorph
 import des.c5inco.torph.plugins.MaskSide
@@ -57,6 +56,7 @@ import des.c5inco.torph.plugins.mask
 import des.c5inco.torph.plugins.odometer
 import des.c5inco.torph.plugins.roll
 import des.c5inco.torph.plugins.smoke
+import des.c5inco.torph.plugins.standard
 import des.c5inco.torph.plugins.trend
 import kotlinx.coroutines.CoroutineScope
 import org.junit.Assert.assertArrayEquals
@@ -253,6 +253,33 @@ class DesktopTextMorphTest {
     }
 
     @Test
+    fun changingPluginsRecutsUnchangedFiguresAndExposesTheirKinds() {
+        lateinit var state: TextMorphState
+        rule.setContent { state = rememberTextMorphState() }
+        rule.runOnIdle {
+            state.text = "Total 123"
+            state.options = MorphOptions(snap = true, plugins = emptyList())
+            state.measure(Constraints(), LayoutDirection.Ltr)
+            assertEquals(listOf("Total", " ", "123"), state.segments.map { it.text })
+
+            state.options = MorphOptions(snap = true)
+            state.measure(Constraints(), LayoutDirection.Ltr)
+            val digits = state.segments.filter { it.kind == MorphKinds.DIGIT }
+            assertEquals(listOf("1", "2", "3"), digits.map { it.text })
+
+            // A recut keeps split children alive while dropping their former owner's tags.
+            state.options = state.options.copy(plugins = emptyList())
+            state.measure(Constraints(), LayoutDirection.Ltr)
+            assertEquals(digits.map { it.id }, state.segments.takeLast(3).map { it.id })
+            assertTrue(state.segments.all { it.kind == null })
+
+            state.options = state.options.copy(plugins = listOf(standard()))
+            state.measure(Constraints(), LayoutDirection.Ltr)
+            assertEquals(digits, state.segments.filter { it.kind == MorphKinds.DIGIT })
+        }
+    }
+
+    @Test
     fun digitRetargetedMidRollKeepsAVisibleDigitInItsStrip() {
         var hundredths by mutableStateOf(0)
         lateinit var state: TextMorphState
@@ -261,6 +288,7 @@ class DesktopTextMorphTest {
             state = rememberTextMorphState()
             TextMorph(
                 text = "00.%02d".format(hundredths % 100),
+                plugins = listOf(odometer()),
                 state = state,
                 style = TextStyle(fontSize = 24.sp),
                 ease = MorphEase.Spring(stiffness = 220f, damping = 22f),
@@ -272,6 +300,7 @@ class DesktopTextMorphTest {
             hundredths += 8
             repeat(5) {
                 rule.mainClock.advanceTimeByFrame()
+                assertTrue("the odometer must be rolling", state.live.any { it.strip != null })
                 for (ls in state.live) {
                     val strip = ls.strip ?: continue
                     val p = ls.stripProgress.value
@@ -315,7 +344,7 @@ class DesktopTextMorphTest {
                     val clusters = selectionClusterExtents(layout)
                     for (live in state.live) {
                         val segment = live.segment
-                        if (segment.kind == SegmentKind.NEWLINE) continue
+                        if (segment.isNewline) continue
                         var left = Float.POSITIVE_INFINITY
                         var right = Float.NEGATIVE_INFINITY
                         for ((cluster, extent) in clusters) {
@@ -459,6 +488,7 @@ class DesktopTextMorphTest {
                         ease = MorphEase.Curve(MorphEasings.Linear),
                         duration = 600.milliseconds,
                         clip = clip,
+                        plugins = listOf(odometer()),
                         respectReducedMotion = false,
                     )
                 }

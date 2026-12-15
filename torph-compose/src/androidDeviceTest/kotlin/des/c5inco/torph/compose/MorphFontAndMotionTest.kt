@@ -1,6 +1,6 @@
 package des.c5inco.torph.compose
 
-import des.c5inco.torph.plugins.classic
+import des.c5inco.torph.plugins.odometer
 import android.Manifest
 import android.graphics.Typeface
 import android.provider.Settings
@@ -22,7 +22,7 @@ class MorphFontAndMotionTest {
     @androidx.test.filters.SdkSuppress(minSdkVersion = 26) // captureToImage needs PixelCopy.request(Window, …).
     @Test fun deferredFontsPreserveEntryExitRollingAndInterruptedFrameParity() {
         val h = MorphParityHarness(rule)
-        h.mount(MorphScene(text = "Wi", options = MorphOptions(plugins = listOf(classic()))))
+        h.mount(MorphScene(text = "Wi", options = MorphOptions(plugins = listOf(odometer()))))
         val cases = listOf("Wi" to "Wi wide", "Wi wide" to "Wi", "123" to "456")
         for ((index, pair) in cases.withIndex()) {
             val loaded = CompletableDeferred<Typeface>()

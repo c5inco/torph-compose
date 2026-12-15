@@ -83,29 +83,14 @@ internal data class StripSnapshot(
     val remainingRows: Int = 0,
 )
 
-/** Read-only frozen pre-morph screen state of a live segment from the previous morph. */
-internal data class SegmentSnapshot(
-    val segment: MorphSegment,
-    val x: Float,
-    val y: Float,
-    val alpha: Float,
-    val scale: Float,
-    val activeStrip: StripSnapshot?,
-)
-
 /**
  * Declarative glyph strip track (e.g. an odometer roll through intermediate digits).
- *
- * When [fromX] / [fromY] are specified (not `Float.NaN`), the segment starts at those exact
- * coordinates and animates to its target, avoiding floating-point round-trip drift.
  */
 internal class StripTrack(
     val glyphs: List<String>,
     val direction: Int,
     val fromProgress: Float = 0f,
     val initialVelocity: Float = 0f,
-    val fromX: Float = Float.NaN,
-    val fromY: Float = Float.NaN,
 )
 
 /**
@@ -154,7 +139,7 @@ internal class PropTrack(private val unsetDelay: Duration, private val restValue
 
 /**
  * How far each staying segment moved in this morph, its old resting place minus its new one, for
- * [MotionTrackScope.delta] on enter and exit. Filled by the engine on the plugin path only; sorted by
+ * [MotionTrackScope.delta] on enter and exit. Filled by the engine; sorted by
  * text offset on the first `delta` read, then searched by bisection.
  */
 internal class AnchorDeltas {
@@ -253,8 +238,6 @@ internal class MotionContext {
     var density: Density = UnitDensity
     var activeStrip: StripSnapshot? = null
 
-    internal var snapshotLookup: ((String) -> SegmentSnapshot?)? = null
-
     val delta: Offset
         get() = if (inRun) {
             Offset.Zero
@@ -265,9 +248,6 @@ internal class MotionContext {
                 MorphPhase.EXIT -> anchors?.forExit(segment.index) ?: Offset.Zero
             }
         }
-
-    /** Frozen pre-morph screen state of a live segment from the previous morph, if present. */
-    fun snapshot(id: String): SegmentSnapshot? = snapshotLookup?.invoke(id)
 
     fun toPx(unit: TextUnit): Float = when {
         unit.isEm -> unit.value * em
@@ -294,7 +274,6 @@ internal class MotionContext {
         runSegments = emptyList()
         state = null
         activeStrip = null
-        snapshotLookup = null
         density = UnitDensity
     }
 
@@ -639,15 +618,13 @@ internal class TrackDeclaration(val context: MotionContext, val props: Array<Pro
         direction: Int,
         fromProgress: Float,
         initialVelocity: Float,
-        fromX: Float,
-        fromY: Float,
         delay: Duration,
         ease: MorphEase?,
         duration: Duration,
     ) {
         checkRunning()
         if (context.phase == MorphPhase.EXIT || glyphs.isEmpty()) return
-        strip = StripTrack(glyphs.toList(), direction, fromProgress, initialVelocity, fromX, fromY)
+        strip = StripTrack(glyphs.toList(), direction, fromProgress, initialVelocity)
         stripDelay = delay
         stripEase = ease
         stripDuration = duration
@@ -683,22 +660,17 @@ internal fun MotionTrackScope.strip(
     direction: Int,
     fromProgress: Float = 0f,
     initialVelocity: Float = 0f,
-    fromX: Float = Float.NaN,
-    fromY: Float = Float.NaN,
     delay: Duration = UNSET_DURATION,
     ease: MorphEase? = null,
     duration: Duration = UNSET_DURATION,
 ) {
     (this as TrackDeclaration).recordStrip(
-        glyphs, direction, fromProgress, initialVelocity, fromX, fromY, delay, ease, duration,
+        glyphs, direction, fromProgress, initialVelocity, delay, ease, duration,
     )
 }
 
 /** Current active glyph strip on a persisting segment, or null if none is running. */
 internal fun MotionTrackScope.activeStrip(): StripSnapshot? = (this as TrackDeclaration).context.activeStrip
-
-/** Frozen pre-morph screen state of a live segment from the previous morph, if present. */
-internal fun MotionTrackScope.snapshot(id: String): SegmentSnapshot? = (this as TrackDeclaration).context.snapshot(id)
 
 /**
  * Merged track plan for one segment (winning motion hook plus any matching decorations).
@@ -930,8 +902,6 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
     var slotBaseline: Float = 0f
     private var pluginStates: Array<Any?> = emptyArray()
 
-    internal val hasActiveSnapshotLookup: Boolean get() = context.snapshotLookup != null
-
     /** True when at least one active plugin defines [MorphPlugin.runs]. */
     val hasRunHooks: Boolean
         get() {
@@ -942,7 +912,6 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
     fun beginMorph(
         plugins: List<MorphPlugin>,
         prepareContext: MorphPrepareContext,
-        snapshotLookup: ((String) -> SegmentSnapshot?)? = null,
         em: Float = 0f,
         density: Density? = null,
         anchors: AnchorDeltas? = null,
@@ -956,7 +925,6 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
         }
         context.duration = prepareContext.duration
         context.ease = prepareContext.ease
-        context.snapshotLookup = snapshotLookup
         context.em = em
         if (density != null) context.density = density
         context.anchors = anchors
@@ -967,27 +935,6 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
 
     /** Snapped and animated boxes both remember a kind only if it owns motion in some phase. */
     fun initialMotionKind(kind: String?): String? = kind?.takeIf { tables[it]?.any { phase -> phase.primary.isNotEmpty() } == true }
-
-    /** Whether a plugin list and its hook tables are held from an earlier plugin morph. */
-    val holdsPlugins: Boolean get() = activePluginsRef != null
-
-    /** Lets go of the last plugin list, its hook tables and the morph's ease, once plugins are off. */
-    fun releasePlugins() {
-        activePluginsRef = null
-        resolvedPlugins = emptyArray()
-        kindHooks = emptyArray()
-        animationHooks = emptyArray()
-        decorationHooks = emptyArray()
-        tables = emptyMap()
-        runTables = emptyArray()
-        classifiers = emptyList()
-        pluginStates = emptyArray()
-        context.ease = MorphEase.Curve()
-    }
-
-    fun setSnapshotLookup(snapshotLookup: ((String) -> SegmentSnapshot?)?) {
-        context.snapshotLookup = snapshotLookup
-    }
 
     fun endMorph() {
         pluginsChanged = false

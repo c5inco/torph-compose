@@ -164,19 +164,6 @@ class ReviewRegressionTest {
         assertEquals(listOf("D", "o", "n", "e"), r2.segments.map { it.text })
     }
 
-    // ── Sol Medium #5, #6 & Opus Low #7, #8: legacy SimpleSegmenter untouched, new API keeps graphemes & shaping whole ──
-
-    @Test
-    fun `legacy segmentText and SimpleSegmenter keep exact 7d89b9f output for emoji`() {
-        // At 7d89b9f, SimpleSegmenter.graphemes did not pair regional indicators ("🇺🇸" -> 2 segments),
-        // and SimpleSegmenter.words did not absorb ZWJ sequences.
-        val flagSegs = segmentText("🇺🇸", en, SimpleSegmenter, SegmentOptions(segmentation = Segmentation.GRAPHEME))
-        assertEquals(2, flagSegs.size, "legacy GRAPHEME segmentation of 🇺🇸 must match 7d89b9f")
-
-        val familyWordSegs = segmentText("Hello 👨‍👩‍👧‍👦", en, SimpleSegmenter, SegmentOptions(segmentation = Segmentation.WORD))
-        assertTrue(familyWordSegs.size > 3, "legacy WORD segmentation of ZWJ emoji must match 7d89b9f")
-    }
-
     @Test
     fun `new API never splits keycap emoji or Devanagari words with spacing vowel marks even with SimpleSegmenter`() {
         // Keycap sequence "1️⃣" = '1' + U+FE0F + U+20E3.

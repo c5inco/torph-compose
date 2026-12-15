@@ -205,12 +205,12 @@ class Phase4bEngineTest {
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
             val digit8 = state.live.single { !it.exiting && it.segment.text == "8" }
-            assertEquals(MorphKinds.WHEEL_DOWN, digit8.morphSegment?.kind)
+            assertEquals(MorphKinds.WHEEL_DOWN, digit8.segment.kind)
             assertEquals(listOf("0", "9", "8"), digit8.strip?.map { it.layoutInput.text.text })
             val lostOne = state.live.single { it.exiting && it.segment.text == "1" }
             assertTrue("lost place of shrinking figure leaves downward", (lostOne.motion?.slot?.moverY?.target ?: 0f) > 0f)
             val dollar = state.live.single { !it.exiting && it.segment.text == "$" }
-            assertNull("odometer affixes are plain text (kind = null)", dollar.morphSegment?.kind)
+            assertNull("odometer affixes are plain text (kind = null)", dollar.segment.kind)
         }
     }
 
@@ -247,7 +247,7 @@ class Phase4bEngineTest {
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
             val entering3 = state.live.single { !it.exiting && it.segment.text == "3" }
-            assertEquals(MorphKinds.DIGIT, entering3.morphSegment?.kind)
+            assertEquals(MorphKinds.DIGIT, entering3.segment.kind)
             assertNull("numbers() does not install an odometer strip", entering3.strip)
             assertNotNull("numbers() uses figure slot", entering3.motion?.slot)
             val leaving = state.live.filter { it.exiting }
@@ -349,7 +349,7 @@ class Phase4bEngineTest {
                 duration = 400.milliseconds,
                 ease = linear,
                 respectReducedMotion = false,
-                plugins = if (enabled) listOf(upperWhole) else null,
+                plugins = if (enabled) listOf(upperWhole) else defaultPlugins,
             )
         }
         rule.mainClock.advanceTimeByFrame()
@@ -400,7 +400,7 @@ class Phase4bEngineTest {
         rule.runOnIdle {
             assertEquals("1️⃣ must stay a single segment under odometer()", 1, state.live.size)
             assertEquals("1️⃣", state.live.single().segment.text)
-            assertNull("keycap emoji is not tagged as wheel", state.live.single().morphSegment?.kind)
+            assertNull("keycap emoji is not tagged as wheel", state.live.single().segment.kind)
         }
 
         // The default cap of 300 must keep the 80 words and their separators whole.

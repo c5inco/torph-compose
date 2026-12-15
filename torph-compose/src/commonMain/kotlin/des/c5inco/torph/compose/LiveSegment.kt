@@ -4,7 +4,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.text.TextLayoutResult
 import des.c5inco.torph.core.MorphSegment
-import des.c5inco.torph.core.Segment
 import kotlin.math.abs
 import kotlin.math.floor
 
@@ -57,7 +56,7 @@ internal class WheelStrip(
  * loop; nothing here is snapshot state, so per-frame reads and writes allocate nothing.
  */
 internal class LiveSegment(
-    var segment: Segment,
+    var segment: MorphSegment,
     var layout: TextLayoutResult,
     var cell: Rect,
     initial: Offset,
@@ -65,9 +64,7 @@ internal class LiveSegment(
     initialScale: Float = 1f,
 ) {
     /** Stable across a persist: the diff hands the new segment the old id. */
-    val id: Long get() = segment.id
-    /** The new-diff segment on the plugin path; null on the default (`plugins == null`) path. */
-    var morphSegment: MorphSegment? = null
+    val id: String get() = segment.id
     /** Effective kind at the last dispatch, which can differ from the cutter's tag. */
     var motionKind: String? = null
     val x = Channel(initial.x)
@@ -93,16 +90,6 @@ internal class LiveSegment(
     val width: Float get() = paragraphSlice?.bounds?.width ?: layout.size.width.toFloat()
     val height: Float get() = paragraphSlice?.bounds?.height ?: layout.size.height.toFloat()
 
-    // Frozen pre-morph snapshot fields stored inline so snapshot capture allocates no maps or boxed ids.
-    var hasFrozenSnapshot: Boolean = false
-        private set
-    private var frozenSegment: MorphSegment? = null
-    private var frozenX: Float = 0f
-    private var frozenY: Float = 0f
-    private var frozenAlpha: Float = 1f
-    private var frozenScale: Float = 1f
-    private var frozenStrip: StripSnapshot? = null
-
     /** Snapshot of the currently active glyph strip on this segment, or null if none is running. */
     fun activeStripSnapshot(now: Long): StripSnapshot? {
         val activeStrip = strip
@@ -115,34 +102,6 @@ internal class LiveSegment(
             velocity = stripProgress.velocityAt(now),
             direction = stripRoll,
             remainingRows = activeStrip.lastIndex - cur,
-        )
-    }
-
-    fun captureFrozenSnapshot(now: Long) {
-        hasFrozenSnapshot = true
-        frozenSegment = morphSegment
-        frozenX = x.value
-        frozenY = y.value
-        frozenAlpha = alpha.value
-        frozenScale = scale.value
-        frozenStrip = activeStripSnapshot(now)
-    }
-
-    fun clearFrozenSnapshot() {
-        hasFrozenSnapshot = false
-        frozenSegment = null
-        frozenStrip = null
-    }
-
-    fun toSegmentSnapshot(): SegmentSnapshot? {
-        val seg = frozenSegment ?: return null
-        return SegmentSnapshot(
-            segment = seg,
-            x = frozenX,
-            y = frozenY,
-            alpha = frozenAlpha,
-            scale = frozenScale,
-            activeStrip = frozenStrip,
         )
     }
 

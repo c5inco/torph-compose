@@ -3,9 +3,6 @@ package des.c5inco.torph.core
 /**
  * One unit of morphing text produced by [segmentMorph] or [diffMorph].
  *
- * Unlike the legacy [Segment], [kind] is an open string so plugins can define their own segment
- * kinds, and number-specific metadata does not sit on every segment.
- *
  * @property id Stable identity. A segment that persists across a diff keeps its previous id.
  * @property text The characters this segment covers.
  * @property index Char offset of [text] in the source string.

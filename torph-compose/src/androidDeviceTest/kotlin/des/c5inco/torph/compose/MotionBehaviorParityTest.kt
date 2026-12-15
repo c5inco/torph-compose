@@ -1,6 +1,8 @@
 package des.c5inco.torph.compose
 
-import des.c5inco.torph.plugins.classic
+import des.c5inco.torph.plugins.odometer
+import des.c5inco.torph.plugins.fade
+import des.c5inco.torph.plugins.scale
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,7 +15,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import des.c5inco.torph.core.SegmentKind
 import des.c5inco.torph.core.Segmentation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,30 +28,24 @@ import org.junit.runner.RunWith
 import kotlin.math.abs
 import kotlin.time.Duration.Companion.milliseconds
 
-/**
- * Engine-level parity tests using only API present at 7d89b9f so the exact same file can run
- * against both 7d89b9f and the refactored motion pipeline.
- */
 @RunWith(AndroidJUnit4::class)
 class MotionBehaviorParityTest {
     @get:Rule
     val rule = createComposeRule()
 
     @Test
-    fun turningOffNumbersWhileChangingTextScalesExitingRolledDigit() {
+    fun removingOdometerWhileChangingTextScalesExitingRolledDigit() {
         var text by mutableStateOf("1")
-        var numbers by mutableStateOf(true)
+        var roll by mutableStateOf(true)
         lateinit var state: TextMorphState
         rule.mainClock.autoAdvance = false
         rule.setContent {
             state = rememberTextMorphState()
             TextMorph(
-                plugins = listOf(classic()),
+                plugins = if (roll) listOf(odometer()) else listOf(fade(), scale(0.5f)),
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 24.sp),
-                numbers = numbers,
-                scale = true,
                 ease = MorphEase.Curve(MorphEasings.Linear),
                 duration = 400.milliseconds,
                 respectReducedMotion = false,
@@ -58,31 +53,30 @@ class MotionBehaviorParityTest {
         }
         rule.mainClock.advanceTimeByFrame()
 
-        // Roll 1 -> 4 so segment "4" carries roll = +1.
+        // Roll 1 -> 4 so segment "4" rolls up.
         text = "4"
         rule.mainClock.advanceTimeBy(600)
         rule.waitForIdle()
         rule.runOnIdle {
             val digit = state.segments.single { it.text == "4" }
-            assertEquals(SegmentKind.DIGIT, digit.kind)
-            assertEquals(1, digit.roll)
+            assertEquals(MorphKinds.WHEEL_UP, digit.kind)
         }
 
-        // Turn numbers off in the same update as changing text to "X".
-        numbers = false
+        // Remove the odometer in the same update as changing text to "X".
+        roll = false
         text = "X"
         repeat(6) { rule.mainClock.advanceTimeByFrame() }
 
         rule.runOnIdle {
             val exitingDigit = state.live.single { it.exiting && it.segment.text == "4" }
             assertTrue("exiting digit must fade: alpha=${exitingDigit.alpha.value}", exitingDigit.alpha.value < 1f)
-            assertTrue("exiting digit must scale when numbers=false: scale=${exitingDigit.scale.value}", exitingDigit.scale.value < 1f)
+            assertTrue("exiting digit must scale when the odometer is removed: scale=${exitingDigit.scale.value}", exitingDigit.scale.value < 1f)
             assertEquals(0.5f, exitingDigit.scale.target)
         }
     }
 
     @Test
-    fun newlineOnlyAddAndRemoveKeepLegacyDurationLiveCountAndCallbacks() {
+    fun newlineOnlyAddAndRemoveKeepDurationLiveCountAndCallbacks() {
         var text by mutableStateOf("a\nb")
         lateinit var state: TextMorphState
         val events = ArrayList<String>()
@@ -90,7 +84,6 @@ class MotionBehaviorParityTest {
         rule.setContent {
             state = rememberTextMorphState()
             TextMorph(
-                plugins = listOf(classic()),
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 24.sp),
@@ -120,7 +113,7 @@ class MotionBehaviorParityTest {
         rule.runOnIdle {
             assertTrue("newline-only remove must still be animating", state.isAnimating)
             assertTrue("exiting newline must remain in liveCount while animating", state.liveCount > state.segments.size)
-            assertTrue(state.live.any { it.exiting && it.segment.kind == SegmentKind.NEWLINE })
+            assertTrue(state.live.any { it.exiting && it.segment.isNewline })
             assertEquals(listOf("start", "cancel", "start"), events)
         }
 
@@ -143,7 +136,6 @@ class MotionBehaviorParityTest {
             val density = LocalDensity.current
             state = rememberTextMorphState()
             TextMorph(
-                plugins = listOf(classic()),
                 text = text,
                 state = state,
                 modifier = Modifier.widthIn(max = with(density) { fixedMaxWidthPx.toDp() }),
@@ -185,7 +177,7 @@ class MotionBehaviorParityTest {
         rule.setContent {
             state = rememberTextMorphState()
             TextMorph(
-                plugins = listOf(classic()),
+                plugins = listOf(odometer()),
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 32.sp),
@@ -215,9 +207,9 @@ class MotionBehaviorParityTest {
             assertTrue("should be mid-roll: p=$p", p > 0.2f && p < strip.lastIndex - 0.2f)
             expectedGlyph = strip[k].layoutInput.text.text
             expectedFraction = p - k
-            // Snap to a fractional origin far from the wide target so `target + (prev - target)` loses precision.
+            // Wheels preserve the centre of the visible face even when digit widths differ.
             rolling.x.snapTo(0.1f)
-            expectedX = rolling.x.value
+            expectedX = rolling.x.value + rolling.width / 2
             expectedY = rolling.y.value
 
             // Retarget in the same upward direction with a wide prefix so target.x >> previous.x
@@ -236,7 +228,7 @@ class MotionBehaviorParityTest {
                 "the new strip must start with the old strip's velocity",
                 expectedVelocity, retargeted.stripProgress.velocityAt(now), expectedVelocity * 0.01f,
             )
-            assertEquals(expectedX, retargeted.x.value, 0f)
+            assertEquals(expectedX, retargeted.x.value + retargeted.width / 2, 0.0001f)
             assertEquals(expectedY, retargeted.y.value, 0f)
             assertTrue("x should animate to the new wider target", retargeted.x.active)
         }
@@ -251,7 +243,7 @@ class MotionBehaviorParityTest {
         rule.setContent {
             state = rememberTextMorphState()
             TextMorph(
-                plugins = listOf(classic()),
+                plugins = listOf(odometer()),
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 32.sp),
@@ -302,7 +294,7 @@ class MotionBehaviorParityTest {
         rule.setContent {
             state = rememberTextMorphState()
             TextMorph(
-                plugins = listOf(classic()),
+                plugins = listOf(odometer()),
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 32.sp),
@@ -324,7 +316,7 @@ class MotionBehaviorParityTest {
         // Step frame-by-frame until the strip settles to verify it reaches the target (threshold 0.001, not 0.5).
         repeat(180) {
             rule.mainClock.advanceTimeByFrame()
-            val rolling = state.live.firstOrNull { it.strip != null }
+            val rolling = state.live.firstOrNull { it.strip != null && it.segment.text == "9" }
             if (rolling != null) {
                 lastStripProgress = rolling.stripProgress.value
                 lastStripMax = rolling.strip!!.lastIndex.toFloat()
@@ -339,7 +331,7 @@ class MotionBehaviorParityTest {
             )
             assertFalse(state.isAnimating)
             assertNull(state.live.firstOrNull { it.strip != null })
-            assertEquals("19", state.live.joinToString("") { it.segment.text })
+            assertEquals("19", state.live.sortedBy { it.segment.index }.joinToString("") { it.segment.text })
             assertEquals(listOf("start", "cancel", "start", "complete"), events)
         }
     }
@@ -352,7 +344,7 @@ class MotionBehaviorParityTest {
         rule.setContent {
             state = rememberTextMorphState()
             TextMorph(
-                plugins = listOf(classic()),
+                plugins = listOf(odometer()),
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 24.sp),
@@ -377,8 +369,8 @@ class MotionBehaviorParityTest {
         rule.runOnIdle {
             val exitingTens = state.live.single { it.exiting && it.segment.text == "1" }
             assertTrue("leaving digit must keep its running x slide", exitingTens.x.active)
-            assertTrue("leaving digit must also roll on y", exitingTens.y.active)
-            assertNotNull("leaving rolling digit must be clipped", exitingTens.clip)
+            val slot = checkNotNull(exitingTens.motion?.slot)
+            assertTrue("leaving digit must also roll inside its slot", slot.moverY.active)
         }
     }
 
@@ -390,7 +382,6 @@ class MotionBehaviorParityTest {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             TextMorph(
-                plugins = listOf(classic()),
                 text = text,
                 style = TextStyle(fontSize = 24.sp),
                 duration = 400.milliseconds,
@@ -427,21 +418,19 @@ class MotionBehaviorParityTest {
     }
 
     @Test
-    fun numbersOnScaleOffFadesTextWithoutScaleAndRollsDigits() {
+    fun odometerFadesTextWithoutScaleAndRollsDigits() {
         var text by mutableStateOf("old 1")
         lateinit var state: TextMorphState
         rule.mainClock.autoAdvance = false
         rule.setContent {
             state = rememberTextMorphState()
             TextMorph(
-                plugins = listOf(classic()),
+                plugins = listOf(odometer()),
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 24.sp),
                 segmentation = Segmentation.WORD,
                 duration = 400.milliseconds,
-                scale = false,
-                numbers = true,
                 respectReducedMotion = false,
             )
         }
@@ -467,21 +456,19 @@ class MotionBehaviorParityTest {
     }
 
     @Test
-    fun numbersOffScaleOffFadesTextAndDigitsWithoutScaleOrRoll() {
+    fun fadeOnlyFadesTextAndDigitsWithoutScaleOrRoll() {
         var text by mutableStateOf("old 1")
         lateinit var state: TextMorphState
         rule.mainClock.autoAdvance = false
         rule.setContent {
             state = rememberTextMorphState()
             TextMorph(
-                plugins = listOf(classic()),
+                plugins = listOf(fade()),
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 24.sp),
                 segmentation = Segmentation.WORD,
                 duration = 400.milliseconds,
-                scale = false,
-                numbers = false,
                 respectReducedMotion = false,
             )
         }
@@ -518,7 +505,6 @@ class MotionBehaviorParityTest {
         rule.setContent {
             state = rememberTextMorphState()
             TextMorph(
-                plugins = listOf(classic()),
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 24.sp),
@@ -568,7 +554,6 @@ class MotionBehaviorParityTest {
         rule.setContent {
             state = rememberTextMorphState()
             TextMorph(
-                plugins = listOf(classic()),
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 24.sp),
@@ -609,14 +594,14 @@ class MotionBehaviorParityTest {
     }
 
     @Test
-    fun enteringPaintOrderKeepsDigitsBeforePlainText() {
+    fun persistingWheelPaintsBeforeEnteringText() {
         var text by mutableStateOf("1")
         lateinit var state: TextMorphState
         rule.mainClock.autoAdvance = false
         rule.setContent {
             state = rememberTextMorphState()
             TextMorph(
-                plugins = listOf(classic()),
+                plugins = listOf(odometer()),
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 24.sp),
@@ -631,7 +616,7 @@ class MotionBehaviorParityTest {
         repeat(8) { rule.mainClock.advanceTimeByFrame() }
 
         // Mid-roll interruption adding a plain-text prefix ahead of the number:
-        // diff.enter appends digits before plain text so the prefix paints over the sliding strip.
+        // the existing wheel survives before the new text so the prefix paints over the sliding strip.
         text = "wide prefix 19"
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {

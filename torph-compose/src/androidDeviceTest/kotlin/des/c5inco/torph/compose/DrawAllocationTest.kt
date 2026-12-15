@@ -30,10 +30,10 @@ class DrawAllocationTest {
     private val a = "lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua ut enim ad minim veniam quis nostrud exercitation ullamco laboris nisi 123 aliquip"
     private val b = "lorem ipsum dolor sat amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua ut enim ad minim veniam quis nostrud exercitation ullamco laboris nisi 987 aliquip!"
 
-    @Test fun steadyStateDrawAllocatesLittle() = sample(null)
-    @Test fun classicDrawAllocatesLittle() = sample(listOf(des.c5inco.torph.plugins.classic()))
+    @Test fun steadyStateDrawAllocatesLittle() = sample(defaultPlugins)
+    @Test fun odometerDrawAllocatesLittle() = sample(listOf(des.c5inco.torph.plugins.odometer()))
 
-    private fun sample(plugins: List<MorphPlugin>?) {
+    private fun sample(plugins: List<MorphPlugin>) {
         var text by mutableStateOf(a)
         lateinit var state: TextMorphState
         rule.mainClock.autoAdvance = false
@@ -63,7 +63,7 @@ class DrawAllocationTest {
         repeat(frames) { rule.mainClock.advanceTimeByFrame() }
         val bytes = allocatedBytes() - before
         val perFrame = bytes / frames
-        reportAllocation("${if (plugins == null) "default" else "classic"} live=${state.liveCount} bytes=$bytes bytes/frame=$perFrame")
+        reportAllocation("${if (plugins == defaultPlugins) "default" else "odometer"} live=${state.liveCount} bytes=$bytes bytes/frame=$perFrame")
         Log.i("DrawAllocationTest", "live=${state.liveCount} bytes/frame=$perFrame")
         assertTrue("segments should still be animating", state.isAnimating)
         // TODO: Lower back to 12 KB once this builds against Compose 1.13 or later. Compose 1.12

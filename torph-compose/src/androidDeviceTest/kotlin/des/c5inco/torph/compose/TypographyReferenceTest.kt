@@ -75,7 +75,7 @@ internal data class TypographyCase(
 )
 
 /** Reusable independent reference. No morph geometry or segment layout feeds BasicText. */
-internal class TypographyReferenceHarness(private val rule: androidx.compose.ui.test.junit4.ComposeContentTestRule, reportName: String = "corpus", private val freshInitial: Boolean = false, private val deferInitial: Boolean = false, private val subject: MorphSubject = sharedSubject, private val plugins: List<MorphPlugin>? = null) {
+internal class TypographyReferenceHarness(private val rule: androidx.compose.ui.test.junit4.ComposeContentTestRule, reportName: String = "corpus", private val freshInitial: Boolean = false, private val deferInitial: Boolean = false, private val subject: MorphSubject = sharedSubject, private val plugins: List<MorphPlugin> = defaultPlugins) {
     private var scene by mutableStateOf(TypographyCase("initial", "12345", policy = TypographyPolicy.Exact))
     lateinit var state: TextMorphState
         private set

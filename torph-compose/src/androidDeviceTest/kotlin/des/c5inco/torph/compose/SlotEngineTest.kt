@@ -1,6 +1,5 @@
 package des.c5inco.torph.compose
 
-import des.c5inco.torph.plugins.classic
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.ImageBitmap
@@ -220,10 +219,14 @@ class SlotEngineTest {
         }
     }
 
-    @Test fun defaultExitStaysInsideItsCellAcrossMoverCompletion() {
+    private val clippedExit = morphPlugin("clipped-exit") {
+        text { exit { clip = true; to(alpha = 0f) } }
+    }
+
+    @Test fun clippedExitStaysInsideItsCellAcrossMoverCompletion() {
         start("1", "2", numbers())
         rule.mainClock.advanceTimeBy(320)
-        rule.runOnIdle { state.options = state.options.copy(plugins = listOf(classic())); change("") }
+        rule.runOnIdle { state.options = state.options.copy(plugins = listOf(clippedExit)); change("") }
         for (elapsed in listOf(16L, 288L, 16L, 16L)) {
             rule.mainClock.advanceTimeBy(elapsed)
             rule.runOnIdle {
@@ -393,7 +396,7 @@ class SlotEngineTest {
         rule.runOnIdle {
             val two = digit("2")
             assertNotNull(two.paragraphSlice)
-            state.options = state.options.copy(plugins = listOf(classic()))
+            state.options = state.options.copy(plugins = defaultPlugins)
             change("x\n2")
             assertSame(two, digit("2"))
             assertNull(two.paragraphSlice)
@@ -411,7 +414,7 @@ class SlotEngineTest {
         rule.runOnIdle {
             val two = digit("2")
             val before = two.motion!!.slot!!.mask.band(two.cell.height)
-            state.options = state.options.copy(plugins = listOf(classic()))
+            state.options = state.options.copy(plugins = defaultPlugins)
             state.style = TextStyle(fontSize = 64.sp)
             change("x2")
             assertSame(two, digit("2"))
@@ -452,10 +455,10 @@ class SlotEngineTest {
         }
     }
 
-    @Test fun defaultExitDoesNotRebuildTwoMasksEveryFrame() {
+    @Test fun clippedExitDoesNotRebuildTwoMasksEveryFrame() {
         start("1", "2", numbers(), clip = MorphClip.Default)
         rule.mainClock.advanceTimeBy(160)
-        rule.runOnIdle { state.options = state.options.copy(plugins = listOf(classic())); change("") }
+        rule.runOnIdle { state.options = state.options.copy(plugins = listOf(clippedExit)); change("") }
         rule.mainClock.advanceTimeBy(160)
         rule.runOnIdle {
             val two = digit("2")

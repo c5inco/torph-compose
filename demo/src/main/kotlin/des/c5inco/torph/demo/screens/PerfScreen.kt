@@ -1,7 +1,6 @@
 package des.c5inco.torph.demo.screens
 
 import android.view.Choreographer
-import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -30,10 +29,6 @@ import des.c5inco.torph.demo.SectionTitle
 import des.c5inco.torph.demo.Stage
 import des.c5inco.torph.demo.ToggleRow
 import des.c5inco.torph.demo.cycling
-import des.c5inco.torph.plugins.classic
-import des.c5inco.torph.plugins.fade
-import des.c5inco.torph.plugins.groups
-import des.c5inco.torph.plugins.numbers
 import kotlin.random.Random
 
 private val words = ("lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua " +
@@ -63,13 +58,6 @@ private fun withEditedWord(text: String, fraction: Float, seed: Int): String {
     return text.substring(0, start) + replacement + text.substring(end)
 }
 
-@Composable
-private fun benchmarkPlugins() = when (LocalActivity.current?.intent?.getStringExtra("benchmarkLook")) {
-    "classic" -> listOf(classic())
-    "plugins" -> listOf(numbers(), groups(), fade())
-    else -> null
-}
-
 // Warm launches can compose the next screen before the previous activity disposes its own.
 private var timingScreens = 0
 
@@ -95,7 +83,7 @@ fun ShortChangeScreen(sample: String) {
     }
     val text by cycling(values, 1500L)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        TextMorph(text, plugins = benchmarkPlugins())
+        TextMorph(text)
     }
 }
 
@@ -168,7 +156,6 @@ fun PerfScreen() {
         TextMorph(
             text = text,
             state = state,
-            plugins = benchmarkPlugins(),
             segmentation = mode,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface,

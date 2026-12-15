@@ -43,8 +43,7 @@ private val shapingComplexScripts: Set<Character.UnicodeScript> = buildSet {
 /**
  * Default dependency-free [Segmenter] for [segmentMorph] and [diffMorph].
  *
- * Unlike the legacy [SimpleSegmenter] (which is kept untouched for [segmentText]), this segmenter
- * implements UAX #29 core grapheme rules (CRLF, control breaks, Hangul jamo composition, regional
+ * Implements UAX #29 core grapheme rules (CRLF, control breaks, Hangul jamo composition, regional
  * indicator pairs, tag-sequence subdivision flags, combining/spacing/enclosing marks, ZWNJ, and
  * `ZWJ × Extended_Pictographic` without swallowing following spaces) and keeps shaping marks and
  * joiners attached to their words. On Android, prefer an ICU-backed [Segmenter] in production.

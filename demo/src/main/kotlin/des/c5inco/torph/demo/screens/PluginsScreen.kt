@@ -61,11 +61,11 @@ private val demos = listOf(
         plugins = { listOf(odometer()) },
     ),
     PluginDemo(
-        name = "classic",
-        blurb = "The original Compose look: text scales and digits roll.",
+        name = "standard",
+        blurb = "Numbers, groups and text fades in one plugin.",
         values = (98..105).map { "$it views" },
-        code = "TextMorph(text, plugins = listOf(classic()))",
-        plugins = { listOf(classic()) },
+        code = "TextMorph(text, plugins = listOf(standard()))",
+        plugins = { listOf(standard()) },
     ),
     PluginDemo(
         name = "groups",

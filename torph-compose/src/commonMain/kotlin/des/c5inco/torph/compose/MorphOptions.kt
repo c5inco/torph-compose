@@ -1,7 +1,6 @@
 package des.c5inco.torph.compose
 
 import des.c5inco.torph.core.Segmentation
-import des.c5inco.torph.plugins.LegacyRenderer
 import java.util.Locale
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -42,22 +41,16 @@ public data class MorphClip(val overflow: Float = 0.25f, val inset: Float = 0.1f
     }
 }
 
-private val defaultPlugins = listOf(NumbersOwnerPlugin, GroupsPlugin, FadeTextPlugin)
+internal val defaultPlugins = listOf(NumbersOwnerPlugin, GroupsPlugin, FadeTextPlugin)
 
 /** Everything that tunes a morph, held on [TextMorphState.options]. */
-public data class MorphOptions @Deprecated("Use plugins instead of the scale and numbers flags.") public constructor(
+public data class MorphOptions(
     /**
      * The morph's ease, used as given. `TextMorph` fills it from the first plugin with its own
      * [MorphPlugin.ease] when its `ease` is null.
      */
     val ease: MorphEase = MorphEase.Curve(),
     val duration: Duration = 400.milliseconds,
-    /** Scale entering/exiting segments between 0.5 and 1. */
-    @Deprecated("Use the scale() plugin instead.")
-    val scale: Boolean = true,
-    /** Place-value matching and vertical rolling for numbers. */
-    @Deprecated("Use the numbers() or odometer() plugin instead.")
-    val numbers: Boolean = true,
     val locale: Locale = Locale.getDefault(),
     /** Caret position for editable text: the number under the caret is matched by position, not place. */
     val cursorIndex: Int? = null,
@@ -71,105 +64,6 @@ public data class MorphOptions @Deprecated("Use plugins instead of the scale and
     val debug: Boolean = false,
     /** Above this many segments, fall back to word segmentation. */
     val maxSegments: Int = 300,
-    /**
-     * Null selects numbers, groups and fade on the word-first diff. Use `listOf(classic())` for
-     * the original renderer, or disable a legacy flag with no plugins. The first plugin to claim a
-     * figure decides how its places match, and text is cut per letter when a plugin sets
-     * [MorphPlugin.letters]. Pass a new list to change it: what the plugins declare is read once per
-     * options instance.
-     */
-    val plugins: List<MorphPlugin>? = null,
-) {
-    @Suppress("DEPRECATION")
-    public constructor(
-        ease: MorphEase = MorphEase.Curve(),
-        duration: Duration = 400.milliseconds,
-        locale: Locale = Locale.getDefault(),
-        cursorIndex: Int? = null,
-        segmentation: Segmentation = Segmentation.AUTO,
-        sizeMode: MorphSizeMode = MorphSizeMode.Animate,
-        snap: Boolean = false,
-        clip: MorphClip = MorphClip.Default,
-        debug: Boolean = false,
-        maxSegments: Int = 300,
-        plugins: List<MorphPlugin>? = null,
-    ) : this(ease, duration, true, true, locale, cursorIndex, segmentation, sizeMode, snap, clip, debug, maxSegments, plugins)
-
-    /** The constructor as it was before plugins, kept so code compiled against it still links. */
-    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
-    public constructor(
-        ease: MorphEase = MorphEase.Curve(),
-        duration: Duration = 400.milliseconds,
-        scale: Boolean = true,
-        numbers: Boolean = true,
-        locale: Locale = Locale.getDefault(),
-        cursorIndex: Int? = null,
-        segmentation: Segmentation = Segmentation.AUTO,
-        sizeMode: MorphSizeMode = MorphSizeMode.Animate,
-        snap: Boolean = false,
-        clip: MorphClip = MorphClip.Default,
-        debug: Boolean = false,
-        maxSegments: Int = 300,
-    ) : this(ease, duration, scale, numbers, locale, cursorIndex, segmentation, sizeMode, snap, clip, debug, maxSegments, null)
-
-    /** `copy` as it was before plugins, kept so code compiled against it still links. It keeps [plugins]. */
-    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
-    public fun copy(
-        ease: MorphEase = this.ease,
-        duration: Duration = this.duration,
-        scale: Boolean = this.scale,
-        numbers: Boolean = this.numbers,
-        locale: Locale = this.locale,
-        cursorIndex: Int? = this.cursorIndex,
-        segmentation: Segmentation = this.segmentation,
-        sizeMode: MorphSizeMode = this.sizeMode,
-        snap: Boolean = this.snap,
-        clip: MorphClip = this.clip,
-        debug: Boolean = this.debug,
-        maxSegments: Int = this.maxSegments,
-    ): MorphOptions = MorphOptions(
-        ease, duration, scale, numbers, locale, cursorIndex, segmentation, sizeMode, snap, clip, debug, maxSegments, plugins,
-    )
-
-    /** Null here is reserved for the direct Compose renderer. */
-    @Suppress("DEPRECATION")
-    internal val motionPlugins: List<MorphPlugin>? = when {
-        plugins == null -> if (numbers && scale) defaultPlugins else null
-        plugins.singleOrNull() === LegacyRenderer -> null
-        else -> {
-            require(LegacyRenderer !in plugins) { "Use classic() alone, or standard() with other plugins" }
-            plugins
-        }
-    }
-
-    // Derived once per options instance: layout reads them on every pass.
-    private var derived = false
-    private var derivedNumbers = false
-    private var derivedLetters = false
-
-    /** The default path's number flag, or a change to the plugin list's digit hooks. */
-    internal val segmentsNumbers: Boolean get() { derive(); return derivedNumbers }
-
-    /** Whether a plugin asks for plain text a segment per letter. */
-    internal val letters: Boolean get() { derive(); return derivedLetters }
-
-    private fun derive() {
-        if (derived) return
-        val list = motionPlugins
-        if (list == null) {
-            derivedNumbers = numbers
-            derivedLetters = false
-        } else {
-            var owns = false
-            var letters = false
-            for (i in list.indices) {
-                val plugin = list[i]
-                if (plugin.kinds.containsKey(MorphKinds.DIGIT)) owns = true
-                if (plugin.letters) letters = true
-            }
-            derivedNumbers = owns
-            derivedLetters = letters
-        }
-        derived = true
-    }
-}
+    /** Ordered cutters and motion hooks. An empty list keeps word-first matching without hooks. */
+    val plugins: List<MorphPlugin> = defaultPlugins,
+)

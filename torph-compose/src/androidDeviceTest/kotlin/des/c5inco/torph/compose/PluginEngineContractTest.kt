@@ -1,6 +1,5 @@
 package des.c5inco.torph.compose
 
-import des.c5inco.torph.plugins.classic
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.getValue
@@ -12,7 +11,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import des.c5inco.torph.core.SegmentKind
 import des.c5inco.torph.core.Segmentation
 import des.c5inco.torph.plugins.standard
 import des.c5inco.torph.plugins.odometer
@@ -89,36 +87,28 @@ class PluginEngineContractTest {
     }
 
     @Test
-    fun theClassicLookScalesLineBreaksFromHalfSizeAsItAlwaysHas() {
+    fun lineBreaksFadeWithoutScaling() {
         var text by mutableStateOf("one")
-        var scale by mutableStateOf(true)
         lateinit var state: TextMorphState
         rule.mainClock.autoAdvance = false
         rule.setContent {
             state = rememberTextMorphState()
-            TextMorph(text = text, state = state, style = style, scale = scale, plugins = listOf(classic()), respectReducedMotion = false)
+            TextMorph(text = text, state = state, style = style, respectReducedMotion = false)
         }
         rule.mainClock.advanceTimeByFrame()
         text = "one\ntwo"
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
-            val lineBreak = state.live.single { it.segment.kind == SegmentKind.NEWLINE }
-            assertTrue("grows from half size: ${lineBreak.scale.value}", lineBreak.scale.active && lineBreak.scale.value < 1f)
+            val lineBreak = state.live.single { it.segment.isNewline }
+            assertTrue(lineBreak.alpha.active)
+            assertFalse(lineBreak.scale.active)
         }
         text = "one"
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
-            val leaving = state.live.single { it.exiting && it.segment.kind == SegmentKind.NEWLINE }
-            assertEquals("shrinks to half size", 0.5f, leaving.scale.target)
-        }
-        rule.mainClock.advanceTimeBy(2000)
-        scale = false
-        text = "one\nthree"
-        repeat(2) { rule.mainClock.advanceTimeByFrame() }
-        rule.runOnIdle {
-            val lineBreak = state.live.single { it.segment.kind == SegmentKind.NEWLINE }
-            assertFalse("without scale it only fades", lineBreak.scale.active)
-            assertEquals(1f, lineBreak.scale.value)
+            val leaving = state.live.single { it.exiting && it.segment.isNewline }
+            assertEquals(0f, leaving.alpha.target)
+            assertEquals(1f, leaving.scale.target)
         }
     }
 
@@ -155,8 +145,8 @@ class PluginEngineContractTest {
         rule.mainClock.advanceTimeByFrame()
         text = "Hi there"
         repeat(5) { rule.mainClock.advanceTimeByFrame() }
-        val unseen = HashSet<Long>()
-        val typed = HashSet<Long>()
+        val unseen = HashSet<String>()
+        val typed = HashSet<String>()
         rule.runOnIdle {
             for (ls in state.live) if (ls.entering) (if (ls.alpha.value <= 0.001f) unseen else typed) += ls.id
             assertTrue("some letters typed and some not yet: typed $typed, unseen $unseen", unseen.isNotEmpty() && typed.isNotEmpty())

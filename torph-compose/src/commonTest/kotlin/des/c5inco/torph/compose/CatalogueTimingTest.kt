@@ -140,7 +140,7 @@ class CatalogueTimingTest {
             replacedBy = emptyMap(),
         )
         val pipeline = MotionPipeline()
-        pipeline.beginMorph(listOf(plugin), MorphPrepareContext("", "a", diff, duration, ease), snapshotLookup = { null }, em = 20f)
+        pipeline.beginMorph(listOf(plugin), MorphPrepareContext("", "a", diff, duration, ease), em = 20f)
         try {
             val plan = pipeline.resolve(phase, segment, cell.topLeft, cell, cell.topLeft, index, arriving, leaving)
             return MotionTrackPlan().apply { copyFrom(plan) }

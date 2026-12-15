@@ -11,6 +11,7 @@ import des.c5inco.torph.plugins.groups
 import des.c5inco.torph.plugins.numbers
 import des.c5inco.torph.plugins.odometer
 import des.c5inco.torph.plugins.fade
+import des.c5inco.torph.plugins.scale
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -24,13 +25,6 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 class MotionPipelineTest {
-    @Test fun classicRejectsMixedListsWithAlternative() {
-        val failure = assertFailsWith<IllegalArgumentException> {
-            MorphOptions(plugins = listOf(des.c5inco.torph.plugins.classic(), fade()))
-        }
-        assertEquals("Use classic() alone, or standard() with other plugins", failure.message)
-    }
-
     @Test fun sdkGateDropsOnlyBlur() {
         val values = MotionProperties().apply { blur = 8f; rotationY = 42f; alpha = 0f }
         fun properties(sdk: Int) = buildMap {
@@ -309,7 +303,7 @@ class MotionPipelineTest {
         }
         val pipeline = MotionPipeline()
         val seg = MorphSegment("1", "bye", 0)
-        val plan = resolveSingle(pipeline, listOf(discarder, FadePlugin, decorator), MorphPhase.EXIT, seg)
+        val plan = resolveSingle(pipeline, listOf(discarder, fade(), decorator), MorphPhase.EXIT, seg)
 
         assertTrue(plan.handled)
         assertTrue(plan.discarded)
@@ -377,7 +371,8 @@ class MotionPipelineTest {
 
     @Test
     fun morphPluginExtendsMergesHooksHookByHook() {
-        val extended = morphPlugin("fade-with-drop-exit", extends = FadePlugin) {
+        val base = morphPlugin("base") { text { enter { from(alpha = 0f) } } }
+        val extended = morphPlugin("fade-with-drop-exit", extends = base) {
             text {
                 exit { to(alpha = 0f, offsetY = 12f) }
             }
@@ -402,7 +397,7 @@ class MotionPipelineTest {
     // region Built-in plugins parity
 
     @Test
-    fun builtInClassicPluginsHandleTextSymbolsAndDigits() {
+    fun builtInStandardPluginsHandleTextSymbolsAndDigits() {
         val plugins = listOf(standard())
         val pipeline = MotionPipeline()
 
@@ -446,7 +441,6 @@ class MotionPipelineTest {
         pipeline.beginMorph(
             listOf(odometer()),
             MorphPrepareContext("1", "4", diff, defaultDuration, linearEase),
-            snapshotLookup = { null },
         )
 
         val persistPlan = pipeline.resolve(
@@ -648,7 +642,7 @@ class MotionPipelineTest {
         val emptyPlan = resolveSingle(pipeline, listOf(emptyStrip), MorphPhase.ENTER, seg)
         assertNull(emptyPlan.strip, "empty strip glyphs must be ignored")
 
-        val decPlan = resolveSingle(pipeline, listOf(FadePlugin, decorationStrip), MorphPhase.ENTER, seg)
+        val decPlan = resolveSingle(pipeline, listOf(fade(), decorationStrip), MorphPhase.ENTER, seg)
         assertNull(decPlan.strip, "decoration strip() must be ignored")
         assertFalse(decPlan.decorated, "decoration with only strip() has no effect")
     }
@@ -704,7 +698,7 @@ class MotionPipelineTest {
         val prep = MorphPrepareContext("", "hi", diff, defaultDuration, linearEase)
 
         val first = CountingPlugin("same")
-        pipeline.beginMorph(listOf(first), prep, snapshotLookup = { null })
+        pipeline.beginMorph(listOf(first), prep)
         repeat(5) {
             pipeline.resolve(MorphPhase.ENTER, seg, sampleCell.topLeft, sampleCell, sampleCell.topLeft, it, 5, 0)
         }
@@ -718,7 +712,7 @@ class MotionPipelineTest {
         // New list with a fresh instance that is structurally equal to `first`:
         // prepare AND dispatch must both run on `second`.
         val second = CountingPlugin("same")
-        pipeline.beginMorph(listOf(second), prep, snapshotLookup = { null })
+        pipeline.beginMorph(listOf(second), prep)
         pipeline.resolve(MorphPhase.ENTER, seg, sampleCell.topLeft, sampleCell, sampleCell.topLeft, 0, 1, 0)
         pipeline.endMorph()
         assertEquals(1, second.prepareCalls)
@@ -779,8 +773,8 @@ class MotionPipelineTest {
 
     @Test
     fun builtInPluginsSupportStructuralEquality() {
-        assertEquals(ScalePlugin(from = 0.5f), ScalePlugin(from = 0.5f))
-        assertNotEquals(ScalePlugin(from = 0.5f), ScalePlugin(from = 0.95f))
+        assertEquals(scale(from = 0.5f), scale(from = 0.5f))
+        assertNotEquals(scale(from = 0.5f), scale(from = 0.95f))
         assertEquals(standard(), standard())
         assertEquals(numbers(), numbers())
         assertEquals(groups(), groups())
@@ -891,7 +885,6 @@ class MotionPipelineTest {
         pipeline.beginMorph(
             plugins,
             MorphPrepareContext("", segment.text, diff, defaultDuration, linearEase),
-            snapshotLookup = { null },
         )
         val plan = pipeline.resolve(
             phase = phase,

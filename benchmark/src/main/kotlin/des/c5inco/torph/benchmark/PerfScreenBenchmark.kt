@@ -71,29 +71,17 @@ class PerfScreenBenchmark {
 
     @Test fun morph200Grapheme() = morph(200, segmentation = "GRAPHEME")
 
-    @Test fun morph200Classic() = morph(200, look = "classic")
-    @Test fun morph200Plugins() = morph(200, look = "plugins")
-    @Test fun morph200GraphemeClassic() = morph(200, segmentation = "GRAPHEME", look = "classic")
-    @Test fun morph200GraphemePlugins() = morph(200, segmentation = "GRAPHEME", look = "plugins")
-    @Test fun morph1000Classic() = morph(1000, look = "classic")
-    @Test fun morph1000Plugins() = morph(1000, look = "plugins")
-
     @Test fun shortLabel() = shortChange("label")
-    @Test fun shortLabelClassic() = shortChange("label", "classic")
-    @Test fun shortLabelPlugins() = shortChange("label", "plugins")
     @Test fun shortPrice() = shortChange("price")
-    @Test fun shortPriceClassic() = shortChange("price", "classic")
-    @Test fun shortPricePlugins() = shortChange("price", "plugins")
 
-    private fun launch(look: String?, sample: String? = null) = Intent(Intent.ACTION_MAIN).apply {
+    private fun launch(sample: String? = null) = Intent(Intent.ACTION_MAIN).apply {
         addCategory(Intent.CATEGORY_LAUNCHER)
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         setClassName(PACKAGE, "des.c5inco.torph.demo.MainActivity")
         putExtra("shortChange", sample)
-        putExtra("benchmarkLook", look)
     }
 
-    private fun shortChange(sample: String, look: String? = null) = rule.measureRepeated(
+    private fun shortChange(sample: String) = rule.measureRepeated(
         packageName = PACKAGE,
         metrics = listOf(FrameTimingMetric()),
         iterations = 3,
@@ -101,7 +89,7 @@ class PerfScreenBenchmark {
         compilationMode = CompilationMode.Partial(),
         setupBlock = {
             pressHome()
-            startActivityAndWait(launch(look, sample))
+            startActivityAndWait(launch(sample))
             Thread.sleep(1_600)
         },
     ) { Thread.sleep(4_800) }
@@ -110,7 +98,6 @@ class PerfScreenBenchmark {
         chars: Int,
         edit: Boolean = false,
         segmentation: String = "AUTO",
-        look: String? = null,
     ) = rule.measureRepeated(
         packageName = PACKAGE,
         metrics = listOf(FrameTimingMetric()),
@@ -119,7 +106,7 @@ class PerfScreenBenchmark {
         compilationMode = CompilationMode.Partial(),
         setupBlock = {
             pressHome()
-            startActivityAndWait(launch(look))
+            startActivityAndWait(launch())
             openPerf(chars, edit, segmentation)
         },
     ) {

@@ -1,6 +1,6 @@
 package des.c5inco.torph.compose
 
-import des.c5inco.torph.plugins.classic
+import des.c5inco.torph.plugins.odometer
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.LayoutDirection
 import org.json.JSONArray
@@ -60,14 +60,14 @@ class BidiGeometryTest {
     }
 
     @Test fun rollingRetargetPreservesOriginsAndSettlesToIndependentReference() {
-        val h = TypographyReferenceHarness(rule, "bidi-animation", plugins = listOf(classic()))
+        val h = TypographyReferenceHarness(rule, "bidi-animation", plugins = listOf(odometer()))
         h.mount()
         for (mode in Segmentation.entries) {
             var case = TypographyCase("rest-$mode", "שלום 123 (abc)", mode)
             h.compare(case)
             h.captureAnimationFrame("$mode-rest")
             for ((step, text) in listOf("שלום 456 (abc)", "שלום (567) abc").withIndex()) {
-                val before = HashMap<Long, List<Float>>()
+                val before = HashMap<String, List<Float>>()
                 rule.runOnIdle { h.state.live.filter { !it.exiting }.forEach {
                     before[it.id] = listOf(it.x.value + it.layout.getLineLeft(0), it.y.value + it.layout.firstBaseline, it.alpha.value, it.scale.value)
                 } }

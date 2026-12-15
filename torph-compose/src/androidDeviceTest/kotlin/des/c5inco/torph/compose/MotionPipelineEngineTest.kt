@@ -32,8 +32,8 @@ class MotionPipelineEngineTest {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             state = rememberTextMorphState()
-            state.pluginsOverride = emptyList()
             TextMorph(
+                plugins = emptyList(),
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 24.sp),
@@ -84,8 +84,8 @@ class MotionPipelineEngineTest {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             state = rememberTextMorphState()
-            state.pluginsOverride = listOf(delayedFade, ScalePlugin(from = 0.5f))
             TextMorph(
+                plugins = listOf(delayedFade, des.c5inco.torph.plugins.scale(from = 0.5f)),
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 24.sp),
@@ -140,8 +140,8 @@ class MotionPipelineEngineTest {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             state = rememberTextMorphState()
-            state.pluginsOverride = listOf(plugin)
             TextMorph(
+                plugins = listOf(plugin),
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 24.sp),
@@ -199,13 +199,13 @@ class MotionPipelineEngineTest {
             }
         }
         var text by mutableStateOf("1")
-        var plugins by mutableStateOf<List<MorphPlugin>>(listOf(overrideDigitPersist, des.c5inco.torph.plugins.odometer(), FadePlugin))
+        var plugins by mutableStateOf<List<MorphPlugin>>(listOf(overrideDigitPersist, des.c5inco.torph.plugins.odometer()))
         lateinit var state: TextMorphState
         rule.mainClock.autoAdvance = false
         rule.setContent {
             state = rememberTextMorphState()
-            state.pluginsOverride = plugins
             TextMorph(
+                plugins = plugins,
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 24.sp),
@@ -232,67 +232,13 @@ class MotionPipelineEngineTest {
                 exit { to(alpha = 0f) }
             }
         }
-        plugins = listOf(overrideDigitExit, des.c5inco.torph.plugins.odometer(), FadePlugin)
+        plugins = listOf(overrideDigitExit, des.c5inco.torph.plugins.odometer())
         text = "8"
         repeat(3) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
             val persisting = state.live.single { !it.exiting && it.segment.text == "8" }
             assertNotNull("odometer still wins persist and installs strip", persisting.strip)
             assertEquals(listOf("4", "5", "6", "7", "8"), persisting.strip!!.map { it.layoutInput.text.text })
-        }
-    }
-
-    @Test
-    fun snapshotReadsFrozenPreMorphStateAfterPersistMutations() {
-        var helloId = ""
-        var observedSnapshotX = Float.NaN
-        var observedSnapshotAlpha = Float.NaN
-        val observer = morphPlugin("snapshot-observer") {
-            text {
-                persist {
-                    // Mutate alpha away from 1f in persist to verify snapshot() still sees frozen pre-morph state.
-                    from(offsetX = 50f, alpha = 0.25f)
-                }
-                enter {
-                    val snap = snapshot(helloId)
-                    if (snap != null) {
-                        observedSnapshotX = snap.x
-                        observedSnapshotAlpha = snap.alpha
-                    }
-                    from(alpha = 0f)
-                }
-            }
-        }
-        var text by mutableStateOf("Hello world")
-        lateinit var state: TextMorphState
-        rule.mainClock.autoAdvance = false
-        rule.setContent {
-            state = rememberTextMorphState()
-            state.pluginsOverride = listOf(observer)
-            TextMorph(
-                text = text,
-                state = state,
-                style = TextStyle(fontSize = 24.sp),
-                segmentation = Segmentation.WORD,
-                duration = 400.milliseconds,
-                respectReducedMotion = false,
-            )
-        }
-        rule.mainClock.advanceTimeByFrame()
-
-        var preMorphX = 0f
-        rule.runOnIdle {
-            val hello = state.live.single { it.segment.text == "Hello" }
-            helloId = hello.morphSegment!!.id
-            preMorphX = hello.x.value
-        }
-
-        // Prefix moves "Hello" (so persist mutates its x + alpha), while "earth" enters and reads snapshot(helloId).
-        text = "prefix Hello earth"
-        repeat(2) { rule.mainClock.advanceTimeByFrame() }
-        rule.runOnIdle {
-            assertEquals("snapshot x must equal frozen pre-morph x", preMorphX, observedSnapshotX, 0f)
-            assertEquals("snapshot alpha must equal frozen pre-morph alpha", 1f, observedSnapshotAlpha, 0f)
         }
     }
 
@@ -320,8 +266,8 @@ class MotionPipelineEngineTest {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             state = rememberTextMorphState()
-            state.pluginsOverride = listOf(recorder, des.c5inco.torph.plugins.odometer())
             TextMorph(
+                plugins = listOf(recorder, des.c5inco.torph.plugins.odometer()),
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 24.sp),
@@ -388,8 +334,8 @@ class MotionPipelineEngineTest {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             state = rememberTextMorphState()
-            state.pluginsOverride = listOf(passingDigit, recorder, des.c5inco.torph.plugins.odometer())
             TextMorph(
+                plugins = listOf(passingDigit, recorder, des.c5inco.torph.plugins.odometer()),
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 24.sp),
@@ -425,8 +371,8 @@ class MotionPipelineEngineTest {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             state = rememberTextMorphState()
-            state.pluginsOverride = listOf(emptyStripper)
             TextMorph(
+                plugins = listOf(emptyStripper),
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 24.sp),
@@ -467,8 +413,8 @@ class MotionPipelineEngineTest {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             state = rememberTextMorphState()
-            state.pluginsOverride = listOf(stripper)
             TextMorph(
+                plugins = listOf(stripper),
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 24.sp),
@@ -508,8 +454,8 @@ class MotionPipelineEngineTest {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             state = rememberTextMorphState()
-            state.pluginsOverride = listOf(stripEntrant, recorder)
             TextMorph(
+                plugins = listOf(stripEntrant, recorder),
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 24.sp),
@@ -544,8 +490,8 @@ class MotionPipelineEngineTest {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             state = rememberTextMorphState()
-            state.pluginsOverride = listOf(riser)
             TextMorph(
+                plugins = listOf(riser),
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 24.sp),
@@ -576,8 +522,8 @@ class MotionPipelineEngineTest {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             state = rememberTextMorphState()
-            state.pluginsOverride = listOf(ScalePlugin(from = 0.5f))
             TextMorph(
+                plugins = listOf(des.c5inco.torph.plugins.scale(from = 0.5f)),
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 24.sp),
@@ -614,8 +560,8 @@ class MotionPipelineEngineTest {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             state = rememberTextMorphState()
-            state.pluginsOverride = listOf(plugin)
             TextMorph(
+                plugins = listOf(plugin),
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 24.sp),
@@ -699,7 +645,7 @@ class MotionPipelineEngineTest {
         rule.mainClock.advanceTimeByFrame()
 
         rule.runOnIdle {
-            state.pluginsOverride = listOf(throwingPlugin)
+            state.options = state.options.copy(plugins = listOf(throwingPlugin))
             var threw = false
             try {
                 state.text = "two"
@@ -708,7 +654,6 @@ class MotionPipelineEngineTest {
                 threw = true
             }
             assertTrue("prepare exception should propagate", threw)
-            assertFalse("snapshot lookup must be cleared even if prepare throws", state.hasActiveMotionSnapshot)
             assertEquals(
                 "live texts must match committed segments after prepare exception",
                 state.segments.map { it.text },
@@ -716,8 +661,8 @@ class MotionPipelineEngineTest {
             )
             assertTrue("no start/complete callbacks should fire on failed morph", events.isEmpty())
 
-            // Switching back to normal plugins must work cleanly with no stale snapshot/state retained.
-            state.pluginsOverride = null
+            // Switching back to normal plugins must work cleanly with no stale state retained.
+            state.options = state.options.copy(plugins = defaultPlugins)
             text = "three"
             state.text = "three"
             state.measure(Constraints(maxWidth = 1000), LayoutDirection.Ltr)
@@ -753,7 +698,7 @@ class MotionPipelineEngineTest {
         rule.runOnIdle {
             assertTrue("the earlier morph must still be running", state.isAnimating)
             assertEquals(listOf("start"), events)
-            state.pluginsOverride = listOf(throwing)
+            state.options = state.options.copy(plugins = listOf(throwing))
             var threw = false
             try {
                 text = "one two three"
@@ -763,7 +708,7 @@ class MotionPipelineEngineTest {
                 threw = true
             }
             assertTrue(threw)
-            state.pluginsOverride = null
+            state.options = state.options.copy(plugins = defaultPlugins)
         }
         rule.mainClock.advanceTimeBy(1000)
         rule.waitForIdle()
@@ -801,7 +746,7 @@ class MotionPipelineEngineTest {
         rule.mainClock.advanceTimeByFrame()
 
         rule.runOnIdle {
-            state.pluginsOverride = listOf(throwingAfterPersist)
+            state.options = state.options.copy(plugins = listOf(throwingAfterPersist))
             var threw = false
             try {
                 // "keep" persists and moves (mutated in persist), then "fresh" enters and throws.
@@ -811,7 +756,6 @@ class MotionPipelineEngineTest {
                 threw = true
             }
             assertTrue("enter hook exception should propagate", threw)
-            assertFalse("snapshot lookup must be cleared", state.hasActiveMotionSnapshot)
             assertEquals(
                 "live texts must equal committed segments after hook exception",
                 state.segments.map { it.text },
@@ -821,7 +765,7 @@ class MotionPipelineEngineTest {
             assertTrue("failed morph must not fire start/complete callbacks", events.isEmpty())
 
             // Subsequent normal morph recovers cleanly.
-            state.pluginsOverride = null
+            state.options = state.options.copy(plugins = defaultPlugins)
             text = "done"
             state.text = "done"
             state.measure(Constraints(maxWidth = 1000), LayoutDirection.Ltr)

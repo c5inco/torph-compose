@@ -54,7 +54,7 @@ internal class LingerLayout(
         size = Size(layout.size.width.toFloat(), layout.size.height.toFloat())
         val ranges = BidiRangeBounds()
         for (ls in live) {
-            val segment = ls.morphSegment ?: continue
+            val segment = ls.segment
             val index = offsets[segment.id] ?: continue
             if (segment.isNewline || segment.text.isEmpty()) continue
             if (ls.exiting) {
