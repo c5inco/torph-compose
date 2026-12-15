@@ -2,7 +2,6 @@ package des.c5inco.torph.compose
 
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
@@ -39,8 +38,8 @@ import kotlin.time.Duration.Companion.milliseconds
  * @param debug Draw segment rects, ids and enter/exit colours.
  * @param onAnimationStart Fired when a diff is applied.
  * @param onAnimationComplete Fired when every segment of that morph has settled.
- * @param onAnimationCancel Fired instead of complete when a newer morph superseded this one.
- * @param state Supply your own to inspect segments or share a state across containers.
+ * @param onAnimationCancel Fired instead of complete when superseded or detached.
+ * @param state Supply your own to inspect the morph. Attach to only one container at a time.
  * @param plugins Defaults to numbers, groups and fade. An empty list keeps word-first matching
  *   without motion hooks.
  */
@@ -75,7 +74,7 @@ public fun TextMorph(
     }
     val resolvedStyle = if (style.color == resolvedColor) style else style.copy(color = resolvedColor)
     val options = MorphOptions(
-        ease = ease ?: pluginEase(plugins) ?: MorphEase.Curve(),
+        ease = ease,
         duration = duration,
         locale = locale.toJavaLocale(),
         cursorIndex = cursorIndex,
@@ -86,19 +85,15 @@ public fun TextMorph(
         debug = debug,
         plugins = plugins,
     )
-    // Written in composition, read in layout/draw only; no composition-time animation reads.
-    if (state.style != resolvedStyle) state.style = resolvedStyle
-    if (state.options != options) state.options = options
-    if (state.text != text) state.text = text
-    SideEffect {
-        state.onAnimationStart = onAnimationStart
-        state.onAnimationComplete = onAnimationComplete
-        state.onAnimationCancel = onAnimationCancel
-    }
     Spacer(
         modifier
             .semantics { contentDescription = text }
-            .textMorph(state),
+            .textMorph(
+                state, text, resolvedStyle, options,
+                onAnimationStart = onAnimationStart,
+                onAnimationComplete = onAnimationComplete,
+                onAnimationCancel = onAnimationCancel,
+            ),
     )
 }
 
@@ -134,11 +129,5 @@ public fun TextMorph(
     locale, null, segmentation, sizeMode, clip, disabled, respectReducedMotion, debug,
     onAnimationStart, onAnimationComplete, onAnimationCancel, state, plugins,
 )
-
-/** The first plugin's own ease, as upstream picks it when the caller sets none. */
-private fun pluginEase(plugins: List<MorphPlugin>): MorphEase? {
-    for (i in plugins.indices) plugins[i].ease?.let { return it }
-    return null
-}
 
 private fun Locale.toJavaLocale(): java.util.Locale = java.util.Locale.forLanguageTag(toLanguageTag())

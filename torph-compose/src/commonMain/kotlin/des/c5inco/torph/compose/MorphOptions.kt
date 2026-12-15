@@ -43,13 +43,10 @@ public data class MorphClip(val overflow: Float = 0.25f, val inset: Float = 0.1f
 
 internal val defaultPlugins = listOf(NumbersOwnerPlugin, GroupsPlugin, FadeTextPlugin)
 
-/** Everything that tunes a morph, held on [TextMorphState.options]. */
+/** Timing, matching and rendering inputs for [textMorph]. */
 public data class MorphOptions(
-    /**
-     * The morph's ease, used as given. `TextMorph` fills it from the first plugin with its own
-     * [MorphPlugin.ease] when its `ease` is null.
-     */
-    val ease: MorphEase = MorphEase.Curve(),
+    /** Null uses the first non-null [MorphPlugin.ease], falling back to [MorphEase.Curve]. */
+    val ease: MorphEase? = null,
     val duration: Duration = 400.milliseconds,
     val locale: Locale = Locale.getDefault(),
     /** Caret position for editable text: the number under the caret is matched by position, not place. */
@@ -66,4 +63,6 @@ public data class MorphOptions(
     val maxSegments: Int = 300,
     /** Ordered cutters and motion hooks. An empty list keeps word-first matching without hooks. */
     val plugins: List<MorphPlugin> = defaultPlugins,
-)
+) {
+    internal val resolvedEase = ease ?: plugins.firstNotNullOfOrNull { it.ease } ?: MorphEase.Curve()
+}

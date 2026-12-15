@@ -5,7 +5,6 @@ import des.c5inco.torph.plugins.fade
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.text.rememberTextMeasurer
 import des.c5inco.torph.core.Segmenter
 import des.c5inco.torph.core.MorphSegmenter
@@ -36,9 +35,7 @@ class DeferredFragmentHardwareTest {
         val subject = MorphSubject {
             val measurer = rememberTextMeasurer(cacheSize = 0)
             val scope = rememberCoroutineScope()
-            val state = remember(measurer, scope) { TextMorphState(measurer, scope, segmenter) }
-            DisposableEffect(state) { onDispose { state.dispose() } }
-            state
+            remember(measurer, scope) { TextMorphState(measurer, scope, segmenter) }
         }
         // These ranges deliberately cross spaces, so cut the paragraph before word matching.
         val regions = morphPlugin("regions", extends = fade()) {

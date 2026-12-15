@@ -36,13 +36,11 @@ class RedrawIsolationTest {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             val state = rememberTextMorphState()
-            state.style = TextStyle(fontSize = 24.sp)
-            state.text = "Hello world"
             Column {
                 // Reads tick only in draw, so changing it invalidates this sibling's drawing alone.
                 Spacer(Modifier.size(10.dp).drawBehind { drawRect(if (tick % 2 == 0) Color.Red else Color.Blue) })
                 // Placed after textMorph's own modifiers, so it draws inside the text's layer when it has one.
-                Spacer(Modifier.textMorph(state).drawBehind { textDraws++ })
+                Spacer(Modifier.textMorph(state, "Hello world", TextStyle(fontSize = 24.sp)).drawBehind { textDraws++ })
             }
         }
         rule.mainClock.advanceTimeBy(1000)

@@ -223,14 +223,14 @@ class PluginEngineTest {
             TextMorph(text = "Hi", state = state, plugins = plugins, ease = ease)
         }
         val waveSpring = MorphEase.Spring(stiffness = 320f, damping = 14f)
-        rule.runOnIdle { assertEquals(waveSpring, state.options.ease) }
+        rule.runOnIdle { assertEquals(waveSpring, state.options.resolvedEase) }
         ease = MorphEase.Curve(MorphEasings.Linear)
-        rule.runOnIdle { assertEquals(MorphEase.Curve(MorphEasings.Linear), state.options.ease) }
+        rule.runOnIdle { assertEquals(MorphEase.Curve(MorphEasings.Linear), state.options.resolvedEase) }
         ease = null
         plugins = listOf(standard())
-        rule.runOnIdle { assertEquals(MorphEase.Curve(), state.options.ease) }
+        rule.runOnIdle { assertEquals(MorphEase.Curve(), state.options.resolvedEase) }
         plugins = defaultPlugins
-        rule.runOnIdle { assertEquals(MorphEase.Curve(), state.options.ease) }
+        rule.runOnIdle { assertEquals(MorphEase.Curve(), state.options.resolvedEase) }
     }
 
     @Test

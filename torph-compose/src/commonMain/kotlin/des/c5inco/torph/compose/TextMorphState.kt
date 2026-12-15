@@ -4,7 +4,6 @@ import androidx.compose.animation.core.FloatAnimationSpec
 import androidx.compose.animation.core.FloatTweenSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -73,7 +72,9 @@ private const val INVISIBLE_ALPHA = 0.001f
 
 /**
  * Owns the segment list, animation channels and layout cache behind [TextMorph]. Create with
- * [rememberTextMorphState] and attach with [Modifier.textMorph] for custom containers.
+ * [rememberTextMorphState] and attach with [textMorph] for custom containers.
+ * Only [isAnimating] is observable. [segments], [layoutResult] and [liveCount] are inspection
+ * snapshots and do not trigger recomposition.
  */
 public class TextMorphState internal constructor(
     /** The measurer used for every layout, including the debug overlay. */
@@ -81,19 +82,13 @@ public class TextMorphState internal constructor(
     private val scope: CoroutineScope,
     private val segmenter: Segmenter,
 ) {
-    /** Target text. Setting it (from composition) schedules a morph in the next layout pass. */
-    public var text: String by mutableStateOf("")
-
-    /** Resolved style, including colour. Changing it re-measures without morphing. */
-    public var style: TextStyle by mutableStateOf(TextStyle.Default)
-
-    /** Timing, matching and rendering options. Read in the layout and draw passes. */
-    public var options: MorphOptions by mutableStateOf(MorphOptions())
-
-    /** See the matching [TextMorph] parameters. Exactly one of complete/cancel follows each start. */
-    public var onAnimationStart: (() -> Unit)? = null
-    public var onAnimationComplete: (() -> Unit)? = null
-    public var onAnimationCancel: (() -> Unit)? = null
+    private var attached = false
+    internal var text: String by mutableStateOf("")
+    internal var style: TextStyle by mutableStateOf(TextStyle.Default)
+    internal var options: MorphOptions by mutableStateOf(MorphOptions())
+    internal var onAnimationStart: (() -> Unit)? = null
+    internal var onAnimationComplete: (() -> Unit)? = null
+    internal var onAnimationCancel: (() -> Unit)? = null
 
     /** True between `onAnimationStart` and the matching complete/cancel. */
     public var isAnimating: Boolean by mutableStateOf(false)
@@ -152,7 +147,7 @@ public class TextMorphState internal constructor(
         inkBottom = minOf(wantY, availY - inkTop)
     }
 
-    /** Current segments of [text] with resolved ids; the `old` side of the next diff. */
+    /** Current segments in reading order, including resolved identities and plugin kinds. */
     public var segments: List<MorphSegment> = emptyList()
         private set
 
@@ -495,7 +490,7 @@ public class TextMorphState internal constructor(
                     height.snapTo(newSize.height)
                     frameTick.intValue++
                     if (textChanged && prev != null && morphDiff?.isEmpty == false) {
-                        scope.launch { onAnimationStart?.invoke(); onAnimationComplete?.invoke() }
+                        notifySnap()
                     }
                 } else {
                     snapToLayout(full, newSize, notify = textChanged && prev != null && morphDiff?.isEmpty == false)
@@ -767,7 +762,13 @@ public class TextMorphState internal constructor(
         width.snapTo(newSize.width)
         height.snapTo(newSize.height)
         frameTick.intValue++
-        if (notify) scope.launch { onAnimationStart?.invoke(); onAnimationComplete?.invoke() }
+        if (notify) notifySnap()
+    }
+
+    private fun notifySnap() {
+        val start = onAnimationStart
+        val complete = onAnimationComplete
+        scope.launch { start?.invoke(); complete?.invoke() }
     }
 
     private fun startMorph(
@@ -783,8 +784,9 @@ public class TextMorphState internal constructor(
         toText: String,
     ) {
         val now = if (loop?.isActive == true) lastFrameNanos else Channel.UNSET
-        val moveSpec = opts.ease.toFloatSpec(opts.duration, 0.5f)
-        val fadeSpec = opts.ease.toFloatSpec(opts.duration, 0.001f)
+        val ease = opts.resolvedEase
+        val moveSpec = ease.toFloatSpec(opts.duration, 0.5f)
+        val fadeSpec = ease.toFloatSpec(opts.duration, 0.001f)
         val map = byMorphId
         map.clear()
         for (i in live.indices) {
@@ -796,11 +798,10 @@ public class TextMorphState internal constructor(
             val density = full.layoutInput.density
             morphEm = emPx(full)
             // As upstream's resolveEase, hooks time themselves on a spring's settle time.
-            val ease = opts.ease
             morphDuration = if (ease is MorphEase.Spring) ease.settleDuration else opts.duration
             motionPipeline.beginMorph(
                 plugins,
-                MorphPrepareContext(fromText, toText, diff, morphDuration, opts.ease, full.layoutInput.style.color, morphEm, opts.locale),
+                MorphPrepareContext(fromText, toText, diff, morphDuration, ease, full.layoutInput.style.color, morphEm, opts.locale),
                 em = morphEm,
                 density = density,
                 anchors = anchorDeltas,
@@ -872,7 +873,7 @@ public class TextMorphState internal constructor(
             handoffSource = null
             handoffProgress.snapTo(1f)
         } else if (fullHandoff != null) {
-            val handoffMs = if (opts.ease is MorphEase.Spring) 64 else opts.duration.inWholeMilliseconds.coerceIn(0, 64).toInt()
+            val handoffMs = if (opts.resolvedEase is MorphEase.Spring) 64 else opts.duration.inWholeMilliseconds.coerceIn(0, 64).toInt()
             if (handoffMs > 0) {
                 handoffSource = fullHandoff
                 handoffProgress.snapTo(0f, 0f)
@@ -1735,17 +1736,34 @@ public class TextMorphState internal constructor(
 
     // region frame loop
 
-    /** Forgotten remembered states must not keep animating or leave a start without its cancel. */
-    internal fun dispose() {
+    internal fun attach() {
+        check(!attached) { "A TextMorphState can only be attached to one node at a time" }
+        attached = true
+    }
+
+    internal fun detach() {
+        attached = false
         sequence = null
         hold = null
         loop?.cancel()
         loop = null
+        lastKey = null
+        segments = emptyList()
+        layoutResult = null
+        preparedLive.clear()
+        splitInk.clear()
         deferredLayout = null
         handoffSource = null
+        handoffProgress.snapTo(1f)
         lastFrameNanos = Channel.UNSET
         // The remembered scope may already be cancelled during composition disposal.
-        finishGeneration(cancelled = true, immediate = true)
+        try {
+            finishGeneration(cancelled = true, immediate = true)
+        } finally {
+            onAnimationStart = null
+            onAnimationComplete = null
+            onAnimationCancel = null
+        }
     }
 
     internal fun recoverPainter() = recoverInk(sequence?.goal ?: checkNotNull(lastKey))
@@ -2130,9 +2148,7 @@ public fun rememberTextMorphState(): TextMorphState {
 internal fun rememberTextMorphState(measurer: TextMeasurer): TextMorphState {
     val scope = rememberCoroutineScope()
     val segmenter = remember { IcuSegmenter() }
-    val state = remember(measurer) { TextMorphState(measurer, scope, segmenter) }
-    DisposableEffect(state) { onDispose { state.dispose() } }
-    return state
+    return remember(measurer) { TextMorphState(measurer, scope, segmenter) }
 }
 
 /**

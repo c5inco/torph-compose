@@ -254,6 +254,119 @@ class DesktopTextMorphTest {
     }
 
     @Test
+    fun detachedModifierCancelsWithLatestCallbackAndReattachesAtRest() {
+        var visible by mutableStateOf(true)
+        var text by mutableStateOf("1")
+        var label by mutableStateOf("old")
+        val events = ArrayList<String>()
+        lateinit var state: TextMorphState
+        var observed = false
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            observed = state.isAnimating
+            if (visible) {
+                val captured = label
+                Box(Modifier.textMorph(
+                    state = state,
+                    text = text,
+                    style = TextStyle(fontSize = 24.sp),
+                    options = MorphOptions(duration = 400.milliseconds),
+                    onAnimationStart = { events += "start" },
+                    onAnimationComplete = { events += "complete" },
+                    onAnimationCancel = { events += captured },
+                ))
+            }
+        }
+        rule.mainClock.advanceTimeByFrame()
+        val original = state
+        text = "23"
+        rule.mainClock.advanceTimeBy(80)
+        assertTrue(observed)
+        label = "latest"
+        rule.mainClock.advanceTimeByFrame()
+        visible = false
+        rule.mainClock.advanceTimeBy(80)
+        assertEquals(false, observed)
+        assertEquals(listOf("start", "latest"), events)
+
+        visible = true
+        rule.mainClock.advanceTimeByFrame()
+        assertSame(original, state)
+        assertEquals("23", state.layoutResult!!.layoutInput.text.text)
+        assertEquals(listOf(0, 1), state.segments.map { it.index })
+        assertTrue(state.segments.all { it.kind == MorphKinds.DIGIT })
+        assertEquals(2, state.liveCount)
+        assertEquals(false, state.isAnimating)
+        text = "4"
+        rule.mainClock.advanceTimeBy(1000)
+        rule.waitForIdle()
+        assertEquals(listOf("start", "latest", "start", "complete"), events)
+    }
+
+    @Test
+    fun replacingAttachedStateReleasesTheOldOwner() {
+        lateinit var first: TextMorphState
+        var swap by mutableStateOf(false)
+        var text by mutableStateOf("first")
+        var cancellations = 0
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            first = rememberTextMorphState()
+            val second = rememberTextMorphState()
+            TextMorph(
+                text = text,
+                state = if (swap) second else first,
+                respectReducedMotion = false,
+                onAnimationCancel = { cancellations++ },
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle {
+            assertTrue(runCatching { first.attach() }.exceptionOrNull() is IllegalStateException)
+        }
+        text = "next"
+        rule.mainClock.advanceTimeBy(80)
+        assertTrue(first.isAnimating)
+        swap = true
+        rule.mainClock.advanceTimeByFrame()
+        assertEquals(1, cancellations)
+        assertEquals(false, first.isAnimating)
+        swap = false
+        rule.mainClock.advanceTimeByFrame()
+        assertEquals("next", first.layoutResult!!.layoutInput.text.text)
+        assertEquals(1, cancellations)
+    }
+
+    @Test
+    fun bothEntryPointsPassTheSameResolvedEaseToPlugins() {
+        val seen = ArrayList<MorphEase>()
+        val probe = morphPlugin("probe") { prepare { seen.add(it.ease) } }
+        val spring = MorphEase.Spring(stiffness = 320f, damping = 14f)
+        val linear = MorphEase.Curve(MorphEasings.Linear)
+        val defaults = listOf(probe, morphPlugin("first") { ease = spring }, morphPlugin("second") { ease = linear })
+        var options by mutableStateOf(MorphOptions(plugins = defaults))
+        var text by mutableStateOf("a")
+        rule.setContent {
+            Column {
+                TextMorph(text, plugins = options.plugins, ease = options.ease, respectReducedMotion = false)
+                Box(Modifier.textMorph(rememberTextMorphState(), text, options = options))
+            }
+        }
+        fun checkEase(value: String, inputs: MorphOptions, expected: MorphEase) {
+            rule.runOnIdle {
+                seen.clear()
+                options = inputs
+                text = value
+            }
+            rule.runOnIdle { assertEquals(listOf(expected, expected), seen) }
+        }
+        checkEase("b", options, spring)
+        checkEase("c", options.copy(ease = linear), linear)
+        checkEase("d", MorphOptions(plugins = listOf(probe)), MorphEase.Curve())
+    }
+
+    @Test
     fun changingPluginsRecutsUnchangedFiguresAndExposesTheirKinds() {
         lateinit var state: TextMorphState
         rule.setContent { state = rememberTextMorphState() }

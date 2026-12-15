@@ -13,14 +13,14 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.sp
 
 /**
  * Sizes the node to the morphing text (animated per [MorphOptions.sizeMode]) and draws it.
- * Set [TextMorphState.text], [TextMorphState.style] and [TextMorphState.options] from composition;
- * this modifier performs measurement and diffing in the layout pass and reads animatables only in
- * layout and draw, never in composition.
+ * Only one node may use [state] at a time. Detaching cancels an active morph with the latest
+ * [onAnimationCancel]. The first layout after attachment displays [text] without animating.
  *
  * The drawing gets its own layer: without one, anything else redrawing in the surrounding layer (a
  * ticking clock next to it, say) re-records every segment, and every animation frame here re-records
@@ -31,19 +31,16 @@ import androidx.compose.ui.unit.sp
  * its own bounds, so it is grown around the node until the morph settles. Modifiers after this one
  * still see the node's own size and place.
  */
-public fun Modifier.textMorph(state: TextMorphState): Modifier = this
-    .then(MorphIntrinsicsElement(state))
-    .layout { measurable, constraints ->
-        val size = state.measure(constraints, layoutDirection)
-        val style = state.style.fontSize
-        state.updateInkBleed(size, (if (style.isSp) style else 14.sp).toPx(), layoutDirection)
-        val left = state.inkLeft
-        val top = state.inkTop
-        val placeable = measurable.measure(
-            Constraints.fixed(left + state.inkRight + size.width, top + state.inkBottom + size.height),
-        )
-        layout(size.width, size.height) { placeable.place(-left, -top) }
-    }
+public fun Modifier.textMorph(
+    state: TextMorphState,
+    text: String,
+    style: TextStyle = TextStyle.Default,
+    options: MorphOptions = MorphOptions(),
+    onAnimationStart: (() -> Unit)? = null,
+    onAnimationComplete: (() -> Unit)? = null,
+    onAnimationCancel: (() -> Unit)? = null,
+): Modifier = this
+    .then(MorphElement(state, text, style, options, onAnimationStart, onAnimationComplete, onAnimationCancel))
     .graphicsLayer()
     .drawBehind { translate(state.inkLeft.toFloat(), state.inkTop.toFloat()) { state.draw(this) } }
     .layout { measurable, constraints ->
@@ -56,16 +53,58 @@ public fun Modifier.textMorph(state: TextMorphState): Modifier = this
         ) { placeable.place(state.inkLeft, state.inkTop) }
     }
 
-private data class MorphIntrinsicsElement(val state: TextMorphState) : ModifierNodeElement<MorphIntrinsicsNode>() {
-    override fun create(): MorphIntrinsicsNode = MorphIntrinsicsNode(state)
-    override fun update(node: MorphIntrinsicsNode) { node.state = state }
-    override fun InspectorInfo.inspectableProperties() { name = "textMorphIntrinsics" }
+private data class MorphElement(
+    val state: TextMorphState,
+    val text: String,
+    val style: TextStyle,
+    val options: MorphOptions,
+    val onAnimationStart: (() -> Unit)?,
+    val onAnimationComplete: (() -> Unit)?,
+    val onAnimationCancel: (() -> Unit)?,
+) : ModifierNodeElement<MorphNode>() {
+    override fun create(): MorphNode = MorphNode(this)
+    override fun update(node: MorphNode) = node.update(this)
+    override fun InspectorInfo.inspectableProperties() { name = "textMorph" }
 }
 
-private class MorphIntrinsicsNode(var state: TextMorphState) : Modifier.Node(), LayoutModifierNode {
+private class MorphNode(private var inputs: MorphElement) : Modifier.Node(), LayoutModifierNode {
+    private val state get() = inputs.state
+
+    override fun onAttach() {
+        state.attach()
+        applyInputs()
+    }
+
+    override fun onDetach() = state.detach()
+
+    fun update(next: MorphElement) {
+        if (isAttached && state !== next.state) {
+            next.state.attach()
+            state.detach()
+        }
+        inputs = next
+        if (isAttached) applyInputs()
+    }
+
+    private fun applyInputs() {
+        state.text = inputs.text
+        state.style = inputs.style
+        state.options = inputs.options
+        state.onAnimationStart = inputs.onAnimationStart
+        state.onAnimationComplete = inputs.onAnimationComplete
+        state.onAnimationCancel = inputs.onAnimationCancel
+    }
+
     override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
-        val placeable = measurable.measure(constraints)
-        return layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+        val size = state.measure(constraints, layoutDirection)
+        val fontSize = state.style.fontSize
+        state.updateInkBleed(size, (if (fontSize.isSp) fontSize else 14.sp).toPx(), layoutDirection)
+        val left = state.inkLeft
+        val top = state.inkTop
+        val placeable = measurable.measure(
+            Constraints.fixed(left + state.inkRight + size.width, top + state.inkBottom + size.height),
+        )
+        return layout(size.width, size.height) { placeable.place(-left, -top) }
     }
 
     override fun IntrinsicMeasureScope.minIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int): Int =

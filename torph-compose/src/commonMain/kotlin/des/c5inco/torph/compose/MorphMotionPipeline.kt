@@ -1251,7 +1251,7 @@ internal fun resolveChannelSpec(
     threshold: Float,
 ): FloatAnimationSpec {
     if (easeOverride == null && durationOverride == UNSET_DURATION) return defaultSpec
-    val ease = easeOverride ?: opts.ease
+    val ease = easeOverride ?: opts.resolvedEase
     if (durationOverride != UNSET_DURATION && ease is MorphEase.Spring) {
         return FloatTweenSpec(durationOverride.inWholeMilliseconds.toInt().coerceAtLeast(0), 0, ease.asTimedEasing())
     }
