@@ -717,4 +717,53 @@ import { TextMorph } from 'torph/svelte'
             }
         }
     }
+
+    @Test
+    fun `single-word fast path does not misfire on NBSP separators or multi-grapheme whole-word IDs`() {
+        // 1. NBSP-separated multi-word newText must not invoke claim on the combined string or bypass claiming.
+        val claimedWords = mutableListOf<String>()
+        val tagPlugin = object : MorphCutter {
+            override val name: String = "tag"
+            override fun claim(word: String, context: ClaimContext): Boolean {
+                claimedWords.add(word)
+                return word.startsWith("#")
+            }
+            override fun segment(word: String, context: SegmentContext): List<MorphSegment> =
+                listOf(MorphSegment(id = context.id(word), text = word, index = 0, kind = "tag"))
+        }
+        val oldHello = seg("hello", listOf(tagPlugin))
+        claimedWords.clear()
+        val toNbspTag = diff(oldHello, "hello\u00A0#tag", listOf(tagPlugin))
+        assertTrue(claimedWords.none { "\u00A0" in it }, "claim must receive single words, got $claimedWords")
+        assertTrue(toNbspTag.segments.any { it.text == "#tag" && it.kind == "tag" }, "tag plugin must claim #tag")
+        assertDiffInvariants(oldHello, "hello\u00A0#tag", toNbspTag)
+
+        // 2. Whole word preserved across NBSP separator ("hello world" -> "hello" -> "hello\u00A0world").
+        val w1 = seg("hello world")
+        val w2 = diff(w1, "hello")
+        val w3 = diff(w2.segments, "hello\u00A0world")
+        assertEquals(w2.segments.single { it.text == "hello" }.id, w3.segments.first { it.text == "hello" }.id)
+        assertDiffInvariants(w2.segments, "hello\u00A0world", w3)
+
+        // 3. Same-offset NBSP keeps its separator ID instead of churning ("a\u00A0" -> "b\u00A0").
+        val aNbsp = seg("a\u00A0", emptyList())
+        val bNbsp = diff(aNbsp, "b\u00A0", emptyList())
+        assertEquals(aNbsp.last().id, bNbsp.segments.last().id)
+        assertTrue(bNbsp.persist.any { it.new.text == "\u00A0" && it.old.id == it.new.id })
+        assertDiffInvariants(aNbsp, "b\u00A0", bNbsp)
+
+        // 4. Multi-grapheme whole-word ID ("a-1") must never be persisted as a single letter ("a") without NumbersCutter.
+        val wholeWordSegmenter = object : Segmenter by SimpleSegmenter {
+            override fun words(text: String, locale: Locale): List<IntRange> =
+                if (text.isEmpty()) emptyList() else listOf(0 until text.length)
+        }
+        val s1 = segmentMorph("foo a-1", en, wholeWordSegmenter, emptyList())
+        val s2 = diffMorph(s1, "a-1", en, wholeWordSegmenter, emptyList())
+        val wordId = s2.segments.single().id
+        assertEquals("a-1", wordId)
+        val s3 = diffMorph(s2.segments, "aa", en, wholeWordSegmenter, emptyList())
+        assertTrue(s3.persist.isEmpty(), "whole word 'a-1' must not persist as letter 'a': ${s3.persist}")
+        assertTrue(s3.segments.none { it.id == wordId }, "fresh 'aa' must not reuse held whole-word ID 'a-1': ${s3.segments}")
+        assertDiffInvariants(s2.segments, "aa", s3)
+    }
 }

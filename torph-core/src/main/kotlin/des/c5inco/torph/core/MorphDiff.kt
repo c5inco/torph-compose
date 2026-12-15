@@ -1242,8 +1242,9 @@ internal fun diffMorphWithMetrics(
 
     // Upstream: one old word replaced by one new word that no plugin touches is cut afresh, not
     // matched. Only consult plugin touches/claim once the cheap checks pass.
-    val eligibleForFastPath = realIds.isEmpty() && declinedWords == null && !newSplit.hasSpaceOrLineBreak &&
-        oldWords.size == 1 && oldWords[0].word != newText
+    val eligibleForFastPath = realIds.isEmpty() && declinedWords == null &&
+        !newSplit.hasAnySeparator && newSplit.words.size == 1 &&
+        oldWords.size == 1 && old.none(::isSeparatorSegment) && oldWords[0].word != newText
 
     if (eligibleForFastPath) {
         val oldWord = oldWords[0].word
@@ -1257,14 +1258,19 @@ internal fun diffMorphWithMetrics(
         }
         if (!involved) {
             // A default grapheme ID spells its own text, so a fresh cut that derives it again is the
-            // same letter and persists, as upstream's does. Every other old ID (minted, split or a
-            // separator's) is held: a fresh segment never takes an ID it did not derive.
+            // same letter and persists, as upstream's does. Every other old ID (minted, split, a
+            // separator's, or a multi-grapheme whole word's) is held: a fresh segment never takes an
+            // ID it did not derive.
+            val heldIds = old.mapNotNullTo(HashSet()) { seg ->
+                val isSingleRun = seg.text.length == 1 || graphemeAwareRuns(seg.text, locale, segmenter).size <= 1
+                seg.id.takeUnless { isSingleRun && (it == seg.text || it == "${seg.text}-${seg.index}") }
+            }
             val segments = segmentMorphWithoutWhole(
                 text = newText,
                 locale = locale,
                 segmenter = segmenter,
                 plugins = plugins,
-                held = old.mapNotNullTo(HashSet()) { seg -> seg.id.takeUnless { it == seg.text || it == "${seg.text}-${seg.index}" } },
+                held = heldIds,
                 cursorIndex = cursorIndex,
                 cellBudget = cellBudget,
                 alloc = alloc,
