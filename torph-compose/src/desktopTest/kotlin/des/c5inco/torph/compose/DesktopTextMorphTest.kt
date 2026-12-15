@@ -64,6 +64,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -322,9 +323,6 @@ class DesktopTextMorphTest {
             )
         }
         rule.mainClock.advanceTimeByFrame()
-        rule.runOnIdle {
-            assertTrue(runCatching { first.attach() }.exceptionOrNull() is IllegalStateException)
-        }
         text = "next"
         rule.mainClock.advanceTimeBy(80)
         assertTrue(first.isAnimating)
@@ -336,6 +334,95 @@ class DesktopTextMorphTest {
         rule.mainClock.advanceTimeByFrame()
         assertEquals("next", first.layoutResult!!.layoutInput.text.text)
         assertEquals(1, cancellations)
+    }
+
+    @Test
+    fun twoMountedLabelsCannotShareOneState() {
+        val failure = assertThrows(IllegalStateException::class.java) {
+            rule.setContent {
+                val shared = rememberTextMorphState()
+                TextMorph("left", state = shared)
+                TextMorph("right", state = shared)
+            }
+            rule.waitForIdle()
+        }
+        assertTrue(failure.message.orEmpty().contains("one node at a time"))
+    }
+
+    @Test
+    fun swappingMountedStatesInOneRecompositionReleasesBothOwners() {
+        lateinit var a: TextMorphState
+        lateinit var b: TextMorphState
+        var swapped by mutableStateOf(false)
+        var left by mutableStateOf("left")
+        val events = mutableListOf<String>()
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            a = rememberTextMorphState()
+            b = rememberTextMorphState()
+            Column {
+                TextMorph(
+                    left, state = if (swapped) b else a, respectReducedMotion = false,
+                    onAnimationCancel = { events += "left" },
+                )
+                TextMorph("right", state = if (swapped) a else b)
+            }
+        }
+        rule.mainClock.advanceTimeByFrame()
+        left = "changed"
+        rule.mainClock.advanceTimeBy(80)
+        assertTrue(a.isAnimating)
+        swapped = true
+        rule.mainClock.advanceTimeByFrame()
+        assertEquals("right", a.layoutResult!!.layoutInput.text.text)
+        assertEquals("changed", b.layoutResult!!.layoutInput.text.text)
+        assertEquals(listOf("left"), events)
+        assertTrue(!a.isAnimating && !b.isAnimating)
+        swapped = false
+        rule.mainClock.advanceTimeByFrame()
+        assertEquals("changed", a.layoutResult!!.layoutInput.text.text)
+        assertEquals("right", b.layoutResult!!.layoutInput.text.text)
+    }
+
+    @Test
+    fun snappingPendingTweenDoesNotStartTheSameEditTwice() {
+        val steps = morphPlugin("steps", extends = fade()) {
+            tween { _, to, _ -> listOf(TweenFrame("half", 0.milliseconds), TweenFrame(to, 800.milliseconds)) }
+        }
+        val events = mutableListOf<String>()
+        lateinit var state: TextMorphState
+        var text by mutableStateOf("initial")
+        var snap by mutableStateOf(false)
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(
+                text, state = state, plugins = listOf(steps), disabled = snap, respectReducedMotion = false,
+                onAnimationStart = { events += "start" },
+                onAnimationCancel = { events += "cancel" },
+                onAnimationComplete = { events += "complete" },
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+        fun snapDuringTween(goal: String, target: String) {
+            events.clear()
+            snap = false
+            text = goal
+            rule.mainClock.advanceTimeBy(96)
+            assertEquals("half", state.layoutResult!!.layoutInput.text.text)
+            assertEquals(listOf("start"), events)
+            text = target
+            snap = true
+            rule.mainClock.advanceTimeBy(1600)
+            assertEquals(target, state.layoutResult!!.layoutInput.text.text)
+            assertEquals(false, state.isAnimating)
+        }
+        snapDuringTween("first", "first")
+        assertEquals(listOf("start", "cancel"), events)
+        snapDuringTween("second", "third")
+        assertEquals(listOf("start", "cancel", "start", "complete"), events)
+        snapDuringTween("fourth", "half")
+        assertEquals(listOf("start", "cancel", "start", "complete"), events)
     }
 
     @Test

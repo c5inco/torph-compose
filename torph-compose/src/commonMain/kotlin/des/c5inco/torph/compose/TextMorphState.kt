@@ -82,7 +82,8 @@ public class TextMorphState internal constructor(
     private val scope: CoroutineScope,
     private val segmenter: Segmenter,
 ) {
-    private var attached = false
+    internal var attached = false
+        private set
     internal var text: String by mutableStateOf("")
     internal var style: TextStyle by mutableStateOf(TextStyle.Default)
     internal var options: MorphOptions by mutableStateOf(MorphOptions())
@@ -360,14 +361,13 @@ public class TextMorphState internal constructor(
                 frames.last().at.isFinite() && frames.indices.all { it == 0 || frames[it - 1].at <= frames[it].at }) {
                 sequence = Sequence(key, frames)
                 beginGeneration()
-            } else if (pending != null && key == prev) {
-                if (!opts.snap) beginGeneration() else {
-                    val full = checkNotNull(layoutResult)
-                    snapToLayout(full, Size(full.size.width.toFloat(), full.size.height.toFloat()), false)
-                }
+            } else if (pending != null && key == prev && !opts.snap) {
+                beginGeneration()
             } else {
                 lastKey = key
-                morphTrace(if (prev == null) "Morph:firstApply" else "Morph:apply") { apply(key, opts, prev) }
+                morphTrace(if (prev == null) "Morph:firstApply" else "Morph:apply") {
+                    apply(key, opts, prev, pending?.goal?.text)
+                }
             }
         }
         sizeTick.intValue // subscribe: re-measure while the size animates
@@ -379,7 +379,7 @@ public class TextMorphState internal constructor(
      * diffed into [segments] and morphed to, or snapped to when [MorphOptions.snap] is set. When only
      * the options that shape segmentation changed, the same text is re-segmented and snapped to.
      */
-    private fun apply(key: LayoutKey, opts: MorphOptions, prev: LayoutKey?) {
+    private fun apply(key: LayoutKey, opts: MorphOptions, prev: LayoutKey?, pendingGoal: String? = null) {
         val diag = TextMorphDiagnostics.logTimings
         if (diag) timings.reset()
         val applyStart = if (diag) System.nanoTime() else 0L
@@ -482,6 +482,12 @@ public class TextMorphState internal constructor(
         if (morphDiff == null || !textChanged || prev == null || opts.snap ||
             (prev.text == key.text && morphDiff.isEmpty && !isAnimating)) {
             morphTrace("Morph:prepareSnap") {
+                // The intermediate frame is the visual source, but the goal already received start.
+                val notify = if (pendingGoal != null) {
+                    key.text != pendingGoal
+                } else {
+                    textChanged && prev != null && morphDiff?.isEmpty == false
+                }
                 if ((prev == null || deferred != null) && deferInitialPreparation && eligible && !opts.debug) {
                     finishGeneration(cancelled = true)
                     live.clear()
@@ -489,11 +495,9 @@ public class TextMorphState internal constructor(
                     width.snapTo(newSize.width)
                     height.snapTo(newSize.height)
                     frameTick.intValue++
-                    if (textChanged && prev != null && morphDiff?.isEmpty == false) {
-                        notifySnap()
-                    }
+                    if (notify) notifySnap()
                 } else {
-                    snapToLayout(full, newSize, notify = textChanged && prev != null && morphDiff?.isEmpty == false)
+                    snapToLayout(full, newSize, notify)
                 }
             }
             if (diag) timings.log(

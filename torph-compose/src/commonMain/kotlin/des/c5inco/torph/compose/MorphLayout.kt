@@ -69,21 +69,38 @@ private data class MorphElement(
 
 private class MorphNode(private var inputs: MorphElement) : Modifier.Node(), LayoutModifierNode {
     private val state get() = inputs.state
+    private var bound = false
 
-    override fun onAttach() {
+    override fun onAttach() = bind()
+    override fun onDetach() = unbind()
+
+    private fun bind() {
+        // A sibling may still own this state until its update in the same apply pass.
+        if (state.attached) {
+            sideEffect { if (isAttached && !bound) attachState() }
+        } else {
+            attachState()
+        }
+    }
+
+    private fun attachState() {
         state.attach()
+        bound = true
         applyInputs()
     }
 
-    override fun onDetach() = state.detach()
-
-    fun update(next: MorphElement) {
-        if (isAttached && state !== next.state) {
-            next.state.attach()
+    private fun unbind() {
+        if (bound) {
+            bound = false
             state.detach()
         }
+    }
+
+    fun update(next: MorphElement) {
+        val changed = state !== next.state
+        if (changed) unbind()
         inputs = next
-        if (isAttached) applyInputs()
+        if (bound) applyInputs() else if (isAttached && changed) bind()
     }
 
     private fun applyInputs() {
