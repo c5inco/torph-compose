@@ -4,7 +4,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.sp
 
@@ -24,6 +32,7 @@ import androidx.compose.ui.unit.sp
  * still see the node's own size and place.
  */
 public fun Modifier.textMorph(state: TextMorphState): Modifier = this
+    .then(MorphIntrinsicsElement(state))
     .layout { measurable, constraints ->
         val size = state.measure(constraints, layoutDirection)
         val style = state.style.fontSize
@@ -38,8 +47,36 @@ public fun Modifier.textMorph(state: TextMorphState): Modifier = this
     .graphicsLayer()
     .drawBehind { translate(state.inkLeft.toFloat(), state.inkTop.toFloat()) { state.draw(this) } }
     .layout { measurable, constraints ->
-        val width = constraints.maxWidth - state.inkLeft - state.inkRight
-        val height = constraints.maxHeight - state.inkTop - state.inkBottom
+        val width = if (constraints.hasBoundedWidth) (constraints.maxWidth - state.inkLeft - state.inkRight).coerceAtLeast(0) else 0
+        val height = if (constraints.hasBoundedHeight) (constraints.maxHeight - state.inkTop - state.inkBottom).coerceAtLeast(0) else 0
         val placeable = measurable.measure(Constraints.fixed(width, height))
-        layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(state.inkLeft, state.inkTop) }
+        layout(
+            if (constraints.hasBoundedWidth) constraints.maxWidth else placeable.width,
+            if (constraints.hasBoundedHeight) constraints.maxHeight else placeable.height,
+        ) { placeable.place(state.inkLeft, state.inkTop) }
     }
+
+private data class MorphIntrinsicsElement(val state: TextMorphState) : ModifierNodeElement<MorphIntrinsicsNode>() {
+    override fun create(): MorphIntrinsicsNode = MorphIntrinsicsNode(state)
+    override fun update(node: MorphIntrinsicsNode) { node.state = state }
+    override fun InspectorInfo.inspectableProperties() { name = "textMorphIntrinsics" }
+}
+
+private class MorphIntrinsicsNode(var state: TextMorphState) : Modifier.Node(), LayoutModifierNode {
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+        val placeable = measurable.measure(constraints)
+        return layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int): Int =
+        state.measureIntrinsicWidth(min = true, direction = layoutDirection)
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int): Int =
+        state.measureIntrinsicWidth(min = false, direction = layoutDirection)
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int =
+        state.measureIntrinsicHeight(width, layoutDirection)
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int): Int =
+        state.measureIntrinsicHeight(width, layoutDirection)
+}

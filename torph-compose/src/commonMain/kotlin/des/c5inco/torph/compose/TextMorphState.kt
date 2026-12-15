@@ -117,10 +117,11 @@ public class TextMorphState internal constructor(
     private var inkHeight = 0
 
     /**
-     * Grows the layer's margins to the largest size this morph has had, plus [em] * 3 of bleed. The
-     * growth goes on the end side: right to left, text keeps its right edge and leaving ink is on the left.
+     * Grows the layer's margins to the largest size this morph has had, plus [em] * 3 of bleed,
+     * on both horizontal and vertical sides so leaving ink survives regardless of alignment or
+     * direction, bounded to a representable `Constraints.fixed` pair that preserves [size].
      */
-    internal fun updateInkBleed(size: IntSize, em: Float, direction: LayoutDirection) {
+    internal fun updateInkBleed(size: IntSize, em: Float, @Suppress("UNUSED_PARAMETER") direction: LayoutDirection) {
         if (!isAnimating) {
             inkWidth = size.width; inkHeight = size.height
             inkLeft = 0; inkTop = 0; inkRight = 0; inkBottom = 0
@@ -128,12 +129,32 @@ public class TextMorphState internal constructor(
         }
         inkWidth = maxOf(inkWidth, size.width)
         inkHeight = maxOf(inkHeight, size.height)
-        val bleed = kotlin.math.ceil(em * 3f).toInt()
-        val grown = inkWidth - size.width
-        inkLeft = if (direction == LayoutDirection.Rtl) bleed + grown else bleed
-        inkTop = bleed
-        inkRight = if (direction == LayoutDirection.Rtl) bleed else bleed + grown
-        inkBottom = bleed + inkHeight - size.height
+        val bleed = kotlin.math.ceil(em.coerceIn(0f, 10_000f) * 3f).toInt()
+        val wantX = bleed + (inkWidth - size.width).coerceAtLeast(0)
+        val wantY = bleed + (inkHeight - size.height).coerceAtLeast(0)
+        val wantW = size.width.toLong() + wantX.toLong() * 2L
+        val wantH = size.height.toLong() + wantY.toLong() * 2L
+        // Compose packs fixed Constraints into four width×height bit budgets (18×13, 16×15, 15×16, 13×18).
+        var bestCapW = size.width
+        var bestCapH = size.height
+        var bestTrim = Long.MAX_VALUE
+        for (i in 0..3) {
+            val capW = when (i) { 0 -> 262_142; 1 -> 65_534; 2 -> 32_766; else -> 8_190 }
+            val capH = when (i) { 0 -> 8_190; 1 -> 32_766; 2 -> 65_534; else -> 262_142 }
+            if (size.width > capW || size.height > capH) continue
+            val trim = (wantW - minOf(wantW, capW.toLong())) + (wantH - minOf(wantH, capH.toLong()))
+            if (trim < bestTrim) {
+                bestTrim = trim
+                bestCapW = capW
+                bestCapH = capH
+            }
+        }
+        val availX = (bestCapW - size.width).coerceAtLeast(0)
+        val availY = (bestCapH - size.height).coerceAtLeast(0)
+        inkLeft = minOf(wantX, availX / 2)
+        inkRight = minOf(wantX, availX - inkLeft)
+        inkTop = minOf(wantY, availY / 2)
+        inkBottom = minOf(wantY, availY - inkTop)
     }
 
     /** Current segments of [text] with resolved ids; the `old` side of the next diff. */
@@ -283,6 +304,63 @@ public class TextMorphState internal constructor(
 
     // region layout pass
 
+    /**
+     * Pure read-only intrinsic measurements for Compose `IntrinsicSize.Min`/`Max` queries.
+     * Never mutates [lastKey], [frameTick], or live animation state so intrinsic probes neither
+     * cancel an in-flight morph nor bounce layout constraints across passes.
+     */
+    internal fun measureIntrinsicWidth(min: Boolean, direction: LayoutDirection): Int {
+        val currentText = text
+        val currentStyle = style
+        val opts = options
+        val activePlugins = pluginsOverride ?: opts.motionPlugins
+        val prev = lastKey
+        val existing = layoutResult
+        if (existing != null && prev != null &&
+            prev.text == currentText && prev.style == currentStyle &&
+            prev.direction == direction && prev.plugins == activePlugins &&
+            !existing.multiParagraph.intrinsics.hasStaleResolvedFonts
+        ) {
+            val intrinsics = existing.multiParagraph.intrinsics
+            return ceil(if (min) intrinsics.minIntrinsicWidth else intrinsics.maxIntrinsicWidth).toInt().coerceAtLeast(0)
+        }
+        val display = if (prev != null && prev.text == currentText && prev.plugins == activePlugins) lastLaidOutText else currentText
+        val measured = textMeasurer.measure(
+            text = AnnotatedString(display),
+            style = currentStyle,
+            constraints = Constraints(),
+            layoutDirection = direction,
+        )
+        val intrinsics = measured.multiParagraph.intrinsics
+        return ceil(if (min) intrinsics.minIntrinsicWidth else intrinsics.maxIntrinsicWidth).toInt().coerceAtLeast(0)
+    }
+
+    internal fun measureIntrinsicHeight(maxWidth: Int, direction: LayoutDirection): Int {
+        val currentText = text
+        val currentStyle = style
+        val opts = options
+        val boundWidth = if (maxWidth == Constraints.Infinity || maxWidth < 0) Constraints.Infinity else maxWidth
+        val activePlugins = pluginsOverride ?: opts.motionPlugins
+        val prev = lastKey
+        val existing = layoutResult
+        if (existing != null && prev != null &&
+            prev.text == currentText && prev.style == currentStyle &&
+            prev.direction == direction && prev.plugins == activePlugins &&
+            !existing.multiParagraph.intrinsics.hasStaleResolvedFonts &&
+            (prev.maxWidth == boundWidth || (boundWidth == Constraints.Infinity && existing.lineCount <= 1))
+        ) {
+            return existing.size.height.coerceAtLeast(0)
+        }
+        val display = if (prev != null && prev.text == currentText && prev.plugins == activePlugins) lastLaidOutText else currentText
+        val measured = textMeasurer.measure(
+            text = AnnotatedString(display),
+            style = currentStyle,
+            constraints = Constraints(maxWidth = boundWidth),
+            layoutDirection = direction,
+        )
+        return measured.size.height.coerceAtLeast(0)
+    }
+
     /** Called from the layout modifier. Applies pending text changes and returns the size to occupy. */
     internal fun measure(constraints: Constraints, direction: LayoutDirection): IntSize {
         val opts = options
@@ -299,7 +377,12 @@ public class TextMorphState internal constructor(
         // Reading isAnimating here subscribes layout to completion, so the refresh is not lost.
         val refreshFonts = layoutResult?.multiParagraph?.intrinsics?.hasStaleResolvedFonts == true && !isAnimating
         val pending = sequence
-        if (key != (pending?.goal ?: prev) || (pending != null && opts.snap) || refreshFonts || (deferredLayout != null && opts.debug)) {
+        val onlyUnwrappedWidthChanged = prev != null && pending == null && !refreshFonts &&
+            key.copy(maxWidth = prev.maxWidth) == prev &&
+            layoutResult?.let {
+                it.lineCount <= 1 && ceil(it.multiParagraph.maxIntrinsicWidth).toInt() <= minOf(prev.maxWidth, key.maxWidth)
+            } == true
+        if ((!onlyUnwrappedWidthChanged && key != (pending?.goal ?: prev)) || (pending != null && opts.snap) || refreshFonts || (deferredLayout != null && opts.debug)) {
             val frames = if (prev != null && prev.text != key.text && !opts.snap && key.plugins != null) {
                 val context = TweenContext(opts.duration.inWholeMilliseconds)
                 try {

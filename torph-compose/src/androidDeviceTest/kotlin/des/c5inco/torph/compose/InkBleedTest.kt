@@ -8,24 +8,32 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performTouchInput
 import org.junit.Assert.assertEquals
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
@@ -36,6 +44,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.test.filters.SdkSuppress
+import des.c5inco.torph.plugins.classic
 import des.c5inco.torph.plugins.fade
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -227,5 +236,134 @@ class InkBleedTest {
         assertTrue("no shadow beside C", (cell.right.toInt() until reach).any(::red))
         val stray = (reach until image.width).filter(::red)
         assertTrue("shadow beyond C's glyph at $stray", stray.isEmpty())
+    }
+
+    @Test fun intrinsicMeasurementWorksAtRestAndMidMorph() {
+        text = "Initial label"
+        var boxWidth = 0
+        var rowHeight = 0
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            Box(Modifier.width(IntrinsicSize.Max).onSizeChanged { boxWidth = it.width }) {
+                Row(Modifier.height(IntrinsicSize.Min).onSizeChanged { rowHeight = it.height }) {
+                    TextMorph(text, state = state, style = TextStyle(fontSize = 20.sp), plugins = listOf(fade()))
+                }
+            }
+        }
+        rule.mainClock.advanceTimeBy(1000)
+        assertTrue("expected positive intrinsic width: $boxWidth", boxWidth > 0)
+        assertTrue("expected positive intrinsic height: $rowHeight", rowHeight > 0)
+
+        changeAndWait("Shorter", 96)
+        assertTrue("expected active morph during intrinsic query", state.isAnimating)
+        assertTrue("expected positive mid-morph intrinsic width: $boxWidth", boxWidth > 0)
+        assertTrue("expected positive mid-morph intrinsic height: $rowHeight", rowHeight > 0)
+    }
+
+    @Test fun inkBleedStaysWithinPackedConstraintsBoundary() {
+        text = "Alpha"
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                Layout(
+                    content = {
+                        TextMorph(text, state = state, style = TextStyle(fontSize = 16.sp), plugins = listOf(fade()))
+                    },
+                ) { measurables, _ ->
+                    measurables[0].measure(Constraints.fixed(32_760, 32_760))
+                    layout(64, 64) {}
+                }
+            }
+        }
+        rule.mainClock.advanceTimeBy(1000)
+        changeAndWait("Beta", 64)
+        assertTrue("expected active morph at packing boundary", state.isAnimating)
+        val layerW = 32_760 + state.inkLeft + state.inkRight
+        val layerH = 32_760 + state.inkTop + state.inkBottom
+        val packed = Constraints.fixed(layerW, layerH)
+        assertEquals(layerW, packed.maxWidth)
+        assertEquals(layerH, packed.maxHeight)
+
+        // Independently maximized shapes across an interruption must also pack safely.
+        rule.runOnIdle {
+            state.updateInkBleed(IntSize(200, 100_000), 16f, LayoutDirection.Ltr)
+            state.updateInkBleed(IntSize(100_000, 200), 16f, LayoutDirection.Ltr)
+            val w = 100_000 + state.inkLeft + state.inkRight
+            val h = 200 + state.inkTop + state.inkBottom
+            val c = Constraints.fixed(w, h)
+            assertEquals(w, c.maxWidth)
+            assertEquals(h, c.maxHeight)
+        }
+    }
+
+    @Test fun leavingClassicInkSurvivesOnPhysicalRightInLeftAlignedRtlHost() {
+        text = "Processing Transaction"
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            CompositionLocalProvider(LocalDensity provides Density(2f), LocalLayoutDirection provides LayoutDirection.Rtl) {
+                Box(
+                    Modifier.size(400.dp, 72.dp).background(Color.Black).testTag("stage").padding(start = 24.dp),
+                    contentAlignment = AbsoluteAlignment.CenterLeft,
+                ) {
+                    TextMorph(
+                        text,
+                        Modifier.onSizeChanged { nodeWidth = it.width },
+                        style = TextStyle(fontSize = 22.sp),
+                        color = Color.White,
+                        state = state,
+                        sizeMode = MorphSizeMode.Snap,
+                        plugins = listOf(classic()),
+                    )
+                }
+            }
+        }
+        rule.mainClock.advanceTimeBy(1000)
+        changeAndWait("OK", 96)
+        assertTrue("classic morph should still be animating", state.isAnimating)
+        val stage = rule.onNodeWithTag("stage").captureToImage().asAndroidBitmap()
+        // Padding start in RTL is on the right edge, so the node's left edge is at x = 0.
+        // Leaving "Processing Transaction" extends far past nodeWidth + 3em (~132 px) on the right.
+        val ink = inkRight(stage)
+        assertTrue("leaving ink ends at $ink, expected well past nodeWidth ($nodeWidth) + 3em", ink > nodeWidth + 180)
+    }
+
+    @Test fun leavingLtrPrefixSurvivesPastStartBleed() {
+        text = "Processing Long Prefix OK"
+        var nodeX = 0f
+        var stageX = 0f
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            CompositionLocalProvider(LocalDensity provides Density(2f)) {
+                Box(
+                    Modifier.size(420.dp, 72.dp).background(Color.Black).testTag("stage")
+                        .onGloballyPositioned { stageX = it.positionInRoot().x },
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    TextMorph(
+                        text,
+                        Modifier.onGloballyPositioned { nodeX = it.positionInRoot().x - stageX },
+                        style = TextStyle(fontSize = 22.sp),
+                        color = Color.White,
+                        state = state,
+                        sizeMode = MorphSizeMode.Snap,
+                        plugins = listOf(fade()),
+                    )
+                }
+            }
+        }
+        rule.mainClock.advanceTimeBy(1000)
+        changeAndWait("OK", 96)
+        assertTrue("fade morph should still be animating", state.isAnimating)
+        val stage = rule.onNodeWithTag("stage").captureToImage().asAndroidBitmap()
+        var left = stage.width
+        for (x in 0 until stage.width) for (y in 0 until stage.height) {
+            if ((stage.getPixel(x, y) shr 8 and 255) > 40) { left = minOf(left, x); break }
+        }
+        // "Processing Long Prefix" slides left past -3em (~132 px) from the snapped "OK" node.
+        assertTrue("leaving prefix starts at $left, expected well left of nodeX (${nodeX.toInt()}) - 3em", left < nodeX - 180)
     }
 }

@@ -3,6 +3,9 @@ package des.c5inco.torph.compose
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
@@ -18,6 +21,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -34,6 +39,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextGeometricTransform
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -473,5 +479,80 @@ class DesktopTextMorphTest {
 
         val lineBoxOverflow = inkOverflow(MorphClip.lineBox())
         assertTrue("lineBox should keep rolling digits within the line box: $lineBoxOverflow", lineBoxOverflow <= 0.03f)
+    }
+
+    @Test
+    fun intrinsicMeasurementWorksAtRestAndMidMorphOnDesktop() {
+        var text by mutableStateOf("Initial label")
+        var boxWidth = 0
+        var rowHeight = 0
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            Box(Modifier.width(IntrinsicSize.Max).onSizeChanged { boxWidth = it.width }) {
+                Row(Modifier.height(IntrinsicSize.Min).onSizeChanged { rowHeight = it.height }) {
+                    TextMorph(
+                        text = text,
+                        state = state,
+                        style = TextStyle(fontSize = 20.sp),
+                        respectReducedMotion = false,
+                    )
+                }
+            }
+        }
+        rule.mainClock.advanceTimeBy(1000)
+        assertTrue("expected positive intrinsic width at rest: $boxWidth", boxWidth > 0)
+        assertTrue("expected positive intrinsic height at rest: $rowHeight", rowHeight > 0)
+
+        rule.runOnIdle { text = "Shorter" }
+        repeat(6) { rule.mainClock.advanceTimeByFrame() }
+        assertTrue("expected active morph during intrinsic measurement", state.isAnimating)
+        assertTrue("expected positive intrinsic width mid-morph: $boxWidth", boxWidth > 0)
+        assertTrue("expected positive intrinsic height mid-morph: $rowHeight", rowHeight > 0)
+    }
+
+    @Test
+    fun inkBleedRespectsPackedConstraintsLimitOnDesktop() {
+        var text by mutableStateOf("Alpha")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                Layout(
+                    content = {
+                        TextMorph(
+                            text = text,
+                            state = state,
+                            style = TextStyle(fontSize = 16.sp),
+                            respectReducedMotion = false,
+                        )
+                    },
+                ) { measurables, _ ->
+                    measurables[0].measure(Constraints.fixed(32_760, 32_760))
+                    layout(64, 64) {}
+                }
+            }
+        }
+        rule.mainClock.advanceTimeBy(1000)
+        rule.runOnIdle { text = "Beta" }
+        repeat(4) { rule.mainClock.advanceTimeByFrame() }
+        assertTrue("expected active morph at packing boundary", state.isAnimating)
+        val layerW = 32_760 + state.inkLeft + state.inkRight
+        val layerH = 32_760 + state.inkTop + state.inkBottom
+        val packed = Constraints.fixed(layerW, layerH)
+        assertEquals(layerW, packed.maxWidth)
+        assertEquals(layerH, packed.maxHeight)
+
+        rule.runOnIdle {
+            state.updateInkBleed(IntSize(200, 100_000), 16f, LayoutDirection.Ltr)
+            state.updateInkBleed(IntSize(100_000, 200), 16f, LayoutDirection.Ltr)
+            val w = 100_000 + state.inkLeft + state.inkRight
+            val h = 200 + state.inkTop + state.inkBottom
+            val c = Constraints.fixed(w, h)
+            assertEquals(w, c.maxWidth)
+            assertEquals(h, c.maxHeight)
+        }
     }
 }
