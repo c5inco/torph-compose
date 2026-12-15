@@ -40,8 +40,22 @@ public actual class IcuSegmenter actual constructor() : Segmenter {
 
     // Older ICU versions can break an emoji sequence even before the word is cut into letters.
     private fun continuesCluster(text: String, index: Int): Boolean {
-        if (text[index - 1] == '\u200D') return true
+        val prev = text[index - 1]
+        if (prev == '\n' || prev == '\r' || prev == '\u2028' || prev == '\u2029' || Character.isISOControl(prev)) {
+            return false
+        }
         val cp = text.codePointAt(index)
+        if (prev == '\u200D') {
+            return when (Character.getType(cp)) {
+                Character.UPPERCASE_LETTER.toInt(), Character.LOWERCASE_LETTER.toInt(),
+                Character.TITLECASE_LETTER.toInt(), Character.MODIFIER_LETTER.toInt(),
+                Character.OTHER_LETTER.toInt(), Character.NON_SPACING_MARK.toInt(),
+                Character.COMBINING_SPACING_MARK.toInt(), Character.ENCLOSING_MARK.toInt(),
+                Character.OTHER_SYMBOL.toInt(), Character.MATH_SYMBOL.toInt(),
+                Character.MODIFIER_SYMBOL.toInt() -> true
+                else -> false
+            }
+        }
         if (cp < 0x300) return false
         return cp in 0xFE00..0xFE0F || cp in 0xE0100..0xE01EF || cp in 0x1F3FB..0x1F3FF ||
             when (Character.getType(cp)) {

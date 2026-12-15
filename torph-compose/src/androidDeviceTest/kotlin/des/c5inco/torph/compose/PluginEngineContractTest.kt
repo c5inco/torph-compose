@@ -487,4 +487,36 @@ class PluginEngineContractTest {
             assertEquals(expected, des.c5inco.torph.core.segmentMorph(text, Locale.ROOT, icu, listOf(letters)).map { it.text })
         }
     }
+
+    @Test fun icuRepairPreservesLineBreaksControlsAndTrailingJoinerBoundaries() {
+        val icu = IcuSegmenter()
+        val letters = morphPlugin("letters") { letters = true }
+        fun graphemes(s: String) = icu.graphemes(s, Locale.ROOT).map { s.substring(it) }
+        fun words(s: String) = icu.words(s, Locale.ROOT).map { s.substring(it) }
+
+        // Combining marks / variation selectors must never merge into a preceding line break or ISO control.
+        assertEquals(listOf("a", "\n", "\u0301", "b"), graphemes("a\n\u0301b"))
+        assertEquals(listOf("a", "\r\n", "\u0301", "b"), graphemes("a\r\n\u0301b"))
+        assertEquals(listOf("a", "\u2028", "\uFE0F", "b"), graphemes("a\u2028\uFE0Fb"))
+        assertEquals(listOf("a", "\u0007", "\u0301", "b"), graphemes("a\u0007\u0301b"))
+        assertTrue(
+            "LF followed by combining mark must remain an exact newline segment",
+            des.c5inco.torph.core.segmentMorph("a\n\u0301b", Locale.ROOT, icu, listOf(letters))
+                .any { it.text == "\n" && it.id.startsWith("newline-") },
+        )
+
+        // Trailing ZWJ must never fuse across whitespace, NBSP, newlines, punctuation, or digits.
+        assertEquals(listOf("ب\u200D", " ", "و"), graphemes("ب\u200D و"))
+        assertEquals(listOf("ب\u200D", " ", "و"), words("ب\u200D و"))
+        assertEquals(listOf("f", "o", "o\u200D", "\n", "b", "a", "r"), graphemes("foo\u200D\nbar"))
+        assertEquals(listOf("foo\u200D", "\n", "bar"), words("foo\u200D\nbar"))
+        assertEquals(listOf("a\u200D", "\u00A0", "b"), graphemes("a\u200D\u00A0b"))
+        assertEquals(listOf("a\u200D", "!", "b"), graphemes("a\u200D!b"))
+        assertEquals(listOf("a\u200D", "1"), graphemes("a\u200D1"))
+        assertTrue(
+            "ZWJ before LF must preserve the newline segment in words()",
+            des.c5inco.torph.core.segmentMorph("foo\u200D\nbar", Locale.ROOT, icu, emptyList())
+                .any { it.text == "\n" && it.id.startsWith("newline-") },
+        )
+    }
 }
