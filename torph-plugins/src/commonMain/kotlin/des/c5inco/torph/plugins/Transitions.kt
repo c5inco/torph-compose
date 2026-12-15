@@ -55,6 +55,10 @@ public fun smoke(rise: Float = 1.4f): MorphPlugin = morphPlugin("smoke", standar
             }
         }
         exit {
+            if (index < 0) {
+                discard()
+                return@exit
+            }
             val dx = drift[index % drift.size]
             delay = duration * (index * 0.25 / maxOf(1, leaving))
             keyframes(duration = duration * 1.3, ease = wisp) {

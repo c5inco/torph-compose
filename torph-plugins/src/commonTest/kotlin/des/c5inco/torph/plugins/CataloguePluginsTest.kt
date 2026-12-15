@@ -45,6 +45,46 @@ class CataloguePluginsTest {
     }
 
     @Test
+    fun countUsesOnlyTheSignOfEachIntermediateValue() {
+        val count = countup(steps = 2)
+        fun check(from: String, to: String, intermediate: String) {
+            assertEquals(listOf(TweenFrame(intermediate, 0), TweenFrame(to, 500)),
+                count.tween(from, to, TweenContext(400)))
+        }
+        check("80", "($8)", "$3")
+        check("8", "($8)", "($6)")
+        check("-80", "+8", "-3")
+        check("-8", "+8", "+6")
+        check("8", "$−8", "$−6")
+        check("56", "(8)", "0")
+        check("80", "(0)", "10")
+    }
+
+    @Test
+    fun countKeepsLabelParentheses() {
+        val count = countup(steps = 2)
+        assertEquals("(USD) 11 (est)", count.tween("20", "(USD) 10 (est)", TweenContext(400))!!.first().value)
+        assertEquals("Rate (per unit): 10 (net)", count.tween("20", "Rate (per unit): 8 (net)", TweenContext(400))!!.first().value)
+    }
+
+    @Test
+    fun countSignsOnlyTheAmount() {
+        assertEquals("Total: -$3", countup(steps = 2).tween("-80", "Total: $8", TweenContext(400))!!.first().value)
+    }
+
+    @Test
+    fun countDeclinesDoubleSigns() {
+        assertNull(countup(steps = 2).tween("80", "(-8)", TweenContext(400)))
+    }
+
+    @Test
+    fun countDeclinesNonEnglishFiguresInsteadOfChangingTheirMagnitude() {
+        for (value in listOf("1,50", "1.234,50", "١٢٣", "١2")) {
+            assertNull(countup().tween("0", value, TweenContext(400)), value)
+        }
+    }
+
+    @Test
     fun rowsFollowNamesAcrossScoreChangesAndReorders() {
         val plugins = listOf(rows { it.substringBefore(' ') })
         val old = segmentMorph("Ada 10\nGrace 9", Locale.US, MorphSegmenter, plugins)

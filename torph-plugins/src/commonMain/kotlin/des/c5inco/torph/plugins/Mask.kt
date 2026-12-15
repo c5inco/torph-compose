@@ -14,8 +14,6 @@ public enum class MaskCascade { Word, Line }
 
 private val Overshoot = MorphEase.Curve(CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f))
 private val Clear = MorphEase.Curve(CubicBezierEasing(0.4f, 0f, 0.7f, 0.6f))
-private val Figure = Regex("-?[0-9][0-9,]*(?:\\.[0-9]+)?")
-private fun figure(text: String) = Figure.find(text)?.value?.replace(",", "")?.toDoubleOrNull() ?: Double.NaN
 
 /**
  * Slide text behind its line. [clear] gives exits a head start, [stagger] spaces arrivals, both
@@ -67,7 +65,7 @@ private data class MaskOptions(
             val selected = pick?.invoke(change) ?: side
             val edge = when {
                 selected != MaskSide.Auto -> selected
-                figure(change.toText) < figure(change.fromText) -> MaskSide.Above
+                firstFigureValue(change.toText) < firstFigureValue(change.fromText) -> MaskSide.Above
                 else -> MaskSide.Below
             }
             val lines = if (cascade == MaskCascade.Line) change.toText.indices.filter { change.toText[it] == '\n' } else emptyList()

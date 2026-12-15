@@ -304,61 +304,67 @@ public class TextMorphState internal constructor(
 
     // region layout pass
 
+    private fun layoutKey(opts: MorphOptions, maxWidth: Int, direction: LayoutDirection) = LayoutKey(
+        text, style, maxWidth, direction, opts.segmentation, opts.segmentsNumbers, opts.letters, opts.locale, opts.maxSegments,
+        pluginsOverride ?: opts.motionPlugins,
+    )
+
+    private fun LayoutKey.sameSegmentation(other: LayoutKey): Boolean =
+        segmentation == other.segmentation && numbers == other.numbers && letters == other.letters &&
+            locale == other.locale && maxSegments == other.maxSegments
+
+    private fun previousPluginSegments(): List<MorphSegment> = if (onPluginPath) morphSegments else segments.map { s ->
+        MorphSegment(
+            id = "\u0000legacy\u0000${s.id}",
+            text = s.text,
+            index = s.index,
+            kind = s.kind.toMorphKindOrNull(),
+        )
+    }
+
     /**
      * Pure read-only intrinsic measurements for Compose `IntrinsicSize.Min`/`Max` queries.
      * Never mutates [lastKey], [frameTick], or live animation state so intrinsic probes neither
      * cancel an in-flight morph nor bounce layout constraints across passes.
      */
     internal fun measureIntrinsicWidth(min: Boolean, direction: LayoutDirection): Int {
-        val currentText = text
-        val currentStyle = style
-        val opts = options
-        val activePlugins = pluginsOverride ?: opts.motionPlugins
-        val prev = lastKey
-        val existing = layoutResult
-        if (existing != null && prev != null &&
-            prev.text == currentText && prev.style == currentStyle &&
-            prev.direction == direction && prev.plugins == activePlugins &&
-            !existing.multiParagraph.intrinsics.hasStaleResolvedFonts
-        ) {
-            val intrinsics = existing.multiParagraph.intrinsics
-            return ceil(if (min) intrinsics.minIntrinsicWidth else intrinsics.maxIntrinsicWidth).toInt().coerceAtLeast(0)
-        }
-        val display = if (prev != null && prev.text == currentText && prev.plugins == activePlugins) lastLaidOutText else currentText
-        val measured = textMeasurer.measure(
-            text = AnnotatedString(display),
-            style = currentStyle,
-            constraints = Constraints(),
-            layoutDirection = direction,
-        )
-        val intrinsics = measured.multiParagraph.intrinsics
+        val intrinsics = intrinsicLayout(Constraints.Infinity, direction, widthOnly = true).multiParagraph.intrinsics
         return ceil(if (min) intrinsics.minIntrinsicWidth else intrinsics.maxIntrinsicWidth).toInt().coerceAtLeast(0)
     }
 
     internal fun measureIntrinsicHeight(maxWidth: Int, direction: LayoutDirection): Int {
-        val currentText = text
-        val currentStyle = style
+        val boundWidth = if (maxWidth < 0) Constraints.Infinity else maxWidth
+        return intrinsicLayout(boundWidth, direction, widthOnly = false).size.height.coerceAtLeast(0)
+    }
+
+    private fun intrinsicLayout(maxWidth: Int, direction: LayoutDirection, widthOnly: Boolean): TextLayoutResult {
         val opts = options
-        val boundWidth = if (maxWidth == Constraints.Infinity || maxWidth < 0) Constraints.Infinity else maxWidth
-        val activePlugins = pluginsOverride ?: opts.motionPlugins
+        val key = layoutKey(opts, maxWidth, direction)
         val prev = lastKey
+        val changed = prev == null || prev.text != key.text || prev.plugins != key.plugins
+        val sameCut = !changed && prev != null && key.sameSegmentation(prev)
         val existing = layoutResult
-        if (existing != null && prev != null &&
-            prev.text == currentText && prev.style == currentStyle &&
-            prev.direction == direction && prev.plugins == activePlugins &&
+        if (sameCut && existing != null && prev.style == key.style && prev.direction == direction &&
             !existing.multiParagraph.intrinsics.hasStaleResolvedFonts &&
-            (prev.maxWidth == boundWidth || (boundWidth == Constraints.Infinity && existing.lineCount <= 1))
+            (widthOnly || prev.maxWidth == maxWidth || (maxWidth == Constraints.Infinity && existing.lineCount <= 1))
         ) {
-            return existing.size.height.coerceAtLeast(0)
+            return existing
         }
-        val display = if (prev != null && prev.text == currentText && prev.plugins == activePlugins) lastLaidOutText else currentText
-        val measured = textMeasurer.measure(
+        val display = when {
+            sameCut -> lastLaidOutText
+            key.plugins == null || (opts.plugins == null && pluginsOverride == null) -> key.text
+            else -> {
+                // Use the same whole() validation and previous identities as the pending layout.
+                val old = if (changed) previousPluginSegments() else emptyList()
+                runMorphDiff(old, key.text, opts, key.plugins, recut = prev?.plugins != key.plugins).text
+            }
+        }
+        return textMeasurer.measure(
             text = AnnotatedString(display),
-            style = currentStyle,
-            constraints = Constraints(maxWidth = boundWidth),
+            style = key.style,
+            constraints = Constraints(maxWidth = maxWidth),
             layoutDirection = direction,
         )
-        return measured.size.height.coerceAtLeast(0)
     }
 
     /** Called from the layout modifier. Applies pending text changes and returns the size to occupy. */
@@ -368,10 +374,7 @@ public class TextMorphState internal constructor(
         // text change or a snapped one. One field check while nothing is held.
         if (motionPipeline.holdsPlugins && opts.motionPlugins == null && pluginsOverride == null) motionPipeline.releasePlugins()
         val maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth else Constraints.Infinity
-        val key = LayoutKey(
-            text, style, maxWidth, direction, opts.segmentation, opts.segmentsNumbers, opts.letters, opts.locale, opts.maxSegments,
-            pluginsOverride ?: opts.motionPlugins,
-        )
+        val key = layoutKey(opts, maxWidth, direction)
         val prev = lastKey
         // Keep an in-flight morph's frozen layouts until it settles when only fonts change.
         // Reading isAnimating here subscribes layout to completion, so the refresh is not lost.
@@ -382,7 +385,7 @@ public class TextMorphState internal constructor(
             layoutResult?.let {
                 it.lineCount <= 1 && ceil(it.multiParagraph.maxIntrinsicWidth).toInt() <= minOf(prev.maxWidth, key.maxWidth)
             } == true
-        if ((!onlyUnwrappedWidthChanged && key != (pending?.goal ?: prev)) || (pending != null && opts.snap) || refreshFonts || (deferredLayout != null && opts.debug)) {
+        if ((!onlyUnwrappedWidthChanged && key != (pending?.goal ?: prev)) || (opts.snap && isAnimating) || refreshFonts || (deferredLayout != null && opts.debug)) {
             val frames = if (prev != null && prev.text != key.text && !opts.snap && key.plugins != null) {
                 val context = TweenContext(opts.duration.inWholeMilliseconds)
                 try {
@@ -453,10 +456,7 @@ public class TextMorphState internal constructor(
             timings.deferred = deferredNs
             mark = System.nanoTime()
         }
-        val segmentationChanged = prev != null && (
-            key.segmentation != prev.segmentation || key.numbers != prev.numbers || key.letters != prev.letters ||
-                key.locale != prev.locale || key.maxSegments != prev.maxSegments
-            )
+        val segmentationChanged = prev != null && !key.sameSegmentation(prev)
 
         if (plugins != null) {
             applyWithPlugins(
@@ -591,22 +591,10 @@ public class TextMorphState internal constructor(
     ) {
         var mark = initialMark
         var morphDiff: MorphDiffResult? = null
-        var previousMorphSegments: List<MorphSegment> = morphSegments
+        val previousMorphSegments = if (textChanged || segmentationChanged) previousPluginSegments() else morphSegments
         var bridgeByMorphId: HashMap<String, Segment>? = null
 
         if (textChanged || segmentationChanged) {
-            if (!onPluginPath && segments.isNotEmpty()) {
-                // Switching from the classic renderer path: bridge live legacy segments so
-                // persisting text keeps its LiveSegment and running tracks.
-                previousMorphSegments = segments.map { s ->
-                    MorphSegment(
-                        id = "\u0000legacy\u0000${s.id}",
-                        text = s.text,
-                        index = s.index,
-                        kind = s.kind.toMorphKindOrNull(),
-                    )
-                }
-            }
             val result = try {
                 val cut = morphTrace("Morph:diff") {
                     val old = if (textChanged) previousMorphSegments else emptyList()

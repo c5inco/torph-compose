@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
@@ -43,15 +44,20 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import des.c5inco.torph.core.MorphSegment
 import des.c5inco.torph.core.SegmentKind
 import des.c5inco.torph.core.Segmentation
+import des.c5inco.torph.core.diffMorph
+import des.c5inco.torph.plugins.MaskSide
 import des.c5inco.torph.plugins.blur
 import des.c5inco.torph.plugins.dissolve
 import des.c5inco.torph.plugins.fade
 import des.c5inco.torph.plugins.flap
+import des.c5inco.torph.plugins.mask
 import des.c5inco.torph.plugins.odometer
 import des.c5inco.torph.plugins.roll
 import des.c5inco.torph.plugins.smoke
+import des.c5inco.torph.plugins.trend
 import kotlinx.coroutines.CoroutineScope
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -486,6 +492,115 @@ class DesktopTextMorphTest {
 
         val lineBoxOverflow = inkOverflow(MorphClip.lineBox())
         assertTrue("lineBox should keep rolling digits within the line box: $lineBoxOverflow", lineBoxOverflow <= 0.03f)
+    }
+
+    @Test
+    fun wholeIntrinsicsMatchRenderedTextBeforeLayoutAndAfterUpdates() {
+        lateinit var state: TextMorphState
+        rule.setContent { state = rememberTextMorphState() }
+        rule.runOnIdle {
+            val direction = LayoutDirection.Ltr
+            state.style = TextStyle(fontSize = 20.sp)
+            fun transform(label: String) = morphPlugin(label, key = label) {
+                whole { value, ctx ->
+                    val prefix = if (ctx.previous.isEmpty()) "first" else "updated"
+                    listOf(MorphSegment(ctx.id(), "$prefix $label $value\nsecond line"))
+                }
+            }
+            fun check(label: String, value: String, expected: String) {
+                state.text = value
+                state.options = MorphOptions(plugins = listOf(transform(label)), snap = true)
+                val before = state.layoutResult
+                val measured = state.textMeasurer.measure(expected, state.style, layoutDirection = direction)
+                val widths = measured.multiParagraph.intrinsics
+                assertEquals(kotlin.math.ceil(widths.minIntrinsicWidth).toInt(), state.measureIntrinsicWidth(true, direction))
+                assertEquals(kotlin.math.ceil(widths.maxIntrinsicWidth).toInt(), state.measureIntrinsicWidth(false, direction))
+                assertEquals(measured.size.height, state.measureIntrinsicHeight(Constraints.Infinity, direction))
+                val wrapped = state.textMeasurer.measure(expected, state.style, constraints = Constraints(maxWidth = 90))
+                assertEquals(wrapped.size.height, state.measureIntrinsicHeight(90, direction))
+                assertSame(before, state.layoutResult)
+                state.measure(Constraints(), direction)
+                assertEquals(expected, state.layoutResult!!.layoutInput.text.text)
+            }
+            check("extended", "a", "first extended a\nsecond line")
+            check("extended", "wide", "updated extended wide\nsecond line")
+            check("replacement", "wide", "updated replacement wide\nsecond line")
+        }
+    }
+
+    @Test
+    fun localizedChangesDriveMaskAndTrend() {
+        val plugins = listOf(mask(MaskSide.Auto), trend(up = Color.Green, down = Color.Red))
+        val ink = object : MorphInk {
+            override val width = 20f
+            override val height = 40f
+            override val color = Color.Black
+            override val amount = 1f
+            var tint = Color.Unspecified
+            override fun content(color: Color, shadow: androidx.compose.ui.graphics.Shadow?) { tint = color }
+            override fun glyph(index: Int) = error("Unexpected glyph")
+        }
+        fun arrival(from: String, to: String): Pair<Float, Color> {
+            val pipeline = MotionPipeline()
+            val diff = diffMorph(emptyList(), to, plugins = emptyList())
+            pipeline.beginMorph(plugins, MorphPrepareContext(from, to, diff, 400.milliseconds, MorphEase.Curve()))
+            val plan = pipeline.resolve(MorphPhase.ENTER, MorphSegment("new", to), Offset.Zero,
+                Rect(0f, 0f, ink.width, ink.height), Offset.Zero, 0, 1, 1)
+            ink.tint = Color.Unspecified
+            plan.painting?.painter?.invoke(CanvasDrawScope(), ink)
+            return plan.props[Prop.MOVER_Y].value to ink.tint
+        }
+        val decreases = listOf(
+            "Old−label 10" to "New−label 9.5",
+            "−$1" to "−$2",
+            "10" to "9.5",
+            "١٠" to "٩٫٥",
+            "−١" to "−٢",
+        )
+        for ((from, to) in decreases) {
+            assertEquals("$from to $to", -ink.height to Color.Red, arrival(from, to))
+            assertEquals("$to to $from", ink.height to Color.Green, arrival(to, from))
+        }
+    }
+
+    @Test
+    fun interruptedSmokeDiscardsUnseenArrivals() {
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent { state = rememberTextMorphState() }
+        rule.runOnIdle {
+            state.options = MorphOptions(plugins = listOf(smoke()))
+            for (value in listOf("A", "B", "C")) {
+                state.text = value
+                state.measure(Constraints(), LayoutDirection.Ltr)
+            }
+            assertTrue(state.live.none { it.segment.text == "B" })
+        }
+        rule.mainClock.advanceTimeBy(2000)
+        assertEquals(false, state.isAnimating)
+        assertEquals("C", state.live.single().segment.text)
+    }
+
+    @Test
+    fun enablingSnapStopsAnActiveMorphWithoutAnotherTextChange() {
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent { state = rememberTextMorphState() }
+        rule.runOnIdle {
+            state.text = "a"
+            state.measure(Constraints(), LayoutDirection.Ltr)
+            state.text = "longer"
+            state.measure(Constraints(), LayoutDirection.Ltr)
+        }
+        rule.mainClock.advanceTimeBy(80)
+        rule.runOnIdle {
+            assertTrue(state.isAnimating)
+            state.options = state.options.copy(snap = true)
+            val size = state.measure(Constraints(), LayoutDirection.Ltr)
+            assertEquals(false, state.isAnimating)
+            assertEquals(state.layoutResult!!.size, size)
+            assertTrue(state.live.none { it.exiting })
+        }
     }
 
     @Test
