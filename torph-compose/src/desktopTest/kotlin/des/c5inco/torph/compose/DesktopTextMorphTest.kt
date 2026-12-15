@@ -859,6 +859,31 @@ class DesktopTextMorphTest {
     }
 
     @Test
+    fun returningWordKeepsUnrelatedExitIdStable() {
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent { state = rememberTextMorphState() }
+        fun show(value: String) {
+            rule.runOnIdle {
+                state.options = MorphOptions(plugins = listOf(fade()), duration = 400.milliseconds)
+                state.text = value
+                state.measure(Constraints(), LayoutDirection.Ltr)
+            }
+            rule.mainClock.advanceTimeBy(32)
+        }
+        show("A B")
+        show("X Y")
+        val originalB = state.live.single { it.segment.text == "B" && it.exiting }
+        show("X B")
+        val exitId = originalB.id
+        assertTrue(state.segments.none { it.id == exitId })
+        show("A B")
+        assertTrue(originalB in state.live && originalB.exiting)
+        assertEquals(exitId, originalB.id)
+        assertEquals(state.live.size, state.live.map { it.id }.distinct().size)
+    }
+
+    @Test
     fun interruptedSmokeDiscardsUnseenArrivals() {
         lateinit var state: TextMorphState
         rule.mainClock.autoAdvance = false

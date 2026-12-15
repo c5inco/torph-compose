@@ -803,17 +803,18 @@ public class TextMorphState internal constructor(
             val reserved = diff.segments.mapTo(HashSet()) { it.id }
             diff.exit.mapTo(reserved) { it.id }
             reserved.addAll(diff.splits.keys)
+            // Reserve every surviving ID before assigning replacements, regardless of draw order.
+            val conflicts = ArrayList<LiveSegment>()
+            for (ls in live) if (ls.exiting && !reserved.add(ls.id)) conflicts.add(ls)
+            for (ink in splitInk) if (!reserved.add(ink.parent.id)) conflicts.add(ink.parent)
             var suffix = 0
-            fun reserveExit(ls: LiveSegment) {
-                if (reserved.add(ls.id)) return
+            for (ls in conflicts) {
                 var id: String
                 do {
                     id = "exit-${suffix++}"
                 } while (!reserved.add(id))
                 ls.segment = ls.segment.copy(id = id)
             }
-            for (ls in live) if (ls.exiting) reserveExit(ls)
-            for (ink in splitInk) reserveExit(ink.parent)
         }
 
         try {
