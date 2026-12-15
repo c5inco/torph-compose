@@ -38,8 +38,8 @@ class CataloguePluginsTest {
     @Test
     fun countUsesTargetPrecisionAndGroupingButKeepsFinalSpelling() {
         val count = countup(steps = 2)
-        val ctx = TweenContext(400)
-        assertEquals(listOf(TweenFrame("$1,750.00", 0), TweenFrame("$2,000.00", 500)),
+        val ctx = TweenContext(400.milliseconds, Locale.US)
+        assertEquals(listOf(TweenFrame("$1,750.00", 0.milliseconds), TweenFrame("$2,000.00", 500.milliseconds)),
             count.tween("$0", "$2,000.00", ctx))
         assertNull(count.tween("1 of 3", "2 of 3", ctx))
     }
@@ -48,8 +48,8 @@ class CataloguePluginsTest {
     fun countUsesOnlyTheSignOfEachIntermediateValue() {
         val count = countup(steps = 2)
         fun check(from: String, to: String, intermediate: String) {
-            assertEquals(listOf(TweenFrame(intermediate, 0), TweenFrame(to, 500)),
-                count.tween(from, to, TweenContext(400)))
+            assertEquals(listOf(TweenFrame(intermediate, 0.milliseconds), TweenFrame(to, 500.milliseconds)),
+                count.tween(from, to, TweenContext(400.milliseconds, Locale.US)))
         }
         check("80", "($8)", "$3")
         check("8", "($8)", "($6)")
@@ -63,24 +63,44 @@ class CataloguePluginsTest {
     @Test
     fun countKeepsLabelParentheses() {
         val count = countup(steps = 2)
-        assertEquals("(USD) 11 (est)", count.tween("20", "(USD) 10 (est)", TweenContext(400))!!.first().value)
-        assertEquals("Rate (per unit): 10 (net)", count.tween("20", "Rate (per unit): 8 (net)", TweenContext(400))!!.first().value)
+        assertEquals("(USD) 11 (est)", count.tween("20", "(USD) 10 (est)", TweenContext(400.milliseconds, Locale.US))!!.first().value)
+        assertEquals("Rate (per unit): 10 (net)", count.tween("20", "Rate (per unit): 8 (net)", TweenContext(400.milliseconds, Locale.US))!!.first().value)
     }
 
     @Test
     fun countSignsOnlyTheAmount() {
-        assertEquals("Total: -$3", countup(steps = 2).tween("-80", "Total: $8", TweenContext(400))!!.first().value)
+        assertEquals("Total: -$3", countup(steps = 2).tween("-80", "Total: $8", TweenContext(400.milliseconds, Locale.US))!!.first().value)
     }
 
     @Test
     fun countDeclinesDoubleSigns() {
-        assertNull(countup(steps = 2).tween("80", "(-8)", TweenContext(400)))
+        assertNull(countup(steps = 2).tween("80", "(-8)", TweenContext(400.milliseconds, Locale.US)))
     }
 
     @Test
-    fun countDeclinesNonEnglishFiguresInsteadOfChangingTheirMagnitude() {
-        for (value in listOf("1,50", "1.234,50", "١٢٣", "١2")) {
-            assertNull(countup().tween("0", value, TweenContext(400)), value)
+    fun countUsesConfiguredSymbolsAndSubMillisecondTiming() {
+        val count = countup(time = 1.milliseconds, steps = 2)
+        fun check(locale: Locale, from: String, to: String, first: String) {
+            val frames = count.tween(from, to, TweenContext(400.milliseconds, locale))
+            assertEquals(listOf(TweenFrame(first, 0.milliseconds), TweenFrame(to, 0.5.milliseconds)), frames)
+        }
+        check(Locale.GERMANY, "0", "2.000,00 €", "1.750,00 €")
+        check(Locale.GERMANY, "8", "Total: (€8,00)", "Total: (€6,00)")
+        val space = java.text.DecimalFormatSymbols.getInstance(Locale.FRANCE).groupingSeparator
+        check(Locale.FRANCE, "0", "2${space}000,00 €", "1${space}750,00 €")
+        check(Locale.forLanguageTag("ar-EG"), "٠", "−٢٬٠٠٠٫٠٠", "−١٬٧٥٠٫٠٠")
+        check(Locale.forLanguageTag("bn-BD"), "০", "৮", "৭")
+    }
+
+    @Test
+    fun countDeclinesMalformedAndMismatchedFigures() {
+        for (value in listOf("1,50", "1.234,50", "١٢٣", "١2", "2𝟑", "𝟑2", "8-")) {
+            assertNull(countup().tween("0", value, TweenContext(400.milliseconds, Locale.US)), value)
+        }
+        val context = TweenContext(400.milliseconds, Locale.GERMANY)
+        for (value in listOf("1.23", "2,0,1", "1,234.56", "1.000,", ",5", "1 von 2", "(-1,50)", "--8")) {
+            assertNull(countup().tween("0", value, context), value)
+            assertNull(countup().tween(value, "0", context), value)
         }
     }
 

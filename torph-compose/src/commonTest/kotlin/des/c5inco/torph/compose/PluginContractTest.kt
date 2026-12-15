@@ -189,7 +189,7 @@ class PluginContractTest {
         }
         assertFailsWith<IllegalStateException> { resolve(listOf(saving), MorphPhase.ENTER, text(1, "a")) }
         val nesting = morphPlugin("nesting") {
-            text { enter { keyframes { at(0f, alpha = 0f); keyframes { at(0f, scale = 0f) } } } }
+            text { enter { keyframes { at(0f, alpha = 0f); this@enter.keyframes { at(0f, scale = 0f) } } } }
         }
         assertFailsWith<IllegalStateException> { resolve(listOf(nesting), MorphPhase.ENTER, text(1, "a")) }
     }

@@ -136,7 +136,17 @@ val pop = morphPlugin("pop", extends = standard()) {
 }
 ```
 
-For each segment, the first plugin in the list with a hook for its kind moves it, and `pass()` hands it on. `decorate` hooks run alongside. A hook sets where properties start (`from`), end (`to`) or pass through (`keyframes`): offsets, alpha, scale, per-axis scale with an `origin`, rotation, and a caret. Built-in and catalogue plugins compare equal when their options do, so a new list on every recomposition changes nothing; give a plugin you build with `morphPlugin` a `key`, or remember it.
+Kotlin limits each block to its own DSL receiver. Set `letters` on the plugin, register `enter` inside `text`, and set `delay` inside `enter`. Endpoints and keyframes can still read the current segment: `from { offsetX = delta.x; offsetY = -em }` and `keyframes { at(0f) { scale = 0.5f } }` both work. Calling `pass()` inside `from` is a compile error. Call it in `enter` instead.
+
+Plugin order matters:
+
+- The first non-null `tween` wins. For each morph, all plugins run `prepare` in list order before motion hooks. Both contexts expose the configured `java.util.Locale`. `TweenContext.duration` and `TweenFrame.at` are Kotlin `Duration` values. Frame times start at the change, and the last value must match the target.
+- The first plugin to claim a word cuts it. The first run claim gets a contiguous replacement before individual segments. For a segment, the first matching motion hook wins unless it calls `pass()`. If several plugins declare `kind` for the same name, only the **last** owns that kind. `animate` (including `text`) needs no ownership.
+- Matching `decorate` hooks run in list order, specific kind before wildcard within each plugin. The largest `lingerFraction` determines how long removed text holds its space: `1.5f` means one and a half morph durations.
+
+`countup()` and `trend()` expect one amount. `mask(MaskSide.Auto)` compares the first amount. Use the configured locale's separators and digits, for example `1.234,50 €` in German or `١٬٢٣٤٫٥٠` in Egyptian Arabic. `countup()` keeps the target's grouping, precision and affixes, and declines malformed grouping instead of guessing a magnitude.
+
+Built-in and catalogue plugins compare equal when their options do, so a new list on every recomposition changes nothing; give a plugin you build with `morphPlugin` a `key`, or remember it.
 
 `numbers()` slides digits from above and symbols from below, with a fade. `standard()` adds a fade for plain text. `mask()` and `slot()` keep those digits and slide words through soft and hard windows respectively. A leaving segment no plugin handles disappears at once, before decorations run.
 
@@ -186,7 +196,7 @@ TextMorph(value = count, clip = MorphClip(overflow = -0.1f, inset = 0.2f))
 | `plugins`, `key` | `plugins = listOf(slot(), words())` | Equal options preserve a morph across recompositions. Remember plugins with capturing lambdas. |
 | `element.animate` | `from { rotationY = 90f }`, `to { alpha = 0f }`, `keyframes { at(0.5f) { scale = 1.2f } }` | The engine interrupts and retargets property tracks. |
 | CSS blur | `blur()`, `smoke()` and the blur property require API 31 on Android | Hardware canvases use `RenderEffect` in half-pixel steps up to 64 px. Software canvases and older Android keep the motion without blur. Desktop blurs through a Skia image filter on every canvas. |
-| `linger`, `tween` | A duration multiplier for deletions, or timed `TweenFrame` values | `redline()` holds removed text in the layout. `countup()` runs a sequence as one morph. |
+| `linger`, `tween` | `lingerFraction` for deletions, or timed `TweenFrame` values | `redline()` holds removed text in the layout. `countup()` runs a sequence as one morph. |
 | Cutting and matching | `segmentMorph`, `diffMorph` in `torph-core` | Plugins can claim a word, cut it into parts or handle the entire string. |
 
 ### Where catalogue effects differ on Android

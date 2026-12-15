@@ -342,11 +342,11 @@ internal class TrackDeclaration(val context: MotionContext, val props: Array<Pro
     private var lastFrameOffset = 0f
     /** True only while a [keyframes] block runs: the reused collector is valid only then. */
     private var collecting = false
-    private val collector = object : MorphKeyframes {
+    private val collector = object : MorphKeyframes, MotionTrackInfo by this@TrackDeclaration {
         override fun at(offset: Float, properties: MotionProperties.() -> Unit) {
-            val values = MotionProperties().apply(properties)
+            val values = MotionProperties(this).apply(properties)
             at(offset)
-            values.collect(effectApiLevel) { p, v -> frame(p, offset, v) }
+            values.collect(effectApiLevel) { p, v -> this@TrackDeclaration.frame(p, offset, v) }
         }
 
         override fun at(
@@ -361,7 +361,7 @@ internal class TrackDeclaration(val context: MotionContext, val props: Array<Pro
             caret: Float,
             moverX: Float,
             moverY: Float,
-        ) {
+        ) = with(this@TrackDeclaration) {
             check(running && collecting) { "A MorphKeyframes is valid only while its keyframes block runs" }
             require(offset in 0f..1f) { "A keyframe's offset must be from 0 to 1, was $offset" }
             require(offset >= lastFrameOffset) { "Keyframes must be in order: $offset came after $lastFrameOffset" }
@@ -469,7 +469,7 @@ internal class TrackDeclaration(val context: MotionContext, val props: Array<Pro
     private fun endpoint(exit: Boolean, delay: Duration?, ease: MorphEase?, duration: Duration?, properties: MotionProperties.() -> Unit) {
         checkRunning()
         if (exit != (context.phase == MorphPhase.EXIT)) return
-        MotionProperties().apply(properties).collect(effectApiLevel) { p, v ->
+        MotionProperties(this).apply(properties).collect(effectApiLevel) { p, v ->
             set(p, v, delay ?: UNSET_DURATION, ease, duration ?: UNSET_DURATION)
         }
     }

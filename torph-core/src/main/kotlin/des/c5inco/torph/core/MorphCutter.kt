@@ -1,6 +1,7 @@
 package des.c5inco.torph.core
 
 import java.util.Locale
+import kotlin.time.Duration
 
 /** Context passed to [MorphCutter.claim]. */
 public data class ClaimContext(
@@ -73,13 +74,14 @@ public class SegmentContext internal constructor(
 
 /** Context passed to [MorphCutter.tween]. */
 public data class TweenContext(
-    val durationMs: Long,
+    val duration: Duration,
+    val locale: Locale,
 )
 
-/** One intermediate value in a [MorphCutter.tween] sequence, scheduled at [atMs] from the change. */
+/** One intermediate value in a [MorphCutter.tween] sequence, scheduled at [at] from the change. */
 public data class TweenFrame(
     val value: String,
-    val atMs: Long,
+    val at: Duration,
 )
 
 /**
@@ -160,8 +162,9 @@ public interface MorphCutter {
     public fun affinity(from: String, to: String): Double? = null
 
     /**
-     * Intermediate values to morph through between [from] and [to], or `null` to morph directly.
-     * The last frame should equal [to]. Played by the engine.
+     * Intermediate values between [from] and [to], or `null` to try the next plugin.
+     * The engine plays the first non-null sequence if its times are finite, nonnegative and
+     * nondecreasing and its last value equals [to]. Otherwise it morphs directly.
      */
     public fun tween(from: String, to: String, context: TweenContext): List<TweenFrame>? = null
 }

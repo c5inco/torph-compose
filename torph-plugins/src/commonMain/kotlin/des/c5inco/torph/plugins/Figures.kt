@@ -5,14 +5,15 @@ import androidx.compose.ui.graphics.lerp
 import des.c5inco.torph.compose.MorphPlugin
 import des.c5inco.torph.compose.morphPlugin
 import des.c5inco.torph.core.TweenFrame
+import java.text.DecimalFormatSymbols
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
-private val parts = Regex("""^([^\p{Nd}]*)([0-9](?:[0-9.,]*[0-9])?)([^\p{Nd}]*)""")
-private val englishNumber = Regex("""(?:[0-9]{1,3}(?:,[0-9]{3})++|[0-9]+)(?:\.[0-9]+)?""")
+private val decimalDigit = Regex("""\p{Nd}""")
+private val normalizedNumber = Regex("""(?:[0-9]{1,3}(?:,[0-9]{3})++|[0-9]+)(?:\.[0-9]+)?""")
 private val amountPrefix = Regex("""(?:[+−\p{Sc}-]\s*)++$""")
 
 private class CountFigure(
@@ -25,15 +26,41 @@ private class CountFigure(
 ) {
     fun render(n: Double, format: NumberFormat): String {
         val digits = format.format(abs(n))
-        val belowZero = n < 0 && digits.any { it in '1'..'9' }
+        val belowZero = n < 0 && digits.any { it.digitToIntOrNull() in 1..9 }
         return if (belowZero) negativePrefix + digits + negativeSuffix else positivePrefix + digits + after
     }
 }
 
-private fun figure(text: String, firstOnly: Boolean = false): CountFigure? {
-    val match = if (firstOnly) parts.find(text) else parts.matchEntire(text)
-    val (before, core, after) = match?.destructured ?: return null
-    if (!englishNumber.matches(core)) return null
+// NumberFormat.parse accepts partial input and misplaced grouping. Validate the whole amount
+// in a canonical alphabet, leaving the original label, sign and currency spelling untouched.
+private fun figure(text: String, symbols: DecimalFormatSymbols, firstOnly: Boolean = false): CountFigure? {
+    val start = decimalDigit.find(text)?.range?.first ?: return null
+    val before = text.substring(0, start)
+    val separators = ".,٫٬${symbols.decimalSeparator}${symbols.groupingSeparator}"
+    if (before.isNotEmpty() && before.last() in separators && !before.last().isWhitespace()) return null
+    var end = start
+    val zero = text[start] - (text[start].digitToIntOrNull() ?: return null)
+    if (zero != symbols.zeroDigit && zero != '0') return null
+    val core = buildString {
+        while (end < text.length) {
+            val c = text[end]
+            when {
+                c - zero in 0..9 -> append(c - zero)
+                c == symbols.decimalSeparator -> append('.')
+                c == symbols.groupingSeparator -> {
+                    if (c.isWhitespace() && text.getOrNull(end + 1)?.isDigit() != true) break
+                    append(',')
+                }
+                c.isDigit() || (c in separators && !c.isWhitespace()) -> return null
+                else -> break
+            }
+            end++
+        }
+    }
+    val after = text.substring(end)
+    if (!firstOnly && decimalDigit.containsMatchIn(after)) return null
+    if (after.isNotEmpty() && after.first() in "+-−") return null
+    if (!normalizedNumber.matches(core)) return null
     val n = core.replace(",", "").toDoubleOrNull()?.takeIf { it.isFinite() } ?: return null
     val prefix = amountPrefix.find(before)?.value.orEmpty()
     val label = before.dropLast(prefix.length)
@@ -44,21 +71,22 @@ private fun figure(text: String, firstOnly: Boolean = false): CountFigure? {
         return CountFigure(core, -n, label.dropLast(1) + prefix, before, after.drop(1), after)
     }
     return when (sign) {
-        "" -> CountFigure(core, n, before, "$label-$prefix", after)
-        "+" -> CountFigure(core, n, before, label + prefix.replace('+', '-'), after)
+        "" -> CountFigure(core, n, before, label + symbols.minusSign + prefix, after)
+        "+" -> CountFigure(core, n, before, label + prefix.replace('+', symbols.minusSign), after)
         else -> CountFigure(core, -n, label + prefix.replace(sign, ""), before, after)
     }
 }
 
-/** Count through English-style figures, using the destination's grouping and precision. */
+/** Count in the configured locale, using the destination's grouping and precision. */
 public fun countup(time: Duration = 1000.milliseconds, steps: Int = 24): MorphPlugin =
     morphPlugin("countup", standard(), time to steps) {
         require(time.isFinite() && !time.isNegative() && steps > 0)
-        tween { from, to, _ ->
-            val a = figure(from) ?: return@tween null
-            val b = figure(to) ?: return@tween null
-            if (a.value == b.value) return@tween null
-            val format = NumberFormat.getNumberInstance(Locale.US).apply {
+        tween { from, to, context ->
+            val symbols = DecimalFormatSymbols.getInstance(context.locale)
+            val a = figure(from, symbols) ?: return@tween null
+            val b = figure(to, symbols) ?: return@tween null
+            if (a.value == b.value || !(b.value - a.value).isFinite()) return@tween null
+            val format = NumberFormat.getNumberInstance(context.locale).apply {
                 isGroupingUsed = ',' in b.core
                 maximumFractionDigits = b.core.substringAfter('.', "").length
                 minimumFractionDigits = maximumFractionDigits
@@ -69,39 +97,22 @@ public fun countup(time: Duration = 1000.milliseconds, steps: Int = 24): MorphPl
                     val t = 1.0 - (i + 1.0) / steps
                     val n = a.value + (b.value - a.value) * (1 - t * t * t)
                     val value = if (i == steps - 1) to else b.render(n, format)
-                    if (lastOrNull()?.value != value) add(TweenFrame(value, (time * (i.toDouble() / steps)).inWholeMilliseconds))
+                    if (lastOrNull()?.value != value) add(TweenFrame(value, time * (i.toDouble() / steps)))
                 }
             }
         }
     }
 
-// Prepare hooks have no locale. Normalize unambiguous symbols only, without guessing what a comma means.
-private fun String.normalizeFigureSymbols(): String {
-    if (all { it.code < 128 }) return this
-    return buildString(length) {
-        var i = 0
-        while (i < this@normalizeFigureSymbols.length) {
-            val cp = this@normalizeFigureSymbols.codePointAt(i)
-            when (cp) {
-                '−'.code -> append('-')
-                '٫'.code -> append('.')
-                '٬'.code -> append(',')
-                else -> if (Character.isDigit(cp)) append(Character.digit(cp, 10)) else appendCodePoint(cp)
-            }
-            i += Character.charCount(cp)
-        }
-    }
-}
-
-internal fun firstFigureValue(text: String): Double =
-    figure(text.normalizeFigureSymbols(), firstOnly = true)?.value ?: Double.NaN
+internal fun firstFigureValue(text: String, locale: Locale): Double =
+    figure(text, DecimalFormatSymbols.getInstance(locale), firstOnly = true)?.value ?: Double.NaN
 
 /** Flash arriving ink green on an increase and red on a decrease. */
 public fun trend(up: Color = Color(0xff4ade80), down: Color = Color(0xffff6b6b)): MorphPlugin =
     morphPlugin("trend", standard(), up to down) {
         prepare {
-            val a = figure(it.fromText.normalizeFigureSymbols())?.value
-            val b = figure(it.toText.normalizeFigureSymbols())?.value
+            val symbols = DecimalFormatSymbols.getInstance(it.locale)
+            val a = figure(it.fromText, symbols)?.value
+            val b = figure(it.toText, symbols)?.value
             if (a == null || b == null || a == b) null else if (a < b) up else down
         }
         decorate {

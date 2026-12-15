@@ -242,6 +242,25 @@ class PluginApiTest {
     }
 
     @Test
+    fun endpointsAndFramesReadTheCurrentTrack() {
+        val probe = morphPlugin("probe") {
+            text {
+                enter {
+                    from { offsetX = delta.x + em }
+                    keyframes { at(0f) { offsetY = delta.y - em } }
+                }
+                exit { to { offsetX = delta.x - em } }
+            }
+        }
+        val anchors = AnchorDeltas().apply { add(0, 0, 7f, 3f) }
+        val segment = text(1, "a", 1)
+        val plan = resolve(listOf(probe), MorphPhase.ENTER, segment, anchors = anchors)
+        assertEquals(27f, plan.offsetX)
+        assertEquals(-17f, plan.props[Prop.OFFSET_Y].values.first())
+        assertEquals(-27f, resolve(listOf(probe), MorphPhase.EXIT, segment, anchors = anchors).offsetX)
+    }
+
+    @Test
     fun deltaFollowsTheNearestStayingNeighbourAsUpstream() {
         var seen = Offset.Unspecified
         val probe = morphPlugin("probe") {

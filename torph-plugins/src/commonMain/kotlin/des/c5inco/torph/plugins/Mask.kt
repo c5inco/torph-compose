@@ -65,7 +65,7 @@ private data class MaskOptions(
             val selected = pick?.invoke(change) ?: side
             val edge = when {
                 selected != MaskSide.Auto -> selected
-                firstFigureValue(change.toText) < firstFigureValue(change.fromText) -> MaskSide.Above
+                firstFigureValue(change.toText, change.locale) < firstFigureValue(change.fromText, change.locale) -> MaskSide.Above
                 else -> MaskSide.Below
             }
             val lines = if (cascade == MaskCascade.Line) change.toText.indices.filter { change.toText[it] == '\n' } else emptyList()

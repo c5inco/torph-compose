@@ -13,7 +13,13 @@ import des.c5inco.torph.core.SegmentContext
 import des.c5inco.torph.core.TweenContext
 import des.c5inco.torph.core.TweenFrame
 import des.c5inco.torph.core.WholeContext
+import java.util.Locale
 import kotlin.time.Duration
+
+/** Only the innermost plugin DSL receiver is implicit. */
+@DslMarker
+@Retention(AnnotationRetention.BINARY)
+public annotation class MorphDsl
 
 /**
  * Marks engine internals that are public only so a plugin can delegate to another plugin, as the
@@ -81,6 +87,8 @@ public class MorphPrepareContext internal constructor(
     /** Target text colour and font size in pixels, for preparing shared ink before drawing. */
     public val color: Color = Color.Unspecified,
     public val em: Float = 0f,
+    /** The locale used for segmentation and number formatting. */
+    public val locale: Locale = Locale.getDefault(),
 )
 
 /** A motion hook: declares tracks for one segment on its [MotionTrackScope]. */
@@ -178,8 +186,8 @@ public class RunHooks(
  * Do not rely on which equal instance runs.
  */
 public interface MorphPlugin : MorphCutter {
-    /** Durations to keep removed text in the line before closing its gap. Longest wins. */
-    public val linger: Float get() = 0f
+    /** How long to hold removed text, as a multiple of the morph duration. Longest wins. */
+    public val lingerFraction: Float get() = 0f
 
     /** The morph's ease when the caller sets none: the first plugin in the list with one wins. */
     public val ease: MorphEase? get() = null
@@ -212,27 +220,9 @@ public interface MorphPlugin : MorphCutter {
     public fun prepare(context: MorphPrepareContext): Any? = null
 }
 
-/**
- * What a hook sees and declares, for one segment. Valid only while its hook runs: declaring or
- * setting anything after the hook returned throws, and the read-only values then describe another
- * segment. The engine reuses one scope for every hook, so a scope kept and used inside a later hook
- * cannot be caught, and writes into that hook's segment: never keep it. Implemented only by the
- * engine.
- *
- * Positions are in pixels in the composable's own coordinates, with y down. Offsets are from the
- * segment's resting place on [MorphPhase.ENTER] and [MorphPhase.PERSIST], and from where it is on
- * screen on [MorphPhase.EXIT], so a leaving segment's own slide stops where it is.
- *
- * Which calls apply where (others are ignored):
- * - [from] on enter and persist: where a property starts before it moves to rest. On persist, an
- *   offset applies only to an axis at rest; a moving axis keeps going from where it is.
- * - [to] on exit: where a property ends.
- * - [keyframes] on every side: a property through several values.
- * - [slide] on persist: the timing of the slide to the new place.
- * - [discard] on exit: remove the segment at once.
- */
-@SubclassOptInRequired(InternalTorphApi::class)
-public interface MotionTrackScope {
+/** Read-only segment data shared by tracks, keyframes and endpoints. */
+@MorphDsl
+public interface MotionTrackInfo {
     /** Which side of the morph this segment is on. */
     public val phase: MorphPhase
 
@@ -304,7 +294,29 @@ public interface MotionTrackScope {
 
     /** This length in pixels: an em length is relative to [em], an sp length to the screen's density. */
     public fun TextUnit.toPx(): Float
+}
 
+/**
+ * What a hook sees and declares, for one segment. Valid only while its hook runs: declaring or
+ * setting anything after the hook returned throws, and the read-only values then describe another
+ * segment. The engine reuses one scope for every hook, so a scope kept and used inside a later hook
+ * cannot be caught, and writes into that hook's segment: never keep it. Implemented only by the
+ * engine.
+ *
+ * Positions are in pixels in the composable's own coordinates, with y down. Offsets are from the
+ * segment's resting place on [MorphPhase.ENTER] and [MorphPhase.PERSIST], and from where it is on
+ * screen on [MorphPhase.EXIT], so a leaving segment's own slide stops where it is.
+ *
+ * Which calls apply where (others are ignored):
+ * - [from] on enter and persist: where a property starts before it moves to rest. On persist, an
+ *   offset applies only to an axis at rest; a moving axis keeps going from where it is.
+ * - [to] on exit: where a property ends.
+ * - [keyframes] on every side: a property through several values.
+ * - [slide] on persist: the timing of the slide to the new place.
+ * - [discard] on exit: remove the segment at once.
+ */
+@SubclassOptInRequired(InternalTorphApi::class)
+public interface MotionTrackScope : MotionTrackInfo {
     /** Delay for this hook's tracks that set none. */
     public var delay: Duration
 
@@ -429,7 +441,7 @@ public interface RunTrackScope : MotionTrackScope {
 
 /** The frames of [MotionTrackScope.keyframes]. Valid only while its block runs; implemented only by the engine. */
 @SubclassOptInRequired(InternalTorphApi::class)
-public interface MorphKeyframes {
+public interface MorphKeyframes : MotionTrackInfo {
     public fun at(offset: Float, properties: MotionProperties.() -> Unit)
 
     /**
@@ -474,6 +486,7 @@ public fun morphPlugin(
 
 /** Receiver of [morphPlugin]. */
 @OptIn(InternalTorphApi::class)
+@MorphDsl
 public class MorphPluginBuilder internal constructor(
     private val name: String,
     private val base: MorphPlugin?,
@@ -481,7 +494,7 @@ public class MorphPluginBuilder internal constructor(
 ) {
     /** See [MorphPlugin.ease]. */
     public var ease: MorphEase? = base?.ease
-    public var linger: Float = base?.linger ?: 0f
+    public var lingerFraction: Float = base?.lingerFraction ?: 0f
 
     /** See [MorphCutter.letters]. */
     public var letters: Boolean = base?.letters ?: false
@@ -518,7 +531,7 @@ public class MorphPluginBuilder internal constructor(
     /** See [MorphCutter.affinity]. Replaces the base's [MorphCutter.affinity] when set. */
     public fun affinity(block: (String, String) -> Double?) { affinityFn = block }
 
-    /** See [MorphCutter.tween]. The Compose engine does not yet schedule intermediate values. */
+    /** See [MorphCutter.tween]. The first non-null sequence in plugin order wins. */
     public fun tween(block: (String, String, TweenContext) -> List<TweenFrame>?) { tweenFn = block }
 
     private val baseClassifier = base?.classify
@@ -599,7 +612,7 @@ public class MorphPluginBuilder internal constructor(
                 key = key,
                 base = b,
                 ease = ease,
-                linger = linger,
+                lingerFraction = lingerFraction,
                 letters = letters,
                 maxShift = maxShift,
                 fold = fold,
@@ -624,7 +637,7 @@ public class MorphPluginBuilder internal constructor(
                 key = key,
                 base = b,
                 ease = ease,
-                linger = linger,
+                lingerFraction = lingerFraction,
                 letters = letters,
                 maxShift = maxShift,
                 fold = fold,
@@ -648,7 +661,7 @@ public class MorphPluginBuilder internal constructor(
             key = key,
             base = null,
             ease = ease,
-            linger = linger,
+            lingerFraction = lingerFraction,
             letters = letters,
             maxShift = maxShift,
             fold = fold,
@@ -741,6 +754,7 @@ public class MotionHooksBuilder internal constructor(existing: MotionHooks? = nu
 }
 
 /** Decorations can add tracks, but cannot change the selected motion's window. */
+@MorphDsl
 public open class DecorationHooksBuilder internal constructor(existing: MotionHooks?) {
     private var enterHook: MotionHook? = existing?.enter
     private var persistHook: MotionHook? = existing?.persist
@@ -763,6 +777,7 @@ public open class DecorationHooksBuilder internal constructor(existing: MotionHo
 }
 
 /** Receiver of [MorphPluginBuilder.runs]: sets run-level claim and enter/exit hooks. */
+@MorphDsl
 public class RunHooksBuilder internal constructor(existing: RunHooks? = null) {
     private var claimFn: ((List<MorphSegment>, MorphPhase) -> Boolean)? = existing?.claim
     private var enterHook: RunMotionHook? = existing?.enter
@@ -801,7 +816,7 @@ private class BuiltMorphPlugin(
     private val key: Any?,
     private val base: MorphPlugin?,
     override val ease: MorphEase?,
-    override val linger: Float,
+    override val lingerFraction: Float,
     override val letters: Boolean,
     override val maxShift: Int?,
     override val fold: ((String) -> String)?,

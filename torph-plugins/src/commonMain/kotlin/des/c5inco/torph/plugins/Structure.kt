@@ -112,10 +112,10 @@ private fun byLine(value: String, ctx: WholeContext): List<MorphSegment> {
 }
 
 /** Strike removed words and underline additions before closing the gaps. */
-public fun redline(linger: Float = 1.5f, removed: Color = Color(0xffff6b6b), added: Color = Color(0xff6bdc8b)): MorphPlugin =
-    morphPlugin("redline", standard(), Triple(linger, removed, added)) {
-        require(linger.isFinite() && linger >= 0f)
-        this.linger = linger
+public fun redline(lingerFraction: Float = 1.5f, removed: Color = Color(0xffff6b6b), added: Color = Color(0xff6bdc8b)): MorphPlugin =
+    morphPlugin("redline", standard(), Triple(lingerFraction, removed, added)) {
+        require(lingerFraction.isFinite() && lingerFraction >= 0f)
+        this.lingerFraction = lingerFraction
         individual()
         whole { value, ctx -> if ('\n' in value || ctx.previous.any { it.isNewline }) byLine(value, ctx) else null }
         claim { _, _ -> true }
@@ -123,9 +123,9 @@ public fun redline(linger: Float = 1.5f, removed: Color = Color(0xffff6b6b), add
         segment { word, ctx -> listOf(MorphSegment(ctx.id(word), word)) }
         text {
             exit {
-                val total = linger + 0.4f
+                val total = lingerFraction + 0.4f
                 val weight = em * 0.08f
-                to(alpha = 0f, delay = duration * linger.toDouble(), duration = duration * 0.4, ease = Linear)
+                to(alpha = 0f, delay = duration * lingerFraction.toDouble(), duration = duration * 0.4, ease = Linear)
                 if (!segment.text.isBlank()) {
                     to(duration = duration * total.toDouble(), ease = Linear) { effect = 1f }
                     draw { ink ->
@@ -139,7 +139,7 @@ public fun redline(linger: Float = 1.5f, removed: Color = Color(0xffff6b6b), add
             enter {
                 if (segment.text.isBlank()) return@enter
                 val weight = em * 0.08f
-                val time = duration * (linger + 1.0)
+                val time = duration * (lingerFraction + 1.0)
                 from(alpha = 0f, duration = time / 5, ease = Linear)
                 from(duration = time, ease = Linear) { effect = 1f }
                 draw { ink ->

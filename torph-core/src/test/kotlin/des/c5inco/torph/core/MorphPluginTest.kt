@@ -8,6 +8,7 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Port of upstream torph 0.2.0's cutting and matching plugin tests from
@@ -517,16 +518,16 @@ class MorphPluginTest {
                 val steps = 4
                 return (1..steps).map { i ->
                     val v = if (i == steps) to else (a + (b - a) * i / steps).toString()
-                    TweenFrame(value = v, atMs = context.durationMs * (i - 1) / steps)
+                    TweenFrame(value = v, at = context.duration * (i - 1) / steps)
                 }
             }
         }
 
-        val frames = countup.tween("10", "50", TweenContext(durationMs = 400L))
+        val frames = countup.tween("10", "50", TweenContext(duration = 400.milliseconds, locale = Locale.US))
         assertNotNull(frames)
         assertEquals(4, frames.size)
         assertEquals("50", frames.last().value)
-        assertEquals(0L, frames.first().atMs)
-        assertNull(countup.tween("Saving", "Saved", TweenContext(durationMs = 400L)))
+        assertEquals(0.milliseconds, frames.first().at)
+        assertNull(countup.tween("Saving", "Saved", TweenContext(duration = 400.milliseconds, locale = Locale.US)))
     }
 }

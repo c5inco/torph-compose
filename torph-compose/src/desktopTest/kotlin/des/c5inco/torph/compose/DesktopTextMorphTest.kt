@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import des.c5inco.torph.core.MorphSegment
 import des.c5inco.torph.core.Segmentation
+import des.c5inco.torph.core.TweenFrame
 import des.c5inco.torph.core.diffMorph
 import des.c5inco.torph.plugins.MaskSide
 import des.c5inco.torph.plugins.blur
@@ -559,6 +560,39 @@ class DesktopTextMorphTest {
     }
 
     @Test
+    fun pluginsSeeConfiguredLocaleAndStopAtFirstTween() {
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent { state = rememberTextMorphState() }
+        val calls = mutableListOf<String>()
+        val time = 400.5.milliseconds
+        fun probe(name: String) = morphPlugin(name) {
+            tween { _, to, context ->
+                assertEquals(Locale.GERMANY, context.locale)
+                assertEquals(time, context.duration)
+                calls += "tween $name"
+                if (name == "b") listOf(TweenFrame(to, 0.milliseconds)) else null
+            }
+            prepare {
+                assertEquals(Locale.GERMANY, it.locale)
+                calls += "prepare $name"
+            }
+        }
+        rule.runOnIdle {
+            state.options = MorphOptions(locale = Locale.GERMANY, duration = time, plugins = listOf(probe("a"), probe("b"), probe("c")))
+            state.text = "1,50"
+            state.measure(Constraints(), LayoutDirection.Ltr)
+            calls.clear()
+            state.text = "2,75"
+            state.measure(Constraints(), LayoutDirection.Ltr)
+        }
+        rule.mainClock.advanceTimeBy(100)
+        rule.runOnIdle {
+            assertEquals(listOf("tween a", "tween b", "prepare a", "prepare b", "prepare c"), calls)
+        }
+    }
+
+    @Test
     fun localizedChangesDriveMaskAndTrend() {
         val plugins = listOf(mask(MaskSide.Auto), trend(up = Color.Green, down = Color.Red))
         val ink = object : MorphInk {
@@ -570,27 +604,28 @@ class DesktopTextMorphTest {
             override fun content(color: Color, shadow: androidx.compose.ui.graphics.Shadow?) { tint = color }
             override fun glyph(index: Int) = error("Unexpected glyph")
         }
-        fun arrival(from: String, to: String): Pair<Float, Color> {
+        fun arrival(from: String, to: String, locale: Locale): Pair<Float, Color> {
             val pipeline = MotionPipeline()
             val diff = diffMorph(emptyList(), to, plugins = emptyList())
-            pipeline.beginMorph(plugins, MorphPrepareContext(from, to, diff, 400.milliseconds, MorphEase.Curve()))
+            pipeline.beginMorph(plugins, MorphPrepareContext(from, to, diff, 400.milliseconds, MorphEase.Curve(), locale = locale))
             val plan = pipeline.resolve(MorphPhase.ENTER, MorphSegment("new", to), Offset.Zero,
                 Rect(0f, 0f, ink.width, ink.height), Offset.Zero, 0, 1, 1)
             ink.tint = Color.Unspecified
             plan.painting?.painter?.invoke(CanvasDrawScope(), ink)
             return plan.props[Prop.MOVER_Y].value to ink.tint
         }
-        val decreases = listOf(
-            "Old−label 10" to "New−label 9.5",
-            "−$1" to "−$2",
-            "10" to "9.5",
-            "١٠" to "٩٫٥",
-            "−١" to "−٢",
-        )
-        for ((from, to) in decreases) {
-            assertEquals("$from to $to", -ink.height to Color.Red, arrival(from, to))
-            assertEquals("$to to $from", ink.height to Color.Green, arrival(to, from))
+        fun decrease(locale: Locale, from: String, to: String) {
+            assertEquals("$from to $to", -ink.height to Color.Red, arrival(from, to, locale))
+            assertEquals("$to to $from", ink.height to Color.Green, arrival(to, from, locale))
         }
+        decrease(Locale.US, "Old−label 10", "New−label 9.5")
+        decrease(Locale.US, "−$1", "−$2")
+        decrease(Locale.US, "10", "9.5")
+        decrease(Locale.GERMANY, "10", "9,50")
+        decrease(Locale.GERMANY, "1.000,50 €", "999,99 €")
+        decrease(Locale.forLanguageTag("ar-EG"), "١٠", "٩٫٥")
+        decrease(Locale.forLanguageTag("ar-EG"), "−١", "−٢")
+        assertEquals(ink.height to Color.Unspecified, arrival("10", "1,2,3", Locale.GERMANY))
     }
 
     @Test

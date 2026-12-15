@@ -49,6 +49,7 @@ import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.nanoseconds
 
 /** Segment layouts kept across text changes: a few screens of distinct words. */
 private const val MAX_CACHED_LAYOUTS = 1024
@@ -346,7 +347,7 @@ public class TextMorphState internal constructor(
             } == true
         if ((!onlyUnwrappedWidthChanged && key != (pending?.goal ?: prev)) || (opts.snap && isAnimating) || refreshFonts || (deferredLayout != null && opts.debug)) {
             val frames = if (prev != null && prev.text != key.text && !opts.snap) {
-                val context = TweenContext(opts.duration.inWholeMilliseconds)
+                val context = TweenContext(opts.duration, opts.locale)
                 try {
                     key.plugins.firstNotNullOfOrNull { it.tween(prev.text, key.text, context) }
                 } catch (failure: Exception) {
@@ -360,8 +361,8 @@ public class TextMorphState internal constructor(
                 hold?.interrupt(lastFrameNanos, (opts.duration * 0.3).inWholeNanoseconds)
                 hold = null
             }
-            if (!frames.isNullOrEmpty() && frames.last().value == key.text && frames.first().atMs >= 0 &&
-                frames.indices.all { it == 0 || frames[it - 1].atMs <= frames[it].atMs }) {
+            if (!frames.isNullOrEmpty() && frames.last().value == key.text && frames.first().at >= Duration.ZERO &&
+                frames.last().at.isFinite() && frames.indices.all { it == 0 || frames[it - 1].at <= frames[it].at }) {
                 sequence = Sequence(key, frames)
                 beginGeneration()
             } else if (pending != null && key == prev) {
@@ -799,7 +800,7 @@ public class TextMorphState internal constructor(
             morphDuration = if (ease is MorphEase.Spring) ease.settleDuration else opts.duration
             motionPipeline.beginMorph(
                 plugins,
-                MorphPrepareContext(fromText, toText, diff, morphDuration, opts.ease, full.layoutInput.style.color, morphEm),
+                MorphPrepareContext(fromText, toText, diff, morphDuration, opts.ease, full.layoutInput.style.color, morphEm, opts.locale),
                 em = morphEm,
                 density = density,
                 anchors = anchorDeltas,
@@ -811,7 +812,7 @@ public class TextMorphState internal constructor(
             }
             morphSegments(diff, previousMorphSegments, full, map, moveSpec, fadeSpec, opts, now)
             if (diff.exit.isNotEmpty()) {
-                val linger = plugins.maxOfOrNull { it.linger } ?: 0f
+                val linger = plugins.maxOfOrNull { it.lingerFraction } ?: 0f
                 if (linger > 0 && linger.isFinite()) {
                     hold = LingerLayout((morphDuration * linger.toDouble()).inWholeNanoseconds, moveSpec, newSize, opts.sizeMode)
                     hold!!.open(diff, previousMorphSegments, live, textMeasurer, full, now)
@@ -1784,9 +1785,9 @@ public class TextMorphState internal constructor(
         lastFrameNanos = now
         sequence?.let { run ->
             if (run.start == Channel.UNSET) run.start = now
-            val elapsed = (now - run.start) / 1_000_000
+            val elapsed = (now - run.start).nanoseconds
             val first = run.next
-            while (run.next < run.frames.size && run.frames[run.next].atMs <= elapsed) run.next++
+            while (run.next < run.frames.size && run.frames[run.next].at <= elapsed) run.next++
             if (first != run.next) {
                 val prev = lastKey
                 val next = run.goal.copy(text = run.frames[run.next - 1].value)

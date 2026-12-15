@@ -6,7 +6,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 
 /** Properties of one endpoint or keyframe. Distances are pixels, angles are degrees.
  * New properties add setters without changing the signatures of from, to or at. */
-public class MotionProperties internal constructor() {
+public class MotionProperties internal constructor(info: MotionTrackInfo) : MotionTrackInfo by info {
     public var offsetX: Float = Float.NaN
     public var offsetY: Float = Float.NaN
     public var alpha: Float = Float.NaN

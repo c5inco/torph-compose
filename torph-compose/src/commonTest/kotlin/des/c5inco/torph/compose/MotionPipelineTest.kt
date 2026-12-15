@@ -26,7 +26,8 @@ import kotlin.time.Duration.Companion.seconds
 
 class MotionPipelineTest {
     @Test fun sdkGateDropsOnlyBlur() {
-        val values = MotionProperties().apply { blur = 8f; rotationY = 42f; alpha = 0f }
+        val track = TrackDeclaration(MotionContext(), MotionTrackPlan().props)
+        val values = MotionProperties(track).apply { blur = 8f; rotationY = 42f; alpha = 0f }
         fun properties(sdk: Int) = buildMap {
             values.collect(sdk) { p, v -> if (!v.isNaN()) put(p, v) }
         }

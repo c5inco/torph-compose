@@ -9,6 +9,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import kotlin.time.Duration.Companion.milliseconds
 
 class PluginSequenceTest {
     @get:Rule val rule = createComposeRule()
@@ -33,7 +34,7 @@ class PluginSequenceTest {
 
     @Test fun tweenHasOneLifecycleEvenWhenInterrupted() {
         start(morphPlugin("steps", extends = fade()) {
-            tween { _, to, _ -> listOf(TweenFrame("half", 0), TweenFrame(to, 800)) }
+            tween { _, to, _ -> listOf(TweenFrame("half", 0.milliseconds), TweenFrame(to, 800.milliseconds)) }
         })
         change("start"); change("first")
         rule.mainClock.advanceTimeBy(600)
@@ -52,7 +53,7 @@ class PluginSequenceTest {
 
     @Test fun tweenInterruptedAtCurrentFrameKeepsMoving() {
         start(morphPlugin("steps", extends = fade()) {
-            tween { _, to, _ -> listOf(TweenFrame("b", 0), TweenFrame(to, 800)) }
+            tween { _, to, _ -> listOf(TweenFrame("b", 0.milliseconds), TweenFrame(to, 800.milliseconds)) }
         })
         change("a"); change("c")
         rule.mainClock.advanceTimeBy(96)
@@ -67,7 +68,7 @@ class PluginSequenceTest {
 
     @Test fun acceptingHeldTweenFrameStillClosesTheGap() {
         start(morphPlugin("held", extends = des.c5inco.torph.plugins.redline()) {
-            tween { _, to, _ -> listOf(TweenFrame("B", 0), TweenFrame(to, 800)) }
+            tween { _, to, _ -> listOf(TweenFrame("B", 0.milliseconds), TweenFrame(to, 800.milliseconds)) }
         })
         change("WWWWWW"); change("C")
         rule.mainClock.advanceTimeBy(96)
@@ -83,7 +84,7 @@ class PluginSequenceTest {
 
     @Test fun invalidScheduleFallsBackToMorph() {
         start(morphPlugin("invalid", extends = fade()) {
-            tween { _, to, _ -> listOf(TweenFrame("later", 300), TweenFrame(to, 20)) }
+            tween { _, to, _ -> listOf(TweenFrame("later", 300.milliseconds), TweenFrame(to, 20.milliseconds)) }
         })
         change("a"); change("b")
         rule.runOnIdle { assertEquals("b", state.layoutResult!!.layoutInput.text.text) }
@@ -95,7 +96,7 @@ class PluginSequenceTest {
     private fun failedFrame(cutter: Boolean) {
         var calls = 0
         start(morphPlugin("broken", extends = fade()) {
-            tween { _, to, _ -> if (to == "b") listOf(TweenFrame("x", 0), TweenFrame(to, 800)) else null }
+            tween { _, to, _ -> if (to == "b") listOf(TweenFrame("x", 0.milliseconds), TweenFrame(to, 800.milliseconds)) else null }
             whole { value, ctx ->
                 if (cutter && value == "x") { calls++; error("broken cut") }
                 listOf(des.c5inco.torph.core.MorphSegment(ctx.id(), value))
@@ -122,7 +123,7 @@ class PluginSequenceTest {
 
     private fun checkExit(hold: Float, capped: Boolean) {
         start(morphPlugin("long", extends = fade()) {
-            linger = hold
+            lingerFraction = hold
             text { exit { to(alpha = 0f, duration = duration * 2, ease = MorphEase.Curve(MorphEasings.Linear)) } }
         })
         change("a"); change("b")
@@ -154,7 +155,7 @@ class PluginSequenceTest {
 
     @Test fun holdMeasuresTheRemovedWordThenClosesItsGap() {
         start(morphPlugin("hold", extends = fade()) {
-            linger = 2f
+            lingerFraction = 2f
             text { exit { to(alpha = 0f, delay = duration * 2) } }
         })
         change("one two three"); change("one three")
