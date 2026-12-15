@@ -4,9 +4,10 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 
-private const val CORE_SEPARATORS = ".,'\u00A0\u202F\u2009\u2007"
-private const val PREFIX_CHARS = "+-\u2212(#"
-private const val SUFFIX_CHARS = "%.,!?:;)\"'\u201D\u2019"
+// Affinity has no locale. Recognize grouping and decimal marks here; the locale selects the pivot.
+private const val CORE_SEPARATORS = ".,'\u2019\u00A0\u202F\u2009\u2007\u060C\u066B\u066C"
+private const val PREFIX_CHARS = "+-\u2212(#\u061C\u200E\u200F"
+private const val SUFFIX_CHARS = "%\u066A.,!?:;)\"'\u201D\u2019\u061C\u200E\u200F"
 private const val MAGNITUDE_JUMP = 3
 private const val MINTED_NUMBER_PREFIX = "\u0000n"
 
@@ -14,40 +15,36 @@ private val nextNumberId = AtomicLong(0L)
 
 private fun mintNumberId(): String = "$MINTED_NUMBER_PREFIX${nextNumberId.getAndIncrement()}"
 
-private fun isAsciiDigit(ch: Char): Boolean = ch in '0'..'9'
+private fun isDigit(str: String): Boolean =
+    str.codePointCount(0, str.length) == 1 && Character.isDigit(str.codePointAt(0))
 
-private fun isAsciiDigit(str: String): Boolean = str.length == 1 && isAsciiDigit(str[0])
+private fun isSeparator(cp: Int): Boolean = cp <= 0xFFFF && cp.toChar() in CORE_SEPARATORS
 
 private fun isAffix(cp: Int, set: String): Boolean =
     (cp <= 0xFFFF && cp.toChar() in set) || Character.getType(cp) == Character.CURRENCY_SYMBOL.toInt()
 
-/** True when [value] contains at least one ASCII digit (`0`–`9`). */
-public fun hasDigit(value: String): Boolean {
-    for (i in value.indices) {
-        if (isAsciiDigit(value[i])) return true
-    }
-    return false
-}
+private fun hasDigit(value: String): Boolean = value.indices.any { Character.isDigit(value.codePointAt(it)) }
 
-/** What remains of [word] once its ASCII digits and numeric separators are stripped (for example `"$"`, `"%"`, `"()"`). */
-public fun numericSkeleton(word: String): String {
+/** What remains of [word] once its decimal digits and numeric separators are stripped. */
+private fun numericSkeleton(word: String): String {
     val out = StringBuilder(word.length)
-    for (i in word.indices) {
-        val ch = word[i]
-        if (!isAsciiDigit(ch) && ch !in CORE_SEPARATORS) out.append(ch)
+    var i = 0
+    while (i < word.length) {
+        val cp = word.codePointAt(i)
+        if (!Character.isDigit(cp) && !isSeparator(cp)) out.appendCodePoint(cp)
+        i += Character.charCount(cp)
     }
     return out.toString()
 }
 
 /**
  * True when [word] is a numeric quantity: optional prefix/suffix affixes (signs, currency symbols,
- * punctuation) wrapping a core that starts and ends with an ASCII digit and contains only ASCII
- * digits and numeric separators.
+ * punctuation) wrapping a core that starts and ends with a Unicode decimal digit and contains
+ * only decimal digits and numeric separators.
  *
  * Intentionally strict so identifiers like `"v1.2.3"` and dates like `"2024-01-01"` stay plain text.
  */
 public fun isNumericWord(word: String): Boolean {
-    if (!hasDigit(word)) return false
     var start = 0
     var end = word.length
 
@@ -63,17 +60,18 @@ public fun isNumericWord(word: String): Boolean {
     }
 
     if (start >= end) return false
-    if (!isAsciiDigit(word[start]) || !isAsciiDigit(word[end - 1])) return false
+    if (!Character.isDigit(word.codePointAt(start)) || !Character.isDigit(word.codePointBefore(end))) return false
 
-    for (i in start until end) {
-        val ch = word[i]
-        if (!isAsciiDigit(ch) && ch !in CORE_SEPARATORS) return false
+    while (start < end) {
+        val cp = word.codePointAt(start)
+        if (!Character.isDigit(cp) && !isSeparator(cp)) return false
+        start += Character.charCount(cp)
     }
     return true
 }
 
 /** The locale's decimal separator — the pivot place matching aligns around. */
-public fun decimalSeparator(locale: Locale): String =
+internal fun decimalSeparator(locale: Locale): String =
     NumberSymbols.forLocale(locale).decimalSeparator.toString()
 
 /**
@@ -83,21 +81,13 @@ public fun decimalSeparator(locale: Locale): String =
  * When [previous] is given, characters are matched by caret position if [cursorIndex] is provided,
  * otherwise by place value around [decimalChar].
  */
-public fun segmentNumber(
+internal fun segmentNumber(
     value: String,
     previous: List<MorphSegment>? = null,
     cursorIndex: Int? = null,
     decimalChar: String = ".",
-    mintId: () -> String = ::mintNumberId,
-): List<MorphSegment> = segmentNumberInternal(value, previous, cursorIndex, decimalChar, mintId, budget = null)
-
-internal fun segmentNumberInternal(
-    value: String,
-    previous: List<MorphSegment>? = null,
-    cursorIndex: Int? = null,
-    decimalChar: String = ".",
-    mintId: () -> String = ::mintNumberId,
     budget: CellBudget? = null,
+    mintId: () -> String = ::mintNumberId,
 ): List<MorphSegment> {
     if (value.isEmpty()) return emptyList()
 
@@ -150,7 +140,7 @@ internal fun segmentNumberInternal(
 }
 
 private fun classifyNumberKind(char: String): String =
-    if (isAsciiDigit(char)) NumbersCutter.DIGIT else NumbersCutter.SYMBOL
+    if (isDigit(char)) NumbersCutter.DIGIT else NumbersCutter.SYMBOL
 
 private fun isGrouping(char: String, decimalChar: String): Boolean =
     char != decimalChar && char.length == 1 && char[0] in CORE_SEPARATORS
@@ -249,7 +239,7 @@ private fun placeMatch(
         start < oldChars.size &&
         start < newChars.size &&
         oldChars[start] == newChars[start] &&
-        !isAsciiDigit(oldChars[start])
+        !isDigit(oldChars[start])
     ) {
         matches[start] = start
         start++
@@ -261,7 +251,7 @@ private fun placeMatch(
         oldEnd > start &&
         newEnd > start &&
         oldChars[oldEnd - 1] == newChars[newEnd - 1] &&
-        !isAsciiDigit(oldChars[oldEnd - 1])
+        !isDigit(oldChars[oldEnd - 1])
     ) {
         matches[newEnd - 1] = oldEnd - 1
         oldEnd--
@@ -280,7 +270,7 @@ private fun placeMatch(
 
     fun matchSeparator(oldIndex: Int, newIndex: Int) {
         val ch = oldChars[oldIndex]
-        if (isAsciiDigit(ch)) return
+        if (isDigit(ch)) return
         if (ch == newChars[newIndex]) matches[newIndex] = oldIndex
     }
 
@@ -355,16 +345,16 @@ private fun placeMatch(
 
 private fun digitIndices(chars: List<String>, from: Int, to: Int): IntArray {
     var count = 0
-    for (i in from until to) if (isAsciiDigit(chars[i])) count++
+    for (i in from until to) if (isDigit(chars[i])) count++
     val out = IntArray(count)
     var p = 0
-    for (i in from until to) if (isAsciiDigit(chars[i])) out[p++] = i
+    for (i in from until to) if (isDigit(chars[i])) out[p++] = i
     return out
 }
 
 private fun integerDigits(chars: List<String>, start: Int, pivot: Int): Int {
     var count = 0
-    for (i in start until pivot) if (isAsciiDigit(chars[i])) count++
+    for (i in start until pivot) if (isDigit(chars[i])) count++
     return count
 }
 
@@ -375,15 +365,6 @@ private fun findPivot(chars: List<String>, start: Int, end: Int, decimalChar: St
     return end
 }
 
-private fun asNumberSegments(segments: List<MorphSegment>): List<MorphSegment> =
-    segments.map { seg ->
-        if (seg.kind == NumbersCutter.DIGIT || seg.kind == NumbersCutter.SYMBOL) {
-            seg
-        } else {
-            seg.copy(kind = classifyNumberKind(seg.text))
-        }
-    }
-
 /**
  * Cutting and matching half of upstream torph's built-in `numbers()` plugin.
  *
@@ -393,39 +374,27 @@ private fun asNumberSegments(segments: List<MorphSegment>): List<MorphSegment> =
  */
 public object NumbersCutter : MorphCutter {
     /** Segment kind for digits inside a claimed number. */
-    public const val DIGIT: String = "digit"
+    internal const val DIGIT: String = "digit"
 
     /** Segment kind for symbols (currency, separators, signs, percent) inside a claimed number. */
-    public const val SYMBOL: String = "symbol"
+    internal const val SYMBOL: String = "symbol"
 
     override val name: String = "numbers"
+    override val groupedDigits: Boolean = true
 
     override fun touches(value: String): Boolean = hasDigit(value)
 
     override fun claim(word: String, context: ClaimContext): Boolean = isNumericWord(word)
 
-    override fun segment(word: String, context: SegmentContext): List<MorphSegment> {
-        val prev = context.previous
-        return if (prev != null) {
-            segmentNumberInternal(
-                value = word,
-                previous = asNumberSegments(context.split()),
-                cursorIndex = context.cursor,
-                decimalChar = decimalSeparator(context.locale),
-                mintId = { context.id() },
-                budget = context.cellBudget,
-            )
-        } else {
-            segmentNumberInternal(
-                value = word,
-                previous = null,
-                cursorIndex = null,
-                decimalChar = ".",
-                mintId = { context.id() },
-                budget = context.cellBudget,
-            )
-        }
-    }
+    override fun segment(word: String, context: SegmentContext): List<MorphSegment> =
+        segmentNumber(
+            value = word,
+            previous = context.previous?.let { context.split() },
+            cursorIndex = context.cursor,
+            decimalChar = decimalSeparator(context.locale),
+            budget = context.cellBudget,
+            mintId = { context.id() },
+        )
 
     override fun token(word: String): String = "#"
 

@@ -32,6 +32,43 @@ class MorphDiffTest {
 
     private fun texts(segments: List<MorphSegment>): List<String> = segments.map { it.text }
 
+    @Test
+    fun `localized numbers keep grouping and align fractions from the decimal point`() {
+        for ((tag, from, to) in listOf(
+            Triple("ar-EG", "\u061C-١٬٢٣٤٫٥", "\u061C-١٬٢٨٤٫٥٥"),
+            Triple("de-CH", "−1’234.5", "−1’284.55"),
+            Triple("ru-RU", "−1\u00A0234,5", "−1\u00A0284,55"),
+        )) {
+            val locale = Locale.forLanguageTag(tag)
+            val old = segmentMorph(from, locale)
+            val next = diffMorph(old, to, locale).segments
+            assertEquals(to, next.joinToString("") { it.text })
+            assertEquals(listOf("digit", "symbol", "digit", "digit", "digit", "symbol", "digit", "digit"),
+                next.takeLast(8).map { it.kind }, tag)
+            val positions = ids(old.takeLast(7))
+            assertEquals(listOf(0, 1, 2, -1, 4, 5, 6, -1), next.takeLast(8).map { positions.indexOf(it.id) }, tag)
+        }
+    }
+
+    @Test
+    fun `supplementary decimal digits keep UTF16 offsets and units alignment`() {
+        val old = seg("𝟑𝟑")
+        val next = diff(old, "𝟑𝟑𝟑").segments
+        assertEquals(listOf(0, 2, 4), next.map { it.index })
+        assertEquals(listOf(2, 4, 6), next.map { it.end })
+        assertTrue(next.all { it.kind == "digit" })
+        assertEquals(ids(old), ids(next.drop(1)))
+        assertEquals(1.0, NumbersCutter.affinity("𝟑", "١٬٢٣٤٫٥"))
+    }
+
+    @Test
+    fun `localized labels dates and nondecimal numerals stay outside the numbers cutter`() {
+        for (word in listOf("v١٫٢", "١٢kg", "٢٠٢٤-٠١-٠١", "𝟑/𝟒", "²", "①", "١\u0301")) {
+            val next = diffMorph(emptyList(), word, Locale.forLanguageTag("ar-EG")).segments
+            assertTrue(next.none { it.kind == "digit" || it.kind == "symbol" }, word)
+        }
+    }
+
     private fun render(segments: List<MorphSegment>): String =
         segments.joinToString("") { it.text }.replace('\u00A0', ' ')
 

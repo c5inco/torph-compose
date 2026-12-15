@@ -236,10 +236,10 @@ class ReviewRound3RegressionTest {
         )
     }
 
-    // ── Sol Low #2: public segmentNumber minter handles collisions without duplicates or hanging ──
+    // ── Sol Low #2: segmentNumber minter handles collisions without duplicates or hanging ──
 
     @Test
-    fun `segmentNumber resolves colliding public mintId without duplicates or hanging`() {
+    fun `segmentNumber resolves colliding mintId without duplicates or hanging`() {
         val first = segmentNumber("1234", mintId = { "same" })
         assertEquals(4, first.map { it.id }.toSet().size, "first cut must deduplicate colliding mintId")
 
