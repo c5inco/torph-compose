@@ -36,6 +36,10 @@ tasks.withType<Test>().configureEach {
 kotlin {
     jvmToolchain(17)
     explicitApi()
+
+    @OptIn(org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation::class)
+    abiValidation()
+
     // The engine's own internals, published only so a plugin can delegate to another one.
     compilerOptions { optIn.add("des.c5inco.torph.compose.InternalTorphApi") }
 

@@ -11,6 +11,9 @@ kotlin {
     jvmToolchain(17)
     explicitApi()
 
+    @OptIn(org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation::class)
+    abiValidation()
+
     android {
         namespace = "des.c5inco.torph.plugins"
         compileSdk { version = release(37) { minorApiLevel = 1 } }
