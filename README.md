@@ -4,7 +4,11 @@ An unofficial port of [torph](https://github.com/lochie/torph) to Jetpack Compos
 
 > **Personal project:** Not affiliated with or endorsed by Google or the upstream [torph](https://github.com/lochie/torph) project. See [License and attribution](#license-and-attribution).
 
+**Unreleased alpha.** Moving from `v0.2.0` or the [PR #9](https://github.com/c5inco/torph-compose/pull/9) preview? See [Breaking changes](BREAKING_CHANGES.md) before upgrading.
+
 ```kotlin
+import des.c5inco.torph.compose.TextMorph
+
 TextMorph(text = "$1,234.50")          // change the string, get a morph
 TextMorph(value = 1234.5, decimals = 2) // or hand it a number
 ```
@@ -15,7 +19,7 @@ TextMorph(value = 1234.5, decimals = 2) // or hand it a number
 | **Updates faster than the roll keep rolling** | **Rapid updates never snap** |
 | <img src="docs/media/timer.gif" alt="A stopwatch ticking every 80 ms, its last digits rolling continuously like an odometer" width="360"> | <img src="docs/media/typing.gif" alt="A sentence being typed one character at a time, wrapping across lines" width="360"> |
 
-These recordings show `classic()` on a Pixel 10 Pro.
+These Pixel 10 Pro recordings predate the alpha. For the rolling wheel effect, use `plugins = listOf(odometer())`. The default slides directly to the next value.
 
 ## Use it in your project
 
@@ -24,8 +28,7 @@ There is no Maven Central release yet; publish to `~/.m2/repository` or include 
 ### Option 1: `mavenLocal()`
 
 ```bash
-git clone https://github.com/c5inco/torph-compose.git
-cd torph-compose
+# From the alpha checkout:
 ./gradlew publishLocal    # installs :torph-core, :torph-compose and :torph-plugins into ~/.m2/repository
 ```
 
@@ -40,11 +43,14 @@ dependencyResolutionManagement {
 }
 
 // app/build.gradle.kts
-implementation("des.c5inco.torph:torph-compose:0.2.0") // brings :torph-core
-implementation("des.c5inco.torph:torph-plugins:0.2.0") // optional: the plugin catalogue
+val torphVersion = providers.gradleProperty("torphVersion").get()
+dependencies {
+    implementation("des.c5inco.torph:torph-compose:$torphVersion") // brings :torph-core
+    implementation("des.c5inco.torph:torph-plugins:$torphVersion") // optional catalogue
+}
 ```
 
-Run `./gradlew torphCoordinates` to print the current coordinates, or pass `-PVERSION_NAME=0.3.0-SNAPSHOT` to `publishLocal`.
+Run `./gradlew torphCoordinates` in the same checkout and set `torphVersion` in the consuming project's `gradle.properties` to the printed version. To avoid overwriting a local release, supply the same unique `-PVERSION_NAME=…` to both tasks. The `v0.2.0` tag does not contain this API.
 
 ### Option 2: Composite build
 
@@ -53,7 +59,7 @@ Run `./gradlew torphCoordinates` to print the current coordinates, or pass `-PVE
 includeBuild("libs/torph-compose")
 
 // app/build.gradle.kts
-implementation("des.c5inco.torph:torph-compose")
+dependencies { implementation("des.c5inco.torph:torph-compose") }
 ```
 
 Note:
@@ -73,7 +79,7 @@ Note:
 | Module | What | Depends on |
 | --- | --- | --- |
 | `:torph-core` | Pure Kotlin/JVM: segmentation, place-value number matching, diff, spring math. Unit-tested. | nothing |
-| `:torph-compose` | Kotlin Multiplatform library (Android + Desktop JVM): `TextMorph`, `rememberTextMorphState`, `Modifier.textMorph`, easing helpers, the plugin API (`morphPlugin`) and `classic()`, `standard()`, `groups()`, `fade()`, `numbers()`, `odometer()`, `scale()`. | core, Compose foundation/animation/ui-text |
+| `:torph-compose` | Kotlin Multiplatform library (Android + Desktop JVM): `TextMorph`, `rememberTextMorphState`, `Modifier.textMorph`, easing helpers, the plugin API (`morphPlugin`) and `standard()`, `groups()`, `fade()`, `numbers()`, `odometer()`, `scale()`. | core, Compose foundation/animation/ui-text |
 | `:torph-plugins` | Kotlin Multiplatform library (Android + Desktop JVM): the [torph catalogue](https://torph.lochie.me/plugins) except `odometer()`, which ships in `:torph-compose`. | compose |
 | `:demo` | Material 3 app mirroring torph.lochie.me: Playground, Numbers, Typing, Multi-line, Scripts, Plugins, Interruption, Debug, Perf. | compose, plugins, Material 3 |
 
@@ -86,7 +92,7 @@ fun TextMorph(
     modifier: Modifier = Modifier,
     style: TextStyle = TextStyle.Default,
     color: Color = Color.Unspecified,
-    ease: MorphEase? = null,          // null: the first plugin's own ease, else cubic-bezier(0.19, 1, 0.22, 1)
+    ease: MorphEase? = null,          // first non-null plugin ease, else MorphEase.Curve()
     duration: Duration = 400.milliseconds,                     // ignored for MorphEase.Spring
     locale: Locale = Locale.current,  // grapheme/word boundaries and number symbols
     cursorIndex: Int? = null,         // caret matching for editable fields
@@ -100,40 +106,68 @@ fun TextMorph(
     onAnimationComplete: (() -> Unit)? = null,
     onAnimationCancel: (() -> Unit)? = null,
     state: TextMorphState = rememberTextMorphState(),
-    plugins: List<MorphPlugin>? = null, // null: the default look
+    plugins: List<MorphPlugin> = listOf(numbers(), groups(), fade()),
 )
-
-sealed interface MorphEase {
-    data class Curve(val easing: Easing) : MorphEase
-    data class Spring(stiffness = 100f, damping = 10f, mass = 1f) : MorphEase
-}
-
-cssCubicBezier("cubic-bezier(0.19, 1, 0.22, 1)") // any CSS cubic-bezier or keyword easing, as written
 ```
 
-Lower level: `rememberTextMorphState()` + `Modifier.textMorph(state)` for custom containers, and `segmentText` / `diffSegments` / `findNumericWords` from `des.c5inco.torph.core`.
+The signature spells out the default list. `TextMorph(value = amount, decimals = 2)` formats a `Number` with grouping and accepts the same motion options, except `cursorIndex`. Both overloads take `androidx.compose.ui.text.intl.Locale`.
+
+```kotlin
+import des.c5inco.torph.compose.*
+
+TextMorph(text = title, ease = MorphEase.Curve(cssCubicBezier("cubic-bezier(0.19, 1, 0.22, 1)")))
+TextMorph(text = title, ease = MorphEase.Spring(stiffness = 100f, damping = 10f, mass = 1f))
+```
+
+### Custom containers and motion settings
+
+Use one remembered state per mounted label. State is read-only: `isAnimating` is observable, while `segments`, `layoutResult` and `liveCount` are inspection snapshots. For a custom container, pass the inputs to the modifier and provide accessibility semantics for the label:
+
+```kotlin
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import des.c5inco.torph.compose.*
+
+// Inside a composable with title: String and style: TextStyle
+val state = rememberTextMorphState()
+val options = MorphOptions(snap = rememberReducedMotion())
+Spacer(Modifier.semantics { contentDescription = title }.textMorph(
+    state = state, text = title, style = style, options = options,
+))
+```
+
+`MorphOptions` uses `java.util.Locale` (default `Locale.getDefault()`). Both entry points use an explicit ease first, then the first non-null plugin ease, then `MorphEase.Curve()`.
+
+`TextMorph` follows reduced motion by default. Setting Android animator duration scale to zero settles an active morph. Restoring a nonzero scale animates future edits without replaying the last one. Desktop follows GTK animation settings on Linux/X11 where available. Use `disabled = true` to always snap or `respectReducedMotion = false` to opt out.
+
+For matching without Compose, use `segmentMorph` and `diffMorph` from `des.c5inco.torph.core`.
 
 ### Plugins
 
-Omit `plugins` or pass `null` for `numbers()`, `groups()` and `fade()` with torph 0.2's word-first diff. An explicit `emptyList()` keeps the word-first diff with no motion hooks. **`classic()` means the original Compose look here.** Use it alone to keep the old diff, rolling digit strips and text scaling from 0.5. It matches the previous look with one exception: leaving text is no longer cut off at a shrinking edge, so it finishes fading past the new width, as torph's does on the web. Disabling either deprecated flag without specifying plugins also selects the old renderer. Only that renderer reads the flags, including when selected with `classic()`.
-
-As in torph 0.2, plugins decide how segments move. A plugin list replaces the default look. The `scale` and `numbers` flags on `TextMorph` and `MorphOptions` are deprecated. Use `scale(from = 0.5f)` for half-size arrivals and departures, `numbers()` for sliding digits, or `odometer()` for a rolling strip.
+All calls use one word-first renderer. Omit `plugins` for `numbers()`, `groups()` and `fade()` in that order. **An explicit list replaces the defaults.** `emptyList()` keeps matching without plugin hooks. `standard()` bundles the default look into one plugin that owns plain text, so you can extend it and override individual phases. `groups()` scales and fades wholly replaced runs of six or more boxes together.
 
 ```kotlin
+import des.c5inco.torph.compose.*
 import des.c5inco.torph.plugins.*
 
-TextMorph(text, plugins = listOf(classic()))           // original Compose look
+TextMorph(text, plugins = listOf(groups(), fade()))    // treat digits as plain text
 TextMorph(text, plugins = listOf(standard(), scale()))   // masked digits, fading text and a 0.95 scale
 TextMorph(price, plugins = listOf(odometer()))          // turn through intermediate digits
 TextMorph(text, plugins = listOf(wave()))               // from torph-plugins
 
 // Your own, on top of standard(): hooks declare tracks, and the engine runs and interrupts them.
-val pop = morphPlugin("pop", extends = standard()) {
+val pop = morphPlugin("pop", extends = standard(), key = Unit) {
     text {
-        enter { from(alpha = 0f, scale = 0f); delay = stagger(0.04f) }
+        enter {
+            from(alpha = 0f, scale = 0f)
+            delay = stagger(0.04f)
+        }
         exit { to(alpha = 0f, scale = 0f) }
     }
 }
+TextMorph(text, plugins = listOf(pop))
 ```
 
 Kotlin limits each block to its own DSL receiver. Set `letters` on the plugin, register `enter` inside `text`, and set `delay` inside `enter`. Endpoints and keyframes can still read the current segment: `from { offsetX = delta.x; offsetY = -em }` and `keyframes { at(0f) { scale = 0.5f } }` both work. Calling `pass()` inside `from` is a compile error. Call it in `enter` instead.
@@ -183,13 +217,13 @@ TextMorph(value = count, clip = MorphClip(overflow = -0.1f, inset = 0.2f))
 
 | torph | here | why |
 | --- | --- | --- |
-| `classic()` in torph 0.2 | Leave `plugins` unset, or extend `standard()` | `classic()` here restores the pre-plugin Compose renderer. |
-| Framework component or `MorphController.update()` | `TextMorph` composable, or `rememberTextMorphState()` + `Modifier.textMorph(state)` | Compose state and modifiers replace DOM controllers. |
+| Default look | Leave `plugins` unset, or extend `standard()` | Override individual hooks while keeping the others. |
+| Framework component or `MorphController.update()` | `TextMorph` composable, or `Modifier.textMorph(state = state, text = title, style = style, options = options)` | Compose inputs replace DOM controllers. |
 | `text` / `children`: string or number | Overloads: `text: String` and `value: Number` | Kotlin overloads replace union types. |
 | `duration`: milliseconds as a number | `duration: Duration`, default `400.milliseconds` | Typed Kotlin `Duration`. |
-| `ease`: CSS easing string or spring params | `ease: MorphEase` (`Curve(Easing)` or `Spring(stiffness, damping, mass)`); `cssCubicBezier("…")` helper | Compose uses typed `Easing`s. Springs run live and preserve velocity on interruption rather than baking a fixed-length CSS `linear()` curve (so `precision` is unneeded). |
+| `ease`: CSS easing string or spring params | `ease: MorphEase?` (`Curve(Easing)` or `Spring(stiffness, damping, mass)`); `cssCubicBezier("…")` helper | Compose uses typed `Easing`s. Springs run live and preserve velocity on interruption rather than baking a fixed-length CSS `linear()` curve (so `precision` is unneeded). |
 | `locale`: `Intl.LocalesArgument`, default `"en"` | `locale: Locale`, default `Locale.current` | Follows the device locale by default. |
-| Automatic word vs. character segmentation | `segmentation`: `AUTO` (default), `GRAPHEME`, or `WORD` | `AUTO` keeps single words whole in scripts requiring contextual shaping (Arabic, Hebrew, Indic, Thai, Lao, Khmer, Myanmar, Tibetan, Mongolian) so shaping survives. Any mode switches to `WORD` above 300 segments. |
+| Automatic word vs. character segmentation | `segmentation`: `AUTO` (default), `GRAPHEME`, or `WORD` | `AUTO` keeps words whole where contextual shaping requires it. Compose can fall back to word cuts above 300 segments. |
 | `className`, `style`, `as` | `modifier`, `style: TextStyle`, `color` | Compose styling parameters. |
 | Container size always animates | `sizeMode`: `Animate` (default) or `Snap` | `Snap` skips the per-frame layout pass for fixed-size slots. |
 | Rolling digits clip at the line box (`0.15em` fade) | `clip: MorphClip` (`Default` overflows by `0.25` line height; `MorphClip.lineBox()` matches upstream) | Preserves this port's default look while offering `lineBox()` and `window()`. |
@@ -215,16 +249,16 @@ Compose shapes the text itself. Even with `letters` enabled, words that need con
 Per text change (never per frame):
 
 1. The full target string is measured once with `TextMeasurer` under the incoming constraints, so line breaks and kerning match `Text`.
-2. `diffMorph` pairs words, splitting changed words as needed. `numbers()` matches figures by place. The legacy renderer selected by `classic()` or the deprecated flags uses `diffSegments`.
+2. `diffMorph` pairs words, splitting changed words as needed. `numbers()` matches figures by place.
 3. Each segment gets a target rect from cached boundary positions for eligible ASCII word layouts, or character bounding boxes for other text, plus a cached single-segment `TextLayoutResult`. Geometry for unchanged leading lines is reused.
-4. The selected hooks describe tracks. Positions and other channels retarget from their current value and velocity. `classic()` runs the original motion directly.
+4. The selected hooks describe tracks. Positions and other channels retarget from their current value and velocity.
 5. The container size animates (or snaps) to the new layout size.
 
 Per frame, one loop advances every channel. Ordinary segments draw their cached layout once. Wheels and custom painters can draw several times. Only layout and drawing read the channels, so animation does not trigger recomposition. Use `sizeMode = Snap` to skip per-frame layout passes too.
 
 On hardware canvases, blur can reuse a recording of ordinary text. A blurred painter or rolling wheel re-records its `RenderNode` and allocates a Compose `Canvas` wrapper each frame. The software draw tests do not measure that cost.
 
-`DrawAllocationTest` measures process-wide ART allocations over 600 animated frames. Each 16 KiB allocation buffer changes the average by about 27 bytes per frame. The 16 KiB per-frame budget for the default and `classic()` is a regression ceiling, not a measure of GPU cost.
+`DrawAllocationTest` measures process-wide ART allocations over 600 animated frames. Each 16 KiB allocation buffer changes the average by about 27 bytes per frame. The 16 KiB per-frame budget for the default is a regression ceiling, not a measure of GPU cost.
 
 ## Building from source
 
