@@ -36,7 +36,8 @@ private object AnimatorScale : ContentObserver(Handler(Looper.getMainLooper())) 
 
     fun subscribe(context: Context, state: MutableState<Boolean>) {
         if (subscribers.isEmpty()) {
-            val app = context.applicationContext
+            // A preview or test host without an application keeps its initial preference.
+            val app = context.applicationContext ?: return
             try {
                 app.contentResolver.registerContentObserver(
                     Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, this,
