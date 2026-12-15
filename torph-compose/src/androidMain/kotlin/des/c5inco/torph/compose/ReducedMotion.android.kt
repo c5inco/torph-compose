@@ -47,8 +47,8 @@ private object AnimatorScale : ContentObserver(Handler(Looper.getMainLooper())) 
             }
         }
         subscribers.add(state)
-        // Close the gap between composition and registration.
-        if (application != null) state.value = animatorScaleOff(context)
+        // Battery Saver can disable animators even when the configured scale is positive.
+        if (application != null) state.value = isReducedMotion(context)
     }
 
     fun unsubscribe(state: MutableState<Boolean>) {

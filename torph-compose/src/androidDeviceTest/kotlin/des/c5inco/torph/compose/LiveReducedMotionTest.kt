@@ -43,6 +43,8 @@ class LiveReducedMotionTest {
         instrumentation.uiAutomation.adoptShellPermissionIdentity(Manifest.permission.WRITE_SECURE_SETTINGS)
         try {
             assertTrue(Settings.Global.putString(resolver, key, "1"))
+            // The device may have started with animations disabled. Wait for the process cache too.
+            rule.waitUntil(timeoutMillis = 5_000) { !isReducedMotion(instrumentation.targetContext) }
             rule.setContent {
                 state = rememberTextMorphState()
                 optedOut = rememberTextMorphState()
