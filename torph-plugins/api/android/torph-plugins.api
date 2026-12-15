@@ -1,0 +1,117 @@
+public final class des/c5inco/torph/plugins/CaselessKt {
+	public static final fun caseless ()Ldes/c5inco/torph/compose/MorphPlugin;
+}
+
+public final class des/c5inco/torph/plugins/FiguresKt {
+	public static final fun countup-VtjQ1oo (JI)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static synthetic fun countup-VtjQ1oo$default (JIILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static final fun trend--OWjLjI (JJ)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static synthetic fun trend--OWjLjI$default (JJILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphPlugin;
+}
+
+public final class des/c5inco/torph/plugins/GlyphsKt {
+	public static final fun flap (Ljava/lang/String;I)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static synthetic fun flap$default (Ljava/lang/String;IILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static final fun lookalike-HG0u8IE (Ljava/util/List;J)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static synthetic fun lookalike-HG0u8IE$default (Ljava/util/List;JILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static final fun reveal (F)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static synthetic fun reveal$default (FILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static final fun scramble-8Mi8wO0 (Ljava/lang/String;JF)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static synthetic fun scramble-8Mi8wO0$default (Ljava/lang/String;JFILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphPlugin;
+}
+
+public final class des/c5inco/torph/plugins/InflateKt {
+	public static final fun inflate (FF)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static synthetic fun inflate$default (FFILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphPlugin;
+}
+
+public final class des/c5inco/torph/plugins/InkKt {
+	public static final fun dissolve (F)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static synthetic fun dissolve$default (FILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static final fun glitch (Lkotlin/Pair;I)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static synthetic fun glitch$default (Lkotlin/Pair;IILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static final fun neon-8_81llA (J)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static synthetic fun neon-8_81llA$default (JILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static final fun shatter (F)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static synthetic fun shatter$default (FILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphPlugin;
+}
+
+public final class des/c5inco/torph/plugins/MaskCascade : java/lang/Enum {
+	public static final field Line Ldes/c5inco/torph/plugins/MaskCascade;
+	public static final field Word Ldes/c5inco/torph/plugins/MaskCascade;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldes/c5inco/torph/plugins/MaskCascade;
+	public static fun values ()[Ldes/c5inco/torph/plugins/MaskCascade;
+}
+
+public final class des/c5inco/torph/plugins/MaskKt {
+	public static final fun mask (Ldes/c5inco/torph/plugins/MaskSide;FLdes/c5inco/torph/plugins/MaskCascade;ZZF)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static final fun mask (Lkotlin/jvm/functions/Function1;FLdes/c5inco/torph/plugins/MaskCascade;ZZF)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static synthetic fun mask$default (Ldes/c5inco/torph/plugins/MaskSide;FLdes/c5inco/torph/plugins/MaskCascade;ZZFILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static synthetic fun mask$default (Lkotlin/jvm/functions/Function1;FLdes/c5inco/torph/plugins/MaskCascade;ZZFILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphPlugin;
+}
+
+public final class des/c5inco/torph/plugins/MaskSide : java/lang/Enum {
+	public static final field Above Ldes/c5inco/torph/plugins/MaskSide;
+	public static final field Auto Ldes/c5inco/torph/plugins/MaskSide;
+	public static final field Below Ldes/c5inco/torph/plugins/MaskSide;
+	public static final field Left Ldes/c5inco/torph/plugins/MaskSide;
+	public static final field Right Ldes/c5inco/torph/plugins/MaskSide;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldes/c5inco/torph/plugins/MaskSide;
+	public static fun values ()[Ldes/c5inco/torph/plugins/MaskSide;
+}
+
+public final class des/c5inco/torph/plugins/SlotDirection : java/lang/Enum {
+	public static final field Down Ldes/c5inco/torph/plugins/SlotDirection;
+	public static final field Up Ldes/c5inco/torph/plugins/SlotDirection;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldes/c5inco/torph/plugins/SlotDirection;
+	public static fun values ()[Ldes/c5inco/torph/plugins/SlotDirection;
+}
+
+public final class des/c5inco/torph/plugins/SlotKt {
+	public static final fun slot (Ldes/c5inco/torph/plugins/SlotDirection;)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static synthetic fun slot$default (Ldes/c5inco/torph/plugins/SlotDirection;ILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphPlugin;
+}
+
+public final class des/c5inco/torph/plugins/SquashKt {
+	public static final fun squash-mpE4wyQ (FJ)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static synthetic fun squash-mpE4wyQ$default (FJILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphPlugin;
+}
+
+public final class des/c5inco/torph/plugins/StructureKt {
+	public static final fun redline-WkMS-hQ (FJJ)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static synthetic fun redline-WkMS-hQ$default (FJJILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static final fun rows (Lkotlin/jvm/functions/Function1;)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static synthetic fun rows$default (Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static final fun tokens ()Ldes/c5inco/torph/compose/MorphPlugin;
+}
+
+public final class des/c5inco/torph/plugins/TransitionsKt {
+	public static final fun blur-C3pnCVY (JJF)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static synthetic fun blur-C3pnCVY$default (JJFILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static final fun ripple (F)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static synthetic fun ripple$default (FILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static final fun roll (Ldes/c5inco/torph/plugins/SlotDirection;)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static synthetic fun roll$default (Ldes/c5inco/torph/plugins/SlotDirection;ILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static final fun smoke (F)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static synthetic fun smoke$default (FILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static final fun stamp (F)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static synthetic fun stamp$default (FILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphPlugin;
+}
+
+public final class des/c5inco/torph/plugins/TypewriterKt {
+	public static final fun typewriter-LRDsOJo (J)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static synthetic fun typewriter-LRDsOJo$default (JILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphPlugin;
+}
+
+public final class des/c5inco/torph/plugins/WaveKt {
+	public static final fun wave-eAf_CNQ (JF)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static synthetic fun wave-eAf_CNQ$default (JFILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphPlugin;
+}
+
+public final class des/c5inco/torph/plugins/WordsKt {
+	public static final fun words ()Ldes/c5inco/torph/compose/MorphPlugin;
+}
+

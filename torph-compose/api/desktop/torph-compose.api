@@ -1,0 +1,512 @@
+public class des/c5inco/torph/compose/DecorationHooksBuilder {
+	public static final field $stable I
+	public final fun enter (Lkotlin/jvm/functions/Function1;)V
+	public final fun exit (Lkotlin/jvm/functions/Function1;)V
+	public final fun persist (Lkotlin/jvm/functions/Function1;)V
+}
+
+public final class des/c5inco/torph/compose/EasingKt {
+	public static final fun cssCubicBezier (Ljava/lang/String;)Landroidx/compose/animation/core/Easing;
+}
+
+public final class des/c5inco/torph/compose/IcuSegmenter : des/c5inco/torph/core/Segmenter {
+	public static final field $stable I
+	public fun <init> ()V
+	public fun graphemes (Ljava/lang/String;Ljava/util/Locale;)Ljava/util/List;
+	public fun words (Ljava/lang/String;Ljava/util/Locale;)Ljava/util/List;
+}
+
+public abstract interface annotation class des/c5inco/torph/compose/InternalTorphApi : java/lang/annotation/Annotation {
+}
+
+public final class des/c5inco/torph/compose/MorphClip {
+	public static final field $stable I
+	public static final field Companion Ldes/c5inco/torph/compose/MorphClip$Companion;
+	public fun <init> ()V
+	public fun <init> (FF)V
+	public synthetic fun <init> (FFILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()F
+	public final fun component2 ()F
+	public final fun copy (FF)Ldes/c5inco/torph/compose/MorphClip;
+	public static synthetic fun copy$default (Ldes/c5inco/torph/compose/MorphClip;FFILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphClip;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getInset ()F
+	public final fun getOverflow ()F
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class des/c5inco/torph/compose/MorphClip$Companion {
+	public final fun getDefault ()Ldes/c5inco/torph/compose/MorphClip;
+	public final fun lineBox (F)Ldes/c5inco/torph/compose/MorphClip;
+	public static synthetic fun lineBox$default (Ldes/c5inco/torph/compose/MorphClip$Companion;FILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphClip;
+	public final fun window (FF)Ldes/c5inco/torph/compose/MorphClip;
+	public static synthetic fun window$default (Ldes/c5inco/torph/compose/MorphClip$Companion;FFILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphClip;
+}
+
+public abstract interface annotation class des/c5inco/torph/compose/MorphDsl : java/lang/annotation/Annotation {
+}
+
+public abstract interface class des/c5inco/torph/compose/MorphEase {
+}
+
+public final class des/c5inco/torph/compose/MorphEase$Curve : des/c5inco/torph/compose/MorphEase {
+	public static final field $stable I
+	public fun <init> ()V
+	public fun <init> (Landroidx/compose/animation/core/Easing;)V
+	public synthetic fun <init> (Landroidx/compose/animation/core/Easing;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Landroidx/compose/animation/core/Easing;
+	public final fun copy (Landroidx/compose/animation/core/Easing;)Ldes/c5inco/torph/compose/MorphEase$Curve;
+	public static synthetic fun copy$default (Ldes/c5inco/torph/compose/MorphEase$Curve;Landroidx/compose/animation/core/Easing;ILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphEase$Curve;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEasing ()Landroidx/compose/animation/core/Easing;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class des/c5inco/torph/compose/MorphEase$Spring : des/c5inco/torph/compose/MorphEase {
+	public static final field $stable I
+	public fun <init> ()V
+	public fun <init> (FFF)V
+	public synthetic fun <init> (FFFILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()F
+	public final fun component2 ()F
+	public final fun component3 ()F
+	public final fun copy (FFF)Ldes/c5inco/torph/compose/MorphEase$Spring;
+	public static synthetic fun copy$default (Ldes/c5inco/torph/compose/MorphEase$Spring;FFFILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphEase$Spring;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDamping ()F
+	public final fun getMass ()F
+	public final fun getStiffness ()F
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class des/c5inco/torph/compose/MorphEasings {
+	public static final field $stable I
+	public static final field INSTANCE Ldes/c5inco/torph/compose/MorphEasings;
+	public final fun getDefault ()Landroidx/compose/animation/core/Easing;
+	public final fun getEaseInOutCubic ()Landroidx/compose/animation/core/Easing;
+	public final fun getEaseOutBack ()Landroidx/compose/animation/core/Easing;
+	public final fun getEaseOutQuint ()Landroidx/compose/animation/core/Easing;
+	public final fun getLinear ()Landroidx/compose/animation/core/Easing;
+	public final fun getMaterial ()Landroidx/compose/animation/core/Easing;
+	public final fun getPresets ()Ljava/util/List;
+}
+
+public abstract interface class des/c5inco/torph/compose/MorphInk {
+	public abstract fun content-DxMtmZc (JLandroidx/compose/ui/graphics/Shadow;)V
+	public static synthetic fun content-DxMtmZc$default (Ldes/c5inco/torph/compose/MorphInk;JLandroidx/compose/ui/graphics/Shadow;ILjava/lang/Object;)V
+	public abstract fun getAmount ()F
+	public abstract fun getColor-0d7_KjU ()J
+	public abstract fun getHeight ()F
+	public abstract fun getWidth ()F
+	public abstract fun glyph (I)V
+}
+
+public final class des/c5inco/torph/compose/MorphInk$DefaultImpls {
+	public static synthetic fun content-DxMtmZc$default (Ldes/c5inco/torph/compose/MorphInk;JLandroidx/compose/ui/graphics/Shadow;ILjava/lang/Object;)V
+}
+
+public abstract interface class des/c5inco/torph/compose/MorphKeyframes : des/c5inco/torph/compose/MotionTrackInfo {
+	public abstract fun at (FFFFFFFFFFF)V
+	public abstract fun at (FLkotlin/jvm/functions/Function1;)V
+	public static synthetic fun at$default (Ldes/c5inco/torph/compose/MorphKeyframes;FFFFFFFFFFFILjava/lang/Object;)V
+}
+
+public final class des/c5inco/torph/compose/MorphKeyframes$DefaultImpls {
+	public static synthetic fun at$default (Ldes/c5inco/torph/compose/MorphKeyframes;FFFFFFFFFFFILjava/lang/Object;)V
+}
+
+public final class des/c5inco/torph/compose/MorphKinds {
+	public static final field $stable I
+	public static final field ANY Ljava/lang/String;
+	public static final field DIGIT Ljava/lang/String;
+	public static final field INSTANCE Ldes/c5inco/torph/compose/MorphKinds;
+	public static final field SYMBOL Ljava/lang/String;
+	public static final field TEXT Ljava/lang/String;
+	public static final field WHEEL_DOWN Ljava/lang/String;
+	public static final field WHEEL_UP Ljava/lang/String;
+}
+
+public final class des/c5inco/torph/compose/MorphLayoutKt {
+	public static final fun textMorph (Landroidx/compose/ui/Modifier;Ldes/c5inco/torph/compose/TextMorphState;Ljava/lang/String;Landroidx/compose/ui/text/TextStyle;Ldes/c5inco/torph/compose/MorphOptions;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;)Landroidx/compose/ui/Modifier;
+	public static synthetic fun textMorph$default (Landroidx/compose/ui/Modifier;Ldes/c5inco/torph/compose/TextMorphState;Ljava/lang/String;Landroidx/compose/ui/text/TextStyle;Ldes/c5inco/torph/compose/MorphOptions;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Landroidx/compose/ui/Modifier;
+}
+
+public final class des/c5inco/torph/compose/MorphOptions {
+	public static final field $stable I
+	public fun <init> ()V
+	public synthetic fun <init> (Ldes/c5inco/torph/compose/MorphEase;JLjava/util/Locale;Ljava/lang/Integer;Ldes/c5inco/torph/core/Segmentation;Ldes/c5inco/torph/compose/MorphSizeMode;ZLdes/c5inco/torph/compose/MorphClip;ZILjava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ldes/c5inco/torph/compose/MorphEase;JLjava/util/Locale;Ljava/lang/Integer;Ldes/c5inco/torph/core/Segmentation;Ldes/c5inco/torph/compose/MorphSizeMode;ZLdes/c5inco/torph/compose/MorphClip;ZILjava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ldes/c5inco/torph/compose/MorphEase;
+	public final fun component10 ()I
+	public final fun component11 ()Ljava/util/List;
+	public final fun component2-UwyO8pc ()J
+	public final fun component3 ()Ljava/util/Locale;
+	public final fun component4 ()Ljava/lang/Integer;
+	public final fun component5 ()Ldes/c5inco/torph/core/Segmentation;
+	public final fun component6 ()Ldes/c5inco/torph/compose/MorphSizeMode;
+	public final fun component7 ()Z
+	public final fun component8 ()Ldes/c5inco/torph/compose/MorphClip;
+	public final fun component9 ()Z
+	public final fun copy-vtTvRgc (Ldes/c5inco/torph/compose/MorphEase;JLjava/util/Locale;Ljava/lang/Integer;Ldes/c5inco/torph/core/Segmentation;Ldes/c5inco/torph/compose/MorphSizeMode;ZLdes/c5inco/torph/compose/MorphClip;ZILjava/util/List;)Ldes/c5inco/torph/compose/MorphOptions;
+	public static synthetic fun copy-vtTvRgc$default (Ldes/c5inco/torph/compose/MorphOptions;Ldes/c5inco/torph/compose/MorphEase;JLjava/util/Locale;Ljava/lang/Integer;Ldes/c5inco/torph/core/Segmentation;Ldes/c5inco/torph/compose/MorphSizeMode;ZLdes/c5inco/torph/compose/MorphClip;ZILjava/util/List;ILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphOptions;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getClip ()Ldes/c5inco/torph/compose/MorphClip;
+	public final fun getCursorIndex ()Ljava/lang/Integer;
+	public final fun getDebug ()Z
+	public final fun getDuration-UwyO8pc ()J
+	public final fun getEase ()Ldes/c5inco/torph/compose/MorphEase;
+	public final fun getLocale ()Ljava/util/Locale;
+	public final fun getMaxSegments ()I
+	public final fun getPlugins ()Ljava/util/List;
+	public final fun getSegmentation ()Ldes/c5inco/torph/core/Segmentation;
+	public final fun getSizeMode ()Ldes/c5inco/torph/compose/MorphSizeMode;
+	public final fun getSnap ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class des/c5inco/torph/compose/MorphPhase : java/lang/Enum {
+	public static final field ENTER Ldes/c5inco/torph/compose/MorphPhase;
+	public static final field EXIT Ldes/c5inco/torph/compose/MorphPhase;
+	public static final field PERSIST Ldes/c5inco/torph/compose/MorphPhase;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldes/c5inco/torph/compose/MorphPhase;
+	public static fun values ()[Ldes/c5inco/torph/compose/MorphPhase;
+}
+
+public abstract interface class des/c5inco/torph/compose/MorphPlugin : des/c5inco/torph/core/MorphCutter {
+	public fun getAnimate ()Ljava/util/Map;
+	public fun getClassify ()Lkotlin/jvm/functions/Function1;
+	public fun getDecorate ()Ljava/util/Map;
+	public fun getEase ()Ldes/c5inco/torph/compose/MorphEase;
+	public fun getKinds ()Ljava/util/Map;
+	public fun getLingerFraction ()F
+	public fun getRuns ()Ldes/c5inco/torph/compose/RunHooks;
+	public fun prepare (Ldes/c5inco/torph/compose/MorphPrepareContext;)Ljava/lang/Object;
+}
+
+public final class des/c5inco/torph/compose/MorphPlugin$DefaultImpls {
+	public static fun affinity (Ldes/c5inco/torph/compose/MorphPlugin;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Double;
+	public static fun claim (Ldes/c5inco/torph/compose/MorphPlugin;Ljava/lang/String;Ldes/c5inco/torph/core/ClaimContext;)Z
+	public static fun getAnimate (Ldes/c5inco/torph/compose/MorphPlugin;)Ljava/util/Map;
+	public static fun getClassify (Ldes/c5inco/torph/compose/MorphPlugin;)Lkotlin/jvm/functions/Function1;
+	public static fun getDecorate (Ldes/c5inco/torph/compose/MorphPlugin;)Ljava/util/Map;
+	public static fun getEase (Ldes/c5inco/torph/compose/MorphPlugin;)Ldes/c5inco/torph/compose/MorphEase;
+	public static fun getFold (Ldes/c5inco/torph/compose/MorphPlugin;)Lkotlin/jvm/functions/Function1;
+	public static fun getGroupedDigits (Ldes/c5inco/torph/compose/MorphPlugin;)Z
+	public static fun getKinds (Ldes/c5inco/torph/compose/MorphPlugin;)Ljava/util/Map;
+	public static fun getLetters (Ldes/c5inco/torph/compose/MorphPlugin;)Z
+	public static fun getLingerFraction (Ldes/c5inco/torph/compose/MorphPlugin;)F
+	public static fun getMaxShift (Ldes/c5inco/torph/compose/MorphPlugin;)Ljava/lang/Integer;
+	public static fun getRuns (Ldes/c5inco/torph/compose/MorphPlugin;)Ldes/c5inco/torph/compose/RunHooks;
+	public static fun prepare (Ldes/c5inco/torph/compose/MorphPlugin;Ldes/c5inco/torph/compose/MorphPrepareContext;)Ljava/lang/Object;
+	public static fun segment (Ldes/c5inco/torph/compose/MorphPlugin;Ljava/lang/String;Ldes/c5inco/torph/core/SegmentContext;)Ljava/util/List;
+	public static fun token (Ldes/c5inco/torph/compose/MorphPlugin;Ljava/lang/String;)Ljava/lang/String;
+	public static fun touches (Ldes/c5inco/torph/compose/MorphPlugin;Ljava/lang/String;)Ljava/lang/Boolean;
+	public static fun tween (Ldes/c5inco/torph/compose/MorphPlugin;Ljava/lang/String;Ljava/lang/String;Ldes/c5inco/torph/core/TweenContext;)Ljava/util/List;
+	public static fun whole (Ldes/c5inco/torph/compose/MorphPlugin;Ljava/lang/String;Ldes/c5inco/torph/core/WholeContext;)Ljava/util/List;
+}
+
+public final class des/c5inco/torph/compose/MorphPluginBuilder {
+	public static final field $stable I
+	public final fun affinity (Lkotlin/jvm/functions/Function2;)V
+	public final fun animate (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
+	public final fun claim (Lkotlin/jvm/functions/Function2;)V
+	public final fun classify (Lkotlin/jvm/functions/Function1;)V
+	public final fun decorate (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun decorate$default (Ldes/c5inco/torph/compose/MorphPluginBuilder;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public final fun getEase ()Ldes/c5inco/torph/compose/MorphEase;
+	public final fun getFold ()Lkotlin/jvm/functions/Function1;
+	public final fun getLetters ()Z
+	public final fun getLingerFraction ()F
+	public final fun getMaxShift ()Ljava/lang/Integer;
+	public final fun kind (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
+	public final fun prepare (Lkotlin/jvm/functions/Function1;)V
+	public final fun runs (Lkotlin/jvm/functions/Function1;)V
+	public final fun segment (Lkotlin/jvm/functions/Function2;)V
+	public final fun setEase (Ldes/c5inco/torph/compose/MorphEase;)V
+	public final fun setFold (Lkotlin/jvm/functions/Function1;)V
+	public final fun setLetters (Z)V
+	public final fun setLingerFraction (F)V
+	public final fun setMaxShift (Ljava/lang/Integer;)V
+	public final fun text (Lkotlin/jvm/functions/Function1;)V
+	public final fun token (Lkotlin/jvm/functions/Function1;)V
+	public final fun touches (Lkotlin/jvm/functions/Function1;)V
+	public final fun tween (Lkotlin/jvm/functions/Function3;)V
+	public final fun whole (Lkotlin/jvm/functions/Function2;)V
+}
+
+public final class des/c5inco/torph/compose/MorphPluginKt {
+	public static final fun morphPlugin (Ljava/lang/String;Ldes/c5inco/torph/compose/MorphPlugin;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static synthetic fun morphPlugin$default (Ljava/lang/String;Ldes/c5inco/torph/compose/MorphPlugin;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphPlugin;
+}
+
+public final class des/c5inco/torph/compose/MorphPrepareContext {
+	public static final field $stable I
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ldes/c5inco/torph/core/MorphDiffResult;JLdes/c5inco/torph/compose/MorphEase;JFLjava/util/Locale;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getColor-0d7_KjU ()J
+	public final fun getDiff ()Ldes/c5inco/torph/core/MorphDiffResult;
+	public final fun getDuration-UwyO8pc ()J
+	public final fun getEase ()Ldes/c5inco/torph/compose/MorphEase;
+	public final fun getEm ()F
+	public final fun getFromText ()Ljava/lang/String;
+	public final fun getLocale ()Ljava/util/Locale;
+	public final fun getToText ()Ljava/lang/String;
+}
+
+public final class des/c5inco/torph/compose/MorphSizeMode : java/lang/Enum {
+	public static final field Animate Ldes/c5inco/torph/compose/MorphSizeMode;
+	public static final field Snap Ldes/c5inco/torph/compose/MorphSizeMode;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldes/c5inco/torph/compose/MorphSizeMode;
+	public static fun values ()[Ldes/c5inco/torph/compose/MorphSizeMode;
+}
+
+public final class des/c5inco/torph/compose/MotionHooks {
+	public static final field $stable I
+	public fun <init> ()V
+	public fun <init> (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Ldes/c5inco/torph/compose/SlotInk;)V
+	public synthetic fun <init> (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Ldes/c5inco/torph/compose/SlotInk;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getEnter ()Lkotlin/jvm/functions/Function1;
+	public final fun getExit ()Lkotlin/jvm/functions/Function1;
+	public final fun getPersist ()Lkotlin/jvm/functions/Function1;
+	public final fun getSlot ()Ldes/c5inco/torph/compose/SlotInk;
+}
+
+public final class des/c5inco/torph/compose/MotionHooksBuilder : des/c5inco/torph/compose/DecorationHooksBuilder {
+	public static final field $stable I
+	public final fun getSlot ()Ldes/c5inco/torph/compose/SlotInk;
+	public final fun setSlot (Ldes/c5inco/torph/compose/SlotInk;)V
+}
+
+public final class des/c5inco/torph/compose/MotionProperties : des/c5inco/torph/compose/MotionTrackInfo {
+	public static final field $stable I
+	public final fun getAlpha ()F
+	public fun getArriving ()I
+	public final fun getBlur ()F
+	public final fun getCaret ()F
+	public fun getCell ()Landroidx/compose/ui/geometry/Rect;
+	public fun getCurrentPosition-F1C5BW0 ()J
+	public fun getDelta-F1C5BW0 ()J
+	public fun getDuration-UwyO8pc ()J
+	public fun getEase ()Ldes/c5inco/torph/compose/MorphEase;
+	public final fun getEffect ()F
+	public fun getEm ()F
+	public fun getInRun ()Z
+	public fun getIndex ()I
+	public fun getKind ()Ljava/lang/String;
+	public fun getLeaving ()I
+	public fun getLineClear ()F
+	public final fun getMoverX ()F
+	public final fun getMoverY ()F
+	public final fun getOffsetX ()F
+	public final fun getOffsetY ()F
+	public fun getPhase ()Ldes/c5inco/torph/compose/MorphPhase;
+	public final fun getRotation ()F
+	public final fun getRotationX ()F
+	public final fun getRotationY ()F
+	public final fun getScale ()F
+	public final fun getScaleX ()F
+	public final fun getScaleY ()F
+	public fun getSegment ()Ldes/c5inco/torph/core/MorphSegment;
+	public final fun getSkewX ()F
+	public fun getSlotted ()Z
+	public fun getState ()Ljava/lang/Object;
+	public fun getTarget-F1C5BW0 ()J
+	public fun getWas ()Ljava/lang/String;
+	public final fun setAlpha (F)V
+	public final fun setBlur (F)V
+	public final fun setCaret (F)V
+	public final fun setEffect (F)V
+	public final fun setMoverX (F)V
+	public final fun setMoverY (F)V
+	public final fun setOffsetX (F)V
+	public final fun setOffsetY (F)V
+	public final fun setRotation (F)V
+	public final fun setRotationX (F)V
+	public final fun setRotationY (F)V
+	public final fun setScale (F)V
+	public final fun setScaleX (F)V
+	public final fun setScaleY (F)V
+	public final fun setSkewX (F)V
+	public fun toPx--R2X_6o (J)F
+}
+
+public abstract interface class des/c5inco/torph/compose/MotionTrackInfo {
+	public abstract fun getArriving ()I
+	public abstract fun getCell ()Landroidx/compose/ui/geometry/Rect;
+	public abstract fun getCurrentPosition-F1C5BW0 ()J
+	public abstract fun getDelta-F1C5BW0 ()J
+	public abstract fun getDuration-UwyO8pc ()J
+	public abstract fun getEase ()Ldes/c5inco/torph/compose/MorphEase;
+	public abstract fun getEm ()F
+	public abstract fun getInRun ()Z
+	public abstract fun getIndex ()I
+	public abstract fun getKind ()Ljava/lang/String;
+	public abstract fun getLeaving ()I
+	public abstract fun getLineClear ()F
+	public abstract fun getPhase ()Ldes/c5inco/torph/compose/MorphPhase;
+	public abstract fun getSegment ()Ldes/c5inco/torph/core/MorphSegment;
+	public abstract fun getSlotted ()Z
+	public abstract fun getState ()Ljava/lang/Object;
+	public abstract fun getTarget-F1C5BW0 ()J
+	public abstract fun getWas ()Ljava/lang/String;
+	public abstract fun toPx--R2X_6o (J)F
+}
+
+public abstract interface class des/c5inco/torph/compose/MotionTrackScope : des/c5inco/torph/compose/MotionTrackInfo {
+	public abstract fun discard ()V
+	public abstract fun draw (Ljava/util/List;ZLkotlin/jvm/functions/Function2;)V
+	public static synthetic fun draw$default (Ldes/c5inco/torph/compose/MotionTrackScope;Ljava/util/List;ZLkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
+	public abstract fun from-WYmaGNM (FFFFFFFFFFLkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;)V
+	public static synthetic fun from-WYmaGNM$default (Ldes/c5inco/torph/compose/MotionTrackScope;FFFFFFFFFFLkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;ILjava/lang/Object;)V
+	public abstract fun from-d2Xe4Fc (Lkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun from-d2Xe4Fc$default (Ldes/c5inco/torph/compose/MotionTrackScope;Lkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public abstract fun getClip ()Z
+	public abstract fun getDelay-UwyO8pc ()J
+	public abstract fun getOrigin-SzJe1aQ ()J
+	public abstract fun getRemoveOnFade ()Z
+	public abstract fun getTrackDuration-FghU774 ()Lkotlin/time/Duration;
+	public abstract fun getTrackEase ()Ldes/c5inco/torph/compose/MorphEase;
+	public abstract fun keyframes-d2Xe4Fc (Lkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun keyframes-d2Xe4Fc$default (Ldes/c5inco/torph/compose/MotionTrackScope;Lkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public abstract fun pass ()V
+	public abstract fun perspective (FF)V
+	public static synthetic fun perspective$default (Ldes/c5inco/torph/compose/MotionTrackScope;FFILjava/lang/Object;)V
+	public abstract fun setClip (Z)V
+	public abstract fun setDelay-LRDsOJo (J)V
+	public abstract fun setOrigin-__ExYCQ (J)V
+	public abstract fun setRemoveOnFade (Z)V
+	public abstract fun setTrackDuration-BwNAW2A (Lkotlin/time/Duration;)V
+	public abstract fun setTrackEase (Ldes/c5inco/torph/compose/MorphEase;)V
+	public abstract fun slide-87Utntk (Lkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;)V
+	public static synthetic fun slide-87Utntk$default (Ldes/c5inco/torph/compose/MotionTrackScope;Lkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;ILjava/lang/Object;)V
+	public abstract fun stagger-3nIYWDw (FF)J
+	public static synthetic fun stagger-3nIYWDw$default (Ldes/c5inco/torph/compose/MotionTrackScope;FFILjava/lang/Object;)J
+	public abstract fun to-WYmaGNM (FFFFFFFFFFLkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;)V
+	public static synthetic fun to-WYmaGNM$default (Ldes/c5inco/torph/compose/MotionTrackScope;FFFFFFFFFFLkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;ILjava/lang/Object;)V
+	public abstract fun to-d2Xe4Fc (Lkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun to-d2Xe4Fc$default (Ldes/c5inco/torph/compose/MotionTrackScope;Lkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+}
+
+public final class des/c5inco/torph/compose/MotionTrackScope$DefaultImpls {
+	public static synthetic fun draw$default (Ldes/c5inco/torph/compose/MotionTrackScope;Ljava/util/List;ZLkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
+	public static synthetic fun from-WYmaGNM$default (Ldes/c5inco/torph/compose/MotionTrackScope;FFFFFFFFFFLkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;ILjava/lang/Object;)V
+	public static synthetic fun from-d2Xe4Fc$default (Ldes/c5inco/torph/compose/MotionTrackScope;Lkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public static synthetic fun keyframes-d2Xe4Fc$default (Ldes/c5inco/torph/compose/MotionTrackScope;Lkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public static synthetic fun perspective$default (Ldes/c5inco/torph/compose/MotionTrackScope;FFILjava/lang/Object;)V
+	public static synthetic fun slide-87Utntk$default (Ldes/c5inco/torph/compose/MotionTrackScope;Lkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;ILjava/lang/Object;)V
+	public static synthetic fun stagger-3nIYWDw$default (Ldes/c5inco/torph/compose/MotionTrackScope;FFILjava/lang/Object;)J
+	public static synthetic fun to-WYmaGNM$default (Ldes/c5inco/torph/compose/MotionTrackScope;FFFFFFFFFFLkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;ILjava/lang/Object;)V
+	public static synthetic fun to-d2Xe4Fc$default (Ldes/c5inco/torph/compose/MotionTrackScope;Lkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+}
+
+public final class des/c5inco/torph/compose/ReducedMotion_desktopKt {
+	public static final fun rememberReducedMotion (Landroidx/compose/runtime/Composer;I)Z
+}
+
+public final class des/c5inco/torph/compose/RunHooks {
+	public static final field $stable I
+	public fun <init> (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V
+	public synthetic fun <init> (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getClaim ()Lkotlin/jvm/functions/Function2;
+	public final fun getEnter ()Lkotlin/jvm/functions/Function1;
+	public final fun getExit ()Lkotlin/jvm/functions/Function1;
+}
+
+public final class des/c5inco/torph/compose/RunHooksBuilder {
+	public static final field $stable I
+	public final fun claim (Lkotlin/jvm/functions/Function2;)V
+	public final fun enter (Lkotlin/jvm/functions/Function1;)V
+	public final fun exit (Lkotlin/jvm/functions/Function1;)V
+}
+
+public abstract interface class des/c5inco/torph/compose/RunTrackScope : des/c5inco/torph/compose/MotionTrackScope {
+	public abstract fun getRunBounds ()Landroidx/compose/ui/geometry/Rect;
+	public abstract fun getRunRects ()Ljava/util/List;
+	public abstract fun getRunSegments ()Ljava/util/List;
+}
+
+public abstract interface class des/c5inco/torph/compose/SlotInk {
+}
+
+public final class des/c5inco/torph/compose/SlotInk$Figures : des/c5inco/torph/compose/SlotInk {
+	public static final field $stable I
+	public static final field INSTANCE Ldes/c5inco/torph/compose/SlotInk$Figures;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class des/c5inco/torph/compose/SlotInk$Glyphs : des/c5inco/torph/compose/SlotInk {
+	public static final field $stable I
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Ldes/c5inco/torph/compose/SlotInk$Glyphs;
+	public static synthetic fun copy$default (Ldes/c5inco/torph/compose/SlotInk$Glyphs;Ljava/lang/String;ILjava/lang/Object;)Ldes/c5inco/torph/compose/SlotInk$Glyphs;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class des/c5inco/torph/compose/SlotInk$Hard : des/c5inco/torph/compose/SlotInk {
+	public static final field $stable I
+	public static final field INSTANCE Ldes/c5inco/torph/compose/SlotInk$Hard;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class des/c5inco/torph/compose/TextMorphDiagnostics {
+	public static final field $stable I
+	public static final field INSTANCE Ldes/c5inco/torph/compose/TextMorphDiagnostics;
+	public static final field TAG Ljava/lang/String;
+	public final fun getForceEagerPreparation ()Z
+	public final fun getLogTimings ()Z
+	public final fun getTraceSections ()Z
+	public final fun setForceEagerPreparation (Z)V
+	public final fun setLogTimings (Z)V
+	public final fun setTraceSections (Z)V
+}
+
+public final class des/c5inco/torph/compose/TextMorphKt {
+	public static final fun TextMorph-BspkVMA (Ljava/lang/String;Landroidx/compose/ui/Modifier;Landroidx/compose/ui/text/TextStyle;JLdes/c5inco/torph/compose/MorphEase;JLandroidx/compose/ui/text/intl/Locale;Ljava/lang/Integer;Ldes/c5inco/torph/core/Segmentation;Ldes/c5inco/torph/compose/MorphSizeMode;Ldes/c5inco/torph/compose/MorphClip;ZZZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Ldes/c5inco/torph/compose/TextMorphState;Ljava/util/List;Landroidx/compose/runtime/Composer;III)V
+	public static final fun TextMorph-TegcBts (Ljava/lang/Number;Landroidx/compose/ui/Modifier;Ljava/lang/Integer;Landroidx/compose/ui/text/TextStyle;JLdes/c5inco/torph/compose/MorphEase;JLandroidx/compose/ui/text/intl/Locale;Ldes/c5inco/torph/core/Segmentation;Ldes/c5inco/torph/compose/MorphSizeMode;Ldes/c5inco/torph/compose/MorphClip;ZZZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Ldes/c5inco/torph/compose/TextMorphState;Ljava/util/List;Landroidx/compose/runtime/Composer;III)V
+}
+
+public final class des/c5inco/torph/compose/TextMorphState {
+	public static final field $stable I
+	public final fun getLayoutResult ()Landroidx/compose/ui/text/TextLayoutResult;
+	public final fun getLiveCount ()I
+	public final fun getSegments ()Ljava/util/List;
+	public final fun isAnimating ()Z
+}
+
+public final class des/c5inco/torph/compose/TextMorphStateKt {
+	public static final fun rememberTextMorphState (Landroidx/compose/runtime/Composer;I)Ldes/c5inco/torph/compose/TextMorphState;
+}
+
+public final class des/c5inco/torph/plugins/BuiltInKt {
+	public static final fun fade ()Ldes/c5inco/torph/compose/MorphPlugin;
+	public static final fun groups ()Ldes/c5inco/torph/compose/MorphPlugin;
+	public static final fun numbers ()Ldes/c5inco/torph/compose/MorphPlugin;
+	public static final fun odometer (Ldes/c5inco/torph/plugins/OdometerTrend;)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static synthetic fun odometer$default (Ldes/c5inco/torph/plugins/OdometerTrend;ILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static final fun scale (F)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static synthetic fun scale$default (FILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphPlugin;
+	public static final fun standard ()Ldes/c5inco/torph/compose/MorphPlugin;
+}
+
+public final class des/c5inco/torph/plugins/OdometerTrend : java/lang/Enum {
+	public static final field Auto Ldes/c5inco/torph/plugins/OdometerTrend;
+	public static final field Down Ldes/c5inco/torph/plugins/OdometerTrend;
+	public static final field Up Ldes/c5inco/torph/plugins/OdometerTrend;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldes/c5inco/torph/plugins/OdometerTrend;
+	public static fun values ()[Ldes/c5inco/torph/plugins/OdometerTrend;
+}
+

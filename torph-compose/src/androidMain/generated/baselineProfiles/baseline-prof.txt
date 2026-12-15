@@ -981,7 +981,7 @@ HSPLdes/c5inco/torph/compose/TextMorphState;-><init>(Landroidx/compose/ui/text/T
 SPLdes/c5inco/torph/compose/TextMorphState;->access$setLastFrameNanos$p(Ldes/c5inco/torph/compose/TextMorphState;J)V
 PLdes/c5inco/torph/compose/TextMorphState;->access$slotMask(Ldes/c5inco/torph/compose/TextMorphState;Landroidx/compose/ui/text/TextLayoutResult;Ldes/c5inco/torph/compose/SlotInk;)Ldes/c5inco/torph/compose/SlotMask;
 SPLdes/c5inco/torph/compose/TextMorphState;->access$tick(Ldes/c5inco/torph/compose/TextMorphState;J)Z
-HSPLdes/c5inco/torph/compose/TextMorphState;->apply(Ldes/c5inco/torph/compose/TextMorphState$LayoutKey;Ldes/c5inco/torph/compose/MorphOptions;Ldes/c5inco/torph/compose/TextMorphState$LayoutKey;)V
+HSPLdes/c5inco/torph/compose/TextMorphState;->apply(Ldes/c5inco/torph/compose/TextMorphState$LayoutKey;Ldes/c5inco/torph/compose/MorphOptions;Ldes/c5inco/torph/compose/TextMorphState$LayoutKey;Ljava/lang/String;)V
 HSPLdes/c5inco/torph/compose/TextMorphState;->applyEnterPlan-JHbHoSQ(Ldes/c5inco/torph/compose/LiveSegment;Ldes/c5inco/torph/compose/MotionTrackPlan;JLandroidx/compose/animation/core/FloatAnimationSpec;Landroidx/compose/animation/core/FloatAnimationSpec;Ldes/c5inco/torph/compose/MorphOptions;J)V
 HSPLdes/c5inco/torph/compose/TextMorphState;->applyExitPlan(Ldes/c5inco/torph/compose/LiveSegment;Ldes/c5inco/torph/compose/MotionTrackPlan;Landroidx/compose/animation/core/FloatAnimationSpec;Landroidx/compose/animation/core/FloatAnimationSpec;Ldes/c5inco/torph/compose/MorphOptions;J)V
 SPLdes/c5inco/torph/compose/TextMorphState;->applyExtendedSetup-Rg1IO4c$default(Ldes/c5inco/torph/compose/TextMorphState;Ldes/c5inco/torph/compose/LiveSegment;Ldes/c5inco/torph/compose/MotionTrackPlan;JZILjava/lang/Object;)V

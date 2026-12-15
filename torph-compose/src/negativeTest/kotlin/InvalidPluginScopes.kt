@@ -1,6 +1,6 @@
 import des.c5inco.torph.compose.morphPlugin
 
-// Each marked line must fail with DSL_SCOPE_VIOLATION. See CONTRIBUTING.md.
+// Compile as a consumer of torph-compose. Only the seven marked lines should fail receiver resolution.
 private val invalid = morphPlugin("invalid") {
     text {
         letters = true // plugin
