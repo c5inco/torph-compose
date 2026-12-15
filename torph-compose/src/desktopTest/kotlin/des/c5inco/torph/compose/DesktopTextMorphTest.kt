@@ -45,6 +45,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import des.c5inco.torph.core.SegmentKind
 import des.c5inco.torph.core.Segmentation
+import des.c5inco.torph.plugins.blur
+import des.c5inco.torph.plugins.dissolve
+import des.c5inco.torph.plugins.fade
+import des.c5inco.torph.plugins.flap
+import des.c5inco.torph.plugins.odometer
+import des.c5inco.torph.plugins.roll
+import des.c5inco.torph.plugins.smoke
 import kotlinx.coroutines.CoroutineScope
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -554,5 +561,178 @@ class DesktopTextMorphTest {
             assertEquals(w, c.maxWidth)
             assertEquals(h, c.maxHeight)
         }
+    }
+
+    @Test
+    fun desktopBlurAndSmokeRenderWithBoundedLayer() {
+        for (plugin in listOf(blur(), smoke())) {
+            var text by mutableStateOf("Alpha")
+            lateinit var state: TextMorphState
+            rule.mainClock.autoAdvance = false
+            rule.setContent {
+                state = rememberTextMorphState()
+                Box(Modifier.testTag("stage").background(Color.White).padding(32.dp)) {
+                    TextMorph(
+                        text = text,
+                        state = state,
+                        style = TextStyle(fontSize = 36.sp, color = Color.Black),
+                        duration = 400.milliseconds,
+                        respectReducedMotion = false,
+                        plugins = listOf(plugin),
+                    )
+                }
+            }
+            rule.mainClock.advanceTimeBy(1000)
+            rule.runOnIdle { text = "Omega" }
+            repeat(6) { rule.mainClock.advanceTimeByFrame() }
+            val img = rule.onNodeWithTag("stage").captureToImage().toPixelMap()
+            var softGray = 0
+            for (y in 0 until img.height) for (x in 0 until img.width) {
+                val r = img[x, y].red
+                if (r > 0.1f && r < 0.9f) softGray++
+            }
+            assertTrue("${plugin.name} should render anti-aliased/blurred pixels on Desktop", softGray > 20)
+            val recorded = state.live.mapNotNull { it.motion?.blurred }.filter { it.recordedLayerSize.width > 0f }
+            assertTrue("${plugin.name} should record and draw BlurredInk on Desktop", recorded.isNotEmpty())
+            for (b in recorded) {
+                assertTrue("recorded blur layer width should be bounded and positive: ${b.recordedLayerSize}", b.recordedLayerSize.width > 384f && b.recordedLayerSize.width < 1000f)
+                assertTrue("recorded blur layer height should be bounded and positive: ${b.recordedLayerSize}", b.recordedLayerSize.height > 384f && b.recordedLayerSize.height < 1000f)
+            }
+        }
+    }
+
+    @Test
+    fun desktopPerspectiveMatrixRenders3DRotatedInk() {
+        for (plugin in listOf(roll(), flap())) {
+            var text by mutableStateOf("Hello")
+            lateinit var state: TextMorphState
+            rule.mainClock.autoAdvance = false
+            rule.setContent {
+                state = rememberTextMorphState()
+                Box(Modifier.testTag("stage").background(Color.White).padding(32.dp)) {
+                    TextMorph(
+                        text = text,
+                        state = state,
+                        style = TextStyle(fontSize = 36.sp, color = Color.Black),
+                        duration = 400.milliseconds,
+                        respectReducedMotion = false,
+                        plugins = listOf(plugin),
+                    )
+                }
+            }
+            rule.mainClock.advanceTimeBy(1000)
+            val rest = rule.onNodeWithTag("stage").captureToImage().toPixelMap()
+            rule.runOnIdle { text = "World" }
+            repeat(6) { rule.mainClock.advanceTimeByFrame() }
+            val mid = rule.onNodeWithTag("stage").captureToImage().toPixelMap()
+            var dark = 0
+            var diff = 0
+            for (y in 0 until minOf(rest.height, mid.height)) for (x in 0 until minOf(rest.width, mid.width)) {
+                if (mid[x, y].red < 0.8f) dark++
+                if (mid[x, y] != rest[x, y]) diff++
+            }
+            assertTrue("${plugin.name} should render 3D transformed ink on Desktop", dark > 20 && diff > 20)
+            assertTrue("${plugin.name} should have an active projection", state.live.any { it.motion?.projection != null })
+        }
+    }
+
+    @Test
+    fun desktopDissolveExercisesHalftoneRendering() {
+        var text by mutableStateOf("Solid")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            Box(Modifier.testTag("stage").background(Color.White).padding(32.dp)) {
+                TextMorph(
+                    text = text,
+                    state = state,
+                    style = TextStyle(fontSize = 36.sp, color = Color.Black),
+                    duration = 400.milliseconds,
+                    respectReducedMotion = false,
+                    plugins = listOf(dissolve()),
+                )
+            }
+        }
+        rule.mainClock.advanceTimeBy(1000)
+        val before = rule.onNodeWithTag("stage").captureToImage().toPixelMap()
+        rule.runOnIdle { text = "Vapor" }
+        repeat(8) { rule.mainClock.advanceTimeByFrame() }
+        val mid = rule.onNodeWithTag("stage").captureToImage().toPixelMap()
+        var dark = 0
+        var diff = 0
+        for (y in 0 until minOf(before.height, mid.height)) for (x in 0 until minOf(before.width, mid.width)) {
+            if (mid[x, y].red < 0.85f) dark++
+            if (mid[x, y] != before[x, y]) diff++
+        }
+        assertTrue("dissolve() should paint halftone dots on Desktop (dark=$dark, diff=$diff)", dark > 20 && diff > 20)
+        assertTrue("dissolve() should attach PaintedInk", state.live.any { it.motion?.painted != null })
+    }
+
+    @Test
+    fun desktopOdometerDefaultClipUsesInkFaceAndGlyphInkBounds() {
+        var text by mutableStateOf("10")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            Box(Modifier.testTag("stage").background(Color.White).padding(32.dp)) {
+                TextMorph(
+                    text = text,
+                    state = state,
+                    style = TextStyle(fontSize = 40.sp, color = Color.Black),
+                    duration = 400.milliseconds,
+                    clip = MorphClip.Default,
+                    respectReducedMotion = false,
+                    plugins = listOf(odometer()),
+                )
+            }
+        }
+        rule.mainClock.advanceTimeBy(1000)
+        rule.runOnIdle { text = "89" }
+        repeat(8) { rule.mainClock.advanceTimeByFrame() }
+        val mid = rule.onNodeWithTag("stage").captureToImage().toPixelMap()
+        var dark = 0
+        for (y in 0 until mid.height) for (x in 0 until mid.width) {
+            if (mid[x, y].red < 0.8f) dark++
+        }
+        assertTrue("odometer() with MorphClip.Default should render rolling digits on Desktop", dark > 20)
+        assertTrue("MorphClip.Default should populate SlotMaskCache via inkFace/glyphInkBounds", !state.slotMasks.isEmpty())
+        val layout = state.layoutResult!!
+        val mask = state.slotMasks.measure(layout, 40f, SlotInk.Figures, MorphClip.Default)
+        assertTrue("MorphClip.Default should compute positive fade band via glyphInkBounds", mask.band(layout.size.height.toFloat()) > 0f)
+    }
+
+    @Test
+    fun desktopSplitInkAdditiveLayersRenderMidFlightWordSplit() {
+        var text by mutableStateOf("go world")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            Box(Modifier.testTag("stage").background(Color.White).padding(24.dp)) {
+                TextMorph(
+                    text = text,
+                    state = state,
+                    style = TextStyle(fontSize = 32.sp, color = Color.Black),
+                    duration = 400.milliseconds,
+                    respectReducedMotion = false,
+                    plugins = listOf(fade()),
+                )
+            }
+        }
+        rule.mainClock.advanceTimeBy(1000)
+        rule.runOnIdle { text = "go worlds" }
+        repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        assertTrue("mid-flight word split should have active SplitInk", state.splitInk.isNotEmpty())
+        val mid = rule.onNodeWithTag("stage").captureToImage().toPixelMap()
+        var dark = 0
+        for (y in 0 until mid.height) for (x in 0 until mid.width) {
+            if (mid[x, y].red < 0.8f) dark++
+        }
+        assertTrue("SplitInk additive/alpha layers should render visible ink on Desktop", dark > 20)
+        rule.mainClock.advanceTimeBy(1000)
+        rule.waitForIdle()
+        assertTrue("SplitInk should clear once settled", state.splitInk.isEmpty())
     }
 }

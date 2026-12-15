@@ -106,6 +106,10 @@ internal actual class BlurredInk actual constructor(private val ls: LiveSegment)
     private val paint = Paint()
     private var picture: Picture? = null
     private var dynamic = false
+    private var recordedWidth = 0f
+    private var recordedHeight = 0f
+
+    internal val recordedLayerSize: Size get() = Size(recordedWidth, recordedHeight)
 
     actual fun recordPainted(painted: PaintedInk?) = record(painted != null) {
         if (painted != null) painted.draw(this, 0f, 0f, 1f) else drawSegmentContent(ls, 0f, 0f, 1f)
@@ -119,7 +123,9 @@ internal actual class BlurredInk actual constructor(private val ls: LiveSegment)
         if (!changing && !dynamic && picture != null) return
         dynamic = changing
         val input = ls.layout.layoutInput
-        val canvas = recorder.beginRecording(0f, 0f, ls.width + 2 * pad, ls.height + 2 * pad)
+        recordedWidth = ls.width + 2 * pad
+        recordedHeight = ls.height + 2 * pad
+        val canvas = recorder.beginRecording(0f, 0f, recordedWidth, recordedHeight)
         try {
             scope.draw(input.density, input.layoutDirection, canvas.asComposeCanvas(), Size(ls.width, ls.height)) {
                 translate(pad, pad, block)
@@ -135,12 +141,14 @@ internal actual class BlurredInk actual constructor(private val ls: LiveSegment)
         val native = canvas.nativeCanvas
         paint.imageFilter = effects[(radius * 2).roundToInt().coerceIn(0, effects.lastIndex)]
         paint.setAlphaf(alpha.coerceIn(0f, 1f))
-        native.save()
-        native.translate(x - pad, y - pad)
-        native.saveLayer(null, paint)
-        native.drawPicture(picture)
-        native.restore()
-        native.restore()
+        val count = native.save()
+        try {
+            native.translate(x - pad, y - pad)
+            native.saveLayer(0f, 0f, recordedWidth, recordedHeight, paint)
+            native.drawPicture(picture)
+        } finally {
+            native.restoreToCount(count)
+        }
     }
 
     companion object {
