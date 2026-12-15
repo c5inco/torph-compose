@@ -211,20 +211,23 @@ internal class SplitInk(val parent: LiveSegment) {
     val bounds = InkBounds()
     var useCanvasClip = false
         private set
-    private lateinit var anchor: LiveSegment
+    private var anchor: LiveSegment? = null
     private var offset = Offset.Zero
+    val hasAnchor: Boolean get() = anchor != null
 
     // Choose after exit hooks and pairing, before any of the new tracks advance.
     fun reanchor(): Boolean {
-        val child = children.firstOrNull { !it.exiting } ?: nested.firstOrNull()?.parent ?: return false
+        val child = children.firstOrNull { !it.exiting } ?: nested.firstOrNull { it.hasAnchor }?.parent
         anchor = child
+        if (child == null) return false
         offset = Offset(child.x.value - parent.x.value, child.y.value - parent.y.value)
         return true
     }
 
     fun follow() {
-        parent.x.snapTo(anchor.x.value - offset.x)
-        parent.y.snapTo(anchor.y.value - offset.y)
+        val a = anchor ?: return
+        parent.x.snapTo(a.x.value - offset.x)
+        parent.y.snapTo(a.y.value - offset.y)
     }
 
     fun measureInk() {

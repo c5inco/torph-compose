@@ -655,6 +655,32 @@ class RetargetTest {
         assertEquals(30f, word.motion!!.rotation.target, 0f)
     }
 
+    @Test fun retiringLastSplitChildMidHandoffDoesNotRestoreDiscardedInk() {
+        val dropW = morphPlugin("drop-w", extends = fade()) {
+            text {
+                exit {
+                    if (segment.text == "w") discard() else to { alpha = 0f }
+                }
+            }
+        }
+        start(listOf(dropW)) { change("i world"); change("WWWWWW orlds") }
+        rule.mainClock.advanceTimeBy(32)
+        rule.runOnIdle {
+            val ink = state.splitInk.single()
+            assertTrue("handoff should be in progress", ink.progress.value > 0.2f && ink.progress.value < 0.8f)
+            assertTrue("discarded 'w' should not be in split children", ink.children.none { it.segment.text == "w" })
+            val before = pixels()
+            change("WWWWWW")
+            assertTrue("already-visible split should remain active to finish handoff", state.splitInk.isNotEmpty())
+            assertFrame(before)
+        }
+        rule.mainClock.advanceTimeBy(1000)
+        rule.runOnIdle {
+            assertTrue("split handoff should finish and clear", state.splitInk.isEmpty())
+            assertTrue("all exiting children should settle and clear", state.live.none { it.exiting })
+        }
+    }
+
     @Test fun splitAdvancesMovingParent() {
         start(listOf(fade())) {
             state.options = state.options.copy(ease = MorphEase.Spring())

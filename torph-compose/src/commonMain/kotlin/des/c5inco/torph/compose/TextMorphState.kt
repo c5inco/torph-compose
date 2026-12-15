@@ -1148,6 +1148,9 @@ public class TextMorphState internal constructor(
         for (i in splitInk.lastIndex downTo 0) {
             val ink = splitInk[i]
             if (ink.reanchor()) continue
+            // Once split ink has been presented with nonzero child weight, keep the composed
+            // handoff alive with a frozen parent so discarded children never jump back into view.
+            if (ink.progress.value > 0f && (ink.children.isNotEmpty() || ink.nested.isNotEmpty())) continue
             splitInk.removeAt(i)
             val word = ink.parent
             word.split?.nested?.remove(ink)
@@ -2291,7 +2294,10 @@ public class TextMorphState internal constructor(
         var active = handoffProgress.tick(now)
         for (j in splitInk.lastIndex downTo 0) {
             val ink = splitInk[j]
-            if (ink.progress.tick(now)) active = true else splitInk.removeAt(j)
+            if (ink.progress.tick(now)) active = true else {
+                ink.parent.split?.nested?.remove(ink)
+                splitInk.removeAt(j)
+            }
         }
         for (j in splitInk.indices) {
             val parent = splitInk[j].parent
