@@ -833,6 +833,32 @@ class DesktopTextMorphTest {
     }
 
     @Test
+    fun returningTextDoesNotShareIdsWithItsUnfinishedExit() {
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent { state = rememberTextMorphState() }
+        fun show(value: String) = rule.runOnIdle {
+            state.options = MorphOptions(plugins = listOf(fade()), duration = 400.milliseconds)
+            state.text = value
+            state.measure(Constraints(), LayoutDirection.Ltr)
+        }
+        show("A B C")
+        val original = state.segments
+        show("X")
+        rule.mainClock.advanceTimeBy(112)
+        val leaving = state.live.filter { it.exiting }
+        show("A B C")
+        assertEquals(original.size, leaving.size)
+        assertTrue(leaving.all { it.exiting && it in state.live })
+        assertEquals(original, state.segments)
+        assertEquals(original, state.live.filterNot { it.exiting }.map { it.segment })
+        val ids = state.live.map { it.id }
+        assertEquals(ids.toString(), ids.size, ids.distinct().size)
+        rule.mainClock.advanceTimeBy(1000)
+        assertEquals(original, state.live.map { it.segment })
+    }
+
+    @Test
     fun interruptedSmokeDiscardsUnseenArrivals() {
         lateinit var state: TextMorphState
         rule.mainClock.autoAdvance = false

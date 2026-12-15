@@ -797,6 +797,24 @@ public class TextMorphState internal constructor(
             val ls = live[i]
             if (!ls.exiting) map[ls.id] = ls
         }
+        if (map.size < live.size || splitInk.isNotEmpty()) {
+            // The diff only knows the previous target. Older exits and split parents that
+            // can return as exits must yield reused IDs without losing their running tracks.
+            val reserved = diff.segments.mapTo(HashSet()) { it.id }
+            diff.exit.mapTo(reserved) { it.id }
+            reserved.addAll(diff.splits.keys)
+            var suffix = 0
+            fun reserveExit(ls: LiveSegment) {
+                if (reserved.add(ls.id)) return
+                var id: String
+                do {
+                    id = "exit-${suffix++}"
+                } while (!reserved.add(id))
+                ls.segment = ls.segment.copy(id = id)
+            }
+            for (ls in live) if (ls.exiting) reserveExit(ls)
+            for (ink in splitInk) reserveExit(ink.parent)
+        }
 
         try {
             val density = full.layoutInput.density
