@@ -10,6 +10,7 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import des.c5inco.torph.demo.screens.Gallery
 import des.c5inco.torph.demo.screens.GalleryTheme
+import des.c5inco.torph.demo.screens.blurDemos
 import des.c5inco.torph.demo.screens.pluginDemos
 
 fun main() = application {
@@ -23,7 +24,7 @@ fun main() = application {
                 true
             } else false
         }) {
-        Gallery(remember { pluginDemos(includeBlur = true) }, theme, { theme = it }, selected, { selected = it })
+        Gallery(remember { pluginDemos() + blurDemos() }, theme, { theme = it }, selected, { selected = it })
     }
 }
 

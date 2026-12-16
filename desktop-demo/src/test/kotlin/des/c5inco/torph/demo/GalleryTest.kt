@@ -1,6 +1,7 @@
 package des.c5inco.torph.demo
 
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -11,6 +12,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import des.c5inco.torph.demo.screens.Gallery
 import des.c5inco.torph.demo.screens.GalleryTheme
+import des.c5inco.torph.demo.screens.blurDemos
 import des.c5inco.torph.demo.screens.pluginDemos
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -25,7 +27,7 @@ class GalleryTest {
             var theme by remember { mutableStateOf(GalleryTheme.Dark) }
             var selected by remember { mutableStateOf<String?>(null) }
             CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
-                Gallery(remember { pluginDemos(true) }, theme, { theme = it },
+                Gallery(remember { pluginDemos() + blurDemos() }, theme, { theme = it },
                     selected, { selected = it }, modifier)
             }
         }
@@ -47,6 +49,7 @@ class GalleryTest {
         rule.mainClock.advanceTimeBy(1600)
         val font = rule.onNodeWithContentDescription("Font")
         font.assert(hasStateDescription("Bitcount Single"))
+        rule.onNodeWithTag("composer-code").assertTextContains("Locale(\"en-US\")", substring = true)
         font.performClick()
         rule.mainClock.advanceTimeBy(300)
         rule.onNodeWithText("Geist Mono").performClick()
@@ -61,6 +64,40 @@ class GalleryTest {
         rule.onNodeWithText("wave()").performClick()
         rule.mainClock.advanceTimeBy(64)
         rule.onNodeWithContentDescription("Font").assert(hasStateDescription("Geist"))
+    }
+
+    @Test fun groupingGuidanceFollowsStackOrder() {
+        launch()
+        rule.onNodeWithText("wave()").performClick()
+        rule.mainClock.advanceTimeBy(64)
+        addPlugin("groups")
+        val warning = rule.onNodeWithText("Move groups above wave", substring = true)
+        warning.assertExists()
+        rule.onNodeWithContentDescription("Move groups up").performClick()
+        rule.mainClock.advanceTimeBy(64)
+        warning.assertDoesNotExist()
+    }
+
+    @Test fun resizingKeepsLoopAndLeavesRoomForEditing() {
+        var compact by mutableStateOf(false)
+        rule.setContent {
+            Gallery(remember { pluginDemos() }, GalleryTheme.Dark, {}, "wave", {},
+                if (compact) Modifier.width(360.dp).height(200.dp) else Modifier.width(800.dp))
+        }
+        rule.mainClock.autoAdvance = false
+        val loop = rule.onNodeWithContentDescription("Loop")
+        loop.performClick()
+        rule.mainClock.advanceTimeBy(64)
+        compact = true
+        rule.mainClock.advanceTimeBy(64)
+        rule.mainClock.autoAdvance = true
+        loop.performScrollTo().assertIsDisplayed().assertIsOn()
+        rule.onNodeWithTag("composer-end").performScrollTo().assertIsDisplayed().performTextReplacement("Edited")
+        rule.mainClock.autoAdvance = false
+        compact = false
+        rule.mainClock.advanceTimeBy(64)
+        loop.assertIsOn()
+        rule.onNodeWithTag("composer-end").assertTextContains("Edited")
     }
 
     @Test fun editAndReverse() {

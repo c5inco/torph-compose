@@ -33,12 +33,26 @@ private fun MorphPlugin.role() = when (name) {
 internal fun stackGuidance(plugins: List<MorphPlugin>, multiline: Boolean): List<String> = buildList {
     val whole = plugins.firstOrNull { it.name == "rows" || it.name == "roll" || (multiline && it.name == "redline") }
     if (whole != null && whole.name != "redline") {
-        if (plugins.any { it != whole && it.name != "trend" && it.name != "scale" }) {
+        if (plugins.any { it != whole && it.name != "trend" }) {
             add("${whole.name} handles the whole value. Remove it to use individual word or digit effects.")
         }
         return@buildList
     }
     val claimsAll = setOf("words", "flap", "reveal", "lookalike", "redline")
+    if (whole?.name == "redline") {
+        plugins.firstOrNull { it.name == "rows" || it.name == "roll" }?.let {
+            add("Move ${it.name} above redline to handle multiline text first.")
+        }
+        plugins.firstOrNull { it != whole && (it.name in claimsAll || it.name == "tokens" || it.name == "numbers") }?.let {
+            add("Remove redline to let ${it.name} match words in multiline text.")
+        }
+    }
+    val groups = plugins.indexOfFirst { it.name == "groups" }
+    if (groups > 0) {
+        plugins.take(groups).firstOrNull { plugin -> plugin.runs?.let { it.enter == null && it.exit == null } == true }?.let {
+            add("${it.name} animates segments individually. Move groups above ${it.name} to group replacements.")
+        }
+    }
     val cutter = whole ?: plugins.firstOrNull { it.name in claimsAll || it.groupedDigits }
     if (cutter != null && cutter.name != "odometer" && plugins.any { it.name == "odometer" }) {
         if (whole != null) add("Remove redline to roll digits in multiline text.")

@@ -34,6 +34,19 @@ internal class Effect(
     vararg val dials: Dial,
 )
 
+private const val ScrambleRate = 40
+private const val LookalikeRate = 80
+private const val Keystroke = 45
+private const val CountTime = 1000
+
+internal fun MorphPlugin.halfSpeedPreset(): MorphPlugin = when (name) {
+    "scramble" -> scramble(rate = (ScrambleRate * 2).milliseconds)
+    "lookalike" -> lookalike(rate = (LookalikeRate * 2).milliseconds)
+    "typewriter" -> typewriter((Keystroke * 2).milliseconds)
+    "countup" -> countup((CountTime * 2).milliseconds)
+    else -> this
+}
+
 // Keep the constructor and its Kotlin spelling side by side. Absolute plugin clocks need
 // slowing independently of TextMorph's duration; fractional delays already track it.
 @Composable
@@ -59,7 +72,7 @@ internal fun effectSettings(plugin: MorphPlugin, speedFactor: Int): Effect = whe
         )
     }
     "scramble" -> {
-        val rate = rememberDial("Rate", 40, 10..200, " ms")
+        val rate = rememberDial("Rate", ScrambleRate, 10..200, " ms")
         val stagger = rememberDial("Stagger", 8, 0..50, "%")
         val ms = rate.value * speedFactor
         Effect(
@@ -68,17 +81,17 @@ internal fun effectSettings(plugin: MorphPlugin, speedFactor: Int): Effect = whe
         )
     }
     "lookalike" -> {
-        val rate = rememberDial("Rate", 80, 10..200, " ms")
+        val rate = rememberDial("Rate", LookalikeRate, 10..200, " ms")
         val ms = rate.value * speedFactor
         Effect("lookalike(rate = $ms.milliseconds)", listOf(lookalike(rate = ms.milliseconds)), rate)
     }
     "typewriter" -> {
-        val stroke = rememberDial("Keystroke", 45, 10..200, " ms")
+        val stroke = rememberDial("Keystroke", Keystroke, 10..200, " ms")
         val ms = stroke.value * speedFactor
         Effect("typewriter(keystroke = $ms.milliseconds)", listOf(typewriter(ms.milliseconds)), stroke)
     }
     "countup" -> {
-        val time = rememberDial("Count time", 1000, 100..3000, " ms")
+        val time = rememberDial("Count time", CountTime, 100..3000, " ms")
         val steps = rememberDial("Steps", 24, 2..60)
         val ms = time.value * speedFactor
         Effect("countup(time = $ms.milliseconds, steps = ${steps.value})",
@@ -139,7 +152,7 @@ internal data class Timing(val durationMs: Int, val curve: Curve, val spring: Mo
     val ease get() = spring ?: curve.easing
 }
 
-internal fun snippet(start: String, end: String, effect: Effect, timing: Timing): String = buildString {
+internal fun snippet(start: String, end: String, effect: Effect, timing: Timing, localeArgument: String?): String = buildString {
     appendLine("val start = ${start.kotlinLiteral()}")
     appendLine("val end = ${end.kotlinLiteral()}")
     appendLine("var text by remember { mutableStateOf(start) }")
@@ -149,6 +162,7 @@ internal fun snippet(start: String, end: String, effect: Effect, timing: Timing)
     appendLine("}")
     appendLine("TextMorph(")
     appendLine("    text = text,")
+    if (localeArgument != null) appendLine("    $localeArgument")
     val spring = timing.spring
     if (spring == null) {
         appendLine("    duration = ${timing.durationMs}.milliseconds,")

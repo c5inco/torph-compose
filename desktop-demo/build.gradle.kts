@@ -9,7 +9,10 @@ kotlin {
     sourceSets.main { kotlin.srcDir("../demo/src/gallery/kotlin") }
 }
 
-sourceSets.main { resources.srcDir("../demo/src/main/res/font") }
+sourceSets.main {
+    resources.srcDir("../demo/src/main/res/font")
+    resources.srcDir("../demo/licenses")
+}
 application { mainClass.set("des.c5inco.torph.demo.MainKt") }
 
 val desktopCurrentOsArtifact: String by rootProject.extra

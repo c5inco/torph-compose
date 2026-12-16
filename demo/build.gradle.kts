@@ -37,6 +37,7 @@ android {
     }
     buildFeatures { compose = true }
     sourceSets["main"].kotlin.srcDir("src/gallery/kotlin")
+    sourceSets["main"].assets.srcDir("licenses")
 }
 
 kotlin { jvmToolchain(17) }

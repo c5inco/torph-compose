@@ -24,7 +24,7 @@ import des.c5inco.torph.demo.ToggleRow
 import android.os.Build
 import kotlinx.coroutines.delay
 
-internal val demos = pluginDemos(Build.VERSION.SDK_INT >= 31)
+internal val demos = pluginDemos() + if (Build.VERSION.SDK_INT >= 31) blurDemos() else emptyList()
 
 @Composable
 fun PluginsScreen() {
@@ -65,6 +65,7 @@ private fun PluginSection(demo: PluginDemo, auto: Boolean) {
     Stage(if (demo.font == PreviewFont.GeistMono && '\n' in demo.values.first()) 144 else if ('\n' in demo.values.first()) 104 else 64) {
         TextMorph(
             text = demo.values[index],
+            locale = demo.locale ?: androidx.compose.ui.text.intl.Locale.current,
             style = when {
                 demo.name == "redline" -> MaterialTheme.typography.bodySmall
                 demo.font != PreviewFont.Geist -> MaterialTheme.typography.titleLarge

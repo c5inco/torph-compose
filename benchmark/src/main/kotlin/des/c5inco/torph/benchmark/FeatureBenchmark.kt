@@ -36,7 +36,7 @@ class FeatureBenchmark {
     @Test
     fun numberRolling() = frameTiming("Numbers") {
         repeat(8) {
-            device.findObject(By.text("Random"))?.click()
+            checkNotNull(device.findObject(By.text("Random"))).click()
             Thread.sleep(600)
         }
     }
@@ -45,7 +45,7 @@ class FeatureBenchmark {
     @Test
     fun numberIncrement() = frameTiming("Numbers") {
         repeat(16) {
-            device.findObject(By.text("+1"))?.click()
+            checkNotNull(device.findObject(By.text("+1"))).click()
             Thread.sleep(300)
         }
     }
@@ -63,7 +63,7 @@ class FeatureBenchmark {
     @Test
     fun multiLine() = frameTiming("MultiLine") {
         repeat(6) {
-            device.findObject(By.text("Swap paragraph"))?.click()
+            checkNotNull(device.findObject(By.text("Swap paragraph"))).click()
             Thread.sleep(800)
         }
     }
@@ -79,6 +79,8 @@ class FeatureBenchmark {
             startActivityAndWait(demoIntent(screen))
             // Let the first layout and any entry animation settle before measuring.
             Thread.sleep(1_200)
+            val title = if (screen == "MultiLine") "Multi-line" else screen
+            check(device.hasObject(By.text(title))) { "Expected benchmark screen: $title" }
         },
         measureBlock = measure,
     )

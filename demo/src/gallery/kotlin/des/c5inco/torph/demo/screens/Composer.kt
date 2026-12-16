@@ -3,6 +3,7 @@ package des.c5inco.torph.demo.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -75,7 +76,7 @@ internal fun Composer(
     CompositionLocalProvider(LocalContentColor provides foreground) {
         BoxWithConstraints(modifier.fillMaxSize().background(MaterialTheme.colors.background).imePadding()) {
             val preview: @Composable (Modifier) -> Unit = {
-                MorphPreview(start, end, font, effect, timing, it) {
+                MorphPreview(start, end, font, effect, timing, demo.locale ?: androidx.compose.ui.text.intl.Locale.current, it) {
                     val oldStart = start
                     start = end
                     end = oldStart
@@ -83,7 +84,7 @@ internal fun Composer(
             }
             val controls: @Composable (Modifier) -> Unit = { panel ->
                 Column(
-                    panel.testTag("composer-controls").verticalScroll(scroll).padding(20.dp),
+                    panel.testTag("composer-controls").padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -110,31 +111,39 @@ internal fun Composer(
                         DialSlider(duration)
                     }
                     Divider(color = rule)
-                    KotlinSample(snippet(start, end, effect, timing))
+                    KotlinSample(snippet(start, end, effect, timing, demo.localeArgument))
                 }
             }
-            if (maxWidth >= 720.dp) {
-                val panelWidth = (maxWidth * 0.43f).coerceIn(352.dp, 480.dp)
-                Row(Modifier.fillMaxSize()) {
-                    preview(Modifier.weight(1f).fillMaxHeight())
-                    Spacer(Modifier.fillMaxHeight().width(1.dp).background(rule))
-                    controls(Modifier.width(panelWidth).fillMaxHeight())
-                }
-            } else {
-                var fraction by rememberSaveable { mutableFloatStateOf(.39f) }
-                val previewHeight = (maxHeight * fraction).coerceAtLeast(100.dp)
-                val available = constraints.maxHeight.coerceAtLeast(1)
-                Column(Modifier.fillMaxSize()) {
-                    preview(Modifier.fillMaxWidth().height(previewHeight))
-                    Divider(color = rule)
-                    Box(Modifier.fillMaxWidth().height(24.dp).draggable(
+            val wide = maxWidth >= 720.dp
+            val panelWidth = (maxWidth * 0.43f).coerceIn(352.dp, 480.dp)
+            var fraction by rememberSaveable { mutableFloatStateOf(.39f) }
+            // Reserve an endpoint field and the handle before allocating the preview.
+            val handle = 48.dp
+            val limit = maxHeight - handle - 1.dp - 100.dp
+            val short = !wide && limit < 100.dp
+            val previewHeight = if (short || wide) 160.dp else (maxHeight * fraction).coerceIn(100.dp, limit)
+            val available = constraints.maxHeight
+            Box(if (short) Modifier.fillMaxSize().verticalScroll(scroll) else Modifier.fillMaxSize()) {
+                preview(if (wide) Modifier.padding(end = panelWidth + 1.dp).fillMaxSize()
+                    else Modifier.fillMaxWidth().height(previewHeight))
+                if (wide) {
+                    Spacer(Modifier.align(Alignment.CenterEnd).padding(end = panelWidth).fillMaxHeight().width(1.dp).background(rule))
+                } else if (!short) {
+                    Divider(Modifier.padding(top = previewHeight), color = rule)
+                    Box(Modifier.padding(top = previewHeight + 1.dp).fillMaxWidth().height(handle)
+                        .semantics { contentDescription = "Resize preview" }
+                        .clickable { fraction = if (fraction < .5f) .65f else .24f }.draggable(
                         rememberDraggableState { dy -> fraction = (fraction + dy / available).coerceIn(.24f, .65f) },
                         Orientation.Vertical,
                     ), contentAlignment = Alignment.Center) {
                         Spacer(Modifier.size(36.dp, 4.dp).background(foreground.copy(alpha = .3f), RoundedCornerShape(2.dp)))
                     }
-                    controls(Modifier.fillMaxWidth().weight(1f))
                 }
+                controls(when {
+                    wide -> Modifier.align(Alignment.CenterEnd).width(panelWidth).fillMaxHeight().verticalScroll(scroll)
+                    short -> Modifier.padding(top = previewHeight).fillMaxWidth()
+                    else -> Modifier.padding(top = previewHeight + 1.dp + handle).fillMaxSize().verticalScroll(scroll)
+                })
             }
         }
     }
@@ -147,6 +156,7 @@ private fun MorphPreview(
     font: PreviewFont,
     effect: Effect,
     timing: Timing,
+    locale: androidx.compose.ui.text.intl.Locale,
     modifier: Modifier,
     reverse: () -> Unit,
 ) {
@@ -160,16 +170,14 @@ private fun MorphPreview(
         ) {
             val style = previewStyle(listOf(start, end), font)
             // Give every edit a fresh first layout, including when only plugin options changed.
-            key(start, end, font, effect.expression, timing, replay, reduced) {
+            key(start, end, font, effect.expression, timing, replay) {
                 val state = rememberTextMorphState()
                 var atEnd by remember { mutableStateOf(reduced) }
-                LaunchedEffect(Unit) {
-                    if (!reduced) {
-                        delay(220)
-                        atEnd = true
-                    }
+                LaunchedEffect(reduced) {
+                    if (!reduced && !atEnd) delay(220)
+                    atEnd = true
                 }
-                LaunchedEffect(loop, atEnd) {
+                LaunchedEffect(loop, atEnd, reduced) {
                     if (loop && !reduced && start != end) {
                         delay(300)
                         snapshotFlow { state.isAnimating }.first { !it }
@@ -179,6 +187,7 @@ private fun MorphPreview(
                 }
                 TextMorph(
                     text = if (atEnd) end else start,
+                    locale = locale,
                     modifier = Modifier.testTag("composer-preview"),
                     style = style,
                     color = MaterialTheme.colors.onBackground,
@@ -251,7 +260,7 @@ private fun Picker(label: String, current: String, items: List<String>, choose: 
             }, trailing = Symbol.ExpandMore) { open = true }
             DropdownMenu(open, { open = false }, Modifier.heightIn(max = 340.dp).background(MaterialTheme.colors.background)) {
                 items.forEach { item ->
-                    DropdownMenuItem(onClick = { choose(item); open = false }) {
+                    DropdownMenuItem({ choose(item); open = false }, Modifier.semantics { selected = item == current }) {
                         Text(item, color = MaterialTheme.colors.onBackground,
                             fontWeight = if (item == current) FontWeight.Bold else FontWeight.Normal)
                     }

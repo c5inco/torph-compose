@@ -1,6 +1,7 @@
 package des.c5inco.torph.demo.screens
 
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.intl.Locale
 import des.c5inco.torph.compose.MorphPlugin
 import des.c5inco.torph.demo.DemoType
 import des.c5inco.torph.plugins.*
@@ -21,19 +22,23 @@ internal class PluginDemo(
     val duration: Duration = 400.milliseconds,
     val expression: String = "$name()",
     val font: PreviewFont = PreviewFont.Geist,
+    val locale: Locale? = null,
     val plugins: () -> List<MorphPlugin>,
 ) {
+    val localeArgument get() = locale?.let { "locale = androidx.compose.ui.text.intl.Locale(\"${it.toLanguageTag()}\")," }
     val code: String get() {
         val timing = if (duration == 400.milliseconds) "" else "duration = ${duration.inWholeMilliseconds}.milliseconds, "
-        return "TextMorph(text, ${timing}plugins = listOf($expression))"
+        return "TextMorph(text, ${localeArgument?.plus(" ").orEmpty()}${timing}plugins = listOf($expression))"
     }
 }
 
 private val prices = listOf("$1,299", "$1,300", "$1,450", "$998")
+private val priceLocale = Locale("en-US")
 
-internal fun pluginDemos(includeBlur: Boolean) = listOf(
+internal fun pluginDemos() = listOf(
     PluginDemo(
         name = "numbers",
+        locale = priceLocale,
         blurb = "Digits drop in from above. Separators rise from below.",
         values = prices,
         duration = 700.milliseconds,
@@ -42,6 +47,7 @@ internal fun pluginDemos(includeBlur: Boolean) = listOf(
     ),
     PluginDemo(
         name = "odometer",
+        locale = priceLocale,
         blurb = "Each place turns through the digits between the two prices.",
         values = prices,
         duration = 700.milliseconds,
@@ -105,7 +111,7 @@ internal fun pluginDemos(includeBlur: Boolean) = listOf(
     PluginDemo(
         name = "squash",
         blurb = "Letters hop to new places, crouching, stretching and landing with a splat.",
-        values = listOf("Red Green Blue", "Blue Red Green", "Green Blue", "Red Green Blue"),
+        values = listOf("Red Green Blue", "Blue Red Green", "Green Blue"),
         duration = 700.milliseconds,
         plugins = { listOf(squash()) },
     ),
@@ -116,9 +122,9 @@ internal fun pluginDemos(includeBlur: Boolean) = listOf(
         plugins = { listOf(inflate()) },
     ),
     PluginDemo("countup", "Count through intermediate values with grouping.",
-        listOf("$0", "$1,284", "$12,950", "$480"), font = PreviewFont.BitcountSingle) { listOf(countup()) },
+        listOf("$0", "$1,284", "$12,950", "$480"), font = PreviewFont.BitcountSingle, locale = priceLocale) { listOf(countup()) },
     PluginDemo("trend", "Flash green on a gain and red on a loss.",
-        listOf("$1,284.20", "$1,289.15", "$1,271.32"), font = PreviewFont.BitcountSingle) { listOf(trend()) },
+        listOf("$1,284.20", "$1,289.15", "$1,271.32"), font = PreviewFont.BitcountSingle, locale = priceLocale) { listOf(trend()) },
     PluginDemo("reveal", "Turn masked digits over one at a time.",
         listOf("•••• •••• •••• 4242", "4929 1038 5521 4242"), font = PreviewFont.BitcountSingle) { listOf(reveal()) },
     PluginDemo("flap", "Flip through letters like a departures board.",
@@ -159,7 +165,10 @@ internal fun pluginDemos(includeBlur: Boolean) = listOf(
     PluginDemo("stamp", "Stamp each new word onto the line.",
         listOf("Draft", "Draft Reviewed", "Draft Reviewed Approved", "Reviewed Approved Paid"),
         expression = "stamp(), words()") { listOf(stamp(), words()) },
-) + if (includeBlur) listOf(
+)
+
+@androidx.annotation.RequiresApi(31)
+internal fun blurDemos() = listOf(
     PluginDemo("blur", "Rise into focus.", listOf("Processing Transaction", "Transaction Safe")) { listOf(blur()) },
     PluginDemo("smoke", "Drift up and disperse.", listOf("Incense", "Campfire", "Extinguished")) { listOf(smoke()) },
-) else emptyList()
+)

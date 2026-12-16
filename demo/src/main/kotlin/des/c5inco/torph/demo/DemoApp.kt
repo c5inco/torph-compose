@@ -72,9 +72,9 @@ enum class Screen(val title: String, val blurb: String) {
 fun DemoApp(initialScreen: Screen? = null) {
     var theme by rememberSaveable { mutableStateOf(GalleryTheme.Dark) }
     val dark = theme.isDark(isSystemInDarkTheme())
-    val window = LocalActivity.current!!.window
+    val window = LocalActivity.current?.window
     val view = LocalView.current
-    SideEffect {
+    if (window != null) SideEffect {
         WindowCompat.getInsetsController(window, view).apply {
             isAppearanceLightStatusBars = !dark
             isAppearanceLightNavigationBars = !dark

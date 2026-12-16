@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -92,7 +93,7 @@ internal fun Gallery(
                         }
                         DropdownMenu(showThemes, { showThemes = false }) {
                             GalleryTheme.entries.forEach { mode ->
-                                DropdownMenuItem({ onTheme(mode); showThemes = false }) {
+                                DropdownMenuItem({ onTheme(mode); showThemes = false }, Modifier.semantics { this.selected = mode == theme }) {
                                     Text(mode.name, Modifier.weight(1f))
                                     if (mode == theme) SymbolIcon(Symbol.Check, 20.dp)
                                 }
@@ -122,7 +123,7 @@ internal fun Gallery(
                             horizontalArrangement = Arrangement.spacedBy(1.dp),
                             verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             itemsIndexed(catalogue, key = { _, demo -> demo.name }) { i, demo ->
-                                Tile(demo, indices[i], slow, if (reduced) null else replayAll,
+                                Tile(demo, indices[i], slow, replayAll, reduced,
                                     onOpen = { onSelect(demo.name) },
                                     onNext = { indices = indices.copyOf().apply { this[i] = (this[i] + 1) % demo.values.size } },
                                     modifier = Modifier.height(height).background(paper).clipToBounds())
@@ -145,21 +146,21 @@ internal fun Gallery(
 
 @Composable
 private fun Tile(
-    demo: PluginDemo, index: Int, slow: Boolean, replayAll: Int?,
+    demo: PluginDemo, index: Int, slow: Boolean, replayAll: Int, reduced: Boolean,
     onOpen: () -> Unit, onNext: () -> Unit, modifier: Modifier,
 ) {
     var replay by remember { mutableIntStateOf(0) }
     // A tile entering the viewport already shows its destination. Only explicit replays rewind.
     val initialAll = remember { replayAll }
     val preset = remember(demo) { demo.plugins() }
-    val plugins = if (slow) preset.flatMap { effectSettings(it, 2).plugins } else preset
+    val plugins = remember(preset, slow) { if (slow) preset.map { it.halfSpeedPreset() } else preset }
     val spring = plugins.firstNotNullOfOrNull { it.ease } as? MorphEase.Spring
     val muted = LocalContentColor.current.copy(alpha = 0.65f)
     Column(modifier.padding(horizontal = 5.dp, vertical = 3.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("${demo.name}()", Modifier.weight(1f).clickable(role = Role.Button, onClickLabel = "Open Composer", onClick = onOpen)
                 .padding(horizontal = 8.dp, vertical = 15.dp), fontFamily = DemoType.geistMono, fontSize = 13.sp)
-            if (replayAll != null) IconButton({ replay++ }, Modifier.semantics { contentDescription = "Replay ${demo.name}" }) {
+            if (!reduced) IconButton({ replay++ }, Modifier.semantics { contentDescription = "Replay ${demo.name}" }) {
                 SymbolIcon(Symbol.Replay, 20.dp, muted)
             }
         }
@@ -167,10 +168,11 @@ private fun Tile(
             onClickLabel = "Edit ${demo.name} in Composer", onClick = onOpen), contentAlignment = Alignment.Center) {
             val style = previewStyle(demo.values, demo.font)
             key(replay, replayAll) {
-                var rewind by remember { mutableStateOf(replayAll != null && (replay > 0 || initialAll != replayAll)) }
+                var rewind by remember { mutableStateOf(!reduced && (replay > 0 || initialAll != replayAll)) }
                 LaunchedEffect(index) { if (rewind) withFrameNanos { rewind = false } }
                 val value = if (rewind) (index + demo.values.lastIndex) % demo.values.size else index
                 TextMorph(demo.values[value], style = style, color = MaterialTheme.colors.onSurface,
+                    locale = demo.locale ?: androidx.compose.ui.text.intl.Locale.current,
                     ease = if (slow) spring?.slowed(2) else null,
                     duration = if (slow) demo.duration * 2 else demo.duration, plugins = plugins)
             }
