@@ -1,8 +1,8 @@
 # Breaking changes
 
-## 0.3.0 alpha (unreleased)
+## 0.3.0 alpha
 
-See the [changelog](CHANGELOG.md) for highlights and [installation](README.md#use-it-in-your-project) for local snapshot coordinates. The preview below refers to [PR #9](https://github.com/c5inco/torph-compose/pull/9).
+See the [changelog](CHANGELOG.md) for highlights and [installation](README.md#use-it-in-your-project) for local Maven coordinates. The preview below refers to [PR #9](https://github.com/c5inco/torph-compose/pull/9).
 
 **Recompile consumers against matching builds of all Torph modules.** The alpha removes overloads and changes types. There is one word-first renderer. No plugin restores the previous diff, IDs or exact pixels.
 

@@ -4,7 +4,7 @@ An unofficial port of [torph](https://github.com/lochie/torph) to Jetpack Compos
 
 > **Personal project:** Not affiliated with or endorsed by Google or the upstream [torph](https://github.com/lochie/torph) project. See [License and attribution](#license-and-attribution).
 
-**0.3.0 alpha (unreleased).** See the [changelog](CHANGELOG.md) and [migration guide](BREAKING_CHANGES.md) for `v0.2.0` and the [PR #9](https://github.com/c5inco/torph-compose/pull/9) preview.
+**0.3.0 alpha.** See the [changelog](CHANGELOG.md) and [migration guide](BREAKING_CHANGES.md) for `v0.2.0` and the [PR #9](https://github.com/c5inco/torph-compose/pull/9) preview.
 
 ```kotlin
 import des.c5inco.torph.compose.TextMorph
@@ -51,7 +51,7 @@ dependencyResolutionManagement {
     }
 }
 
-// gradle.properties in the consuming project: torphVersion=0.3.0-SNAPSHOT
+// gradle.properties in the consuming project: torphVersion=0.3.0
 // app/build.gradle.kts
 val torphVersion = providers.gradleProperty("torphVersion").get()
 dependencies {
