@@ -29,7 +29,7 @@ internal fun TextMorphState.draw(scope: DrawScope) = with(scope) {
         drawText(it)
         return@with
     }
-    if (useParagraphFragments && !isAnimating && !options.debug) {
+    if (paragraphOnly || (useParagraphFragments && !isAnimating && !options.debug)) {
         layoutResult?.let { drawText(it) }
         return@with
     }

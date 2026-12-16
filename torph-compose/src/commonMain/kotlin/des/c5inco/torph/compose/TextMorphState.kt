@@ -157,7 +157,10 @@ public class TextMorphState internal constructor(
         private set
 
     /** Number of logical displayed segments, including ones still exiting. */
-    public val liveCount: Int get() = if (deferredLayout != null) segments.size else live.size
+    public val liveCount: Int get() = if (deferredLayout != null || paragraphOnly) segments.size else live.size
+
+    internal var paragraphOnly = false
+        private set
 
     private val preparedLive = ArrayList<LiveSegment>()
     internal val splitInk = ArrayList<SplitInk>()
@@ -494,11 +497,19 @@ public class TextMorphState internal constructor(
             fragmentSlices.clear()
         }
 
-        if (morphDiff == null || !textChanged || prev == null || opts.snap ||
+        // A standalone segment has just one baseline. Snap both ends of transitions
+        // involving a split segment so we never reconstruct it as a single-line exit.
+        val wasParagraphOnly = paragraphOnly
+        paragraphOnly = full.lineCount > 1 && segments.any {
+            it.end > it.index + 1 && full.getLineForOffset(it.index) != full.getLineForOffset(it.end - 1)
+        }
+        if (paragraphOnly || wasParagraphOnly || morphDiff == null || !textChanged || prev == null || opts.snap ||
             (prev.text == key.text && morphDiff.isEmpty && !isAnimating)) {
             morphTrace("Morph:prepareSnap") {
                 // The intermediate frame is the visual source, but the goal already received start.
-                val notify = if (pendingGoal != null) {
+                val notify = if (sequence != null) {
+                    false // The enclosing tween owns callbacks, including frames that wrap.
+                } else if (pendingGoal != null) {
                     key.text != pendingGoal
                 } else {
                     textChanged && prev != null && morphDiff?.isEmpty == false
@@ -774,7 +785,7 @@ public class TextMorphState internal constructor(
         handoffSource = null
         handoffProgress.snapTo(1f)
         live.clear()
-        for (s in segments) {
+        if (!paragraphOnly) for (s in segments) {
             val (target, cell) = place(s, full)
             live.add(makeLiveSegment(s, segmentLayout(s), cell, target))
         }
@@ -1051,12 +1062,6 @@ public class TextMorphState internal constructor(
             if (ls.y.active) flags = flags or PERSIST_Y_ACTIVE
             val restOffsetX = ls.x.target - ls.x.value
             val restOffsetY = ls.y.target - ls.y.value
-            if (old.text != new.text && !useParagraphFragments && ls.paragraphSlice == null) {
-                val replacement = segmentLayout(new)
-                ls.x.rebase(ls.layout.getLineLeft(0) - replacement.getLineLeft(0), now)
-                ls.y.rebase(ls.layout.firstBaseline - replacement.firstBaseline, now)
-                ls.layout = replacement
-            }
             rebasePersisting(ls, new, full, now)
             ls.cell = cell
             if (faceWidth > 0f) ls.x.rebase((faceWidth - ls.width) / 2f, now)
@@ -1370,43 +1375,28 @@ public class TextMorphState internal constructor(
      */
     private fun rebasePersisting(ls: LiveSegment, new: MorphSegment, full: TextLayoutResult, now: Long) {
         ls.segment = new
-        val direction = segmentLayoutDirection(new)
-        val textDirection = if (useBidiSelectionBounds) {
-            if (direction == LayoutDirection.Rtl) TextDirection.Rtl else TextDirection.Ltr
-        } else style.textDirection
         val slice = ls.paragraphSlice
-        if (useParagraphFragments) {
-            val refreshStrip = ls.layout.multiParagraph.intrinsics.hasStaleResolvedFonts ||
-                ls.layout.layoutInput.style != full.layoutInput.style ||
-                ls.layout.layoutInput.layoutDirection != full.layoutInput.layoutDirection
-            val replacement = fragmentSlice(new, full)
-            val oldLeft = if (slice == null) ls.layout.getLineLeft(0) else 0f
-            val oldBaseline = slice?.baseline ?: ls.layout.firstBaseline
-            ls.x.rebase(oldLeft, now)
-            ls.y.rebase(oldBaseline - replacement.baseline, now)
-            ls.layout = full
-            ls.paragraphSlice = replacement
-            if (refreshStrip) ls.strip = ls.strip?.refreshLayouts {
-                cachedSegmentLayout(it.layoutInput.text.text, if (useBidiSelectionBounds) LayoutDirection.Ltr else direction)
-            }
-        } else if (slice != null || ls.layout.multiParagraph.intrinsics.hasStaleResolvedFonts ||
-            ls.layout.layoutInput.layoutDirection != direction ||
-            ls.layout.layoutInput.style.textDirection != textDirection) {
-            val replacement = segmentLayout(new)
-            // Keep the current visual origin/baseline when a retained neutral changes run.
-            // Its standalone RTL inset may differ even though the logical text is unchanged.
-            if (slice != null) {
-                ls.x.rebase(-replacement.getLineLeft(0), now)
-                ls.y.rebase(slice.baseline - replacement.firstBaseline, now)
-                ls.paragraphSlice = null
-            } else if (ls.layout.layoutInput.layoutDirection != direction ||
-                ls.layout.layoutInput.style.textDirection != textDirection) {
-                ls.x.rebase(ls.layout.getLineLeft(0) - replacement.getLineLeft(0), now)
-                ls.y.rebase(ls.layout.firstBaseline - replacement.firstBaseline, now)
-            }
-            ls.layout = replacement
-            ls.strip = ls.strip?.refreshLayouts { cachedSegmentLayout(it.layoutInput.text.text, direction) }
+        // Use the same style, resolved run direction and font cache as placement.
+        val replacement = segmentLayout(new)
+        if (!useParagraphFragments && slice == null && ls.layout === replacement) return
+        val nextSlice = if (useParagraphFragments) fragmentSlice(new, full) else null
+        val refreshStrip = nextSlice == null || ls.layout.multiParagraph.intrinsics.hasStaleResolvedFonts ||
+            ls.layout.layoutInput.style != full.layoutInput.style ||
+            ls.layout.layoutInput.layoutDirection != full.layoutInput.layoutDirection
+        val oldLeft = if (slice == null) ls.layout.getLineLeft(0) else 0f
+        val oldBaseline = slice?.baseline ?: ls.layout.firstBaseline
+        val newLeft = if (nextSlice == null) replacement.getLineLeft(0) else 0f
+        ls.x.rebase(oldLeft - newLeft, now)
+        ls.y.rebase(oldBaseline - (nextSlice?.baseline ?: replacement.firstBaseline), now)
+        ls.layout = replacement
+        ls.paragraphSlice = nextSlice
+        if (refreshStrip) ls.strip = ls.strip?.refreshLayouts {
+            val direction = if (nextSlice != null && useBidiSelectionBounds) LayoutDirection.Ltr else replacement.layoutInput.layoutDirection
+            cachedSegmentLayout(it.layoutInput.text.text, direction)
         }
+        // An interrupted blur can keep running without another plugin setup pass.
+        val motion = ls.motion
+        if (effectApiLevel >= 31 && motion?.blurred != null) motion.blurred = BlurredInk(ls)
     }
 
     private fun List<TextLayoutResult>.refreshLayouts(layout: (TextLayoutResult) -> TextLayoutResult) =
@@ -1789,6 +1779,7 @@ public class TextMorphState internal constructor(
         accessibleText = ""
         segments = emptyList()
         layoutResult = null
+        paragraphOnly = false
         preparedLive.clear()
         splitInk.clear()
         deferredLayout = null
@@ -1822,6 +1813,7 @@ public class TextMorphState internal constructor(
             lastKey = goal
             apply(goal.copy(plugins = emptyList()), options.copy(snap = true), null)
         }
+        accessibleText = lastLaidOutText
         sizeTick.intValue++
     }
 
