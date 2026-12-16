@@ -13,6 +13,13 @@ TextMorph(text = "$1,234.50")          // change the string, get a morph
 TextMorph(value = 1234.5, decimals = 2) // or hand it a number
 ```
 
+![Desktop Gallery cycling through wave, odometer, flap, inflate, scramble and slot animations](docs/media/gallery.gif)
+
+Run `./gradlew :desktop-demo:run` to try the Gallery. Open any tile to edit the text, stack plugins and copy the Kotlin example.
+
+<details>
+<summary>Earlier Android recordings: numbers, words, timers and typing</summary>
+
 | Numbers roll by place value | Shared letters glide into place |
 | :---: | :---: |
 | <img src="docs/media/numbers.gif" alt="A dollar amount changing, with each digit rolling vertically to its new value" width="360"> | <img src="docs/media/words.gif" alt="Hello world morphing into Hello there, Goodbye world and Hello, world 42" width="360"> |
@@ -20,6 +27,8 @@ TextMorph(value = 1234.5, decimals = 2) // or hand it a number
 | <img src="docs/media/timer.gif" alt="A stopwatch ticking every 80 ms, its last digits rolling continuously like an odometer" width="360"> | <img src="docs/media/typing.gif" alt="A sentence being typed one character at a time, wrapping across lines" width="360"> |
 
 These Pixel 10 Pro recordings predate the alpha. For the rolling wheel effect, use `plugins = listOf(odometer())`. The default slides directly to the next value.
+
+</details>
 
 ## Use it in your project
 
@@ -81,7 +90,12 @@ Note:
 | `:torph-core` | Pure Kotlin/JVM: segmentation, place-value number matching, diff, spring math. Unit-tested. | nothing |
 | `:torph-compose` | Kotlin Multiplatform library (Android + Desktop JVM): `TextMorph`, `rememberTextMorphState`, `Modifier.textMorph`, easing helpers, the plugin API (`morphPlugin`) and `standard()`, `groups()`, `fade()`, `numbers()`, `odometer()`, `scale()`. | core, Compose foundation/animation/ui-text |
 | `:torph-plugins` | Kotlin Multiplatform library (Android + Desktop JVM): the [torph catalogue](https://torph.lochie.me/plugins) except `odometer()`, which ships in `:torph-compose`. | compose |
-| `:demo` | Material 3 app mirroring torph.lochie.me: Playground, Numbers, Typing, Multi-line, Scripts, Plugins, Interruption, Debug, Perf. | compose, plugins, Material 3 |
+| `:demo` | Android Gallery and live Composer. Open the menu for the playground, examples and diagnostics. | compose, plugins, Material, Material 3 |
+| `:desktop-demo` | Desktop JVM app sharing the Android Gallery and Composer. | compose, plugins, Compose Desktop |
+
+In the Gallery, **Next** changes the text and **Replay** repeats the same transition. Select a tile to open Composer. Use **Font** to preview the same animation in Geist, Geist Mono or Bitcount Single. Back (Escape on Desktop) returns to the same grid position.
+
+In **Plugin stack**, use **+ Add** to append a plugin, ↑ and ↓ to change its priority, or × to remove it. Tap a plugin with a disclosure arrow to tune it. Try `words()`, `wave()` and `scale()` together, then add `blur()` and move it above `wave()` to see which motion wins. The preview and copied Kotlin follow the stack from top to bottom. The copied Kotlin leaves typography to your app.
 
 ## API
 
@@ -277,6 +291,8 @@ Requires a JDK (uses a Java 17 toolchain) and, for Android modules, an Android S
 | `./gradlew :torph-plugins:desktopTest` | Catalogue plugin tests on Desktop. |
 | `./gradlew :torph-compose:assembleRelease` | Build the Android library AAR. |
 | `./gradlew :demo:installDebug` | Install the demo app on a connected device or emulator. |
+| `./gradlew :desktop-demo:run` | Open the Gallery on Desktop. |
+| `./gradlew :desktop-demo:test` | Run the shared Gallery and Composer interaction tests headlessly. |
 | `./gradlew :torph-compose:connectedDebugAndroidTest` | Compose instrumentation tests (includes `DrawAllocationTest`). |
 | `./gradlew :benchmark:connectedBenchmarkAndroidTest` | Macrobenchmarks (long text, number rolling, interruption, multi-line reflow). |
 

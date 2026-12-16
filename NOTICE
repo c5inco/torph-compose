@@ -49,3 +49,9 @@ Font License, Version 1.1. Their license texts are in demo/licenses/.
   (https://github.com/vercel/geist-font)
 - Bitcount Single, Copyright The Bitcount Project Authors
   (https://github.com/petrvanblokland/TYPETR-Bitcount)
+
+The Android and Desktop demos bundle a subset of Material Symbols Rounded,
+Copyright 2026 Google LLC (https://github.com/google/material-design-icons).
+The font was subset to the icons used in the demos and fixed at weight 300,
+optical size 24, grade 0 and fill 0. Licensed under the Apache License 2.0;
+see demo/licenses/Apache-2.0-MaterialSymbols.txt.

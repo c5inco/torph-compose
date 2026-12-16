@@ -5,7 +5,6 @@ import androidx.benchmark.macro.junit4.BaselineProfileRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
-import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import java.io.File
@@ -48,7 +47,6 @@ class BaselineProfileGenerator {
         packageName = PACKAGE,
     ) {
         pressHome()
-        startActivityAndWait()
 
         visit("Perf") {
             for (chars in listOf(50, 200, 1000)) {
@@ -73,7 +71,7 @@ class BaselineProfileGenerator {
             }
         }
         visit("Interruption") { Thread.sleep(3_000) }
-        visit("Multi-line") {
+        visit("MultiLine") {
             repeat(4) {
                 device.findObject(By.text("Swap paragraph"))?.click()
                 Thread.sleep(700)
@@ -128,16 +126,8 @@ class BaselineProfileGenerator {
     }
 
     private fun MacrobenchmarkScope.visit(screen: String, block: MacrobenchmarkScope.() -> Unit) {
-        val row = By.text(screen)
-        val home = device.wait(Until.findObject(By.scrollable(true)), 5_000)
-        // Back can restore a list scrolled to Perf, below the next destination.
-        val item = device.findObject(row)
-            ?: home?.scrollUntil(Direction.DOWN, Until.findObject(row))
-            ?: home?.scrollUntil(Direction.UP, Until.findObject(row))
-        checkNotNull(item) { "Missing demo screen: $screen" }.click()
+        startActivityAndWait(demoIntent(screen))
         Thread.sleep(800)
         block()
-        device.pressBack()
-        device.waitForIdle()
     }
 }

@@ -21,4 +21,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "torph-compose"
 
-include(":torph-core", ":torph-compose", ":torph-plugins", ":demo", ":benchmark")
+include(":torph-core", ":torph-compose", ":torph-plugins", ":demo", ":desktop-demo", ":benchmark")

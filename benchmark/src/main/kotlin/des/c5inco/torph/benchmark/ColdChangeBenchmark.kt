@@ -38,9 +38,7 @@ class ColdChangeBenchmark {
         compilationMode = CompilationMode.Partial(),
         setupBlock = { pressHome() },
     ) {
-        startActivityAndWait()
-        device.wait(Until.hasObject(By.text("Perf")), 5_000)
-        device.findObject(By.text("Perf")).click()
+        startActivityAndWait(demoIntent("Perf"))
         Thread.sleep(3_200) // two 200-character changes
         device.wait(Until.hasObject(By.text("1000 chars")), 5_000)
         device.findObject(By.text("1000 chars")).click()

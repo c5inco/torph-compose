@@ -7,7 +7,6 @@ import androidx.benchmark.macro.StartupMode
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
-import androidx.test.uiautomator.Until
 import org.junit.ClassRule
 import org.junit.Rule
 import org.junit.Test
@@ -62,7 +61,7 @@ class FeatureBenchmark {
 
     /** Multi-line paragraph swapped repeatedly, so wrapped lines re-flow. */
     @Test
-    fun multiLine() = frameTiming("Multi-line") {
+    fun multiLine() = frameTiming("MultiLine") {
         repeat(6) {
             device.findObject(By.text("Swap paragraph"))?.click()
             Thread.sleep(800)
@@ -77,16 +76,10 @@ class FeatureBenchmark {
         compilationMode = CompilationMode.Partial(),
         setupBlock = {
             pressHome()
-            startActivityAndWait()
-            open(screen)
+            startActivityAndWait(demoIntent(screen))
+            // Let the first layout and any entry animation settle before measuring.
+            Thread.sleep(1_200)
         },
         measureBlock = measure,
     )
-
-    private fun MacrobenchmarkScope.open(screen: String) {
-        device.wait(Until.hasObject(By.text(screen)), 5_000)
-        device.findObject(By.text(screen))?.click()
-        // Let the first layout and any entry animation settle before measuring.
-        Thread.sleep(1_200)
-    }
 }

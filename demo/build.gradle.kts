@@ -36,6 +36,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true }
+    sourceSets["main"].kotlin.srcDir("src/gallery/kotlin")
 }
 
 kotlin { jvmToolchain(17) }
@@ -48,8 +49,8 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.profileinstaller)
     implementation(libs.compose.foundation)
+    implementation("androidx.compose.material:material")
     implementation(libs.compose.material3)
-    implementation(libs.compose.material.icons)
     implementation(libs.compose.ui.tooling.preview)
     debugImplementation(libs.compose.ui.tooling)
 }

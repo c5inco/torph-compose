@@ -9,21 +9,7 @@ plugins {
 group = property("GROUP") as String
 version = property("VERSION_NAME") as String
 
-val hostOs = System.getProperty("os.name").lowercase()
-val hostArch = System.getProperty("os.arch").lowercase()
-val desktopCurrentOsArtifact = buildString {
-    append("org.jetbrains.compose.desktop:desktop-jvm-")
-    append(
-        when {
-            hostOs.contains("mac") || hostOs.contains("darwin") -> "macos"
-            hostOs.contains("win") -> "windows"
-            else -> "linux"
-        },
-    )
-    append("-")
-    append(if (hostArch == "aarch64" || hostArch == "arm64") "arm64" else "x64")
-    append(":${libs.versions.composeMultiplatform.get()}")
-}
+val desktopCurrentOsArtifact: String by rootProject.extra
 
 val apiVersions = androidComponents.sdkComponents.bootClasspath.map { files ->
     files.first { it.asFile.name == "android.jar" }.asFile.parentFile.resolve("data/api-versions.xml")
