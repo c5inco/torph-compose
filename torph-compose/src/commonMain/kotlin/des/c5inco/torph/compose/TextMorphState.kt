@@ -349,11 +349,12 @@ public class TextMorphState internal constructor(
             layoutResult?.let {
                 it.lineCount <= 1 && ceil(it.multiParagraph.maxIntrinsicWidth).toInt() <= minOf(prev.maxWidth, key.maxWidth)
             } == true
-        if (pending != null && widthOnly && !opts.snap) {
-            // Future frames inherit the new constraint. Reflow only the current frame, never the goal.
+        if (pending != null && key != pending.goal && !opts.snap &&
+            key.copy(maxWidth = pending.goal.maxWidth, style = pending.goal.style) == pending.goal) {
+            // Future frames inherit the new layout. Reflow only the current frame, never the goal.
             pending.goal = key
             if (!onlyUnwrappedWidthChanged) {
-                val current = checkNotNull(prev).copy(maxWidth = maxWidth)
+                val current = checkNotNull(prev).copy(maxWidth = maxWidth, style = key.style)
                 hold = null
                 lastKey = current
                 apply(current, opts, prev)
@@ -870,6 +871,7 @@ public class TextMorphState internal constructor(
             }
         } catch (t: Throwable) {
             snapToLayout(full, newSize, notify = false)
+            if (sequence == null) accessibleText = lastLaidOutText
             throw t
         } finally {
             clearMorphScratch()
@@ -1804,14 +1806,24 @@ public class TextMorphState internal constructor(
         splitInk.clear()
         handoffSource = null
         handoffProgress.snapTo(1f)
-        if (lastKey == goal && layoutResult != null) {
+        val appliedGoal = if (lastKey == goal) false else {
+            // Skip motion, but never bypass the label's whole-text transform.
+            lastKey = goal
+            try {
+                apply(goal, options.copy(snap = true), null)
+                true
+            } catch (failure: Exception) {
+                // A broken goal cutter leaves the previous display intact. Don't retry every measure.
+                if (lastKey != null) throw failure
+                lastKey = goal
+                logMorphError("TextMorph", "Tween target failed", failure)
+                false
+            }
+        }
+        if (!appliedGoal) {
+            deferredLayout = null
             val full = checkNotNull(layoutResult)
             snapToLayout(full, Size(full.size.width.toFloat(), full.size.height.toFloat()), false)
-        } else {
-            // A scheduled cutter may itself be broken. Show the raw goal without
-            // invoking the plugin again.
-            lastKey = goal
-            apply(goal.copy(plugins = emptyList()), options.copy(snap = true), null)
         }
         accessibleText = lastLaidOutText
         sizeTick.intValue++
