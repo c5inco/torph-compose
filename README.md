@@ -332,12 +332,13 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for development notes and [docs/BENCHMARK
 
 ## Documentation
 
-- [Plugin authoring](docs/PLUGINS.md): DSL receivers, hook priority, wheels, classifiers, slots and error handling.
+- [Plugin authoring](docs/PLUGINS.md): DSL receivers, easing and springs, hook priority, wheels, classifiers, slots and error handling.
 - [Coming from web torph](docs/COMING_FROM_TORPH.md): API comparison with upstream `lochie/torph` and catalogue effect differences.
 - [Rendering internals](docs/RENDERING.md): word-first pipeline, shared layout cache, bidi geometry, deferred preparation and performance tips.
 - [Benchmarks](docs/BENCHMARKS.md): Macrobenchmarks, Baseline Profile and draw-allocation guard.
 - [Regression testing](docs/REGRESSION_TESTING.md) and [Typography reference](docs/TYPOGRAPHY_REFERENCE.md): test suites, differential harness and `BasicText` pixel oracle.
 - [Status](docs/STATUS.md): `0.3.0` implementation status and out-of-scope items.
+- [Agent skill](.agents/skills/using-torph-compose/SKILL.md): copy `.agents/skills/using-torph-compose` into your project's `.agents/skills/` or `~/.config/agents/skills/` (or install with `amp skill add c5inco/torph-compose/.agents/skills/using-torph-compose`) for agent-ready `0.3.0` API and plugin guidance.
 
 ## License and attribution
 
