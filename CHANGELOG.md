@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.3.0 alpha (unreleased)
+## 0.3.0 alpha
 
-The checkout builds `0.3.0-SNAPSHOT`. See [installation](README.md#use-it-in-your-project) and [migration from v0.2.0 or the PR #9 preview](BREAKING_CHANGES.md).
+See [installation](README.md#use-it-in-your-project) and [migration from v0.2.0 or the PR #9 preview](BREAKING_CHANGES.md).
 
 ### Breaking changes
 
