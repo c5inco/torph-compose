@@ -361,6 +361,26 @@ internal class TrackDeclaration(val context: MotionContext, val props: Array<Pro
             caret: Float,
             moverX: Float,
             moverY: Float,
+        ) = at(offset, offsetX, offsetY, alpha, scale, scaleX, scaleY, rotation, Float.NaN, Float.NaN, Float.NaN,
+            caret, moverX, moverY, Float.NaN, Float.NaN)
+
+        override fun at(
+            offset: Float,
+            offsetX: Float,
+            offsetY: Float,
+            alpha: Float,
+            scale: Float,
+            scaleX: Float,
+            scaleY: Float,
+            rotation: Float,
+            rotationX: Float,
+            rotationY: Float,
+            skewX: Float,
+            caret: Float,
+            moverX: Float,
+            moverY: Float,
+            blur: Float,
+            effect: Float,
         ) = with(this@TrackDeclaration) {
             check(running && collecting) { "A MorphKeyframes is valid only while its keyframes block runs" }
             require(offset in 0f..1f) { "A keyframe's offset must be from 0 to 1, was $offset" }
@@ -376,6 +396,11 @@ internal class TrackDeclaration(val context: MotionContext, val props: Array<Pro
             frame(Prop.CARET, offset, caret)
             frame(Prop.MOVER_X, offset, moverX)
             frame(Prop.MOVER_Y, offset, moverY)
+            frame(Prop.ROTATION_X, offset, rotationX)
+            frame(Prop.ROTATION_Y, offset, rotationY)
+            frame(Prop.SKEW_X, offset, skewX)
+            frame(Prop.EFFECT, offset, effect)
+            if (effectApiLevel >= 31) frame(Prop.BLUR, offset, blur)
         }
     }
 
@@ -488,10 +513,33 @@ internal class TrackDeclaration(val context: MotionContext, val props: Array<Pro
         delay: Duration?,
         ease: MorphEase?,
         duration: Duration?,
+    ) = from(offsetX, offsetY, alpha, scale, scaleX, scaleY, rotation, Float.NaN, Float.NaN, Float.NaN,
+        caret, moverX, moverY, Float.NaN, Float.NaN, delay, ease, duration)
+
+    override fun from(
+        offsetX: Float,
+        offsetY: Float,
+        alpha: Float,
+        scale: Float,
+        scaleX: Float,
+        scaleY: Float,
+        rotation: Float,
+        rotationX: Float,
+        rotationY: Float,
+        skewX: Float,
+        caret: Float,
+        moverX: Float,
+        moverY: Float,
+        blur: Float,
+        effect: Float,
+        delay: Duration?,
+        ease: MorphEase?,
+        duration: Duration?,
     ) {
         checkRunning()
         if (context.phase == MorphPhase.EXIT) return
-        record(offsetX, offsetY, alpha, scale, scaleX, scaleY, rotation, caret, moverX, moverY, delay, ease, duration)
+        record(offsetX, offsetY, alpha, scale, scaleX, scaleY, rotation, rotationX, rotationY, skewX,
+            caret, moverX, moverY, blur, effect, delay, ease, duration)
     }
 
     override fun to(
@@ -508,10 +556,33 @@ internal class TrackDeclaration(val context: MotionContext, val props: Array<Pro
         delay: Duration?,
         ease: MorphEase?,
         duration: Duration?,
+    ) = to(offsetX, offsetY, alpha, scale, scaleX, scaleY, rotation, Float.NaN, Float.NaN, Float.NaN,
+        caret, moverX, moverY, Float.NaN, Float.NaN, delay, ease, duration)
+
+    override fun to(
+        offsetX: Float,
+        offsetY: Float,
+        alpha: Float,
+        scale: Float,
+        scaleX: Float,
+        scaleY: Float,
+        rotation: Float,
+        rotationX: Float,
+        rotationY: Float,
+        skewX: Float,
+        caret: Float,
+        moverX: Float,
+        moverY: Float,
+        blur: Float,
+        effect: Float,
+        delay: Duration?,
+        ease: MorphEase?,
+        duration: Duration?,
     ) {
         checkRunning()
         if (context.phase != MorphPhase.EXIT) return
-        record(offsetX, offsetY, alpha, scale, scaleX, scaleY, rotation, caret, moverX, moverY, delay, ease, duration)
+        record(offsetX, offsetY, alpha, scale, scaleX, scaleY, rotation, rotationX, rotationY, skewX,
+            caret, moverX, moverY, blur, effect, delay, ease, duration)
     }
 
     private fun record(
@@ -522,9 +593,14 @@ internal class TrackDeclaration(val context: MotionContext, val props: Array<Pro
         scaleX: Float,
         scaleY: Float,
         rotation: Float,
+        rotationX: Float,
+        rotationY: Float,
+        skewX: Float,
         caret: Float,
         moverX: Float,
         moverY: Float,
+        blur: Float,
+        effect: Float,
         delay: Duration?,
         ease: MorphEase?,
         duration: Duration?,
@@ -541,6 +617,11 @@ internal class TrackDeclaration(val context: MotionContext, val props: Array<Pro
         set(Prop.CARET, caret, d, ease, dur)
         set(Prop.MOVER_X, moverX, d, ease, dur)
         set(Prop.MOVER_Y, moverY, d, ease, dur)
+        set(Prop.ROTATION_X, rotationX, d, ease, dur)
+        set(Prop.ROTATION_Y, rotationY, d, ease, dur)
+        set(Prop.SKEW_X, skewX, d, ease, dur)
+        set(Prop.EFFECT, effect, d, ease, dur)
+        if (effectApiLevel >= 31) set(Prop.BLUR, blur, d, ease, dur)
     }
 
     internal fun setDirect(p: Int, v: Float, delay: Duration = UNSET_DURATION, ease: MorphEase? = null, duration: Duration = UNSET_DURATION) {

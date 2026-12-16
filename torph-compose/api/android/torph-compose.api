@@ -87,6 +87,7 @@ public final class des/c5inco/torph/compose/MorphEasings {
 	public static final field INSTANCE Ldes/c5inco/torph/compose/MorphEasings;
 	public final fun getDefault ()Landroidx/compose/animation/core/Easing;
 	public final fun getEaseInOutCubic ()Landroidx/compose/animation/core/Easing;
+	public final fun getEaseOut ()Landroidx/compose/animation/core/Easing;
 	public final fun getEaseOutBack ()Landroidx/compose/animation/core/Easing;
 	public final fun getEaseOutQuint ()Landroidx/compose/animation/core/Easing;
 	public final fun getLinear ()Landroidx/compose/animation/core/Easing;
@@ -110,11 +111,14 @@ public final class des/c5inco/torph/compose/MorphInk$DefaultImpls {
 
 public abstract interface class des/c5inco/torph/compose/MorphKeyframes : des/c5inco/torph/compose/MotionTrackInfo {
 	public abstract fun at (FFFFFFFFFFF)V
+	public abstract fun at (FFFFFFFFFFFFFFFF)V
 	public abstract fun at (FLkotlin/jvm/functions/Function1;)V
+	public static synthetic fun at$default (Ldes/c5inco/torph/compose/MorphKeyframes;FFFFFFFFFFFFFFFFILjava/lang/Object;)V
 	public static synthetic fun at$default (Ldes/c5inco/torph/compose/MorphKeyframes;FFFFFFFFFFFILjava/lang/Object;)V
 }
 
 public final class des/c5inco/torph/compose/MorphKeyframes$DefaultImpls {
+	public static synthetic fun at$default (Ldes/c5inco/torph/compose/MorphKeyframes;FFFFFFFFFFFFFFFFILjava/lang/Object;)V
 	public static synthetic fun at$default (Ldes/c5inco/torph/compose/MorphKeyframes;FFFFFFFFFFFILjava/lang/Object;)V
 }
 
@@ -365,6 +369,8 @@ public abstract interface class des/c5inco/torph/compose/MotionTrackScope : des/
 	public static synthetic fun from-WYmaGNM$default (Ldes/c5inco/torph/compose/MotionTrackScope;FFFFFFFFFFLkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;ILjava/lang/Object;)V
 	public abstract fun from-d2Xe4Fc (Lkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;Lkotlin/jvm/functions/Function1;)V
 	public static synthetic fun from-d2Xe4Fc$default (Ldes/c5inco/torph/compose/MotionTrackScope;Lkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public abstract fun from-hcFUnUU (FFFFFFFFFFFFFFFLkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;)V
+	public static synthetic fun from-hcFUnUU$default (Ldes/c5inco/torph/compose/MotionTrackScope;FFFFFFFFFFFFFFFLkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;ILjava/lang/Object;)V
 	public abstract fun getClip ()Z
 	public abstract fun getDelay-UwyO8pc ()J
 	public abstract fun getOrigin-SzJe1aQ ()J
@@ -390,18 +396,22 @@ public abstract interface class des/c5inco/torph/compose/MotionTrackScope : des/
 	public static synthetic fun to-WYmaGNM$default (Ldes/c5inco/torph/compose/MotionTrackScope;FFFFFFFFFFLkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;ILjava/lang/Object;)V
 	public abstract fun to-d2Xe4Fc (Lkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;Lkotlin/jvm/functions/Function1;)V
 	public static synthetic fun to-d2Xe4Fc$default (Ldes/c5inco/torph/compose/MotionTrackScope;Lkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public abstract fun to-hcFUnUU (FFFFFFFFFFFFFFFLkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;)V
+	public static synthetic fun to-hcFUnUU$default (Ldes/c5inco/torph/compose/MotionTrackScope;FFFFFFFFFFFFFFFLkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;ILjava/lang/Object;)V
 }
 
 public final class des/c5inco/torph/compose/MotionTrackScope$DefaultImpls {
 	public static synthetic fun draw$default (Ldes/c5inco/torph/compose/MotionTrackScope;Ljava/util/List;ZLkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
 	public static synthetic fun from-WYmaGNM$default (Ldes/c5inco/torph/compose/MotionTrackScope;FFFFFFFFFFLkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;ILjava/lang/Object;)V
 	public static synthetic fun from-d2Xe4Fc$default (Ldes/c5inco/torph/compose/MotionTrackScope;Lkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public static synthetic fun from-hcFUnUU$default (Ldes/c5inco/torph/compose/MotionTrackScope;FFFFFFFFFFFFFFFLkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;ILjava/lang/Object;)V
 	public static synthetic fun keyframes-d2Xe4Fc$default (Ldes/c5inco/torph/compose/MotionTrackScope;Lkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 	public static synthetic fun perspective$default (Ldes/c5inco/torph/compose/MotionTrackScope;FFILjava/lang/Object;)V
 	public static synthetic fun slide-87Utntk$default (Ldes/c5inco/torph/compose/MotionTrackScope;Lkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;ILjava/lang/Object;)V
 	public static synthetic fun stagger-3nIYWDw$default (Ldes/c5inco/torph/compose/MotionTrackScope;FFILjava/lang/Object;)J
 	public static synthetic fun to-WYmaGNM$default (Ldes/c5inco/torph/compose/MotionTrackScope;FFFFFFFFFFLkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;ILjava/lang/Object;)V
 	public static synthetic fun to-d2Xe4Fc$default (Ldes/c5inco/torph/compose/MotionTrackScope;Lkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public static synthetic fun to-hcFUnUU$default (Ldes/c5inco/torph/compose/MotionTrackScope;FFFFFFFFFFFFFFFLkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;ILjava/lang/Object;)V
 }
 
 public final class des/c5inco/torph/compose/ReducedMotionKt {
