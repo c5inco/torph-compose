@@ -1216,6 +1216,7 @@ HPLdes/c5inco/torph/compose/TrackDeclaration;->draw(Ljava/util/List;ZLkotlin/jvm
 HPLdes/c5inco/torph/compose/TrackDeclaration;->endpoint-Q0pmBt8(ZLkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;Lkotlin/jvm/functions/Function1;)V
 HPLdes/c5inco/torph/compose/TrackDeclaration;->frame(IFF)V
 HSPLdes/c5inco/torph/compose/TrackDeclaration;->from-WYmaGNM(FFFFFFFFFFLkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;)V
+HSPLdes/c5inco/torph/compose/TrackDeclaration;->from-hcFUnUU(FFFFFFFFFFFFFFFLkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;)V
 PLdes/c5inco/torph/compose/TrackDeclaration;->from-d2Xe4Fc(Lkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;Lkotlin/jvm/functions/Function1;)V
 PLdes/c5inco/torph/compose/TrackDeclaration;->getArriving()I
 PLdes/c5inco/torph/compose/TrackDeclaration;->getCell()Landroidx/compose/ui/geometry/Rect;
@@ -1257,7 +1258,7 @@ PLdes/c5inco/torph/compose/TrackDeclaration;->getWas()Ljava/lang/String;
 PLdes/c5inco/torph/compose/TrackDeclaration;->hasDecoration()Z
 HPLdes/c5inco/torph/compose/TrackDeclaration;->keyframes-d2Xe4Fc(Lkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;Lkotlin/jvm/functions/Function1;)V
 PLdes/c5inco/torph/compose/TrackDeclaration;->perspective(FF)V
-HSPLdes/c5inco/torph/compose/TrackDeclaration;->record-WYmaGNM(FFFFFFFFFFLkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;)V
+HSPLdes/c5inco/torph/compose/TrackDeclaration;->record-hcFUnUU(FFFFFFFFFFFFFFFLkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;)V
 PLdes/c5inco/torph/compose/TrackDeclaration;->recordStrip-vJVvGT0(Ljava/util/List;IFFJLdes/c5inco/torph/compose/MorphEase;J)V
 HSPLdes/c5inco/torph/compose/TrackDeclaration;->reset()V
 HSPLdes/c5inco/torph/compose/TrackDeclaration;->set-9FOwzTI(IFJLdes/c5inco/torph/compose/MorphEase;J)V
@@ -1275,12 +1276,14 @@ PLdes/c5inco/torph/compose/TrackDeclaration;->setTrackEase(Ldes/c5inco/torph/com
 PLdes/c5inco/torph/compose/TrackDeclaration;->slide-87Utntk(Lkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;)V
 HPLdes/c5inco/torph/compose/TrackDeclaration;->stagger-3nIYWDw(FF)J
 HSPLdes/c5inco/torph/compose/TrackDeclaration;->to-WYmaGNM(FFFFFFFFFFLkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;)V
+HSPLdes/c5inco/torph/compose/TrackDeclaration;->to-hcFUnUU(FFFFFFFFFFFFFFFLkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;)V
 PLdes/c5inco/torph/compose/TrackDeclaration;->to-d2Xe4Fc(Lkotlin/time/Duration;Ldes/c5inco/torph/compose/MorphEase;Lkotlin/time/Duration;Lkotlin/jvm/functions/Function1;)V
 PLdes/c5inco/torph/compose/TrackDeclaration;->toPx--R2X_6o(J)F
 PLdes/c5inco/torph/compose/TrackDeclaration$WhenMappings;-><clinit>()V
 Ldes/c5inco/torph/compose/TrackDeclaration$collector$1;
 SPLdes/c5inco/torph/compose/TrackDeclaration$collector$1;-><init>(Ldes/c5inco/torph/compose/TrackDeclaration;)V
 HPLdes/c5inco/torph/compose/TrackDeclaration$collector$1;->at(FFFFFFFFFFF)V
+HPLdes/c5inco/torph/compose/TrackDeclaration$collector$1;->at(FFFFFFFFFFFFFFFF)V
 HPLdes/c5inco/torph/compose/TrackDeclaration$collector$1;->at(FLkotlin/jvm/functions/Function1;)V
 PLdes/c5inco/torph/compose/TrackDeclaration$collector$1;->getDelta-F1C5BW0()J
 PLdes/c5inco/torph/compose/TrackDeclaration$collector$1;->getEm()F
