@@ -1157,9 +1157,14 @@ class DesktopTextMorphTest {
             }
         }
         rule.mainClock.advanceTimeBy(1000)
+        val original = requireNotNull(state.layoutResult)
         rule.runOnIdle { text = "go worlds" }
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         assertTrue("mid-flight word split should have active SplitInk", state.splitInk.isNotEmpty())
+        for (index in "go ".length until "go world".length) {
+            val letter = state.live.single { it.segment.index == index }
+            assertEquals("split at $index", original.getBoundingBox(index).left, letter.x.value, 0.5f)
+        }
         val mid = rule.onNodeWithTag("stage").captureToImage().toPixelMap()
         var dark = 0
         for (y in 0 until mid.height) for (x in 0 until mid.width) {
