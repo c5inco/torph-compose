@@ -964,7 +964,7 @@ public class TextMorphState internal constructor(
             val parentLen = parentLayout.layoutInput.text.length
             val boxes = if (canUseAsciiRegions(parentLayout)) {
                 FloatArray(parentLen * 4).also {
-                    parentLayout.multiParagraph.fillBoundingBoxes(TextRange(0, parentLen), it, 0)
+                    fillCharacterBoundingBoxes(parentLayout, TextRange(0, parentLen), it, 0)
                 }
             } else null
             // A paragraph slice uses absolute offsets; a standalone word starts at zero.
