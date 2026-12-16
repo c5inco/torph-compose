@@ -1,6 +1,8 @@
 package des.c5inco.torph.demo.screens
 
 import android.view.Choreographer
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -12,6 +14,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import des.c5inco.torph.compose.TextMorph
 import des.c5inco.torph.compose.TextMorphDiagnostics
 import des.c5inco.torph.compose.rememberTextMorphState
@@ -54,14 +58,38 @@ private fun withEditedWord(text: String, fraction: Float, seed: Int): String {
     return text.substring(0, start) + replacement + text.substring(end)
 }
 
+// Warm launches can compose the next screen before the previous activity disposes its own.
+private var timingScreens = 0
+
+@Composable
+internal fun LogMorphTimings() {
+    DisposableEffect(Unit) {
+        timingScreens++
+        TextMorphDiagnostics.logTimings = true
+        onDispose {
+            timingScreens--
+            if (timingScreens == 0) TextMorphDiagnostics.logTimings = false
+        }
+    }
+}
+
+/** Intent-driven benchmark with a single changing label, without the frame-time readout. */
+@Composable
+fun ShortChangeScreen(sample: String) {
+    LogMorphTimings()
+    val values = remember(sample) {
+        if (sample == "price") listOf("$1,450.00", "$1,462.50")
+        else listOf("Your order is ready", "Your order is pending")
+    }
+    val text by cycling(values, 1500L)
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        TextMorph(text)
+    }
+}
+
 @Composable
 fun PerfScreen() {
-    // Log a per-change timing breakdown to logcat (adb logcat -s TextMorphPerf) while this
-    // screen is open. Off elsewhere so it never distorts the other screens.
-    DisposableEffect(Unit) {
-        TextMorphDiagnostics.logTimings = true
-        onDispose { TextMorphDiagnostics.logTimings = false }
-    }
+    LogMorphTimings()
     var size by rememberSaveable { mutableIntStateOf(200) }
     var running by rememberSaveable { mutableStateOf(true) }
     var mode by rememberSaveable { mutableStateOf(Segmentation.AUTO) }

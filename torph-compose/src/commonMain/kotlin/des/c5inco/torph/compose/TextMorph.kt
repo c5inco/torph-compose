@@ -2,7 +2,6 @@ package des.c5inco.torph.compose
 
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
@@ -18,17 +17,18 @@ import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Text that morphs between values: shared characters glide to their new position, new ones fade
- * in, removed ones fade out, and digits roll by place value. A port of torph for Jetpack Compose.
+ * in, removed ones fade out, and digits slide by place value. A port of torph for Jetpack Compose.
  *
  * Everything is drawn on one node. Eligible first layouts draw the whole paragraph once;
  * short-label morphs reuse its shaped regions rather than laying out each glyph separately.
+ * Accessibility uses the final rendered string after `whole` transforms. During a tween the
+ * previous label remains until the final frame is laid out. Override with `Modifier.clearAndSetSemantics`.
  *
  * @param text Target string. Any change starts (or retargets) a morph.
  * @param style Text style. Its colour is used unless [color] is specified.
- * @param ease Timing curve or spring.
+ * @param ease Timing curve or spring. Null uses the first plugin's own [MorphPlugin.ease], else the
+ *   default curve.
  * @param duration Duration for [MorphEase.Curve]; ignored for springs.
- * @param scale Scale entering/exiting segments between 0.5× and 1×.
- * @param numbers Match digits by place value and roll them vertically.
  * @param locale Drives grapheme/word boundaries and number symbols.
  * @param cursorIndex Caret position when the text is being edited; the number under the caret is
  *   matched by position instead of place so typing doesn't shift every digit.
@@ -40,8 +40,10 @@ import kotlin.time.Duration.Companion.milliseconds
  * @param debug Draw segment rects, ids and enter/exit colours.
  * @param onAnimationStart Fired when a diff is applied.
  * @param onAnimationComplete Fired when every segment of that morph has settled.
- * @param onAnimationCancel Fired instead of complete when a newer morph superseded this one.
- * @param state Supply your own to inspect segments or share a state across containers.
+ * @param onAnimationCancel Fired instead of complete when superseded or detached.
+ * @param state Supply your own to inspect the morph. Attach to only one container at a time.
+ * @param plugins Defaults to numbers, groups and fade. An empty list keeps word-first matching
+ *   without motion hooks.
  */
 @Composable
 public fun TextMorph(
@@ -49,10 +51,8 @@ public fun TextMorph(
     modifier: Modifier = Modifier,
     style: TextStyle = TextStyle.Default,
     color: Color = Color.Unspecified,
-    ease: MorphEase = MorphEase.Curve(),
+    ease: MorphEase? = null,
     duration: Duration = 400.milliseconds,
-    scale: Boolean = true,
-    numbers: Boolean = true,
     locale: Locale = Locale.current,
     cursorIndex: Int? = null,
     segmentation: Segmentation = Segmentation.AUTO,
@@ -65,6 +65,7 @@ public fun TextMorph(
     onAnimationComplete: (() -> Unit)? = null,
     onAnimationCancel: (() -> Unit)? = null,
     state: TextMorphState = rememberTextMorphState(),
+    plugins: List<MorphPlugin> = defaultPlugins,
 ) {
     val reduced = rememberReducedMotion()
     val inspection = LocalInspectionMode.current
@@ -77,8 +78,6 @@ public fun TextMorph(
     val options = MorphOptions(
         ease = ease,
         duration = duration,
-        scale = scale,
-        numbers = numbers,
         locale = locale.toJavaLocale(),
         cursorIndex = cursorIndex,
         segmentation = segmentation,
@@ -86,27 +85,25 @@ public fun TextMorph(
         clip = clip,
         snap = disabled || inspection || (respectReducedMotion && reduced),
         debug = debug,
+        plugins = plugins,
     )
-    // Written in composition, read in layout/draw only; no composition-time animation reads.
-    if (state.style != resolvedStyle) state.style = resolvedStyle
-    if (state.options != options) state.options = options
-    if (state.text != text) state.text = text
-    SideEffect {
-        state.onAnimationStart = onAnimationStart
-        state.onAnimationComplete = onAnimationComplete
-        state.onAnimationCancel = onAnimationCancel
-    }
     Spacer(
         modifier
-            .semantics { contentDescription = text }
-            .textMorph(state),
+            .semantics { contentDescription = state.accessibleText }
+            .textMorph(
+                state, text, resolvedStyle, options,
+                onAnimationStart = onAnimationStart,
+                onAnimationComplete = onAnimationComplete,
+                onAnimationCancel = onAnimationCancel,
+            ),
     )
 }
 
 /**
  * Numeric overload: formats [value] in [locale] (grouping on) and morphs the result, with exactly
  * [decimals] fraction digits, or up to 3 when it is null, as torph does. Equivalent to
- * `TextMorph(formatNumber(value, decimals, locale))`.
+ * `TextMorph(formatNumber(value, decimals, locale))`. `numbers()` and `standard()`
+ * slide digits behind a mask. Use `odometer()` to roll through intermediate digits.
  */
 @Composable
 public fun TextMorph(
@@ -115,9 +112,8 @@ public fun TextMorph(
     decimals: Int? = null,
     style: TextStyle = TextStyle.Default,
     color: Color = Color.Unspecified,
-    ease: MorphEase = MorphEase.Curve(),
+    ease: MorphEase? = null,
     duration: Duration = 400.milliseconds,
-    scale: Boolean = true,
     locale: Locale = Locale.current,
     segmentation: Segmentation = Segmentation.AUTO,
     sizeMode: MorphSizeMode = MorphSizeMode.Animate,
@@ -129,28 +125,11 @@ public fun TextMorph(
     onAnimationComplete: (() -> Unit)? = null,
     onAnimationCancel: (() -> Unit)? = null,
     state: TextMorphState = rememberTextMorphState(),
-) {
-    TextMorph(
-        text = formatNumber(value, decimals, locale.toJavaLocale()),
-        modifier = modifier,
-        style = style,
-        color = color,
-        ease = ease,
-        duration = duration,
-        scale = scale,
-        numbers = true,
-        locale = locale,
-        segmentation = segmentation,
-        sizeMode = sizeMode,
-        clip = clip,
-        disabled = disabled,
-        respectReducedMotion = respectReducedMotion,
-        debug = debug,
-        onAnimationStart = onAnimationStart,
-        onAnimationComplete = onAnimationComplete,
-        onAnimationCancel = onAnimationCancel,
-        state = state,
-    )
-}
+    plugins: List<MorphPlugin> = defaultPlugins,
+): Unit = TextMorph(
+    formatNumber(value, decimals, locale.toJavaLocale()), modifier, style, color, ease, duration,
+    locale, null, segmentation, sizeMode, clip, disabled, respectReducedMotion, debug,
+    onAnimationStart, onAnimationComplete, onAnimationCancel, state, plugins,
+)
 
 private fun Locale.toJavaLocale(): java.util.Locale = java.util.Locale.forLanguageTag(toLanguageTag())

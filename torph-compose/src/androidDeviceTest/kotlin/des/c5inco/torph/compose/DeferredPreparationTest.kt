@@ -1,5 +1,7 @@
 package des.c5inco.torph.compose
 
+import des.c5inco.torph.plugins.fade
+import des.c5inco.torph.plugins.odometer
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -56,7 +58,7 @@ class DeferredPreparationTest {
                 val state = states[index]
                 state.deferInitialPreparation = true
                 state.style = TextStyle(color = Color.Black, fontSize = 24.sp)
-                state.options = MorphOptions(segmentation = fixture.second, numbers = false)
+                state.options = MorphOptions(segmentation = fixture.second, plugins = listOf(fade()))
                 state.text = fixture.first
                 val constraints = Constraints(maxWidth = if (fixture.second == Segmentation.WORD) 200 else 900)
                 state.measure(constraints, LayoutDirection.Ltr)
@@ -86,7 +88,7 @@ class DeferredPreparationTest {
             eager.deferInitialPreparation = false
             for (state in listOf(lazy, eager)) {
                 state.style = TextStyle(color = Color.Black, fontSize = 24.sp)
-                state.options = MorphOptions(segmentation = Segmentation.GRAPHEME, numbers = false)
+                state.options = MorphOptions(segmentation = Segmentation.GRAPHEME, plugins = listOf(fade()))
                 state.text = "AV office"
                 state.measure(constraints, LayoutDirection.Ltr)
                 state.text = "AV office!"
@@ -158,7 +160,7 @@ class DeferredPreparationTest {
         rule.runOnIdle {
             state.deferInitialPreparation = true
             state.style = TextStyle(color = Color.Black, fontSize = 24.sp)
-            state.options = MorphOptions(segmentation = Segmentation.GRAPHEME, numbers = false)
+            state.options = MorphOptions(segmentation = Segmentation.GRAPHEME, plugins = listOf(fade()))
             state.text = "AV"
             state.measure(Constraints(maxWidth = 900), LayoutDirection.Ltr)
             original = raster(state)
@@ -196,7 +198,7 @@ class DeferredPreparationTest {
                 state.style = TextStyle(color = Color.Black, fontSize = 24.sp,
                     fontFamily = if (i == 1) FontFamily.Serif else FontFamily.Default,
                     fontFeatureSettings = "'pnum' 1")
-                state.options = MorphOptions(segmentation = Segmentation.GRAPHEME, clip = MorphClip.lineBox(inset = 0f))
+                state.options = MorphOptions(segmentation = Segmentation.GRAPHEME, plugins = listOf(odometer()), clip = MorphClip.lineBox(inset = 0f))
                 state.text = if (i == 2) "١٢٣" else "12,345"
                 state.measure(Constraints(maxWidth = 900), LayoutDirection.Ltr)
                 state.text = if (i == 2) "٢٣٤" else "23,456"
@@ -270,7 +272,7 @@ class DeferredPreparationTest {
         rule.runOnIdle {
             state.deferInitialPreparation = true
             state.style = TextStyle(color = Color.Black, fontSize = 24.sp, lineHeight = 1.sp, fontFamily = FontFamily.Monospace)
-            state.options = MorphOptions(segmentation = Segmentation.GRAPHEME, numbers = false)
+            state.options = MorphOptions(segmentation = Segmentation.GRAPHEME, plugins = listOf(fade()))
             state.text = "1"
             state.measure(Constraints(maxWidth = 900), LayoutDirection.Ltr)
             oldWidth = state.layoutResult!!.size.width

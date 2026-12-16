@@ -1,5 +1,6 @@
 package des.c5inco.torph.benchmark
 
+import android.content.Intent
 import androidx.benchmark.macro.CompilationMode
 import androidx.benchmark.macro.FrameTimingMetric
 import androidx.benchmark.macro.MacrobenchmarkScope
@@ -70,7 +71,17 @@ class PerfScreenBenchmark {
 
     @Test fun morph200Grapheme() = morph(200, segmentation = "GRAPHEME")
 
-    private fun morph(chars: Int, edit: Boolean = false, segmentation: String = "AUTO") = rule.measureRepeated(
+    @Test fun shortLabel() = shortChange("label")
+    @Test fun shortPrice() = shortChange("price")
+
+    private fun launch(sample: String? = null) = Intent(Intent.ACTION_MAIN).apply {
+        addCategory(Intent.CATEGORY_LAUNCHER)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        setClassName(PACKAGE, "des.c5inco.torph.demo.MainActivity")
+        putExtra("shortChange", sample)
+    }
+
+    private fun shortChange(sample: String) = rule.measureRepeated(
         packageName = PACKAGE,
         metrics = listOf(FrameTimingMetric()),
         iterations = 3,
@@ -78,7 +89,24 @@ class PerfScreenBenchmark {
         compilationMode = CompilationMode.Partial(),
         setupBlock = {
             pressHome()
-            startActivityAndWait()
+            startActivityAndWait(launch(sample))
+            Thread.sleep(1_600)
+        },
+    ) { Thread.sleep(4_800) }
+
+    private fun morph(
+        chars: Int,
+        edit: Boolean = false,
+        segmentation: String = "AUTO",
+    ) = rule.measureRepeated(
+        packageName = PACKAGE,
+        metrics = listOf(FrameTimingMetric()),
+        iterations = 3,
+        startupMode = StartupMode.WARM,
+        compilationMode = CompilationMode.Partial(),
+        setupBlock = {
+            pressHome()
+            startActivityAndWait(launch())
             openPerf(chars, edit, segmentation)
         },
     ) {

@@ -78,6 +78,8 @@ internal inline fun <T> morphTrace(name: String, block: () -> T): T {
 
 internal expect fun logMorphDebug(tag: String, message: String)
 
+internal expect fun logMorphError(tag: String, message: String, error: Throwable)
+
 internal expect fun beginMorphTrace(name: String)
 
 internal expect fun endMorphTrace()

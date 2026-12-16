@@ -3,6 +3,9 @@ package des.c5inco.torph.compose
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
@@ -11,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
@@ -18,6 +22,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -34,20 +40,36 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextGeometricTransform
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import des.c5inco.torph.core.SegmentKind
+import des.c5inco.torph.core.MorphSegment
 import des.c5inco.torph.core.Segmentation
+import des.c5inco.torph.core.TweenFrame
+import des.c5inco.torph.core.diffMorph
+import des.c5inco.torph.plugins.MaskSide
+import des.c5inco.torph.plugins.blur
+import des.c5inco.torph.plugins.dissolve
+import des.c5inco.torph.plugins.fade
+import des.c5inco.torph.plugins.flap
+import des.c5inco.torph.plugins.mask
+import des.c5inco.torph.plugins.odometer
+import des.c5inco.torph.plugins.roll
+import des.c5inco.torph.plugins.smoke
+import des.c5inco.torph.plugins.standard
+import des.c5inco.torph.plugins.trend
 import kotlinx.coroutines.CoroutineScope
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.text.Bidi
+import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.max
 import kotlin.time.Duration.Companion.milliseconds
@@ -234,6 +256,232 @@ class DesktopTextMorphTest {
     }
 
     @Test
+    fun detachedModifierCancelsWithLatestCallbackAndReattachesAtRest() {
+        var visible by mutableStateOf(true)
+        var text by mutableStateOf("1")
+        var label by mutableStateOf("old")
+        val events = ArrayList<String>()
+        lateinit var state: TextMorphState
+        var observed = false
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            observed = state.isAnimating
+            if (visible) {
+                val captured = label
+                Box(Modifier.textMorph(
+                    state = state,
+                    text = text,
+                    style = TextStyle(fontSize = 24.sp),
+                    options = MorphOptions(duration = 400.milliseconds),
+                    onAnimationStart = { events += "start" },
+                    onAnimationComplete = { events += "complete" },
+                    onAnimationCancel = { events += captured },
+                ))
+            }
+        }
+        rule.mainClock.advanceTimeByFrame()
+        val original = state
+        text = "23"
+        rule.mainClock.advanceTimeBy(80)
+        assertTrue(observed)
+        label = "latest"
+        rule.mainClock.advanceTimeByFrame()
+        visible = false
+        rule.mainClock.advanceTimeBy(80)
+        assertEquals(false, observed)
+        assertEquals(listOf("start", "latest"), events)
+
+        visible = true
+        rule.mainClock.advanceTimeByFrame()
+        assertSame(original, state)
+        assertEquals("23", state.layoutResult!!.layoutInput.text.text)
+        assertEquals(listOf(0, 1), state.segments.map { it.index })
+        assertTrue(state.segments.all { it.kind == MorphKinds.DIGIT })
+        assertEquals(2, state.liveCount)
+        assertEquals(false, state.isAnimating)
+        text = "4"
+        rule.mainClock.advanceTimeBy(1000)
+        rule.waitForIdle()
+        assertEquals(listOf("start", "latest", "start", "complete"), events)
+    }
+
+    @Test
+    fun replacingAttachedStateReleasesTheOldOwner() {
+        lateinit var first: TextMorphState
+        var swap by mutableStateOf(false)
+        var text by mutableStateOf("first")
+        var cancellations = 0
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            first = rememberTextMorphState()
+            val second = rememberTextMorphState()
+            TextMorph(
+                text = text,
+                state = if (swap) second else first,
+                respectReducedMotion = false,
+                onAnimationCancel = { cancellations++ },
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+        text = "next"
+        rule.mainClock.advanceTimeBy(80)
+        assertTrue(first.isAnimating)
+        swap = true
+        rule.mainClock.advanceTimeByFrame()
+        assertEquals(1, cancellations)
+        assertEquals(false, first.isAnimating)
+        swap = false
+        rule.mainClock.advanceTimeByFrame()
+        assertEquals("next", first.layoutResult!!.layoutInput.text.text)
+        assertEquals(1, cancellations)
+    }
+
+    @Test
+    fun twoMountedLabelsCannotShareOneState() {
+        val failure = assertThrows(IllegalStateException::class.java) {
+            rule.setContent {
+                val shared = rememberTextMorphState()
+                TextMorph("left", state = shared)
+                TextMorph("right", state = shared)
+            }
+            rule.waitForIdle()
+        }
+        assertTrue(failure.message.orEmpty().contains("one node at a time"))
+    }
+
+    @Test
+    fun swappingMountedStatesInOneRecompositionReleasesBothOwners() {
+        lateinit var a: TextMorphState
+        lateinit var b: TextMorphState
+        var swapped by mutableStateOf(false)
+        var left by mutableStateOf("left")
+        val events = mutableListOf<String>()
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            a = rememberTextMorphState()
+            b = rememberTextMorphState()
+            Column {
+                TextMorph(
+                    left, state = if (swapped) b else a, respectReducedMotion = false,
+                    onAnimationCancel = { events += "left" },
+                )
+                TextMorph("right", state = if (swapped) a else b)
+            }
+        }
+        rule.mainClock.advanceTimeByFrame()
+        left = "changed"
+        rule.mainClock.advanceTimeBy(80)
+        assertTrue(a.isAnimating)
+        swapped = true
+        rule.mainClock.advanceTimeByFrame()
+        assertEquals("right", a.layoutResult!!.layoutInput.text.text)
+        assertEquals("changed", b.layoutResult!!.layoutInput.text.text)
+        assertEquals(listOf("left"), events)
+        assertTrue(!a.isAnimating && !b.isAnimating)
+        swapped = false
+        rule.mainClock.advanceTimeByFrame()
+        assertEquals("changed", a.layoutResult!!.layoutInput.text.text)
+        assertEquals("right", b.layoutResult!!.layoutInput.text.text)
+    }
+
+    @Test
+    fun snappingPendingTweenDoesNotStartTheSameEditTwice() {
+        val steps = morphPlugin("steps", extends = fade()) {
+            tween { _, to, _ -> listOf(TweenFrame("half", 0.milliseconds), TweenFrame(to, 800.milliseconds)) }
+        }
+        val events = mutableListOf<String>()
+        lateinit var state: TextMorphState
+        var text by mutableStateOf("initial")
+        var snap by mutableStateOf(false)
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(
+                text, state = state, plugins = listOf(steps), disabled = snap, respectReducedMotion = false,
+                onAnimationStart = { events += "start" },
+                onAnimationCancel = { events += "cancel" },
+                onAnimationComplete = { events += "complete" },
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+        fun snapDuringTween(goal: String, target: String) {
+            events.clear()
+            snap = false
+            text = goal
+            rule.mainClock.advanceTimeBy(96)
+            assertEquals("half", state.layoutResult!!.layoutInput.text.text)
+            assertEquals(listOf("start"), events)
+            text = target
+            snap = true
+            rule.mainClock.advanceTimeBy(1600)
+            assertEquals(target, state.layoutResult!!.layoutInput.text.text)
+            assertEquals(false, state.isAnimating)
+        }
+        snapDuringTween("first", "first")
+        assertEquals(listOf("start", "cancel"), events)
+        snapDuringTween("second", "third")
+        assertEquals(listOf("start", "cancel", "start", "complete"), events)
+        snapDuringTween("fourth", "half")
+        assertEquals(listOf("start", "cancel", "start", "complete"), events)
+    }
+
+    @Test
+    fun bothEntryPointsPassTheSameResolvedEaseToPlugins() {
+        val seen = ArrayList<MorphEase>()
+        val probe = morphPlugin("probe") { prepare { seen.add(it.ease) } }
+        val spring = MorphEase.Spring(stiffness = 320f, damping = 14f)
+        val linear = MorphEase.Curve(MorphEasings.Linear)
+        val defaults = listOf(probe, morphPlugin("first") { ease = spring }, morphPlugin("second") { ease = linear })
+        var options by mutableStateOf(MorphOptions(plugins = defaults))
+        var text by mutableStateOf("a")
+        rule.setContent {
+            Column {
+                TextMorph(text, plugins = options.plugins, ease = options.ease, respectReducedMotion = false)
+                Box(Modifier.textMorph(rememberTextMorphState(), text, options = options))
+            }
+        }
+        fun checkEase(value: String, inputs: MorphOptions, expected: MorphEase) {
+            rule.runOnIdle {
+                seen.clear()
+                options = inputs
+                text = value
+            }
+            rule.runOnIdle { assertEquals(listOf(expected, expected), seen) }
+        }
+        checkEase("b", options, spring)
+        checkEase("c", options.copy(ease = linear), linear)
+        checkEase("d", MorphOptions(plugins = listOf(probe)), MorphEase.Curve())
+    }
+
+    @Test
+    fun changingPluginsRecutsUnchangedFiguresAndExposesTheirKinds() {
+        lateinit var state: TextMorphState
+        rule.setContent { state = rememberTextMorphState() }
+        rule.runOnIdle {
+            state.text = "Total 123"
+            state.options = MorphOptions(snap = true, plugins = emptyList())
+            state.measure(Constraints(), LayoutDirection.Ltr)
+            assertEquals(listOf("Total", " ", "123"), state.segments.map { it.text })
+
+            state.options = MorphOptions(snap = true)
+            state.measure(Constraints(), LayoutDirection.Ltr)
+            val digits = state.segments.filter { it.kind == MorphKinds.DIGIT }
+            assertEquals(listOf("1", "2", "3"), digits.map { it.text })
+
+            // A recut keeps split children alive while dropping their former owner's tags.
+            state.options = state.options.copy(plugins = emptyList())
+            state.measure(Constraints(), LayoutDirection.Ltr)
+            assertEquals(digits.map { it.id }, state.segments.takeLast(3).map { it.id })
+            assertTrue(state.segments.all { it.kind == null })
+
+            state.options = state.options.copy(plugins = listOf(standard()))
+            state.measure(Constraints(), LayoutDirection.Ltr)
+            assertEquals(digits, state.segments.filter { it.kind == MorphKinds.DIGIT })
+        }
+    }
+
+    @Test
     fun digitRetargetedMidRollKeepsAVisibleDigitInItsStrip() {
         var hundredths by mutableStateOf(0)
         lateinit var state: TextMorphState
@@ -242,6 +490,7 @@ class DesktopTextMorphTest {
             state = rememberTextMorphState()
             TextMorph(
                 text = "00.%02d".format(hundredths % 100),
+                plugins = listOf(odometer()),
                 state = state,
                 style = TextStyle(fontSize = 24.sp),
                 ease = MorphEase.Spring(stiffness = 220f, damping = 22f),
@@ -253,6 +502,7 @@ class DesktopTextMorphTest {
             hundredths += 8
             repeat(5) {
                 rule.mainClock.advanceTimeByFrame()
+                assertTrue("the odometer must be rolling", state.live.any { it.strip != null })
                 for (ls in state.live) {
                     val strip = ls.strip ?: continue
                     val p = ls.stripProgress.value
@@ -296,7 +546,7 @@ class DesktopTextMorphTest {
                     val clusters = selectionClusterExtents(layout)
                     for (live in state.live) {
                         val segment = live.segment
-                        if (segment.kind == SegmentKind.NEWLINE) continue
+                        if (segment.isNewline) continue
                         var left = Float.POSITIVE_INFINITY
                         var right = Float.NEGATIVE_INFINITY
                         for ((cluster, extent) in clusters) {
@@ -440,6 +690,7 @@ class DesktopTextMorphTest {
                         ease = MorphEase.Curve(MorphEasings.Linear),
                         duration = 600.milliseconds,
                         clip = clip,
+                        plugins = listOf(odometer()),
                         respectReducedMotion = false,
                     )
                 }
@@ -473,5 +724,450 @@ class DesktopTextMorphTest {
 
         val lineBoxOverflow = inkOverflow(MorphClip.lineBox())
         assertTrue("lineBox should keep rolling digits within the line box: $lineBoxOverflow", lineBoxOverflow <= 0.03f)
+    }
+
+    @Test
+    fun wholeIntrinsicsMatchRenderedTextBeforeLayoutAndAfterUpdates() {
+        lateinit var state: TextMorphState
+        rule.setContent { state = rememberTextMorphState() }
+        rule.runOnIdle {
+            val direction = LayoutDirection.Ltr
+            state.style = TextStyle(fontSize = 20.sp)
+            fun transform(label: String) = morphPlugin(label, key = label) {
+                whole { value, ctx ->
+                    val prefix = if (ctx.previous.isEmpty()) "first" else "updated"
+                    listOf(MorphSegment(ctx.id(), "$prefix $label $value\nsecond line"))
+                }
+            }
+            fun check(label: String, value: String, expected: String) {
+                state.text = value
+                state.options = MorphOptions(plugins = listOf(transform(label)), snap = true)
+                val before = state.layoutResult
+                val measured = state.textMeasurer.measure(expected, state.style, layoutDirection = direction)
+                val widths = measured.multiParagraph.intrinsics
+                assertEquals(kotlin.math.ceil(widths.minIntrinsicWidth).toInt(), state.measureIntrinsicWidth(true, direction))
+                assertEquals(kotlin.math.ceil(widths.maxIntrinsicWidth).toInt(), state.measureIntrinsicWidth(false, direction))
+                assertEquals(measured.size.height, state.measureIntrinsicHeight(Constraints.Infinity, direction))
+                val wrapped = state.textMeasurer.measure(expected, state.style, constraints = Constraints(maxWidth = 90))
+                assertEquals(wrapped.size.height, state.measureIntrinsicHeight(90, direction))
+                assertSame(before, state.layoutResult)
+                state.measure(Constraints(), direction)
+                assertEquals(expected, state.layoutResult!!.layoutInput.text.text)
+            }
+            check("extended", "a", "first extended a\nsecond line")
+            check("extended", "wide", "updated extended wide\nsecond line")
+            check("replacement", "wide", "updated replacement wide\nsecond line")
+        }
+    }
+
+    @Test
+    fun pluginsSeeConfiguredLocaleAndStopAtFirstTween() {
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent { state = rememberTextMorphState() }
+        val calls = mutableListOf<String>()
+        val time = 400.5.milliseconds
+        fun probe(name: String) = morphPlugin(name) {
+            tween { _, to, context ->
+                assertEquals(Locale.GERMANY, context.locale)
+                assertEquals(time, context.duration)
+                calls += "tween $name"
+                if (name == "b") listOf(TweenFrame(to, 0.milliseconds)) else null
+            }
+            prepare {
+                assertEquals(Locale.GERMANY, it.locale)
+                calls += "prepare $name"
+            }
+        }
+        rule.runOnIdle {
+            state.options = MorphOptions(locale = Locale.GERMANY, duration = time, plugins = listOf(probe("a"), probe("b"), probe("c")))
+            state.text = "1,50"
+            state.measure(Constraints(), LayoutDirection.Ltr)
+            calls.clear()
+            state.text = "2,75"
+            state.measure(Constraints(), LayoutDirection.Ltr)
+        }
+        rule.mainClock.advanceTimeBy(100)
+        rule.runOnIdle {
+            assertEquals(listOf("tween a", "tween b", "prepare a", "prepare b", "prepare c"), calls)
+        }
+    }
+
+    @Test
+    fun localizedChangesDriveMaskAndTrend() {
+        val plugins = listOf(mask(MaskSide.Auto), trend(up = Color.Green, down = Color.Red))
+        val ink = object : MorphInk {
+            override val width = 20f
+            override val height = 40f
+            override val color = Color.Black
+            override val amount = 1f
+            var tint = Color.Unspecified
+            override fun content(color: Color, shadow: androidx.compose.ui.graphics.Shadow?) { tint = color }
+            override fun glyph(index: Int) = error("Unexpected glyph")
+        }
+        fun arrival(from: String, to: String, locale: Locale): Pair<Float, Color> {
+            val pipeline = MotionPipeline()
+            val diff = diffMorph(emptyList(), to, plugins = emptyList())
+            pipeline.beginMorph(plugins, MorphPrepareContext(from, to, diff, 400.milliseconds, MorphEase.Curve(), locale = locale))
+            val plan = pipeline.resolve(MorphPhase.ENTER, MorphSegment("new", to), Offset.Zero,
+                Rect(0f, 0f, ink.width, ink.height), Offset.Zero, 0, 1, 1)
+            ink.tint = Color.Unspecified
+            plan.painting?.painter?.invoke(CanvasDrawScope(), ink)
+            return plan.props[Prop.MOVER_Y].value to ink.tint
+        }
+        fun decrease(locale: Locale, from: String, to: String) {
+            assertEquals("$from to $to", -ink.height to Color.Red, arrival(from, to, locale))
+            assertEquals("$to to $from", ink.height to Color.Green, arrival(to, from, locale))
+        }
+        decrease(Locale.US, "Old−label 10", "New−label 9.5")
+        decrease(Locale.US, "−$1", "−$2")
+        decrease(Locale.US, "10", "9.5")
+        decrease(Locale.GERMANY, "10", "9,50")
+        decrease(Locale.GERMANY, "1.000,50 €", "999,99 €")
+        decrease(Locale.forLanguageTag("ar-EG"), "١٠", "٩٫٥")
+        decrease(Locale.forLanguageTag("ar-EG"), "−١", "−٢")
+        val india = Locale.forLanguageTag("en-IN")
+        decrease(india, NumberFormat.getNumberInstance(india).format(123456), "99999")
+        assertEquals(ink.height to Color.Unspecified, arrival("200000", "1,23,456", Locale.US))
+        assertEquals(ink.height to Color.Unspecified, arrival("10", "1,2,3", Locale.GERMANY))
+    }
+
+    @Test
+    fun returningTextDoesNotShareIdsWithItsUnfinishedExit() {
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent { state = rememberTextMorphState() }
+        fun show(value: String) = rule.runOnIdle {
+            state.options = MorphOptions(plugins = listOf(fade()), duration = 400.milliseconds)
+            state.text = value
+            state.measure(Constraints(), LayoutDirection.Ltr)
+        }
+        show("A B C")
+        val original = state.segments
+        show("X")
+        rule.mainClock.advanceTimeBy(112)
+        val leaving = state.live.filter { it.exiting }
+        show("A B C")
+        assertEquals(original.size, leaving.size)
+        assertTrue(leaving.all { it.exiting && it in state.live })
+        assertEquals(original, state.segments)
+        assertEquals(original, state.live.filterNot { it.exiting }.map { it.segment })
+        val ids = state.live.map { it.id }
+        assertEquals(ids.toString(), ids.size, ids.distinct().size)
+        rule.mainClock.advanceTimeBy(1000)
+        assertEquals(original, state.live.map { it.segment })
+    }
+
+    @Test
+    fun returningWordKeepsUnrelatedExitIdStable() {
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent { state = rememberTextMorphState() }
+        fun show(value: String) {
+            rule.runOnIdle {
+                state.options = MorphOptions(plugins = listOf(fade()), duration = 400.milliseconds)
+                state.text = value
+                state.measure(Constraints(), LayoutDirection.Ltr)
+            }
+            rule.mainClock.advanceTimeBy(32)
+        }
+        show("A B")
+        show("X Y")
+        val originalB = state.live.single { it.segment.text == "B" && it.exiting }
+        show("X B")
+        val exitId = originalB.id
+        assertTrue(state.segments.none { it.id == exitId })
+        show("A B")
+        assertTrue(originalB in state.live && originalB.exiting)
+        assertEquals(exitId, originalB.id)
+        assertEquals(state.live.size, state.live.map { it.id }.distinct().size)
+    }
+
+    @Test
+    fun interruptedSmokeDiscardsUnseenArrivals() {
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent { state = rememberTextMorphState() }
+        rule.runOnIdle {
+            state.options = MorphOptions(plugins = listOf(smoke()))
+            for (value in listOf("A", "B", "C")) {
+                state.text = value
+                state.measure(Constraints(), LayoutDirection.Ltr)
+            }
+            assertTrue(state.live.none { it.segment.text == "B" })
+        }
+        rule.mainClock.advanceTimeBy(2000)
+        assertEquals(false, state.isAnimating)
+        assertEquals("C", state.live.single().segment.text)
+    }
+
+    @Test
+    fun enablingSnapStopsAnActiveMorphWithoutAnotherTextChange() {
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent { state = rememberTextMorphState() }
+        rule.runOnIdle {
+            state.text = "a"
+            state.measure(Constraints(), LayoutDirection.Ltr)
+            state.text = "longer"
+            state.measure(Constraints(), LayoutDirection.Ltr)
+        }
+        rule.mainClock.advanceTimeBy(80)
+        rule.runOnIdle {
+            assertTrue(state.isAnimating)
+            state.options = state.options.copy(snap = true)
+            val size = state.measure(Constraints(), LayoutDirection.Ltr)
+            assertEquals(false, state.isAnimating)
+            assertEquals(state.layoutResult!!.size, size)
+            assertTrue(state.live.none { it.exiting })
+        }
+    }
+
+    @Test
+    fun intrinsicMeasurementWorksAtRestAndMidMorphOnDesktop() {
+        var text by mutableStateOf("Initial label")
+        var boxWidth = 0
+        var rowHeight = 0
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            Box(Modifier.width(IntrinsicSize.Max).onSizeChanged { boxWidth = it.width }) {
+                Row(Modifier.height(IntrinsicSize.Min).onSizeChanged { rowHeight = it.height }) {
+                    TextMorph(
+                        text = text,
+                        state = state,
+                        style = TextStyle(fontSize = 20.sp),
+                        respectReducedMotion = false,
+                    )
+                }
+            }
+        }
+        rule.mainClock.advanceTimeBy(1000)
+        assertTrue("expected positive intrinsic width at rest: $boxWidth", boxWidth > 0)
+        assertTrue("expected positive intrinsic height at rest: $rowHeight", rowHeight > 0)
+
+        rule.runOnIdle { text = "Shorter" }
+        repeat(6) { rule.mainClock.advanceTimeByFrame() }
+        assertTrue("expected active morph during intrinsic measurement", state.isAnimating)
+        assertTrue("expected positive intrinsic width mid-morph: $boxWidth", boxWidth > 0)
+        assertTrue("expected positive intrinsic height mid-morph: $rowHeight", rowHeight > 0)
+    }
+
+    @Test
+    fun inkBleedRespectsPackedConstraintsLimitOnDesktop() {
+        var text by mutableStateOf("Alpha")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                Layout(
+                    content = {
+                        TextMorph(
+                            text = text,
+                            state = state,
+                            style = TextStyle(fontSize = 16.sp),
+                            respectReducedMotion = false,
+                        )
+                    },
+                ) { measurables, _ ->
+                    measurables[0].measure(Constraints.fixed(32_760, 32_760))
+                    layout(64, 64) {}
+                }
+            }
+        }
+        rule.mainClock.advanceTimeBy(1000)
+        rule.runOnIdle { text = "Beta" }
+        repeat(4) { rule.mainClock.advanceTimeByFrame() }
+        assertTrue("expected active morph at packing boundary", state.isAnimating)
+        val layerW = 32_760 + state.inkLeft + state.inkRight
+        val layerH = 32_760 + state.inkTop + state.inkBottom
+        val packed = Constraints.fixed(layerW, layerH)
+        assertEquals(layerW, packed.maxWidth)
+        assertEquals(layerH, packed.maxHeight)
+
+        rule.runOnIdle {
+            state.updateInkBleed(IntSize(200, 100_000), 16f, LayoutDirection.Ltr)
+            state.updateInkBleed(IntSize(100_000, 200), 16f, LayoutDirection.Ltr)
+            val w = 100_000 + state.inkLeft + state.inkRight
+            val h = 200 + state.inkTop + state.inkBottom
+            val c = Constraints.fixed(w, h)
+            assertEquals(w, c.maxWidth)
+            assertEquals(h, c.maxHeight)
+        }
+    }
+
+    @Test
+    fun desktopBlurAndSmokeRenderWithBoundedLayer() {
+        for (plugin in listOf(blur(), smoke())) {
+            var text by mutableStateOf("Alpha")
+            lateinit var state: TextMorphState
+            rule.mainClock.autoAdvance = false
+            rule.setContent {
+                state = rememberTextMorphState()
+                Box(Modifier.testTag("stage").background(Color.White).padding(32.dp)) {
+                    TextMorph(
+                        text = text,
+                        state = state,
+                        style = TextStyle(fontSize = 36.sp, color = Color.Black),
+                        duration = 400.milliseconds,
+                        respectReducedMotion = false,
+                        plugins = listOf(plugin),
+                    )
+                }
+            }
+            rule.mainClock.advanceTimeBy(1000)
+            rule.runOnIdle { text = "Omega" }
+            repeat(6) { rule.mainClock.advanceTimeByFrame() }
+            val img = rule.onNodeWithTag("stage").captureToImage().toPixelMap()
+            var softGray = 0
+            for (y in 0 until img.height) for (x in 0 until img.width) {
+                val r = img[x, y].red
+                if (r > 0.1f && r < 0.9f) softGray++
+            }
+            assertTrue("${plugin.name} should render anti-aliased/blurred pixels on Desktop", softGray > 20)
+            val recorded = state.live.mapNotNull { it.motion?.blurred }.filter { it.recordedLayerSize.width > 0f }
+            assertTrue("${plugin.name} should record and draw BlurredInk on Desktop", recorded.isNotEmpty())
+            for (b in recorded) {
+                assertTrue("recorded blur layer width should be bounded and positive: ${b.recordedLayerSize}", b.recordedLayerSize.width > 384f && b.recordedLayerSize.width < 1000f)
+                assertTrue("recorded blur layer height should be bounded and positive: ${b.recordedLayerSize}", b.recordedLayerSize.height > 384f && b.recordedLayerSize.height < 1000f)
+            }
+        }
+    }
+
+    @Test
+    fun desktopPerspectiveMatrixRenders3DRotatedInk() {
+        for (plugin in listOf(roll(), flap())) {
+            var text by mutableStateOf("Hello")
+            lateinit var state: TextMorphState
+            rule.mainClock.autoAdvance = false
+            rule.setContent {
+                state = rememberTextMorphState()
+                Box(Modifier.testTag("stage").background(Color.White).padding(32.dp)) {
+                    TextMorph(
+                        text = text,
+                        state = state,
+                        style = TextStyle(fontSize = 36.sp, color = Color.Black),
+                        duration = 400.milliseconds,
+                        respectReducedMotion = false,
+                        plugins = listOf(plugin),
+                    )
+                }
+            }
+            rule.mainClock.advanceTimeBy(1000)
+            val rest = rule.onNodeWithTag("stage").captureToImage().toPixelMap()
+            rule.runOnIdle { text = "World" }
+            repeat(6) { rule.mainClock.advanceTimeByFrame() }
+            val mid = rule.onNodeWithTag("stage").captureToImage().toPixelMap()
+            var dark = 0
+            var diff = 0
+            for (y in 0 until minOf(rest.height, mid.height)) for (x in 0 until minOf(rest.width, mid.width)) {
+                if (mid[x, y].red < 0.8f) dark++
+                if (mid[x, y] != rest[x, y]) diff++
+            }
+            assertTrue("${plugin.name} should render 3D transformed ink on Desktop", dark > 20 && diff > 20)
+            assertTrue("${plugin.name} should have an active projection", state.live.any { it.motion?.projection != null })
+        }
+    }
+
+    @Test
+    fun desktopDissolveExercisesHalftoneRendering() {
+        var text by mutableStateOf("Solid")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            Box(Modifier.testTag("stage").background(Color.White).padding(32.dp)) {
+                TextMorph(
+                    text = text,
+                    state = state,
+                    style = TextStyle(fontSize = 36.sp, color = Color.Black),
+                    duration = 400.milliseconds,
+                    respectReducedMotion = false,
+                    plugins = listOf(dissolve()),
+                )
+            }
+        }
+        rule.mainClock.advanceTimeBy(1000)
+        val before = rule.onNodeWithTag("stage").captureToImage().toPixelMap()
+        rule.runOnIdle { text = "Vapor" }
+        repeat(8) { rule.mainClock.advanceTimeByFrame() }
+        val mid = rule.onNodeWithTag("stage").captureToImage().toPixelMap()
+        var dark = 0
+        var diff = 0
+        for (y in 0 until minOf(before.height, mid.height)) for (x in 0 until minOf(before.width, mid.width)) {
+            if (mid[x, y].red < 0.85f) dark++
+            if (mid[x, y] != before[x, y]) diff++
+        }
+        assertTrue("dissolve() should paint halftone dots on Desktop (dark=$dark, diff=$diff)", dark > 20 && diff > 20)
+        assertTrue("dissolve() should attach PaintedInk", state.live.any { it.motion?.painted != null })
+    }
+
+    @Test
+    fun desktopOdometerDefaultClipUsesInkFaceAndGlyphInkBounds() {
+        var text by mutableStateOf("10")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            Box(Modifier.testTag("stage").background(Color.White).padding(32.dp)) {
+                TextMorph(
+                    text = text,
+                    state = state,
+                    style = TextStyle(fontSize = 40.sp, color = Color.Black),
+                    duration = 400.milliseconds,
+                    clip = MorphClip.Default,
+                    respectReducedMotion = false,
+                    plugins = listOf(odometer()),
+                )
+            }
+        }
+        rule.mainClock.advanceTimeBy(1000)
+        rule.runOnIdle { text = "89" }
+        repeat(8) { rule.mainClock.advanceTimeByFrame() }
+        val mid = rule.onNodeWithTag("stage").captureToImage().toPixelMap()
+        var dark = 0
+        for (y in 0 until mid.height) for (x in 0 until mid.width) {
+            if (mid[x, y].red < 0.8f) dark++
+        }
+        assertTrue("odometer() with MorphClip.Default should render rolling digits on Desktop", dark > 20)
+        assertTrue("MorphClip.Default should populate SlotMaskCache via inkFace/glyphInkBounds", !state.slotMasks.isEmpty())
+        val layout = state.layoutResult!!
+        val mask = state.slotMasks.measure(layout, 40f, SlotInk.Figures, MorphClip.Default)
+        assertTrue("MorphClip.Default should compute positive fade band via glyphInkBounds", mask.band(layout.size.height.toFloat()) > 0f)
+    }
+
+    @Test
+    fun desktopSplitInkAdditiveLayersRenderMidFlightWordSplit() {
+        var text by mutableStateOf("go world")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            Box(Modifier.testTag("stage").background(Color.White).padding(24.dp)) {
+                TextMorph(
+                    text = text,
+                    state = state,
+                    style = TextStyle(fontSize = 32.sp, color = Color.Black),
+                    duration = 400.milliseconds,
+                    respectReducedMotion = false,
+                    plugins = listOf(fade()),
+                )
+            }
+        }
+        rule.mainClock.advanceTimeBy(1000)
+        rule.runOnIdle { text = "go worlds" }
+        repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        assertTrue("mid-flight word split should have active SplitInk", state.splitInk.isNotEmpty())
+        val mid = rule.onNodeWithTag("stage").captureToImage().toPixelMap()
+        var dark = 0
+        for (y in 0 until mid.height) for (x in 0 until mid.width) {
+            if (mid[x, y].red < 0.8f) dark++
+        }
+        assertTrue("SplitInk additive/alpha layers should render visible ink on Desktop", dark > 20)
+        rule.mainClock.advanceTimeBy(1000)
+        rule.waitForIdle()
+        assertTrue("SplitInk should clear once settled", state.splitInk.isEmpty())
     }
 }

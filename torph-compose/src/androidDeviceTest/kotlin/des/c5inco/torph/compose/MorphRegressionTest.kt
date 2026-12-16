@@ -1,5 +1,8 @@
 package des.c5inco.torph.compose
 
+import des.c5inco.torph.plugins.odometer
+import des.c5inco.torph.plugins.fade
+import des.c5inco.torph.plugins.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -25,13 +28,14 @@ import kotlin.random.Random
 class MorphRegressionTest {
     @get:Rule val rule = createComposeRule()
 
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 26) // captureToImage needs PixelCopy.request(Window, …).
     @Test fun fadeScaleRollingAndClipFramesMatchOnSoftwareAndHardware() {
         val h = MorphParityHarness(rule)
-        h.mount(MorphScene(text = "12,345"))
+        h.mount(MorphScene(text = "12,345", options = MorphOptions(plugins = listOf(odometer()))))
         h.check("hardware-initial", settled = true, hardware = true)
         val clips = listOf(MorphClip.Default, MorphClip.lineBox(), MorphClip.window())
         for ((i, clip) in clips.withIndex()) {
-            h.update(h.scene.copy(text = "${13 + i},${456 + i}", options = h.scene.options.copy(clip = clip, scale = i != 1)))
+            h.update(h.scene.copy(text = "${13 + i},${456 + i}", options = h.scene.options.copy(clip = clip)))
             h.check("hardware-$i-applied", hardware = true)
             h.advance(96)
             rule.runOnIdle { assertTrue(h.actual.isAnimating); assertTrue(h.actual.live.any { it.strip != null }) }
@@ -41,11 +45,11 @@ class MorphRegressionTest {
             h.advance(1000)
             h.check("hardware-$i-settled", settled = true, hardware = true)
         }
-        h.update(h.scene.copy(text = "New label", options = h.scene.options.copy(numbers = false)))
-        h.advance(96)
+        h.update(h.scene.copy(text = "New label", options = h.scene.options.copy(plugins = listOf(fade(), scale(0.5f)))))
+        h.advance(160)
         rule.runOnIdle {
             assertTrue(h.actual.live.any { it.entering && it.alpha.value > 0f && it.alpha.value < 1f })
-            assertTrue(h.actual.live.any { it.exiting && it.scale.value < 1f })
+            assertTrue(h.actual.live.any { it.entering && it.scale.value < 1f })
         }
         h.check("hardware-fade-scale", hardware = true)
         h.advance(1000)
@@ -80,7 +84,11 @@ class MorphRegressionTest {
                         fontFamily = if (random.nextBoolean()) FontFamily.Serif else FontFamily.SansSerif),
                     maxWidth = listOf(100, 180, 260)[random.nextInt(3)],
                     options = h.scene.options.copy(
-                        scale = random.nextBoolean(), numbers = random.nextBoolean(),
+                        plugins = buildList {
+                            if (random.nextBoolean()) add(scale(0.5f))
+                            if (random.nextBoolean()) add(odometer())
+                            add(fade())
+                        },
                         segmentation = Segmentation.entries[random.nextInt(Segmentation.entries.size)],
                         clip = if (random.nextBoolean()) MorphClip.lineBox() else MorphClip.Default,
                     ),
@@ -202,6 +210,7 @@ class MorphRegressionTest {
         rule.runOnIdle { assertEquals(listOf("start", "cancel", "start", "complete", "start", "complete"), h.actualEvents) }
     }
 
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 26) // captureToImage needs PixelCopy.request(Window, …).
     @Test fun retargetPreservesPersistingChannelValuesBeforeNextFrame() {
         val h = MorphParityHarness(rule)
         h.mount(MorphScene(text = "Hello world", options = MorphOptions(segmentation = Segmentation.WORD)))

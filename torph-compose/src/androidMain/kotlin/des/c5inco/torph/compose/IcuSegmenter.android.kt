@@ -20,6 +20,8 @@ public actual class IcuSegmenter actual constructor() : Segmenter {
 
     public actual override fun words(text: String, locale: Locale): List<IntRange> = ranges(iterators(locale).word, text)
 
+    internal actual val pluginCuts: Segmenter = asciiCuts(this)
+
     private fun ranges(it: BreakIterator, text: String): List<IntRange> {
         if (text.isEmpty()) return emptyList()
         val out = ArrayList<IntRange>(text.length)
@@ -27,10 +29,39 @@ public actual class IcuSegmenter actual constructor() : Segmenter {
         var start = it.first()
         var end = it.next()
         while (end != BreakIterator.DONE) {
-            out.add(start until end)
-            start = end
+            if (end == text.length || !continuesCluster(text, end)) {
+                out.add(start until end)
+                start = end
+            }
             end = it.next()
         }
         return out
+    }
+
+    // Older ICU versions can break an emoji sequence even before the word is cut into letters.
+    private fun continuesCluster(text: String, index: Int): Boolean {
+        val prev = text[index - 1]
+        if (prev == '\n' || prev == '\r' || prev == '\u2028' || prev == '\u2029' || Character.isISOControl(prev)) {
+            return false
+        }
+        val cp = text.codePointAt(index)
+        if (prev == '\u200D') {
+            return when (Character.getType(cp)) {
+                Character.UPPERCASE_LETTER.toInt(), Character.LOWERCASE_LETTER.toInt(),
+                Character.TITLECASE_LETTER.toInt(), Character.MODIFIER_LETTER.toInt(),
+                Character.OTHER_LETTER.toInt(), Character.NON_SPACING_MARK.toInt(),
+                Character.COMBINING_SPACING_MARK.toInt(), Character.ENCLOSING_MARK.toInt(),
+                Character.OTHER_SYMBOL.toInt(), Character.MATH_SYMBOL.toInt(),
+                Character.MODIFIER_SYMBOL.toInt() -> true
+                else -> false
+            }
+        }
+        if (cp < 0x300) return false
+        return cp in 0xFE00..0xFE0F || cp in 0xE0100..0xE01EF || cp in 0x1F3FB..0x1F3FF ||
+            when (Character.getType(cp)) {
+                Character.NON_SPACING_MARK.toInt(), Character.COMBINING_SPACING_MARK.toInt(),
+                Character.ENCLOSING_MARK.toInt() -> true
+                else -> false
+            }
     }
 }

@@ -19,7 +19,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import des.c5inco.torph.core.SegmentKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import java.text.Bidi
@@ -108,7 +107,7 @@ class SegmentBoundsTest {
                 layout.multiParagraph.fillBoundingBoxes(TextRange(0, text.length), boxes, 0)
                 for (live in state.live) {
                     val segment = live.segment
-                    if (segment.kind == SegmentKind.NEWLINE) continue
+                    if (segment.isNewline) continue
                     var left = Float.POSITIVE_INFINITY
                     var right = Float.NEGATIVE_INFINITY
                     for (i in segment.index until segment.end) {

@@ -7,7 +7,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -19,7 +18,7 @@ import androidx.compose.ui.unit.dp
 import des.c5inco.torph.compose.MorphClip
 import des.c5inco.torph.compose.MorphEase
 import des.c5inco.torph.compose.TextMorph
-import des.c5inco.torph.compose.TextMorphDiagnostics
+import des.c5inco.torph.plugins.odometer
 import des.c5inco.torph.core.formatNumber
 import des.c5inco.torph.demo.Caption
 import des.c5inco.torph.demo.Choice
@@ -36,12 +35,7 @@ private val clips = listOf("Default" to MorphClip.Default, "lineBox()" to MorphC
 
 @Composable
 fun NumbersScreen() {
-    // Log a per-change timing breakdown to logcat (adb logcat -s TextMorphPerf) while this
-    // screen is open. Off elsewhere so it never distorts the other screens.
-    DisposableEffect(Unit) {
-        TextMorphDiagnostics.logTimings = true
-        onDispose { TextMorphDiagnostics.logTimings = false }
-    }
+    LogMorphTimings()
     var value by rememberSaveable { mutableDoubleStateOf(1234.5) }
     var decimals by rememberSaveable { mutableIntStateOf(2) }
     var localeTag by rememberSaveable { mutableStateOf("en-US") }
@@ -58,6 +52,7 @@ fun NumbersScreen() {
     Stage(120, numbers = true) {
         TextMorph(
             text = text,
+            plugins = listOf(odometer()),
             style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"),
             color = MaterialTheme.colorScheme.onSurface,
             locale = locale,
@@ -73,7 +68,7 @@ fun NumbersScreen() {
         OutlinedButton(onClick = { value = Random.nextDouble(0.0, 99_999.0) }) { Text("Random") }
     }
     Gap()
-    Caption("Digits at the same place value persist; changed ones roll up when the number grows and down when it shrinks. Separators and currency travel with their place.")
+    Caption("With odometer(), changed digits roll up when the number grows and down when it shrinks.")
 
     SectionTitle("Locale")
     Choice(locales, localeTag, { it }) { localeTag = it }
@@ -90,10 +85,10 @@ fun NumbersScreen() {
     CodeBlock(
         """
         // Numeric overload formats via the locale:
-        TextMorph(value = $value, decimals = $decimals, locale = Locale("$localeTag")$clipArg)
+        TextMorph(value = $value, plugins = listOf(odometer()), decimals = $decimals, locale = Locale("$localeTag")$clipArg)
 
         // Or format yourself and pass a String:
-        TextMorph(text = "$text", locale = Locale("$localeTag")$clipArg)
+        TextMorph(text = "$text", plugins = listOf(odometer()), locale = Locale("$localeTag")$clipArg)
         """,
     )
 }

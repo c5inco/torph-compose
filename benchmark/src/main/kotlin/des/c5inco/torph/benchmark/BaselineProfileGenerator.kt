@@ -3,11 +3,17 @@ package des.c5inco.torph.benchmark
 import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.benchmark.macro.junit4.BaselineProfileRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import java.io.File
+import org.junit.ClassRule
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.junit.rules.TestRule
 
 /**
  * Generates the Baseline Profile shipped in `:torph-compose` by driving every demo screen, so
@@ -16,26 +22,46 @@ import org.junit.runner.RunWith
  *
  *     ./gradlew :torph-compose:generateBaselineProfile
  *
- * The rules are filtered to `des.c5inco.torph.**` and copied into
+ * The rules are filtered to the Compose and core libraries and copied into
  * torph-compose/src/main/generated/baselineProfiles.
  */
 @RunWith(AndroidJUnit4::class)
 class BaselineProfileGenerator {
+    companion object {
+        private const val PACKAGE = "des.c5inco.torph.demo"
+
+        // A zero animator scale would profile only the snap path, skipping every plugin hook.
+        @ClassRule @JvmField val deviceState: TestRule = BenchmarkDeviceState()
+    }
+
     @get:Rule
     val rule = BaselineProfileRule()
 
     @Test
-    fun generate() = rule.collect(
+    fun generate() {
+        collect()
+        keepInlineCachedRules()
+    }
+
+    private fun collect() = rule.collect(
         // The plugin runs against :demo's non-minified release build, which has no id suffix.
-        packageName = "des.c5inco.torph.demo",
+        packageName = PACKAGE,
     ) {
         pressHome()
         startActivityAndWait()
 
         visit("Perf") {
             for (chars in listOf(50, 200, 1000)) {
-                device.findObject(By.text("$chars chars"))?.click()
-                Thread.sleep(4_600) // three 1.5 s cycles
+                checkNotNull(device.findObject(By.text("$chars chars"))).click()
+                for (change in listOf("Replace text", "Edit one word")) {
+                    checkNotNull(device.findObject(By.text(change))).click()
+                    Thread.sleep(3_100) // two 1.5 s cycles
+                }
+                if (chars <= 200) {
+                    checkNotNull(device.findObject(By.text("GRAPHEME"))).click()
+                    Thread.sleep(3_100)
+                    checkNotNull(device.findObject(By.text("AUTO"))).click()
+                }
             }
         }
         visit("Numbers") {
@@ -54,17 +80,61 @@ class BaselineProfileGenerator {
             }
         }
         visit("Typing") {
-            device.findObject(By.clazz("android.widget.EditText"))?.text = "Total 1,234.56 today"
-            Thread.sleep(700)
-            device.findObject(By.clazz("android.widget.EditText"))?.text = "Total 1,299.56 tomorrow"
-            Thread.sleep(700)
+            // Change a price, then split an existing word under the default look.
+            for (text in listOf("Total 1,299 today", "Total 1,300 today", "Total 1,300 to day")) {
+                checkNotNull(device.findObject(By.clazz("android.widget.EditText"))).text = text
+                Thread.sleep(700)
+            }
         }
         visit("Scripts") { Thread.sleep(3_000) }
+        visit("Plugins") {
+            // Advance all samples together, including the price carry and standard counter.
+            checkNotNull(device.wait(Until.findObject(By.checkable(true)), 5_000)) {
+                "Plugins auto-advance switch not found within 5 seconds"
+            }.click()
+            Thread.sleep(5_000)
+            // Off-screen samples advance too, but only visible effects draw.
+            // Compose can omit scroll events during a morph. Stop at the final code sample.
+            val end = By.textContains("torph-plugins:<version>")
+            val x = device.displayWidth / 2
+            val height = device.displayHeight
+            repeat(30) {
+                if (device.hasObject(end)) return@visit
+                device.swipe(x, height * 3 / 4, x, height / 4, 100)
+                Thread.sleep(2_300)
+            }
+            check(device.hasObject(end)) { "Did not reach the end of Plugins" }
+        }
+    }
+
+    /**
+     * BaselineProfileRule drops every rule profman prints with an inline cache (`+...`, b/216508418).
+     * Those are the methods the JIT had optimised when a profile was saved, so on a phone they are
+     * the hottest ones: per-frame drawing and morph setup. collect() leaves the merged profile on the
+     * device, so dump it again and append those rules, without their inline caches, to the profile
+     * files collect() wrote. The Gradle plugin collects only files linked from benchmark-macro's
+     * own result message, so a separate file would be pulled but never merged.
+     */
+    private fun keepInlineCachedRules() {
+        val shell = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        shell.executeShellCommand("pm dump-profiles --dump-classes-and-methods $PACKAGE")
+        val dump = shell.executeShellCommand("cat /data/misc/profman/$PACKAGE-primary.prof.txt").lines()
+        check(dump.any { it.startsWith("L") }) { "No profile dumped for $PACKAGE: ${dump.take(3)}" }
+        val rules = dump.filter { '+' in it && !it.startsWith("[") }.map { it.substringBefore('+') }
+        val dir = File(checkNotNull(InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")))
+        val profiles = dir.listFiles { f -> f.name.startsWith("BaselineProfileGenerator_generate-baseline-prof") }
+        check(!profiles.isNullOrEmpty()) { "collect() wrote no profile in $dir" }
+        profiles.forEach { it.appendText(rules.joinToString("\n", prefix = "\n")) }
     }
 
     private fun MacrobenchmarkScope.visit(screen: String, block: MacrobenchmarkScope.() -> Unit) {
-        device.wait(Until.hasObject(By.text(screen)), 5_000)
-        device.findObject(By.text(screen))?.click() ?: return
+        val row = By.text(screen)
+        val home = device.wait(Until.findObject(By.scrollable(true)), 5_000)
+        // Back can restore a list scrolled to Perf, below the next destination.
+        val item = device.findObject(row)
+            ?: home?.scrollUntil(Direction.DOWN, Until.findObject(row))
+            ?: home?.scrollUntil(Direction.UP, Until.findObject(row))
+        checkNotNull(item) { "Missing demo screen: $screen" }.click()
         Thread.sleep(800)
         block()
         device.pressBack()

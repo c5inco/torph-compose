@@ -1,12 +1,13 @@
 package des.c5inco.torph.compose
 
+import des.c5inco.torph.core.MorphSegment
+import des.c5inco.torph.plugins.fade
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.text.rememberTextMeasurer
 import des.c5inco.torph.core.Segmenter
-import des.c5inco.torph.core.SimpleSegmenter
+import des.c5inco.torph.core.MorphSegmenter
 import java.util.Locale
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -17,13 +18,14 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
+@androidx.test.filters.SdkSuppress(minSdkVersion = 26) // captureToImage needs PixelCopy.request(Window, …).
 class DeferredFragmentHardwareTest {
     @get:Rule val rule = createComposeRule()
     @Before fun prepare() = prepareTypographyDevice(rule)
 
     @Test fun disjointVisualRunsRemainDisjointInHardware() {
         val segmenter = object : Segmenter {
-            override fun graphemes(text: String, locale: Locale) = SimpleSegmenter.graphemes(text, locale)
+            override fun graphemes(text: String, locale: Locale) = MorphSegmenter.graphemes(text, locale)
             override fun words(text: String, locale: Locale) = when {
                 text.startsWith("HEAD") -> listOf(0 until 4, 4 until 11, 11 until text.length)
                 text.length > 6 -> listOf(0 until 6, 6 until text.length)
@@ -33,11 +35,17 @@ class DeferredFragmentHardwareTest {
         val subject = MorphSubject {
             val measurer = rememberTextMeasurer(cacheSize = 0)
             val scope = rememberCoroutineScope()
-            val state = remember(measurer, scope) { TextMorphState(measurer, scope, segmenter) }
-            DisposableEffect(state) { onDispose { state.dispose() } }
-            state
+            remember(measurer, scope) { TextMorphState(measurer, scope, segmenter) }
         }
-        val h = TypographyReferenceHarness(rule, "deferred-disjoint-runs", deferInitial = true, subject = subject)
+        // These ranges deliberately cross spaces, so cut the paragraph before word matching.
+        val regions = morphPlugin("regions", extends = fade()) {
+            whole { text, ctx ->
+                segmenter.words(text, ctx.locale).filterNot { it.isEmpty() }.map { range ->
+                    MorphSegment(ctx.id("region"), text.substring(range))
+                }
+            }
+        }
+        val h = TypographyReferenceHarness(rule, "deferred-disjoint-runs", deferInitial = true, subject = subject, plugins = listOf(regions))
         h.mount()
         for (case in listOf(
             TypographyCase("disjoint-bidi", "abc שלוםwxy xyz", Segmentation.WORD),
@@ -56,7 +64,7 @@ class DeferredFragmentHardwareTest {
     }
 
     @Test fun preparedFragmentsMatchBasicTextAndTheOracleDetectsDisplacement() {
-        val h = TypographyReferenceHarness(rule, "deferred-fragment-targets", deferInitial = true)
+        val h = TypographyReferenceHarness(rule, "deferred-fragment-targets", deferInitial = true, plugins = listOf(fade()))
         h.mount()
         val base = TypographyCase("", "", Segmentation.GRAPHEME)
         val cases = listOf(

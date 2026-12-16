@@ -25,9 +25,23 @@ val desktopCurrentOsArtifact = buildString {
     append(":${libs.versions.composeMultiplatform.get()}")
 }
 
+val apiVersions = androidComponents.sdkComponents.bootClasspath.map { files ->
+    files.first { it.asFile.name == "android.jar" }.asFile.parentFile.resolve("data/api-versions.xml")
+}
+tasks.withType<Test>().configureEach {
+    inputs.file(apiVersions)
+    systemProperty("apiVersions", apiVersions.get().absolutePath)
+}
+
 kotlin {
     jvmToolchain(17)
     explicitApi()
+
+    @OptIn(org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation::class)
+    abiValidation()
+
+    // The engine's own internals, published only so a plugin can delegate to another one.
+    compilerOptions { optIn.add("des.c5inco.torph.compose.InternalTorphApi") }
 
     android {
         namespace = "des.c5inco.torph.compose"
@@ -36,6 +50,10 @@ kotlin {
         // Compiled against 37.1 like the apps that use it, but no 37.1 API is used, so apps need only 37
         // (the floor Compose 1.12 sets). Left alone, AGP would require the minor version too.
         aarMetadata.minCompileSdk = 37
+        optimization {
+            consumerKeepRules.publish = true
+            consumerKeepRules.files.add(project.file("consumer-rules.pro"))
+        }
 
         withHostTestBuilder {}
         withDeviceTestBuilder {
@@ -50,10 +68,12 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(project(":torph-core"))
+            // The public API uses Compose types (Modifier, TextStyle, TextUnit, Offset, Rect, TransformOrigin,
+            // Easing), so their libraries are on the consumer's compile classpath too.
+            api(libs.jetbrains.compose.animation)
+            api(libs.jetbrains.compose.ui)
+            api(libs.jetbrains.compose.ui.text)
             implementation(libs.jetbrains.compose.foundation)
-            implementation(libs.jetbrains.compose.animation)
-            implementation(libs.jetbrains.compose.ui)
-            implementation(libs.jetbrains.compose.ui.text)
             implementation(libs.kotlinx.coroutines.core)
         }
         named("desktopMain") {
@@ -64,6 +84,8 @@ kotlin {
         commonTest.dependencies {
             implementation(libs.kotlin.test)
             implementation(libs.junit)
+            // The catalogue's timing tests drive this module's pipeline, so they live here too.
+            implementation(project(":torph-plugins"))
         }
         named("desktopTest") {
             dependencies {
@@ -73,6 +95,8 @@ kotlin {
         }
         named("androidDeviceTest") {
             dependencies {
+                // The catalogue's engine tests read this module's internals, so they live here.
+                implementation(project(":torph-plugins"))
                 implementation(project.dependencies.platform(libs.compose.bom))
                 implementation(libs.androidx.junit)
                 // Pin androidx.test above what ui-test-junit4 pulls in (espresso 3.5.0 / runner 1.5.0),
@@ -92,7 +116,12 @@ kotlin {
 // BaselineProfileGenerator driving :demo, and shipped in the AAR so apps compile the
 // text-change path ahead of time. Regenerate with ./gradlew :torph-compose:generateBaselineProfile.
 baselineProfile {
-    filter { include("des.c5inco.torph.**") }
+    filter {
+        include("des.c5inco.torph.compose.**")
+        include("des.c5inco.torph.core.**")
+        include("des.c5inco.torph.plugins.BuiltInKt")
+        include("des.c5inco.torph.plugins.OdometerTrend")
+    }
 }
 
 dependencies {

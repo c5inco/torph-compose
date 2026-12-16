@@ -9,7 +9,7 @@ issue before starting anything large.
 ./gradlew :torph-core:test          # pure-Kotlin tests, no device or Android SDK needed
 ./gradlew :torph-compose:desktopTest # headless Compose UI tests on Desktop JVM
 ./gradlew :demo:installDebug        # the demo app
-./gradlew publishLocal              # both libraries into ~/.m2, to try them in another project
+./gradlew publishLocal              # the libraries into ~/.m2, to try them in another project
 ```
 
 The full task list, the prerequisites, and the ways to consume a source build are in the README
@@ -22,6 +22,23 @@ connected device:
 ```bash
 ./gradlew :torph-compose:connectedDebugAndroidTest
 ```
+
+On macOS arm64, apksim 1.1.17205650 can crash in ART's `MoveToExceptionHandler`
+when `steadyStateDrawAllocatesLittle` follows `simultaneousWordSplits`. Reversing
+the two tests can also crash. Run the full suite with `DrawAllocationTest` last,
+after `WheelAllocationTest`. With the test APK installed in the named instance:
+
+```bash
+pkg=des.c5inco.torph.compose
+classes=$(find torph-compose/src/androidTest -name '*Test.kt' ! -name DrawAllocationTest.kt \
+  -exec basename {} .kt \; | LC_ALL=C sort | sed "s/^/$pkg./" | paste -sd, -)
+ANDROID_CLI_APKSIM=1 android apksim -- am --instance torph instrument --headless -w -r \
+  -e class "$classes,$pkg.DrawAllocationTest" \
+  des.c5inco.torph.compose.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+For the default discovery order, set `DROIDSIM_VM_OPTIONS=-Xusejit:false`
+on the `android apksim` command and omit `-e class` and its argument.
 
 Benchmarks live in `:benchmark`. See [docs/BENCHMARKS.md](docs/BENCHMARKS.md),
 including the notes on running against a physical device.

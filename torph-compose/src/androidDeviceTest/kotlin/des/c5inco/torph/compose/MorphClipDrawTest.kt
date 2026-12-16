@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
@@ -18,6 +19,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import des.c5inco.torph.plugins.odometer
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -31,13 +33,14 @@ import kotlin.time.Duration.Companion.milliseconds
  * top or bottom edge is measured as a fraction of the line height (negative: it stayed inside).
  */
 @RunWith(AndroidJUnit4::class)
+@androidx.test.filters.SdkSuppress(minSdkVersion = 26) // captureToImage needs PixelCopy.request(Window, …).
 class MorphClipDrawTest {
     @get:Rule
     val rule = createComposeRule()
 
     @Test
-    fun defaultLetsRollingDigitsDrawAQuarterLinePastTheLineBox() {
-        val overflow = inkOverflow(MorphClip.Default, from = "1", to = "8")
+    fun quarterLineClipLetsRollingDigitsDrawPastTheLineBox() {
+        val overflow = inkOverflow(MorphClip(overflow = 0.25f, inset = 0.12f), from = "1", to = "8")
         assertTrue("neighbours peek out of the line box: $overflow", overflow > 0.05f)
         assertTrue("but no further than the quarter-line margin: $overflow", overflow <= 0.25f + EDGE)
     }
@@ -67,8 +70,6 @@ class MorphClipDrawTest {
         assertTrue("but no further than 10%: $overflow", overflow <= 0.1f + EDGE)
     }
 
-    // A tens digit rolling in or out has no digit at its place to roll from or to, so it slides
-    // through its cell's clip instead of an odometer strip.
     @Test
     fun enteringDigitsAreClipped() {
         assertTrue(inkOverflow(MorphClip.lineBox(), from = "5", to = "15") <= EDGE)
@@ -80,13 +81,44 @@ class MorphClipDrawTest {
     }
 
     @Test
-    fun enteringDigitsKeepTheDefaultMargin() {
-        assertTrue(inkOverflow(MorphClip.Default, from = "5", to = "15") > 0.05f)
+    fun enteringDigitsKeepTheRequestedMargin() {
+        assertTrue(inkOverflow(MorphClip(overflow = 0.25f, inset = 0.12f), from = "5", to = "15") > 0.05f)
     }
 
     @Test
     fun numericOverloadPassesTheClipThrough() {
         assertTrue(inkOverflow(MorphClip.lineBox(), from = "1", to = "8", numeric = true) <= EDGE)
+    }
+
+    @Test fun unclippedLayerShowsWheelOutsideNodeBounds() {
+        var text by mutableStateOf("1")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            Box(Modifier.testTag(STAGE).background(Color.White).padding(48.dp)) {
+                state = rememberTextMorphState()
+                TextMorph(text, state = state, modifier = Modifier.testTag(TEXT).graphicsLayer { clip = false },
+                    style = TextStyle(fontSize = 24.sp, color = Color.Black), plugins = listOf(odometer()),
+                    duration = 640.milliseconds, ease = MorphEase.Curve(MorphEasings.Linear),
+                    clip = MorphClip(overflow = 0.8f), respectReducedMotion = false)
+            }
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
+        text = "5"
+        rule.mainClock.advanceTimeByFrame()
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeBy(320)
+        val stage = rule.onNodeWithTag(STAGE).fetchSemanticsNode().boundsInRoot
+        val box = rule.onNodeWithTag(TEXT).fetchSemanticsNode().boundsInRoot
+        val pixels = rule.onNodeWithTag(STAGE).captureToImage().toPixelMap()
+        fun ink(rows: IntRange) = rows.sumOf { y -> (0 until pixels.width).count { x -> pixels[x, y].red < INK } }
+        val above = ink(0 until (box.top - stage.top).toInt() - 1)
+        val below = ink((box.bottom - stage.top).toInt() + 1 until pixels.height)
+        val progress = rule.runOnIdle { state.live.single().stripProgress.value }
+        Log.i("WheelLayer", "progress=$progress above=$above below=$below")
+        assertTrue("progress=$progress above=$above below=$below", above > 0 && below > 0)
     }
 
     /** How far past the line box, in line heights, any frame of the roll from [from] to [to] inked. */
@@ -100,10 +132,10 @@ class MorphClipDrawTest {
                 val modifier = Modifier.testTag(TEXT)
                 if (numeric) {
                     TextMorph(value = text.toInt(), modifier = modifier, style = style, ease = ease,
-                        duration = 600.milliseconds, clip = clip, respectReducedMotion = false)
+                        plugins = listOf(odometer()), duration = 600.milliseconds, clip = clip, respectReducedMotion = false)
                 } else {
                     TextMorph(text = text, modifier = modifier, style = style, ease = ease,
-                        duration = 600.milliseconds, clip = clip, respectReducedMotion = false)
+                        plugins = listOf(odometer()), duration = 600.milliseconds, clip = clip, respectReducedMotion = false)
                 }
             }
         }

@@ -1,0 +1,218 @@
+public final class des/c5inco/torph/core/ClaimContext {
+	public fun <init> (Ljava/util/Locale;)V
+	public final fun component1 ()Ljava/util/Locale;
+	public final fun copy (Ljava/util/Locale;)Ldes/c5inco/torph/core/ClaimContext;
+	public static synthetic fun copy$default (Ldes/c5inco/torph/core/ClaimContext;Ljava/util/Locale;ILjava/lang/Object;)Ldes/c5inco/torph/core/ClaimContext;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLocale ()Ljava/util/Locale;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class des/c5inco/torph/core/LocaleKt {
+	public static final fun formatNumber (Ljava/lang/Number;Ljava/lang/Integer;Ljava/util/Locale;)Ljava/lang/String;
+	public static synthetic fun formatNumber$default (Ljava/lang/Number;Ljava/lang/Integer;Ljava/util/Locale;ILjava/lang/Object;)Ljava/lang/String;
+}
+
+public abstract interface class des/c5inco/torph/core/MorphCutter {
+	public fun affinity (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Double;
+	public fun claim (Ljava/lang/String;Ldes/c5inco/torph/core/ClaimContext;)Z
+	public fun getFold ()Lkotlin/jvm/functions/Function1;
+	public fun getGroupedDigits ()Z
+	public fun getLetters ()Z
+	public fun getMaxShift ()Ljava/lang/Integer;
+	public abstract fun getName ()Ljava/lang/String;
+	public fun segment (Ljava/lang/String;Ldes/c5inco/torph/core/SegmentContext;)Ljava/util/List;
+	public fun token (Ljava/lang/String;)Ljava/lang/String;
+	public fun touches (Ljava/lang/String;)Ljava/lang/Boolean;
+	public fun tween (Ljava/lang/String;Ljava/lang/String;Ldes/c5inco/torph/core/TweenContext;)Ljava/util/List;
+	public fun whole (Ljava/lang/String;Ldes/c5inco/torph/core/WholeContext;)Ljava/util/List;
+}
+
+public final class des/c5inco/torph/core/MorphCutter$DefaultImpls {
+	public static fun affinity (Ldes/c5inco/torph/core/MorphCutter;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Double;
+	public static fun claim (Ldes/c5inco/torph/core/MorphCutter;Ljava/lang/String;Ldes/c5inco/torph/core/ClaimContext;)Z
+	public static fun getFold (Ldes/c5inco/torph/core/MorphCutter;)Lkotlin/jvm/functions/Function1;
+	public static fun getGroupedDigits (Ldes/c5inco/torph/core/MorphCutter;)Z
+	public static fun getLetters (Ldes/c5inco/torph/core/MorphCutter;)Z
+	public static fun getMaxShift (Ldes/c5inco/torph/core/MorphCutter;)Ljava/lang/Integer;
+	public static fun segment (Ldes/c5inco/torph/core/MorphCutter;Ljava/lang/String;Ldes/c5inco/torph/core/SegmentContext;)Ljava/util/List;
+	public static fun token (Ldes/c5inco/torph/core/MorphCutter;Ljava/lang/String;)Ljava/lang/String;
+	public static fun touches (Ldes/c5inco/torph/core/MorphCutter;Ljava/lang/String;)Ljava/lang/Boolean;
+	public static fun tween (Ldes/c5inco/torph/core/MorphCutter;Ljava/lang/String;Ljava/lang/String;Ldes/c5inco/torph/core/TweenContext;)Ljava/util/List;
+	public static fun whole (Ldes/c5inco/torph/core/MorphCutter;Ljava/lang/String;Ldes/c5inco/torph/core/WholeContext;)Ljava/util/List;
+}
+
+public final class des/c5inco/torph/core/MorphDiffKt {
+	public static final fun diffMorph (Ljava/util/List;Ljava/lang/String;Ljava/util/Locale;Ldes/c5inco/torph/core/Segmenter;Ljava/util/List;Ljava/lang/Integer;Z)Ldes/c5inco/torph/core/MorphDiffResult;
+	public static synthetic fun diffMorph$default (Ljava/util/List;Ljava/lang/String;Ljava/util/Locale;Ldes/c5inco/torph/core/Segmenter;Ljava/util/List;Ljava/lang/Integer;ZILjava/lang/Object;)Ldes/c5inco/torph/core/MorphDiffResult;
+	public static final fun pluginCutRanges (Ljava/lang/String;Ljava/util/Locale;)Ljava/util/List;
+	public static final fun segmentMorph (Ljava/lang/String;Ljava/util/Locale;Ldes/c5inco/torph/core/Segmenter;Ljava/util/List;)Ljava/util/List;
+	public static synthetic fun segmentMorph$default (Ljava/lang/String;Ljava/util/Locale;Ldes/c5inco/torph/core/Segmenter;Ljava/util/List;ILjava/lang/Object;)Ljava/util/List;
+}
+
+public final class des/c5inco/torph/core/MorphDiffResult {
+	public fun <init> (Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Ljava/util/List;
+	public final fun component4 ()Ljava/util/List;
+	public final fun component5 ()Ljava/util/Map;
+	public final fun component6 ()Ljava/util/Map;
+	public final fun component7 ()Ljava/util/Map;
+	public final fun copy (Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;)Ldes/c5inco/torph/core/MorphDiffResult;
+	public static synthetic fun copy$default (Ldes/c5inco/torph/core/MorphDiffResult;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;ILjava/lang/Object;)Ldes/c5inco/torph/core/MorphDiffResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnter ()Ljava/util/List;
+	public final fun getExit ()Ljava/util/List;
+	public final fun getPersist ()Ljava/util/List;
+	public final fun getReplacedBy ()Ljava/util/Map;
+	public final fun getReplaces ()Ljava/util/Map;
+	public final fun getSegments ()Ljava/util/List;
+	public final fun getSplits ()Ljava/util/Map;
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun isEmpty ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class des/c5inco/torph/core/MorphSegment {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()I
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;)Ldes/c5inco/torph/core/MorphSegment;
+	public static synthetic fun copy$default (Ldes/c5inco/torph/core/MorphSegment;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;ILjava/lang/Object;)Ldes/c5inco/torph/core/MorphSegment;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnd ()I
+	public final fun getId ()Ljava/lang/String;
+	public final fun getIndex ()I
+	public final fun getKind ()Ljava/lang/String;
+	public final fun getRange ()Lkotlin/ranges/IntRange;
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun isNewline ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class des/c5inco/torph/core/MorphSegmenter : des/c5inco/torph/core/Segmenter {
+	public static final field INSTANCE Ldes/c5inco/torph/core/MorphSegmenter;
+	public fun graphemes (Ljava/lang/String;Ljava/util/Locale;)Ljava/util/List;
+	public fun words (Ljava/lang/String;Ljava/util/Locale;)Ljava/util/List;
+}
+
+public final class des/c5inco/torph/core/NumberSymbols {
+	public static final field Companion Ldes/c5inco/torph/core/NumberSymbols$Companion;
+	public fun <init> (CCC)V
+	public final fun component1 ()C
+	public final fun component2 ()C
+	public final fun component3 ()C
+	public final fun copy (CCC)Ldes/c5inco/torph/core/NumberSymbols;
+	public static synthetic fun copy$default (Ldes/c5inco/torph/core/NumberSymbols;CCCILjava/lang/Object;)Ldes/c5inco/torph/core/NumberSymbols;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDecimalSeparator ()C
+	public final fun getGroupingSeparator ()C
+	public final fun getMinusSign ()C
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class des/c5inco/torph/core/NumberSymbols$Companion {
+	public final fun forLocale (Ljava/util/Locale;)Ldes/c5inco/torph/core/NumberSymbols;
+}
+
+public final class des/c5inco/torph/core/NumbersCutter : des/c5inco/torph/core/MorphCutter {
+	public static final field INSTANCE Ldes/c5inco/torph/core/NumbersCutter;
+	public fun affinity (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Double;
+	public fun claim (Ljava/lang/String;Ldes/c5inco/torph/core/ClaimContext;)Z
+	public fun getFold ()Lkotlin/jvm/functions/Function1;
+	public fun getGroupedDigits ()Z
+	public fun getLetters ()Z
+	public fun getMaxShift ()Ljava/lang/Integer;
+	public fun getName ()Ljava/lang/String;
+	public fun segment (Ljava/lang/String;Ldes/c5inco/torph/core/SegmentContext;)Ljava/util/List;
+	public fun token (Ljava/lang/String;)Ljava/lang/String;
+	public fun touches (Ljava/lang/String;)Ljava/lang/Boolean;
+	public fun tween (Ljava/lang/String;Ljava/lang/String;Ldes/c5inco/torph/core/TweenContext;)Ljava/util/List;
+	public fun whole (Ljava/lang/String;Ldes/c5inco/torph/core/WholeContext;)Ljava/util/List;
+}
+
+public final class des/c5inco/torph/core/NumbersCutterKt {
+	public static final fun isNumericWord (Ljava/lang/String;)Z
+}
+
+public final class des/c5inco/torph/core/PersistedSegment {
+	public fun <init> (Ldes/c5inco/torph/core/MorphSegment;Ldes/c5inco/torph/core/MorphSegment;)V
+	public final fun component1 ()Ldes/c5inco/torph/core/MorphSegment;
+	public final fun component2 ()Ldes/c5inco/torph/core/MorphSegment;
+	public final fun copy (Ldes/c5inco/torph/core/MorphSegment;Ldes/c5inco/torph/core/MorphSegment;)Ldes/c5inco/torph/core/PersistedSegment;
+	public static synthetic fun copy$default (Ldes/c5inco/torph/core/PersistedSegment;Ldes/c5inco/torph/core/MorphSegment;Ldes/c5inco/torph/core/MorphSegment;ILjava/lang/Object;)Ldes/c5inco/torph/core/PersistedSegment;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getNew ()Ldes/c5inco/torph/core/MorphSegment;
+	public final fun getOld ()Ldes/c5inco/torph/core/MorphSegment;
+	public final fun getWas ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class des/c5inco/torph/core/SegmentContext {
+	public fun <init> (Ljava/util/Locale;Ljava/util/List;Ljava/lang/Integer;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;)V
+	public synthetic fun <init> (Ljava/util/Locale;Ljava/util/List;Ljava/lang/Integer;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getCursor ()Ljava/lang/Integer;
+	public final fun getLocale ()Ljava/util/Locale;
+	public final fun getPrevious ()Ljava/util/List;
+	public final fun id (Ljava/lang/String;)Ljava/lang/String;
+	public static synthetic fun id$default (Ldes/c5inco/torph/core/SegmentContext;Ljava/lang/String;ILjava/lang/Object;)Ljava/lang/String;
+	public final fun split ()Ljava/util/List;
+}
+
+public final class des/c5inco/torph/core/Segmentation : java/lang/Enum {
+	public static final field AUTO Ldes/c5inco/torph/core/Segmentation;
+	public static final field GRAPHEME Ldes/c5inco/torph/core/Segmentation;
+	public static final field WORD Ldes/c5inco/torph/core/Segmentation;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldes/c5inco/torph/core/Segmentation;
+	public static fun values ()[Ldes/c5inco/torph/core/Segmentation;
+}
+
+public abstract interface class des/c5inco/torph/core/Segmenter {
+	public abstract fun graphemes (Ljava/lang/String;Ljava/util/Locale;)Ljava/util/List;
+	public abstract fun words (Ljava/lang/String;Ljava/util/Locale;)Ljava/util/List;
+}
+
+public final class des/c5inco/torph/core/TweenContext {
+	public synthetic fun <init> (JLjava/util/Locale;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()Ljava/util/Locale;
+	public final fun copy-VtjQ1oo (JLjava/util/Locale;)Ldes/c5inco/torph/core/TweenContext;
+	public static synthetic fun copy-VtjQ1oo$default (Ldes/c5inco/torph/core/TweenContext;JLjava/util/Locale;ILjava/lang/Object;)Ldes/c5inco/torph/core/TweenContext;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDuration-UwyO8pc ()J
+	public final fun getLocale ()Ljava/util/Locale;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class des/c5inco/torph/core/TweenFrame {
+	public synthetic fun <init> (Ljava/lang/String;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2-UwyO8pc ()J
+	public final fun copy-HG0u8IE (Ljava/lang/String;J)Ldes/c5inco/torph/core/TweenFrame;
+	public static synthetic fun copy-HG0u8IE$default (Ldes/c5inco/torph/core/TweenFrame;Ljava/lang/String;JILjava/lang/Object;)Ldes/c5inco/torph/core/TweenFrame;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt-UwyO8pc ()J
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class des/c5inco/torph/core/WholeContext {
+	public fun <init> (Ljava/util/Locale;Ljava/util/List;Lkotlin/jvm/functions/Function1;)V
+	public final fun getLocale ()Ljava/util/Locale;
+	public final fun getPrevious ()Ljava/util/List;
+	public final fun id (Ljava/lang/String;)Ljava/lang/String;
+	public static synthetic fun id$default (Ldes/c5inco/torph/core/WholeContext;Ljava/lang/String;ILjava/lang/Object;)Ljava/lang/String;
+}
+

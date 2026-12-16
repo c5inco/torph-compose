@@ -75,7 +75,7 @@ internal data class TypographyCase(
 )
 
 /** Reusable independent reference. No morph geometry or segment layout feeds BasicText. */
-internal class TypographyReferenceHarness(private val rule: androidx.compose.ui.test.junit4.ComposeContentTestRule, reportName: String = "corpus", private val freshInitial: Boolean = false, private val deferInitial: Boolean = false, private val subject: MorphSubject = sharedSubject) {
+internal class TypographyReferenceHarness(private val rule: androidx.compose.ui.test.junit4.ComposeContentTestRule, reportName: String = "corpus", private val freshInitial: Boolean = false, private val deferInitial: Boolean = false, private val subject: MorphSubject = sharedSubject, private val plugins: List<MorphPlugin> = defaultPlugins) {
     private var scene by mutableStateOf(TypographyCase("initial", "12345", policy = TypographyPolicy.Exact))
     lateinit var state: TextMorphState
         private set
@@ -104,7 +104,7 @@ internal class TypographyReferenceHarness(private val rule: androidx.compose.ui.
                         key(if (freshInitial) scene.id else "retained") {
                         state = subject.rememberState()
                         state.deferInitialPreparation = deferInitial
-                        TextMorph(scene.text, state = state, style = scene.style,
+                        TextMorph(scene.text, state = state, style = scene.style, plugins = plugins,
                             segmentation = scene.mode, disabled = !animate, respectReducedMotion = false,
                             modifier = Modifier.onSizeChanged { morphSize = it })
                         }
@@ -374,6 +374,7 @@ private fun characterMetadata(layout: TextLayoutResult): JSONArray = JSONArray()
 }
 
 @RunWith(AndroidJUnit4::class)
+@androidx.test.filters.SdkSuppress(minSdkVersion = 26) // captureToImage needs PixelCopy.request(Window, …).
 class TypographyReferenceTest {
     @get:Rule val rule = createComposeRule()
 

@@ -30,6 +30,10 @@ import des.c5inco.torph.demo.LabeledSlider
 import des.c5inco.torph.demo.SectionTitle
 import des.c5inco.torph.demo.Stage
 import des.c5inco.torph.demo.ToggleRow
+import des.c5inco.torph.plugins.fade
+import des.c5inco.torph.plugins.groups
+import des.c5inco.torph.plugins.numbers
+import des.c5inco.torph.plugins.scale
 import kotlin.time.Duration.Companion.milliseconds
 
 private val canned = listOf("Hello world", "Hello there", "Goodbye world", "Hello, world 42", "Hello world")
@@ -44,14 +48,15 @@ fun PlaygroundScreen() {
     var stiffness by rememberSaveable { mutableStateOf(100f) }
     var damping by rememberSaveable { mutableStateOf(10f) }
     var mass by rememberSaveable { mutableStateOf(1f) }
-    var scale by rememberSaveable { mutableStateOf(true) }
-    var numbers by rememberSaveable { mutableStateOf(true) }
+    var useScale by rememberSaveable { mutableStateOf(false) }
+    var useNumbers by rememberSaveable { mutableStateOf(true) }
     var reduced by rememberSaveable { mutableStateOf(true) }
     var sizeMode by rememberSaveable { mutableStateOf(MorphSizeMode.Animate) }
     var status by rememberSaveable { mutableStateOf("idle") }
 
     val ease: MorphEase = if (useSpring) MorphEase.Spring(stiffness, damping, mass) else MorphEase.Curve(MorphEasings.presets[easingIndex].second)
 
+    val plugins = listOfNotNull(if (useNumbers) numbers() else null, groups(), fade(), if (useScale) scale(0.5f) else null)
     Stage {
         TextMorph(
             text = input,
@@ -59,8 +64,7 @@ fun PlaygroundScreen() {
             color = MaterialTheme.colorScheme.onSurface,
             ease = ease,
             duration = duration.milliseconds,
-            scale = scale,
-            numbers = numbers,
+            plugins = plugins,
             respectReducedMotion = reduced,
             sizeMode = sizeMode,
             onAnimationStart = { status = "start" },
@@ -93,8 +97,8 @@ fun PlaygroundScreen() {
     }
 
     SectionTitle("Options")
-    ToggleRow("scale exiting/entering", scale) { scale = it }
-    ToggleRow("numbers (place-value)", numbers) { numbers = it }
+    ToggleRow("scale exiting/entering", useScale) { useScale = it }
+    ToggleRow("numbers (place-value)", useNumbers) { useNumbers = it }
     ToggleRow("respectReducedMotion", reduced) { reduced = it }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("sizeMode", style = MaterialTheme.typography.bodyMedium)
@@ -108,8 +112,7 @@ fun PlaygroundScreen() {
             style = MaterialTheme.typography.headlineMedium,
             ease = ${if (useSpring) "MorphEase.Spring(stiffness = ${stiffness.toInt()}f, damping = ${damping.toInt()}f, mass = ${"%.1f".format(mass)}f)" else "MorphEase.Curve(MorphEasings.${easingName(easingIndex)})"},
             duration = $duration.milliseconds,
-            scale = $scale,
-            numbers = $numbers,
+            plugins = listOf(${if (useNumbers) "numbers(), " else ""}groups(), fade()${if (useScale) ", scale(0.5f)" else ""}),
             sizeMode = MorphSizeMode.${sizeMode.name},
         )
         """,

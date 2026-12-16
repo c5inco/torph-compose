@@ -42,6 +42,7 @@ import des.c5inco.torph.demo.screens.MultiLineScreen
 import des.c5inco.torph.demo.screens.NumbersScreen
 import des.c5inco.torph.demo.screens.PerfScreen
 import des.c5inco.torph.demo.screens.PlaygroundScreen
+import des.c5inco.torph.demo.screens.PluginsScreen
 import des.c5inco.torph.demo.screens.ScriptsScreen
 import des.c5inco.torph.demo.screens.TypingScreen
 
@@ -51,6 +52,7 @@ enum class Screen(val title: String, val blurb: String) {
     Typing("Typing", "cursorIndex keeps digits in place while you edit."),
     MultiLine("Multi-line", "Wrapped paragraphs re-flow with measured line breaks."),
     Scripts("Scripts", "Arabic, Devanagari, Thai: grapheme vs word vs auto segmentation."),
+    Plugins("Plugins", "Compare numbers, odometer, mask, slot and other plugins."),
     Interruption("Interruption", "Rapid updates retarget mid-flight with velocity preserved."),
     Debug("Debug overlay", "Segment rects, ids, enter/exit colouring."),
     Perf("Perf", "50 / 200 / 1000 characters with a frame-time readout."),
@@ -133,6 +135,7 @@ private fun Detail(screen: Screen, onBack: () -> Unit) {
                 Screen.Typing -> TypingScreen()
                 Screen.MultiLine -> MultiLineScreen()
                 Screen.Scripts -> ScriptsScreen()
+                Screen.Plugins -> PluginsScreen()
                 Screen.Interruption -> InterruptionScreen()
                 Screen.Debug -> DebugScreen()
                 Screen.Perf -> PerfScreen()

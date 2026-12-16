@@ -20,6 +20,8 @@ public actual class IcuSegmenter actual constructor() : Segmenter {
 
     public actual override fun words(text: String, locale: Locale): List<IntRange> = ranges(iterators(locale).word, text)
 
+    internal actual val pluginCuts: Segmenter = asciiCuts(this)
+
     private fun ranges(it: BreakIterator, text: String): List<IntRange> {
         if (text.isEmpty()) return emptyList()
         val out = ArrayList<IntRange>(text.length)
