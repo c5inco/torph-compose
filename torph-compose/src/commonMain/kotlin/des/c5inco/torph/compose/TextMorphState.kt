@@ -210,9 +210,10 @@ public class TextMorphState internal constructor(
     private var lastSizeMoving = false
 
     private var lastKey: LayoutKey? = null
-    private class Sequence(val goal: LayoutKey, val frames: List<TweenFrame>) {
+    private class Sequence(var goal: LayoutKey, val frames: List<TweenFrame>) {
         var start = Channel.UNSET
         var next = 0
+        val hasNext get() = next < frames.size
     }
     private var sequence: Sequence? = null
     private var passing = false
@@ -239,6 +240,8 @@ public class TextMorphState internal constructor(
     internal val slotMasks = SlotMaskCache()
     private val byMorphId = HashMap<String, LiveSegment>()
     private var lastLaidOutText: String = ""
+    internal var accessibleText by mutableStateOf("")
+        private set
     // Per-morph scratch, cleared after each morph so nothing outlives it.
     /** Per persist entry: its live segment (null when it was not live), new place, and pre-rebase active strip. */
     private val persistLive = ArrayList<LiveSegment?>()
@@ -336,12 +339,23 @@ public class TextMorphState internal constructor(
         // Reading isAnimating here subscribes layout to completion, so the refresh is not lost.
         val refreshFonts = layoutResult?.multiParagraph?.intrinsics?.hasStaleResolvedFonts == true && !isAnimating
         val pending = sequence
-        val onlyUnwrappedWidthChanged = prev != null && pending == null && !refreshFonts &&
-            key.copy(maxWidth = prev.maxWidth) == prev &&
+        val target = pending?.goal ?: prev
+        val widthOnly = target != null && key.maxWidth != target.maxWidth &&
+            key.copy(maxWidth = target.maxWidth) == target
+        val onlyUnwrappedWidthChanged = widthOnly && prev != null && !refreshFonts &&
             layoutResult?.let {
                 it.lineCount <= 1 && ceil(it.multiParagraph.maxIntrinsicWidth).toInt() <= minOf(prev.maxWidth, key.maxWidth)
             } == true
-        if ((!onlyUnwrappedWidthChanged && key != (pending?.goal ?: prev)) || (opts.snap && isAnimating) || refreshFonts || (deferredLayout != null && opts.debug)) {
+        if (pending != null && widthOnly && !opts.snap) {
+            // Future frames inherit the new constraint. Reflow only the current frame, never the goal.
+            pending.goal = key
+            if (!onlyUnwrappedWidthChanged) {
+                val current = checkNotNull(prev).copy(maxWidth = maxWidth)
+                hold = null
+                lastKey = current
+                apply(current, opts, prev)
+            }
+        } else if ((!onlyUnwrappedWidthChanged && key != target) || (opts.snap && isAnimating) || refreshFonts || (deferredLayout != null && opts.debug)) {
             val frames = if (prev != null && prev.text != key.text && !opts.snap) {
                 val context = TweenContext(opts.duration, opts.locale)
                 try {
@@ -369,6 +383,7 @@ public class TextMorphState internal constructor(
                     apply(key, opts, prev, pending?.goal?.text)
                 }
             }
+            if (sequence == null) accessibleText = lastLaidOutText
         }
         sizeTick.intValue // subscribe: re-measure while the size animates
         return constraints.constrain(IntSize(ceil(width.value).toInt(), ceil(height.value).toInt()))
@@ -489,7 +504,7 @@ public class TextMorphState internal constructor(
                     textChanged && prev != null && morphDiff?.isEmpty == false
                 }
                 if ((prev == null || deferred != null) && deferInitialPreparation && eligible && !opts.debug) {
-                    finishGeneration(cancelled = true)
+                    if (sequence == null) finishGeneration(cancelled = true)
                     live.clear()
                     deferredLayout = full
                     width.snapTo(newSize.width)
@@ -755,7 +770,7 @@ public class TextMorphState internal constructor(
 
     private fun snapToLayout(full: TextLayoutResult, newSize: Size, notify: Boolean) {
         splitInk.clear()
-        finishGeneration(cancelled = true)
+        if (sequence == null) finishGeneration(cancelled = true)
         handoffSource = null
         handoffProgress.snapTo(1f)
         live.clear()
@@ -1771,6 +1786,7 @@ public class TextMorphState internal constructor(
         loop?.cancel()
         loop = null
         lastKey = null
+        accessibleText = ""
         segments = emptyList()
         layoutResult = null
         preparedLive.clear()
@@ -1828,11 +1844,10 @@ public class TextMorphState internal constructor(
             if (run.start == Channel.UNSET) run.start = now
             val elapsed = (now - run.start).nanoseconds
             val first = run.next
-            while (run.next < run.frames.size && run.frames[run.next].at <= elapsed) run.next++
+            while (run.hasNext && run.frames[run.next].at <= elapsed) run.next++
             if (first != run.next) {
                 val prev = lastKey
                 val next = run.goal.copy(text = run.frames[run.next - 1].value)
-                if (run.next == run.frames.size) sequence = null
                 if (next != prev) {
                     passing = true
                     hold?.interrupt(now, (options.duration * 0.3).inWholeNanoseconds)
@@ -1848,6 +1863,8 @@ public class TextMorphState internal constructor(
                     } finally { passing = false }
                     sizeTick.intValue++
                 }
+                // The last frame can repeat the preceding value and skip apply entirely.
+                if (!run.hasNext) accessibleText = lastLaidOutText
             }
         }
         if (hold?.closeIfDue(now, width, height) == true) {
@@ -1889,7 +1906,10 @@ public class TextMorphState internal constructor(
         if (sizeMoving || lastSizeMoving) sizeTick.intValue++
         lastSizeMoving = sizeMoving
         frameTick.intValue++
-        return active || sizeMoving || sequence != null || hold != null
+        // Width changes still belong to this sequence while the last frame settles.
+        if (active || sizeMoving || sequence?.hasNext == true || hold != null) return true
+        sequence = null
+        return false
     }
 
     // endregion

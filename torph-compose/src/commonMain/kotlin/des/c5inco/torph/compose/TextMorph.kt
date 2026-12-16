@@ -21,6 +21,8 @@ import kotlin.time.Duration.Companion.milliseconds
  *
  * Everything is drawn on one node. Eligible first layouts draw the whole paragraph once;
  * short-label morphs reuse its shaped regions rather than laying out each glyph separately.
+ * Accessibility uses the final rendered string after `whole` transforms. During a tween the
+ * previous label remains until the final frame is laid out. Override with `Modifier.clearAndSetSemantics`.
  *
  * @param text Target string. Any change starts (or retargets) a morph.
  * @param style Text style. Its colour is used unless [color] is specified.
@@ -87,7 +89,7 @@ public fun TextMorph(
     )
     Spacer(
         modifier
-            .semantics { contentDescription = text }
+            .semantics { contentDescription = state.accessibleText }
             .textMorph(
                 state, text, resolvedStyle, options,
                 onAnimationStart = onAnimationStart,

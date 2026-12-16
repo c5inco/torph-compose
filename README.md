@@ -121,6 +121,10 @@ TextMorph(text = title, ease = MorphEase.Spring(stiffness = 100f, damping = 10f,
 
 ### Custom containers and motion settings
 
+`TextMorph` uses the final text returned by `whole` for its accessibility description. It reuses the layout result so reading semantics never runs the plugin again. During a tween such as `countup()`, the previous description stays in place until the final value is laid out. Use `Modifier.clearAndSetSemantics { contentDescription = label }` to supply your own description.
+
+Changing the available width can reflow the current tween frame without restarting its clock or firing another start callback. Changing the target still interrupts the sequence.
+
 Use one remembered state per mounted label. State is read-only: `isAnimating` is observable, while `segments`, `layoutResult` and `liveCount` are inspection snapshots. For a custom container, pass the inputs to the modifier and provide accessibility semantics for the label:
 
 ```kotlin
