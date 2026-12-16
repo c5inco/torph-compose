@@ -1,10 +1,10 @@
 # Breaking changes
 
-## 0.3.0 alpha
+## 0.3.0
 
-See the [changelog](CHANGELOG.md) for highlights and [installation](README.md#use-it-in-your-project) for local Maven coordinates. The preview below refers to [PR #9](https://github.com/c5inco/torph-compose/pull/9).
+See the [changelog](CHANGELOG.md) for highlights and [installation](README.md#install) for local Maven coordinates. The preview below refers to [PR #9](https://github.com/c5inco/torph-compose/pull/9).
 
-**Recompile consumers against matching builds of all Torph modules.** The alpha removes overloads and changes types. There is one word-first renderer. No plugin restores the previous diff, IDs or exact pixels.
+**Recompile consumers against matching builds of all Torph modules.** `0.3.0` removes overloads and changes types. There is one word-first renderer. No plugin restores the previous diff, IDs or exact pixels.
 
 | Source revision | Apply these rules |
 | --- | --- |
@@ -177,7 +177,7 @@ val marks = redline(lingerFraction = 1.5f)
 
 ### Both baselines: check accessibility and live reduced motion
 
-`TextMorph` sets `contentDescription` to the laid-out label after `whole` transforms. During a tween, the previous label remains until the final frame is laid out. Review overrides that still describe the raw input. `Modifier.textMorph` alone adds no semantics; [supply a label on the host](README.md#accessibility-and-custom-containers).
+`TextMorph` sets `contentDescription` to the laid-out label after `whole` transforms. During a tween, the previous label remains until the final frame is laid out. Review overrides that still describe the raw input. `Modifier.textMorph` alone adds no semantics; [supply a label on the host](README.md#accessibility-reduced-motion-and-custom-containers).
 
 Keep `TextMorph`'s default `respectReducedMotion = true`. On Android, `isReducedMotion(context)` is a snapshot. Replace cached reads such as `remember { isReducedMotion(context) }` with `rememberReducedMotion()` in composition. For a custom modifier pass `options.copy(snap = options.snap || reduced)` using that observed value. Android watches animator scale while mounted. Linux/X11 follows the toolkit setting when available; macOS and Windows report `false`.
 
