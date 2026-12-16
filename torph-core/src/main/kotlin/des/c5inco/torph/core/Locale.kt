@@ -31,7 +31,7 @@ public data class NumberSymbols(
 /**
  * Formats [value] the way `Intl.NumberFormat` would for [locale]: grouping on, half-up rounding,
  * and exactly [decimals] fraction digits, or when [decimals] is null (torph's default) as many as
- * needed up to 3.
+ * needed up to 3. NaN and infinities use the locale's own symbols, as Intl does: `NaN`, `∞` and `-∞` in English.
  */
 public fun formatNumber(value: Number, decimals: Int? = null, locale: Locale = Locale.getDefault()): String {
     val format = NumberFormat.getNumberInstance(locale)
@@ -42,8 +42,8 @@ public fun formatNumber(value: Number, decimals: Int? = null, locale: Locale = L
     // Round the shortest decimal form, as Intl does: 1.005 is 1.00499999... in binary, but Intl
     // (and so torph) formats it as 1.01 with two decimals.
     val v: Number = when (value) {
-        is Float -> BigDecimal(value.toString())
-        is Double -> BigDecimal.valueOf(value)
+        is Float -> if (value.isFinite()) BigDecimal(value.toString()) else value
+        is Double -> if (value.isFinite()) BigDecimal.valueOf(value) else value
         else -> value
     }
     return format.format(v)

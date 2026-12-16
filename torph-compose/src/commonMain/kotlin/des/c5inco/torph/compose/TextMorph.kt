@@ -101,9 +101,10 @@ public fun TextMorph(
 
 /**
  * Numeric overload: formats [value] in [locale] (grouping on) and morphs the result, with exactly
- * [decimals] fraction digits, or up to 3 when it is null, as torph does. Equivalent to
- * `TextMorph(formatNumber(value, decimals, locale))`. `numbers()` and `standard()`
- * slide digits behind a mask. Use `odometer()` to roll through intermediate digits.
+ * [decimals] fraction digits, or up to 3 when it is null, as torph does. It converts [locale] to
+ * [java.util.Locale] before calling [formatNumber]. `numbers()` and `standard()`
+ * slide digits behind a mask. Use `odometer()` to roll through intermediate digits. NaN and
+ * infinities show the locale's symbols, such as `NaN`, `∞` and `-∞` in English.
  */
 @Composable
 public fun TextMorph(
