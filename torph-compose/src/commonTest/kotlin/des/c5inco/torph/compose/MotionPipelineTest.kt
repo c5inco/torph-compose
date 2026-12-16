@@ -49,6 +49,40 @@ class MotionPipelineTest {
         assertEquals(78f, plan.props[Prop.ROTATION_X].value)
     }
 
+    @Test fun namedOverloadsSetEveryProperty() {
+        val blurs = effectApiLevel >= 31
+        val plugin = des.c5inco.torph.compose.morphPlugin("named") {
+            text {
+                enter { from(alpha = 0f, rotationX = 30f, rotationY = -20f, skewX = 12f, blur = 4f, effect = 0.5f) }
+                exit { to(rotationY = 45f, blur = 6f, effect = 1f) }
+                persist {
+                    keyframes { at(0f, skewX = 10f, blur = 2f, effect = 1f, rotationX = 5f); at(0.5f, skewX = 3f) }
+                }
+            }
+        }
+        val segment = MorphSegment("a", "a")
+        val enter = resolveSingle(MotionPipeline(), listOf(plugin), MorphPhase.ENTER, segment)
+        assertEquals(0f, enter.props[Prop.ALPHA].value)
+        assertEquals(30f, enter.props[Prop.ROTATION_X].value)
+        assertEquals(-20f, enter.props[Prop.ROTATION_Y].value)
+        assertEquals(12f, enter.props[Prop.SKEW_X].value)
+        assertEquals(0.5f, enter.props[Prop.EFFECT].value)
+        assertEquals(blurs, enter.props[Prop.BLUR].has)
+        if (blurs) assertEquals(4f, enter.props[Prop.BLUR].value)
+
+        val exit = resolveSingle(MotionPipeline(), listOf(plugin), MorphPhase.EXIT, segment)
+        assertEquals(45f, exit.props[Prop.ROTATION_Y].value)
+        assertEquals(1f, exit.props[Prop.EFFECT].value)
+        assertEquals(blurs, exit.props[Prop.BLUR].has)
+        if (blurs) assertEquals(6f, exit.props[Prop.BLUR].value)
+
+        val persist = resolveSingle(MotionPipeline(), listOf(plugin), MorphPhase.PERSIST, segment)
+        assertTrue(persist.props[Prop.SKEW_X].keyframed)
+        assertTrue(persist.props[Prop.ROTATION_X].keyframed)
+        assertTrue(persist.props[Prop.EFFECT].keyframed)
+        assertEquals(blurs, persist.props[Prop.BLUR].keyframed)
+    }
+
     private val defaultDuration = 400.milliseconds
     private val linearEase = MorphEase.Curve(MorphEasings.Linear)
     private val sampleCell = Rect(10f, 20f, 30f, 60f) // height = 40f

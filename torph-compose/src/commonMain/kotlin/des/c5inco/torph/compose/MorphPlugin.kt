@@ -376,6 +376,31 @@ public interface MotionTrackScope : MotionTrackInfo {
         duration: Duration? = null,
     )
 
+    /**
+     * [from] with every [MotionProperties] property. [blur] applies only on API 31 and up, as
+     * [MotionProperties.blur] does; below that it is ignored and the ink stays sharp.
+     */
+    public fun from(
+        offsetX: Float = Float.NaN,
+        offsetY: Float = Float.NaN,
+        alpha: Float = Float.NaN,
+        scale: Float = Float.NaN,
+        scaleX: Float = Float.NaN,
+        scaleY: Float = Float.NaN,
+        rotation: Float = Float.NaN,
+        rotationX: Float = Float.NaN,
+        rotationY: Float = Float.NaN,
+        skewX: Float = Float.NaN,
+        caret: Float = Float.NaN,
+        moverX: Float = Float.NaN,
+        moverY: Float = Float.NaN,
+        blur: Float = Float.NaN,
+        effect: Float = Float.NaN,
+        delay: Duration? = null,
+        ease: MorphEase? = null,
+        duration: Duration? = null,
+    )
+
     /** Exit offsets are relative to the current position. Mover destinations are absolute within the box. */
     public fun to(
         offsetX: Float = Float.NaN,
@@ -388,6 +413,31 @@ public interface MotionTrackScope : MotionTrackInfo {
         caret: Float = Float.NaN,
         moverX: Float = Float.NaN,
         moverY: Float = Float.NaN,
+        delay: Duration? = null,
+        ease: MorphEase? = null,
+        duration: Duration? = null,
+    )
+
+    /**
+     * [to] with every [MotionProperties] property. [blur] applies only on API 31 and up, as
+     * [MotionProperties.blur] does; below that it is ignored and the ink stays sharp.
+     */
+    public fun to(
+        offsetX: Float = Float.NaN,
+        offsetY: Float = Float.NaN,
+        alpha: Float = Float.NaN,
+        scale: Float = Float.NaN,
+        scaleX: Float = Float.NaN,
+        scaleY: Float = Float.NaN,
+        rotation: Float = Float.NaN,
+        rotationX: Float = Float.NaN,
+        rotationY: Float = Float.NaN,
+        skewX: Float = Float.NaN,
+        caret: Float = Float.NaN,
+        moverX: Float = Float.NaN,
+        moverY: Float = Float.NaN,
+        blur: Float = Float.NaN,
+        effect: Float = Float.NaN,
         delay: Duration? = null,
         ease: MorphEase? = null,
         duration: Duration? = null,
@@ -460,6 +510,26 @@ public interface MorphKeyframes : MotionTrackInfo {
         caret: Float = Float.NaN,
         moverX: Float = Float.NaN,
         moverY: Float = Float.NaN,
+    )
+
+    /** [at] with every [MotionProperties] property. [blur] is ignored below API 31. */
+    public fun at(
+        offset: Float,
+        offsetX: Float = Float.NaN,
+        offsetY: Float = Float.NaN,
+        alpha: Float = Float.NaN,
+        scale: Float = Float.NaN,
+        scaleX: Float = Float.NaN,
+        scaleY: Float = Float.NaN,
+        rotation: Float = Float.NaN,
+        rotationX: Float = Float.NaN,
+        rotationY: Float = Float.NaN,
+        skewX: Float = Float.NaN,
+        caret: Float = Float.NaN,
+        moverX: Float = Float.NaN,
+        moverY: Float = Float.NaN,
+        blur: Float = Float.NaN,
+        effect: Float = Float.NaN,
     )
 }
 
