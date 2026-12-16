@@ -42,8 +42,7 @@ public fun morphPlugin(
 
 `MotionProperties` fields (unset defaults are `Float.NaN`; distances are pixels, angles are degrees):
 
-- **Named-argument OR lambda form** (`from(...)`, `to(...)`, `at(offset, ...)`): `offsetX`, `offsetY`, `alpha`, `scale`, `scaleX`, `scaleY`, `rotation`, `caret` (`0f..1f` text-colored bar 0.06 em wide on right edge), `moverX`, `moverY`.
-- **Lambda form ONLY** (`from { ... }`, `to { ... }`, `at(offset) { ... }`): `rotationX`, `rotationY`, `skewX`, `blur` (`@RequiresApi(31)`, half-pixel steps capped at 64 px), `effect` (`0f` at rest, passed as `MorphInk.amount` to `draw`). Calls like `from(blur = 4f)` or `from(effect = 1f)` do not compile.
+Both the named-argument form (`from(...)`, `to(...)`, `at(offset, ...)`) and the lambda form (`from { ... }`, `to { ... }`, `at(offset) { ... }`) accept every property: `offsetX`, `offsetY`, `alpha`, `scale`, `scaleX`, `scaleY`, `rotation`, `rotationX`, `rotationY`, `skewX`, `caret` (`0f..1f` text-colored bar 0.06 em wide on right edge), `moverX`, `moverY`, `blur` (half-pixel steps capped at 64 px; Android API 31+ only, ignored below, and `@RequiresApi(31)` in the lambda form), and `effect` (`0f` at rest, passed as `MorphInk.amount` to `draw`).
 
 Read-only `MotionTrackInfo` properties available in hooks, `from`/`to` lambdas, and `keyframes`:
 
@@ -55,12 +54,12 @@ Read-only `MotionTrackInfo` properties available in hooks, `from`/`to` lambdas, 
 
 ## Phase hooks, keyframes, and easing
 
-- `from(...)` / `from { ... }` applies on `enter` and `persist`: declares where properties start before animating to rest. On `persist`, an offset applies only to an axis at rest. Use the lambda form for `rotationX`, `rotationY`, `skewX`, `blur`, and `effect`.
-- `to(...)` / `to { ... }` applies on `exit`: declares where properties end. Box `offsetX`/`offsetY` are relative to the segment's current position; `moverX`/`moverY` destinations are absolute within the slot window. Use the lambda form for `rotationX`, `rotationY`, `skewX`, `blur`, and `effect`.
+- `from(...)` / `from { ... }` applies on `enter` and `persist`: declares where properties start before animating to rest. On `persist`, an offset applies only to an axis at rest.
+- `to(...)` / `to { ... }` applies on `exit`: declares where properties end. Box `offsetX`/`offsetY` are relative to the segment's current position; `moverX`/`moverY` destinations are absolute within the slot window.
 - `slide(delay, ease, duration)` applies on `persist`: sets timing of a staying segment's slide without adding offset.
 - `discard()` applies on `exit`: removes the leaving segment immediately with no decorations.
 - `removeOnFade = true` in a primary `exit` hook removes the segment as soon as `alpha` settles at `0f`, even if other tracks remain.
-- `keyframes(delay, ease, duration) { at(offset) { ... } }` applies on every phase (use the lambda form `at(offset) { ... }` for `rotationX`, `rotationY`, `skewX`, `blur`, and `effect`). Offsets must be in `0f..1f` in nondecreasing order. On `enter` and `persist`, each property's last declared frame (when at `1f`) must be at rest within `1e-4` or it throws `IllegalArgumentException`: `alpha`, `scale`, `scaleX`, and `scaleY` rest at `1f`, while `offsetX`, `offsetY`, `moverX`, `moverY`, `rotation`, `rotationX`, `rotationY`, `skewX`, `caret`, `blur`, and `effect` rest at `0f`. Exits may end anywhere. Keyframes reset velocity when replacing a moving property and drive progress from `0` to `1`.
+- `keyframes(delay, ease, duration) { at(offset) { ... } }` applies on every phase. Offsets must be in `0f..1f` in nondecreasing order. On `enter` and `persist`, each property's last declared frame (when at `1f`) must be at rest within `1e-4` or it throws `IllegalArgumentException`: `alpha`, `scale`, `scaleX`, and `scaleY` rest at `1f`, while `offsetX`, `offsetY`, `moverX`, `moverY`, `rotation`, `rotationX`, `rotationY`, `skewX`, `caret`, `blur`, and `effect` rest at `0f`. Exits may end anywhere. Keyframes reset velocity when replacing a moving property and drive progress from `0` to `1`.
 - **Live springs vs timed springs:** Setting `MorphEase.Spring` on `morphPlugin.ease` (morph-wide default when `TextMorph` passes `ease = null`; defaults to `base?.ease` when extending), `trackEase`, or a track's `ease` runs a live velocity-preserving `FloatSpringSpec` only when neither track `duration` nor `trackDuration` is set. Passing an explicit track `duration` or `trackDuration` samples any active `MorphEase.Spring` (whether set on that track or inherited from the morph) into a whole-millisecond `FloatTweenSpec`; pass an explicit curve ease (such as `MorphEase.Curve(MorphEasings.EaseOutQuint)` or `MorphEase.Curve(androidx.compose.animation.core.EaseOut)`) if you want a timed fade without spring overshoot.
 
 ## Hook priority and kind ownership
