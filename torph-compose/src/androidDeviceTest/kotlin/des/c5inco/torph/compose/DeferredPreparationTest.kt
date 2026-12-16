@@ -49,7 +49,7 @@ class DeferredPreparationTest {
         val fixtures = listOf("12,345" to Segmentation.GRAPHEME, "AV" to Segmentation.GRAPHEME,
             "office ffi" to Segmentation.GRAPHEME, "مرحبا بالعالم" to Segmentation.GRAPHEME,
             "שלום 123 (abc)" to Segmentation.GRAPHEME,
-            "Supercalifragilisticexpialidocious" to Segmentation.WORD)
+            "office" to Segmentation.WORD)
         rule.mainClock.autoAdvance = false
         rule.setContent { repeat(fixtures.size) { states.add(rememberTextMorphState()) } }
         rule.runOnIdle {
@@ -60,7 +60,7 @@ class DeferredPreparationTest {
                 state.style = TextStyle(color = Color.Black, fontSize = 24.sp)
                 state.options = MorphOptions(segmentation = fixture.second, plugins = listOf(fade()))
                 state.text = fixture.first
-                val constraints = Constraints(maxWidth = if (fixture.second == Segmentation.WORD) 200 else 900)
+                val constraints = Constraints(maxWidth = 900)
                 state.measure(constraints, LayoutDirection.Ltr)
                 val before = raster(state)
                 state.text = fixture.first + "!"
@@ -76,6 +76,28 @@ class DeferredPreparationTest {
         }
     }
 
+
+    @Test fun wrappedWordSnapsToTheNewParagraphOnFirstUpdate() {
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent { state = rememberTextMorphState() }
+        rule.runOnIdle {
+            state.deferInitialPreparation = true
+            state.style = TextStyle(color = Color.Black, fontSize = 24.sp)
+            state.options = MorphOptions(segmentation = Segmentation.WORD, plugins = listOf(fade()))
+            val constraints = Constraints(maxWidth = 200)
+            state.text = "Supercalifragilisticexpialidocious"
+            state.measure(constraints, LayoutDirection.Ltr)
+            val before = raster(state)
+            state.text = "Extraordinary!"
+            state.measure(constraints, LayoutDirection.Ltr)
+            assertTrue(state.layoutResult!!.lineCount > 1)
+            assertFalse(state.isAnimating)
+            val after = raster(state)
+            assertFalse(before.contentEquals(after))
+            assertArrayEquals(raster(state, paragraph = true), after)
+        }
+    }
 
     @Test fun handoffSurvivesInterruptionAndConvergesToTheNativeParagraph() {
         lateinit var lazy: TextMorphState
