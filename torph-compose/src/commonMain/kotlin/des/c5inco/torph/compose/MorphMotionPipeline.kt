@@ -416,7 +416,7 @@ internal class TrackDeclaration(val context: MotionContext, val props: Array<Pro
     }
 
     fun hasDecoration(): Boolean {
-        if (clip || originSet || hasSlide) return true
+        if (clip || originSet || hasSlide || lens != null || painting != null) return true
         forEachProp(mask) { if (props[it].has) return true }
         return false
     }

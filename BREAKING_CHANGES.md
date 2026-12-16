@@ -39,11 +39,12 @@ import des.c5inco.torph.compose.TextMorph
 import des.c5inco.torph.plugins.*
 
 TextMorph(text = title, plugins = buildList {
-    if (roll) add(odometer())
-    add(fade())
+    add(if (roll) odometer() else fade())
     if (grow) add(scale(from = 0.5f))
 })
 ```
+
+`odometer()` already fades plain text individually. Use `listOf(odometer(), groups())` to scale replacements of six or more boxes together. For rolling digits and a letter-by-letter wave, use `listOf(odometer(), wave())`. Reversing that order lets `wave()` claim figures first through `standard()`.
 
 **Order is behavior.** A list replaces the defaults. An empty list still matches words and moves persistent segments. Unhandled arrivals appear and departures disappear immediately. Use `disabled = true` to snap everything.
 

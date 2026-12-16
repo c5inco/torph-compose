@@ -174,8 +174,6 @@ private fun wheelDirectionFromKind(kind: String?): Int? = when (kind) {
 internal data class OdometerPlugin(val trend: Int) : MorphPlugin {
     override val name: String = "odometer"
 
-    override val runs: RunHooks = GroupsPlugin.runs
-
     override val groupedDigits: Boolean = true
     override fun touches(value: String): Boolean = value.indices.any { Character.isDigit(value.codePointAt(it)) }
 

@@ -217,6 +217,24 @@ class MotionPipelineTest {
         }
     }
 
+    @Test fun decorationCanSupplyOnlyPerspectiveOrOnlyAPainter() {
+        val base = morphPlugin("base") {
+            text { enter { from { rotationY = 45f; effect = 1f } } }
+        }
+        val painter: MorphPainter = { _ -> }
+        val lensOnly = morphPlugin("lens") {
+            decorate(MorphKinds.TEXT) { enter { perspective(300f, 12f) } }
+        }
+        val painterOnly = morphPlugin("ink") {
+            decorate(MorphKinds.TEXT) { enter { draw(painter = painter) } }
+        }
+        val plan = resolveSingle(MotionPipeline(), listOf(base, lensOnly, painterOnly), MorphPhase.ENTER, MorphSegment("a", "a"))
+        val lens = assertNotNull(plan.lens)
+        assertEquals(300f, lens.distance)
+        assertEquals(12f, lens.originZ)
+        assertTrue(plan.painting?.painter === painter)
+    }
+
     @Test
     fun decorationsComposeMultiplyAlphaScaleAndAddOffsetsAndRunBothKindAndWildcard() {
         val base = morphPlugin("base") {

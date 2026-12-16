@@ -19,6 +19,7 @@ import des.c5inco.torph.core.Segmentation
 import des.c5inco.torph.plugins.OdometerTrend
 import des.c5inco.torph.plugins.standard
 import des.c5inco.torph.plugins.fade
+import des.c5inco.torph.plugins.groups
 import des.c5inco.torph.plugins.numbers
 import des.c5inco.torph.plugins.odometer
 import des.c5inco.torph.plugins.squash
@@ -935,7 +936,7 @@ class RetargetTest {
         assertEquals(pivot, last.motion!!.originX, 0f)
     }
 
-    @Test fun exitRunKeepsVisibleWheels() = start(listOf(odometer())) {
+    @Test fun exitRunKeepsVisibleWheels() = start(listOf(odometer(), groups())) {
         change("111111"); change("555555")
         state.live.forEach { it.stripProgress.snapTo(2.4f) }
         change("")

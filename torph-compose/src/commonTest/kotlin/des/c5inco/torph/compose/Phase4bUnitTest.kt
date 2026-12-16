@@ -17,6 +17,7 @@ import des.c5inco.torph.plugins.groups
 import des.c5inco.torph.plugins.numbers
 import des.c5inco.torph.plugins.odometer
 import des.c5inco.torph.plugins.squash
+import des.c5inco.torph.plugins.wave
 import org.junit.Test
 import java.util.Locale
 import kotlin.test.assertEquals
@@ -153,6 +154,30 @@ class Phase4bUnitTest {
         assertTrue(groups().runs!!.claim(six, MorphPhase.ENTER))
         assertTrue(groups().runs!!.claim(six, MorphPhase.EXIT))
         assertTrue(c.runs!!.claim(six, MorphPhase.ENTER))
+    }
+
+    @Test fun odometerLeavesLongRunsToIndividualEffectsOrExplicitGroups() {
+        val segs = List(6) { i -> MorphSegment("s$i", "a", i) }
+        val diff = MorphDiffResult(emptyList(), segs, emptyList(), segs, emptyMap(), emptyMap(), emptyMap())
+        val pipeline = MotionPipeline()
+        fun checkRun(plugins: List<MorphPlugin>, owner: Int, offsetY: Float = 0f) {
+            pipeline.beginMorph(plugins, MorphPrepareContext("", "aaaaaa", diff, duration, linear), em = 20f)
+            try {
+                assertEquals(owner, pipeline.claimRun(segs, MorphPhase.ENTER))
+                assertEquals(owner, pipeline.claimRun(segs, MorphPhase.EXIT))
+                if (owner == -1) {
+                    val plan = pipeline.resolve(MorphPhase.ENTER, segs.first(), cell.topLeft, cell, cell.topLeft, 0, 6, 0)
+                    assertEquals(0f, plan.alpha)
+                    assertEquals(offsetY, plan.offsetY)
+                    assertFalse(plan.hasScale)
+                }
+            } finally {
+                pipeline.endMorph()
+            }
+        }
+        checkRun(listOf(odometer()), -1)
+        checkRun(listOf(odometer(), wave()), -1, offsetY = -12f)
+        checkRun(listOf(odometer(), groups()), 1)
     }
 
     @Test
