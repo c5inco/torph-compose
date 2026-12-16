@@ -27,7 +27,7 @@ jobs:
       - name: Core tests
         run: ./gradlew :torph-core:test
       - name: Compose Desktop tests
-        run: ./gradlew :torph-compose:desktopTest :torph-plugins:desktopTest
+        run: ./gradlew :torph-compose:desktopTest :torph-plugins:desktopTest :desktop-demo:test
       # Device tests need an emulator; compiling them here still catches source-set and
       # dependency-wiring breaks. Host tests run on the JVM.
       - name: Android host tests and device-test build

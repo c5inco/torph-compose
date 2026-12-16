@@ -432,8 +432,9 @@ class SlotEngineTest {
             state.style = TextStyle(fontSize = 64.sp)
             change("x\n2%")
             assertSame(two, digit("2"))
-            assertEquals(digit("x").layout.layoutInput.style.fontSize, two.layout.layoutInput.style.fontSize)
-            assertEquals(before, two.motion!!.slot!!.mask.band(two.cell.height), 0.001f)
+            assertEquals(64.sp, two.layout.layoutInput.style.fontSize)
+            val ratio = with(two.layout.layoutInput.density) { 64.sp.toPx() / 32.sp.toPx() }
+            assertEquals(before * ratio, two.motion!!.slot!!.mask.band(two.cell.height), 0.001f)
         }
     }
 

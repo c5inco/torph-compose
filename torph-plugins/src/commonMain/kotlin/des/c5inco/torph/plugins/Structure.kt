@@ -32,7 +32,10 @@ private fun kept(old: List<String>, next: List<String>): List<Int> {
     }
 }
 
-/** Cut paths and joined identifiers at punctuation, case and number boundaries. */
+/**
+ * Cut paths and joined identifiers at punctuation, case and number boundaries.
+ * This only changes matching. Use `listOf(tokens(), standard())` to animate arrivals and exits.
+ */
 public fun tokens(): MorphPlugin = tokenPlugin
 
 private val tokenPlugin = morphPlugin("tokens") {

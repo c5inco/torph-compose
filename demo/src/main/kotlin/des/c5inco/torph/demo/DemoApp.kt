@@ -10,15 +10,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -28,14 +27,23 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import des.c5inco.torph.compose.TextMorph
+import androidx.activity.compose.LocalActivity
+import androidx.core.view.WindowCompat
+import des.c5inco.torph.demo.screens.Gallery
+import des.c5inco.torph.demo.screens.GalleryTheme
+import des.c5inco.torph.demo.screens.demos
 import des.c5inco.torph.demo.screens.DebugScreen
 import des.c5inco.torph.demo.screens.InterruptionScreen
 import des.c5inco.torph.demo.screens.MultiLineScreen
@@ -44,6 +52,8 @@ import des.c5inco.torph.demo.screens.PerfScreen
 import des.c5inco.torph.demo.screens.PlaygroundScreen
 import des.c5inco.torph.demo.screens.PluginsScreen
 import des.c5inco.torph.demo.screens.ScriptsScreen
+import des.c5inco.torph.demo.screens.Symbol
+import des.c5inco.torph.demo.screens.SymbolIcon
 import des.c5inco.torph.demo.screens.TypingScreen
 
 enum class Screen(val title: String, val blurb: String) {
@@ -59,32 +69,61 @@ enum class Screen(val title: String, val blurb: String) {
 }
 
 @Composable
-fun DemoApp() {
-    val dark = isSystemInDarkTheme()
-    val scheme = if (dark) darkColorScheme(primary = Color(0xFF9ECBFF)) else lightColorScheme(primary = Color(0xFF0B57D0))
+fun DemoApp(initialScreen: Screen? = null) {
+    var theme by rememberSaveable { mutableStateOf(GalleryTheme.Dark) }
+    val dark = theme.isDark(isSystemInDarkTheme())
+    val window = LocalActivity.current?.window
+    val view = LocalView.current
+    if (window != null) SideEffect {
+        WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
+    }
+    val scheme = if (dark) darkColorScheme(primary = Color.White, background = Color.Black, surface = Color.Black)
+        else lightColorScheme(primary = Color.Black, background = Color.White, surface = Color.White)
     MaterialTheme(colorScheme = scheme, typography = DemoType.typography) {
-        var screen by rememberSaveable { mutableStateOf<Screen?>(null) }
-        BackHandler(enabled = screen != null) { screen = null }
+        var screen by rememberSaveable { mutableStateOf(initialScreen) }
+        var examples by rememberSaveable { mutableStateOf(false) }
+        var selected by rememberSaveable { mutableStateOf<String?>(null) }
+        val holder = rememberSaveableStateHolder()
+        BackHandler(screen != null || examples || selected != null) {
+            when {
+                screen != null -> screen = null
+                examples -> examples = false
+                else -> selected = null
+            }
+        }
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             val current = screen
-            if (current == null) {
-                Home(onOpen = { screen = it })
-            } else {
-                Detail(current, onBack = { screen = null })
+            when {
+                current != null -> Detail(current, onBack = { screen = null })
+                examples -> Home(onOpen = { screen = it }, onBack = { examples = false })
+                else -> holder.SaveableStateProvider("gallery") {
+                    Gallery(demos, theme, { theme = it },
+                        selected, { selected = it }, Modifier.safeDrawingPadding(), onExamples = { examples = true })
+                }
             }
         }
     }
 }
 
+@Composable
+private fun BackButton(onBack: () -> Unit) {
+    IconButton(onBack, Modifier.semantics { contentDescription = "Back" }) {
+        SymbolIcon(Symbol.ArrowBack, color = LocalContentColor.current)
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Home(onOpen: (Screen) -> Unit) {
-    Scaffold(topBar = { TopAppBar(title = { Text("Torph for Compose") }) }) { padding ->
+private fun Home(onOpen: (Screen) -> Unit, onBack: () -> Unit) {
+    Scaffold(topBar = {
+        TopAppBar(title = { Text("Examples") }, navigationIcon = {
+            BackButton(onBack)
+        })
+    }) { padding ->
         LazyColumn(contentPadding = padding) {
-            item {
-                HeroMorph()
-                Spacer(Modifier.height(8.dp))
-            }
             items(Screen.entries) { s ->
                 ListItem(
                     headlineContent = { Text(s.title) },
@@ -96,19 +135,6 @@ private fun Home(onOpen: (Screen) -> Unit) {
     }
 }
 
-@Composable
-private fun HeroMorph() {
-    val phrases = listOf("Text that morphs.", "Text that moves.", "Numbers that roll: 1,234", "Numbers that roll: 1,298", "Text that morphs.")
-    val text by cycling(phrases, 1800L)
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-        TextMorph(
-            text = text,
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Detail(screen: Screen, onBack: () -> Unit) {
@@ -117,7 +143,7 @@ private fun Detail(screen: Screen, onBack: () -> Unit) {
             TopAppBar(
                 title = { Text(screen.title) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                    BackButton(onBack)
                 },
             )
         },

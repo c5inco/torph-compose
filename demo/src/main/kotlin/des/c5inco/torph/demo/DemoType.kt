@@ -11,7 +11,7 @@ import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 
 /**
- * The demo's typefaces, all bundled OFL-licensed Google Fonts: Geist for UI and word morphs, Geist
+ * The demo's OFL-licensed text fonts: Geist for UI and word morphs, Geist
  * Mono for code and readouts, Bitcount Single for number morphs. Bitcount is monospaced, so digits
  * keep the same width as they roll.
  */
@@ -19,6 +19,7 @@ object DemoType {
     val geist = variableFamily(R.font.geist)
     val geistMono = variableFamily(R.font.geist_mono)
     val bitcountSingle = variableFamily(R.font.bitcount_single)
+    val symbols = FontFamily(Font(R.font.material_symbols_rounded_300))
 
     val typography = typographyFor(geist)
     val numberTypography = typographyFor(bitcountSingle)

@@ -416,7 +416,11 @@ class Phase4bEngineTest {
         plugins = listOf(numbers())
         text = "9".repeat(301)
         rule.mainClock.advanceTimeByFrame()
-        rule.runOnIdle { assertEquals(text, state.live.single { !it.exiting }.segment.text) }
+        rule.runOnIdle {
+            assertEquals(text, state.segments.single().text)
+            assertEquals(1, state.liveCount)
+            assertFalse(state.isAnimating)
+        }
     }
 
     @Test

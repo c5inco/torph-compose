@@ -9,7 +9,23 @@ plugins {
     alias(libs.plugins.androidx.baselineprofile) apply false
 }
 
-// The modules that get published. `:demo` and `:benchmark` are not libraries.
+val hostOs = System.getProperty("os.name").lowercase()
+val hostArch = System.getProperty("os.arch").lowercase()
+val desktopCurrentOsArtifact by extra(buildString {
+    append("org.jetbrains.compose.desktop:desktop-jvm-")
+    append(
+        when {
+            hostOs.contains("mac") || hostOs.contains("darwin") -> "macos"
+            hostOs.contains("win") -> "windows"
+            else -> "linux"
+        },
+    )
+    append("-")
+    append(if (hostArch == "aarch64" || hostArch == "arm64") "arm64" else "x64")
+    append(":${libs.versions.composeMultiplatform.get()}")
+})
+
+// Only the libraries are published.
 val libraryProjects = listOf(":torph-core", ":torph-compose", ":torph-plugins")
 
 val torphGroup = property("GROUP") as String

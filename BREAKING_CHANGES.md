@@ -1,6 +1,8 @@
 # Breaking changes
 
-## Unreleased alpha ([PR #9](https://github.com/c5inco/torph-compose/pull/9))
+## 0.3.0 alpha (unreleased)
+
+See the [changelog](CHANGELOG.md) for highlights and [installation](README.md#use-it-in-your-project) for local snapshot coordinates. The preview below refers to [PR #9](https://github.com/c5inco/torph-compose/pull/9).
 
 **Recompile consumers against matching builds of all Torph modules.** The alpha removes overloads and changes types. There is one word-first renderer. No plugin restores the previous diff, IDs or exact pixels.
 
@@ -173,7 +175,9 @@ val marks = redline(lingerFraction = 1.5f)
 - Replace `TweenContext(durationMs = ms)` with `TweenContext(duration = ms.milliseconds, locale = locale)` and `TweenFrame(value, atMs = ms)` with `TweenFrame(value, at = ms.milliseconds)`. Import `kotlin.time.Duration.Companion.milliseconds`. Forward existing `Duration` values directly. Frame times are finite, nonnegative, nondecreasing offsets from the change. End with the target string. Return `null` to let the next tween try. Keep `at(0.5f)` keyframe fractions unchanged.
 - Use `TweenContext.locale` and `MorphPrepareContext.locale` instead of assuming US punctuation. Both use `java.util.Locale`, as do `MorphOptions` and core. `TextMorph` takes Compose `Locale`, e.g. `androidx.compose.ui.text.intl.Locale("de-DE")`. `countup()` and `trend()` expect one amount; `mask(MaskSide.Auto)` compares the first. `countup()` preserves target precision, grouping and affixes and declines malformed grouping.
 
-### Both baselines: follow live reduced motion
+### Both baselines: check accessibility and live reduced motion
+
+`TextMorph` sets `contentDescription` to the laid-out label after `whole` transforms. During a tween, the previous label remains until the final frame is laid out. Review overrides that still describe the raw input. `Modifier.textMorph` alone adds no semantics; [supply a label on the host](README.md#accessibility-and-custom-containers).
 
 Keep `TextMorph`'s default `respectReducedMotion = true`. On Android, `isReducedMotion(context)` is a snapshot. Replace cached reads such as `remember { isReducedMotion(context) }` with `rememberReducedMotion()` in composition. For a custom modifier pass `options.copy(snap = options.snap || reduced)` using that observed value. Android watches animator scale while mounted. Linux/X11 follows the toolkit setting when available; macOS and Windows report `false`.
 
