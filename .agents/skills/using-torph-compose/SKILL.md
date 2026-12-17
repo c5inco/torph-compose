@@ -35,7 +35,7 @@ Use `des.c5inco.torph:torph-core:0.3.0` only when you need pure Kotlin/JVM `segm
 
 ## Basic usage
 
-Pass a changing `String` or finite `Number` to `TextMorph`:
+Pass a changing `String` or `Number` to `TextMorph`:
 
 ```kotlin
 import androidx.compose.runtime.Composable
@@ -50,8 +50,9 @@ fun PriceDisplay(price: Double, status: String) {
     // Default plugins: listOf(numbers(), groups(), fade())
     TextMorph(text = status, style = TextStyle(fontSize = 20.sp))
 
-    // Numeric overload formats finite values with locale grouping and half-up rounding
-    // (Double.NaN and infinities throw NumberFormatException via BigDecimal)
+    // Numeric overload formats with locale grouping and half-up rounding;
+    // NaN and infinities (Double or Float, with or without decimals) show the
+    // locale's symbols, such as "NaN", "∞" and "-∞" in English
     TextMorph(
         value = price,
         decimals = 2,
@@ -62,7 +63,7 @@ fun PriceDisplay(price: Double, status: String) {
 }
 ```
 
-For `text: String`, Torph does not reformat the string; pass an `androidx.compose.ui.text.intl.Locale` matching its separators and digits (for example `Locale("de-DE")` for `"1.234,50 €"` or `Locale("ar-EG")` for `"١٬٢٣٤٫٥٠"`).
+For `text: String`, Torph does not reformat the string; pass an `androidx.compose.ui.text.intl.Locale` matching its separators and digits (for example `Locale("de-DE")` for `"1.234,50 €"` or `Locale("ar-EG")` for `"١٬٢٣٤٫٥٠"`). Note that `odometer()` does not claim NaN or infinity symbols because they have no digits, so they morph as plain text.
 
 ## Choosing and stacking plugins
 
@@ -97,7 +98,7 @@ Inside a custom plugin, you can set `MorphEase.Spring` or `MorphEase.Curve` at t
 2. `trackEase = MorphEase.Spring(...)` inside `enter`, `persist`, or `exit` (default for tracks in that phase).
 3. `ease = MorphEase.Spring(...)` directly on `from(...)`, `to(...)`, `slide(...)`, or `keyframes(...)`.
 
-**Live spring vs timed spring:** Any track with an explicit `duration` parameter or hook `trackDuration` converts an active `MorphEase.Spring` (whether set on that track, `trackEase`, or inherited from the morph) into a sampled `FloatTweenSpec` over that whole-millisecond duration instead of running a live spring (and an underdamped spring can overshoot properties like `alpha` unless you pass a curve ease such as `MorphEase.Curve(MorphEasings.EaseOutQuint)` or `MorphEase.Curve(androidx.compose.animation.core.EaseOut)` for that track). Leave both track `duration` and `trackDuration` unset to keep live velocity-preserving spring physics.
+**Live spring vs timed spring:** Any track with an explicit `duration` parameter or hook `trackDuration` converts an active `MorphEase.Spring` (whether set on that track, `trackEase`, or inherited from the morph) into a sampled `FloatTweenSpec` over that whole-millisecond duration instead of running a live spring (and an underdamped spring can overshoot properties like `alpha` unless you pass a curve ease such as `MorphEase.Curve(MorphEasings.EaseOut)` for that track). Leave both track `duration` and `trackDuration` unset to keep live velocity-preserving spring physics.
 
 ## Authoring a custom plugin
 

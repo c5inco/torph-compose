@@ -40,9 +40,11 @@ public fun morphPlugin(
 
 ## Motion properties and `MotionTrackInfo`
 
-`MotionProperties` fields (unset defaults are `Float.NaN`; distances are pixels, angles are degrees):
+`MotionProperties` fields (unset defaults are `Float.NaN`; distances are pixels, angles are degrees). All properties work in both named-argument (`from(...)`, `to(...)`, `at(offset, ...)`) and lambda (`from { ... }`, `to { ... }`, `at(offset) { ... }`) forms:
 
-Both the named-argument form (`from(...)`, `to(...)`, `at(offset, ...)`) and the lambda form (`from { ... }`, `to { ... }`, `at(offset) { ... }`) accept every property: `offsetX`, `offsetY`, `alpha`, `scale`, `scaleX`, `scaleY`, `rotation`, `rotationX`, `rotationY`, `skewX`, `caret` (`0f..1f` text-colored bar 0.06 em wide on right edge), `moverX`, `moverY`, `blur` (half-pixel steps capped at 64 px; Android API 31+ only, ignored below, and `@RequiresApi(31)` in the lambda form), and `effect` (`0f` at rest, passed as `MorphInk.amount` to `draw`).
+- Position and slot movers: `offsetX`, `offsetY`, `moverX`, `moverY`
+- Opacity and transforms: `alpha`, `scale`, `scaleX`, `scaleY`, `rotation`, `rotationX`, `rotationY`, `skewX`
+- Extras: `caret` (`0f..1f` text-colored bar 0.06 em wide on right edge), `blur` (half-pixel steps capped at 64 px; ignored below Android API 31 in both named-argument and lambda forms, while `MotionProperties.blur` carries `@RequiresApi(31)`), `effect` (`0f` at rest, passed as `MorphInk.amount` to `draw`)
 
 Read-only `MotionTrackInfo` properties available in hooks, `from`/`to` lambdas, and `keyframes`:
 
@@ -59,8 +61,8 @@ Read-only `MotionTrackInfo` properties available in hooks, `from`/`to` lambdas, 
 - `slide(delay, ease, duration)` applies on `persist`: sets timing of a staying segment's slide without adding offset.
 - `discard()` applies on `exit`: removes the leaving segment immediately with no decorations.
 - `removeOnFade = true` in a primary `exit` hook removes the segment as soon as `alpha` settles at `0f`, even if other tracks remain.
-- `keyframes(delay, ease, duration) { at(offset) { ... } }` applies on every phase. Offsets must be in `0f..1f` in nondecreasing order. On `enter` and `persist`, each property's last declared frame (when at `1f`) must be at rest within `1e-4` or it throws `IllegalArgumentException`: `alpha`, `scale`, `scaleX`, and `scaleY` rest at `1f`, while `offsetX`, `offsetY`, `moverX`, `moverY`, `rotation`, `rotationX`, `rotationY`, `skewX`, `caret`, `blur`, and `effect` rest at `0f`. Exits may end anywhere. Keyframes reset velocity when replacing a moving property and drive progress from `0` to `1`.
-- **Live springs vs timed springs:** Setting `MorphEase.Spring` on `morphPlugin.ease` (morph-wide default when `TextMorph` passes `ease = null`; defaults to `base?.ease` when extending), `trackEase`, or a track's `ease` runs a live velocity-preserving `FloatSpringSpec` only when neither track `duration` nor `trackDuration` is set. Passing an explicit track `duration` or `trackDuration` samples any active `MorphEase.Spring` (whether set on that track or inherited from the morph) into a whole-millisecond `FloatTweenSpec`; pass an explicit curve ease (such as `MorphEase.Curve(MorphEasings.EaseOutQuint)` or `MorphEase.Curve(androidx.compose.animation.core.EaseOut)`) if you want a timed fade without spring overshoot.
+- `keyframes(delay, ease, duration) { at(offset) { ... } }` (or named `at(offset, ...)`) applies on every phase. Offsets must be in `0f..1f` in nondecreasing order. On `enter` and `persist`, each property's last declared frame (when at `1f`) must be at rest within `1e-4` or it throws `IllegalArgumentException`: `alpha`, `scale`, `scaleX`, and `scaleY` rest at `1f`, while `offsetX`, `offsetY`, `moverX`, `moverY`, `rotation`, `rotationX`, `rotationY`, `skewX`, `caret`, `blur`, and `effect` rest at `0f`. Exits may end anywhere. Keyframes reset velocity when replacing a moving property and drive progress from `0` to `1`.
+- **Live springs vs timed springs:** Setting `MorphEase.Spring` on `morphPlugin.ease` (morph-wide default when `TextMorph` passes `ease = null`; defaults to `base?.ease` when extending), `trackEase`, or a track's `ease` runs a live velocity-preserving `FloatSpringSpec` only when neither track `duration` nor `trackDuration` is set. Passing an explicit track `duration` or `trackDuration` samples any active `MorphEase.Spring` (whether set on that track or inherited from the morph) into a whole-millisecond `FloatTweenSpec`; pass an explicit curve ease such as `MorphEase.Curve(MorphEasings.EaseOut)` if you want a timed fade without spring overshoot.
 
 ## Hook priority and kind ownership
 
@@ -83,7 +85,17 @@ Set `slot` on `kind(...)`, `animate(...)`, or `text` to clip contents into a win
 
 ## Wheels (`odometer`), classifiers, painters, and tweens
 
-- **Extending `odometer()`:** Wheel digits use `MorphKinds.WHEEL_UP` and `MorphKinds.WHEEL_DOWN` (not `MorphKinds.DIGIT`), and the rolling strip primitive (`MotionTrackScope.strip`) is `internal`. When customizing `odometer()` with `morphPlugin("custom-wheel", extends = odometer())`, override `text`, wheel `exit`, or add `decorate(MorphKinds.WHEEL_UP)` / `decorate(MorphKinds.WHEEL_DOWN)`; overriding wheel `enter` or `persist` disables rolling.
+- **Extending `odometer()`:** Wheel digits use `MorphKinds.WHEEL_UP` and `MorphKinds.WHEEL_DOWN` (not `MorphKinds.DIGIT`), and `MotionTrackScope.strip` stays `internal`. To customize a wheel's `enter` or `persist` hook without losing the roll, delegate to the base wheel hook first (and do the same for `MorphKinds.WHEEL_DOWN`):
+  ```kotlin
+  val base = odometer().kinds.getValue(MorphKinds.WHEEL_UP)
+  val pop = morphPlugin("pop-wheel", extends = odometer()) {
+      kind(MorphKinds.WHEEL_UP) {
+          enter { base.enter?.invoke(this); from(scale = 0.5f) }
+          persist { base.persist?.invoke(this); from(scale = 1.2f) }
+      }
+  }
+  ```
+  With the base call, the roll is kept and the extra properties apply; overriding wheel `enter` or `persist` without delegating drops starting a new roll. Pass the same `OdometerTrend` to `base` as to `extends = odometer(...)` (and include any captured inputs in `key` inside composables). A later `from(...)` call wins for the properties it declares, so an override can re-declare the base's fade, while `draw`/`effect` does not paint over an active rolling strip. Overriding `text`, wheel `exit`, or adding `decorate(MorphKinds.WHEEL_UP)` / `decorate(MorphKinds.WHEEL_DOWN)` keeps the roll intact automatically.
 - **Classifiers:** `classify { if (it.text == "NEW") "badge" else null }` routes existing segments to `kind("badge")` without changing matching. Keep classifiers pure; the first non-null result wins.
 - **Custom painters:** Call `draw(glyphs = listOf(...), restartEffect = false) { ink -> ... }` inside a hook and animate `effect` (rests at `0f`). Inside `MorphPainter` (`DrawScope.(MorphInk) -> Unit`), read `ink.width`, `ink.height`, `ink.color`, `ink.amount`, and call `ink.content(color, shadow)` or `ink.glyph(index)`. Capture any hook values (`em`, `state`, etc.) into local `val`s before `draw`.
 - **String-sequence `tween`:** Import `des.c5inco.torph.core.TweenFrame` (and `TweenContext`). Return a list of `TweenFrame(value, at = Duration)` offsets from the change, or `null` to pass to the next plugin. Frame times must be finite, nonnegative, and nondecreasing, and the last frame must equal `to`. Both `TweenContext` and `MorphPrepareContext` provide `locale: java.util.Locale`; `TweenContext.duration` reflects the caller's configured `duration` even under a `MorphEase.Spring`.

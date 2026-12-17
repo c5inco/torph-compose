@@ -57,7 +57,7 @@ Custom plugins can animate tracks with both curves (`MorphEase.Curve`) and real 
 - **Per-phase default (`trackEase` inside `enter`, `persist`, or `exit`):** Applies to every track declared in that hook unless the track sets its own `ease`.
 - **Per-track override:** Pass `ease = MorphEase.Spring(...)` or `MorphEase.Curve(...)` directly to `from(...)`, `to(...)`, `slide(...)`, or `keyframes(...)`.
 
-**Live spring vs timed spring:** A `MorphEase.Spring` runs as a live `FloatSpringSpec` (preserving velocity on interruption) only when neither track `duration` nor hook `trackDuration` is set. Setting an explicit track `duration` or `trackDuration` samples any active `MorphEase.Spring` (whether set on that track or inherited from the morph) into a whole-millisecond `FloatTweenSpec`; pass an explicit curve ease such as `MorphEase.Curve(MorphEasings.EaseOutQuint)` or `MorphEase.Curve(androidx.compose.animation.core.EaseOut)` if you want a timed fade without spring overshoot.
+**Live spring vs timed spring:** A `MorphEase.Spring` runs as a live `FloatSpringSpec` (preserving velocity on interruption) only when neither track `duration` nor hook `trackDuration` is set. Setting an explicit track `duration` or `trackDuration` samples any active `MorphEase.Spring` (whether set on that track or inherited from the morph) into a whole-millisecond `FloatTweenSpec`; pass an explicit curve ease such as `MorphEase.Curve(MorphEasings.EaseOut)` if you want a timed fade without spring overshoot.
 
 ## Plugin order and hook priority
 
@@ -75,7 +75,17 @@ Passing `plugins` replaces the defaults (`listOf(numbers(), groups(), fade())`);
 - `mask()` and `slot()` keep default digit motion while sliding words through soft and hard windows respectively.
 - When stacking `odometer()` with `standard()` or another text effect (such as `wave()`), put `odometer()` first so wheels claim figures (including symbols) while the text effect animates words.
 - **Mid-roll script changes:** Switching digit scripts mid-roll keeps the wheel position and updates the destination glyph immediately (for example, a partially visible `6` becomes `٦` without a crossfade or extra turn); a subsequent edit continues from the visible rows even if it reverses direction.
-- **Extending wheels:** Wheel digits use `MorphKinds.WHEEL_UP` and `MorphKinds.WHEEL_DOWN` (not `MorphKinds.DIGIT`), and the rolling strip primitive (`MotionTrackScope.strip`) is `internal`. When customizing `odometer()` with `morphPlugin("wheel", extends = odometer()) { ... }`, override `text`, wheel `exit`, or `decorate(MorphKinds.WHEEL_UP)` / `decorate(MorphKinds.WHEEL_DOWN)`; overriding wheel `enter` or `persist` disables rolling.
+- **Extending wheels:** Wheel digits use `MorphKinds.WHEEL_UP` and `MorphKinds.WHEEL_DOWN` (not `MorphKinds.DIGIT`), and `MotionTrackScope.strip` stays `internal`. To customize a wheel's `enter` or `persist` hook without losing the roll, delegate to the base wheel hook first (and do the same for `MorphKinds.WHEEL_DOWN`):
+  ```kotlin
+  val base = odometer().kinds.getValue(MorphKinds.WHEEL_UP)
+  val pop = morphPlugin("pop-wheel", extends = odometer()) {
+      kind(MorphKinds.WHEEL_UP) {
+          enter { base.enter?.invoke(this); from(scale = 0.5f) }
+          persist { base.persist?.invoke(this); from(scale = 1.2f) }
+      }
+  }
+  ```
+  With the base call, the roll is kept and the extra properties apply; overriding wheel `enter` or `persist` without delegating drops starting a new roll. Pass the same `OdometerTrend` to `base` as to `extends = odometer(...)` (and include any captured inputs in `key` inside composables). A later `from(...)` call wins for the properties it declares, so an override can re-declare the base's fade, while `draw`/`effect` does not paint over an active rolling strip. Overriding `text`, wheel `exit`, or adding `decorate(MorphKinds.WHEEL_UP)` / `decorate(MorphKinds.WHEEL_DOWN)` keeps the roll intact automatically.
 - **Capturing lambdas:** Remember plugins whose lambdas capture state, such as `remember(flag) { mask(from = { ... }) }`; a fresh lambda instance creates an unequal plugin and restarts or alters behavior across recompositions.
 
 ## Classifiers
