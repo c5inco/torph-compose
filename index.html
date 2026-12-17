@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Torph for Jetpack Compose — Maven Repository</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 720px; margin: 3rem auto; padding: 0 1.25rem; line-height: 1.6; color: #18181b; }
+    pre { background: #f4f4f5; padding: 1rem; border-radius: 8px; overflow-x: auto; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9em; }
+    a { color: #2563eb; }
+  </style>
+</head>
+<body>
+  <h1>Torph for Jetpack Compose — Maven Repository</h1>
+  <p>Static Maven repository for <a href="https://github.com/c5inco/torph-compose">c5inco/torph-compose</a>.</p>
+  <pre><code>// settings.gradle.kts
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven { url = uri("https://c5inco.github.io/torph-compose/maven") }
+    }
+}
+
+// app/build.gradle.kts
+dependencies {
+    implementation("des.c5inco.torph:torph-compose:0.3.0")
+    implementation("des.c5inco.torph:torph-plugins:0.3.0")
+}</code></pre>
+  <p>Artifacts are published under <code>/maven/des/c5inco/torph/</code>.</p>
+</body>
+</html>
