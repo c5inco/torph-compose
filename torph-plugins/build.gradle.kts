@@ -7,6 +7,7 @@ plugins {
 group = property("GROUP") as String
 version = property("VERSION_NAME") as String
 
+@OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
 kotlin {
     jvmToolchain(17)
     explicitApi()
@@ -25,13 +26,27 @@ kotlin {
     }
 
     jvm("desktop")
+    val web = findProject(":web-demo") != null
+    if (web) wasmJs { browser() }
+    applyDefaultHierarchyTemplate()
 
     sourceSets {
+        val jvmSharedMain = create("jvmSharedMain") { dependsOn(commonMain.get()) }
+        val skiaMain = create("skiaMain") { dependsOn(commonMain.get()) }
+        named("androidMain") { dependsOn(jvmSharedMain) }
+        named("desktopMain") {
+            dependsOn(jvmSharedMain)
+            dependsOn(skiaMain)
+        }
+        if (web) wasmJsMain.get().dependsOn(skiaMain)
         commonMain.dependencies {
             // Every Compose type in this module's API (TextUnit, TransformOrigin, Easing) comes through it.
             api(project(":torph-compose"))
         }
-        commonTest.dependencies {
+        val jvmSharedTest = create("jvmSharedTest") { dependsOn(commonTest.get()) }
+        named("desktopTest") { dependsOn(jvmSharedTest) }
+        named("androidHostTest") { dependsOn(jvmSharedTest) }
+        jvmSharedTest.dependencies {
             implementation(libs.kotlin.test)
             implementation(libs.junit)
         }

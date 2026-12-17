@@ -8,12 +8,11 @@ import des.c5inco.torph.compose.morphPlugin
 import des.c5inco.torph.core.MorphSegment
 import des.c5inco.torph.core.MorphSegmenter
 import des.c5inco.torph.core.pluginCutRanges
-import java.util.Locale
 import kotlin.math.ceil
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
-private fun String.characters() = pluginCutRanges(this, Locale.ROOT).map { substring(it) }
+private fun String.characters() = pluginCutRanges(this, rootLocale()).map { substring(it) }
 
 private fun MorphPluginBuilder.byPosition() {
     individual()
@@ -124,7 +123,7 @@ public fun scramble(glyphs: String = "abcdefghijklmnopqrstuvwxyz0123456789", rat
     letters = true
     individual()
     fun MotionTrackScope.cycle(entering: Boolean) {
-        if (segment.text.isBlank() || MorphSegmenter.graphemes(segment.text, Locale.ROOT).size > 1) return
+        if (segment.text.isBlank() || MorphSegmenter.graphemes(segment.text, rootLocale()).size > 1) return
         val wait = stagger(stagger, 0.5f)
         val time = if (entering) duration / 2 else wait + duration / 4
         val count = ceil(time / rate).toInt().coerceIn(1, 1024)

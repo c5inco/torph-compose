@@ -35,6 +35,11 @@ val torphVersion = property("VERSION_NAME") as String
 libraryProjects.forEach { path ->
     project(path) {
         plugins.withId("maven-publish") {
+            if (rootProject.findProject(":web-demo") != null) {
+                tasks.withType<org.gradle.api.publish.maven.tasks.AbstractPublishToMaven>().configureEach {
+                    doFirst { error("Disable experimentalWasm before publishing Torph.") }
+                }
+            }
             configure<PublishingExtension> {
                 publications.withType<MavenPublication>().configureEach {
                     pom {

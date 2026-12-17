@@ -19,6 +19,7 @@ tasks.withType<Test>().configureEach {
     systemProperty("apiVersions", apiVersions.get().absolutePath)
 }
 
+@OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
 kotlin {
     jvmToolchain(17)
     explicitApi()
@@ -50,8 +51,19 @@ kotlin {
     }
 
     jvm("desktop")
+    val web = findProject(":web-demo") != null
+    if (web) wasmJs { browser() }
+    applyDefaultHierarchyTemplate()
 
     sourceSets {
+        val jvmSharedMain = create("jvmSharedMain") { dependsOn(commonMain.get()) }
+        val skiaMain = create("skiaMain") { dependsOn(commonMain.get()) }
+        named("androidMain") { dependsOn(jvmSharedMain) }
+        named("desktopMain") {
+            dependsOn(jvmSharedMain)
+            dependsOn(skiaMain)
+        }
+        if (web) wasmJsMain.get().dependsOn(skiaMain)
         commonMain.dependencies {
             api(project(":torph-core"))
             // The public API uses Compose types (Modifier, TextStyle, TextUnit, Offset, Rect, TransformOrigin,
@@ -67,7 +79,11 @@ kotlin {
                 implementation(libs.icu4j)
             }
         }
-        commonTest.dependencies {
+        val jvmSharedTest = create("jvmSharedTest") { dependsOn(commonTest.get()) }
+        named("desktopTest") { dependsOn(jvmSharedTest) }
+        named("androidHostTest") { dependsOn(jvmSharedTest) }
+        named("androidDeviceTest") { dependsOn(jvmSharedTest) }
+        jvmSharedTest.dependencies {
             implementation(libs.kotlin.test)
             implementation(libs.junit)
             // The catalogue's timing tests drive this module's pipeline, so they live here too.

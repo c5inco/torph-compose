@@ -66,7 +66,7 @@ internal class MorphTimings {
         )
     }
 
-    private fun ms(ns: Long): String = "%.2fms".format(ns / 1_000_000.0)
+    private fun ms(ns: Long): String = millis(ns)
 }
 
 /** Separate from logging so trace benchmarks avoid log formatting and logcat overhead. */

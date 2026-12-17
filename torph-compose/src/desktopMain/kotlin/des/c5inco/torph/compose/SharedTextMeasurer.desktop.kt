@@ -8,3 +8,5 @@ internal actual fun isMainUiThread(): Boolean = EventQueue.isDispatchThread()
 
 @Composable
 internal actual fun currentMeasurerOwner(): Any = LocalWindowInfo.current
+
+internal actual fun createFastBlurredGlyph(ls: LiveSegment): FastBlurredGlyph? = null

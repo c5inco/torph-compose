@@ -41,8 +41,8 @@ import des.c5inco.torph.core.segmentMorph
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import java.text.Bidi
-import java.util.Locale
+
+import des.c5inco.torph.core.MorphLocale as Locale
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -401,7 +401,7 @@ public class TextMorphState internal constructor(
     private fun apply(key: LayoutKey, opts: MorphOptions, prev: LayoutKey?, pendingGoal: String? = null) {
         val diag = TextMorphDiagnostics.logTimings
         if (diag) timings.reset()
-        val applyStart = if (diag) System.nanoTime() else 0L
+        val applyStart = if (diag) clockNs() else 0L
         var mark = applyStart
         val plugins = key.plugins
         // Changing cutters can change the rendered text even when the raw input stays the same.
@@ -425,10 +425,10 @@ public class TextMorphState internal constructor(
             }
         }
         if (diag && deferred != null) {
-            val deferredNs = System.nanoTime() - applyStart
+            val deferredNs = clockNs() - applyStart
             timings.reset()
             timings.deferred = deferredNs
-            mark = System.nanoTime()
+            mark = clockNs()
         }
         val segmentationChanged = prev != null && !key.sameSegmentation(prev)
 
@@ -450,7 +450,7 @@ public class TextMorphState internal constructor(
                 if (deferred != null) preparedLive.clear()
                 throw failure
             }
-            if (diag) { val n = System.nanoTime(); timings.diff = n - mark; mark = n }
+            if (diag) { val n = clockNs(); timings.diff = n - mark; mark = n }
             morphDiff = result
             segments = result.segments
             lastLaidOutText = result.text
@@ -478,7 +478,7 @@ public class TextMorphState internal constructor(
                 constraints = if (key.maxWidth == Constraints.Infinity) Constraints() else Constraints(maxWidth = key.maxWidth),
             )
         }
-        if (diag) { val n = System.nanoTime(); timings.measureText = n - mark; mark = n }
+        if (diag) { val n = clockNs(); timings.measureText = n - mark; mark = n }
         layoutResult = full
         if (cacheStyle != key.style || cacheDirection != key.direction ||
             layoutCache.size + (bidiLtrLayoutCache?.size ?: 0) + (bidiRtlLayoutCache?.size ?: 0) > MAX_CACHED_LAYOUTS) {
@@ -528,7 +528,7 @@ public class TextMorphState internal constructor(
                 }
             }
             if (diag) timings.log(
-                totalNs = System.nanoTime() - applyStart,
+                totalNs = clockNs() - applyStart,
                 chars = layoutText.length, segments = segments.size,
                 persist = morphDiff?.persist?.size ?: 0, enter = morphDiff?.enter?.size ?: 0,
                 exit = morphDiff?.exit?.size ?: 0, phase = if (prev == null) "initial" else "snap",
@@ -541,7 +541,7 @@ public class TextMorphState internal constructor(
             full, newSize, opts, fullHandoff, fromText = prev.text, toText = key.text,
         )
         if (diag) {
-            val n = System.nanoTime()
+            val n = clockNs()
             timings.animation = (n - mark) - timings.place - timings.segmentLayout
             timings.log(
                 totalNs = n - applyStart,
@@ -964,7 +964,7 @@ public class TextMorphState internal constructor(
             val parentLen = parentLayout.layoutInput.text.length
             val boxes = if (canUseAsciiRegions(parentLayout)) {
                 FloatArray(parentLen * 4).also {
-                    parentLayout.multiParagraph.fillBoundingBoxes(TextRange(0, parentLen), it, 0)
+                    fillCharacterBoundingBoxes(parentLayout, TextRange(0, parentLen), it, 0)
                 }
             } else null
             // A paragraph slice uses absolute offsets; a standalone word starts at zero.
@@ -1483,7 +1483,7 @@ public class TextMorphState internal constructor(
         if (stripTrack != null) {
             applyStripTrack(ls, stripTrack, plan, fadeSpec, opts, now)
         } else if (ls.strip is WheelStrip && ls.strip!!.last().layoutInput.text.text != ls.segment.text &&
-            ls.segment.text.codePointCount(0, ls.segment.text.length) == 1 && ls.segment.text.digitValue() >= 0) {
+            singleScalar(ls.segment.text) && ls.segment.text.digitValue() >= 0) {
             // A custom persist can supply its own motion without replacing a running drum.
             val old = ls.strip as WheelStrip
             val pos = ls.stripProgress.value
@@ -1565,7 +1565,7 @@ public class TextMorphState internal constructor(
         val dy = height * (plan.origin.pivotFractionY - (m?.originY ?: 0.5f))
         if (dx == 0f && dy == 0f) return false
         // drawLiveSegments rotates first, then scales. Offset the translation from changing pivots.
-        val radians = Math.toRadians((m?.rotation?.value ?: 0f).toDouble())
+        val radians = radians((m?.rotation?.value ?: 0f).toDouble())
         val c = cos(radians).toFloat()
         val s = sin(radians).toFloat()
         x.rebase((dx * c - dy * s) * scale.value * (m?.scaleX?.value ?: 1f) - dx, now)
@@ -1720,8 +1720,8 @@ public class TextMorphState internal constructor(
         val pos = source.stripProgress.value
         val row = kotlin.math.floor(pos).toInt()
         val first = rows.first().digitValue()
-        val zero = rows.last().codePointAt(0) - rows.last().digitValue()
-        val digits = if (zero == '0'.code) DIGITS else List(10) { String(Character.toChars(zero + it)) }
+        val zero = rows.last().scalarAt(0) - rows.last().digitValue()
+        val digits = if (zero == '0'.code) DIGITS else List(10) { glyph(zero + it) }
         val initial = when {
             // The destination always uses its new script, even if it is already visible.
             previous != null && pos != row.toFloat() && rows.size > 2 -> {
@@ -1924,10 +1924,10 @@ public class TextMorphState internal constructor(
     private fun place(s: MorphSegment, full: TextLayoutResult): Pair<Offset, Rect> {
         if (!TextMorphDiagnostics.logTimings) return placeImpl(s, full)
         val layoutBefore = timings.segmentLayout
-        val t0 = System.nanoTime()
+        val t0 = clockNs()
         val result = placeImpl(s, full)
         // Exclude nested segment measuring so the two numbers don't double-count.
-        timings.place += (System.nanoTime() - t0) - (timings.segmentLayout - layoutBefore)
+        timings.place += (clockNs() - t0) - (timings.segmentLayout - layoutBefore)
         timings.placeCalls++
         return result
     }
@@ -1955,7 +1955,7 @@ public class TextMorphState internal constructor(
             // Selection paths use the paragraph's visual runs instead. Keep mirrored transforms
             // on the legacy signed-box path until their drawing semantics are independently tested.
             useBidiSelectionBounds = (full.layoutInput.style.textGeometricTransform?.scaleX ?: 1f) > 0f &&
-                content.any { it >= '\u0590' } && Bidi.requiresBidi(content.toCharArray(), 0, content.length)
+                content.any { it >= '\u0590' } && needsBidi(content)
             // ASCII has no bidi controls or combining sequences. Restrict the shortcut to
             // nonnegative spacing and positive horizontal scale so positions remain monotonic.
             useSegmentBoundaries = textLen > segments.size * 2 &&
@@ -1994,10 +1994,10 @@ public class TextMorphState internal constructor(
                 // Wrapped ranges and line ends need upstream-aware character boxes. Fill only
                 // this range rather than every interior character in the paragraph.
                 val diag = TextMorphDiagnostics.logTimings
-                val t0 = if (diag) System.nanoTime() else 0L
+                val t0 = if (diag) clockNs() else 0L
                 if (boundaryBoxes.size < (end - start) * 4) boundaryBoxes = FloatArray((end - start) * 4)
                 fillCharacterBoundingBoxes(full, TextRange(start, end), boundaryBoxes, 0)
-                if (diag) { timings.box += System.nanoTime() - t0; timings.boxCalls += end - start }
+                if (diag) { timings.box += clockNs() - t0; timings.boxCalls += end - start }
                 boxes = boundaryBoxes
                 boxStart = start
             } else {
@@ -2037,14 +2037,14 @@ public class TextMorphState internal constructor(
     private fun charBoxes(full: TextLayoutResult): FloatArray {
         if (charBoxesFor === full) return charBoxes
         val diag = TextMorphDiagnostics.logTimings
-        val t0 = if (diag) System.nanoTime() else 0L
+        val t0 = if (diag) clockNs() else 0L
         val textLen = full.layoutInput.text.length
         val reused = charBoxesFor?.let { reusableBoxPrefix(it, full) } ?: 0
         // copyOf keeps the reused prefix, which sits at the same indices in the new text.
         if (charBoxes.size < textLen * 4) charBoxes = charBoxes.copyOf(textLen * 4)
         if (reused < textLen) fillCharacterBoundingBoxes(full, TextRange(reused, textLen), charBoxes, reused * 4)
         charBoxesFor = full
-        if (diag) { timings.box += System.nanoTime() - t0; timings.boxCalls += textLen - reused }
+        if (diag) { timings.box += clockNs() - t0; timings.boxCalls += textLen - reused }
         return charBoxes
     }
 
@@ -2080,7 +2080,7 @@ public class TextMorphState internal constructor(
         }
         cache[text]?.let { if (!it.multiParagraph.intrinsics.hasStaleResolvedFonts) return it }
         val diag = TextMorphDiagnostics.logTimings
-        val t0 = if (diag) System.nanoTime() else 0L
+        val t0 = if (diag) clockNs() else 0L
         val measured = morphTrace("Morph:segmentMeasure") {
             textMeasurer.measure(
                 text = AnnotatedString(text),
@@ -2091,7 +2091,7 @@ public class TextMorphState internal constructor(
                 layoutDirection = direction,
             )
         }
-        if (diag) { timings.segmentLayout += System.nanoTime() - t0; timings.layoutMisses++ }
+        if (diag) { timings.segmentLayout += clockNs() - t0; timings.layoutMisses++ }
         cache[text] = measured
         return measured
     }

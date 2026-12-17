@@ -79,11 +79,11 @@ internal fun stackGuidance(plugins: List<MorphPlugin>, multiline: Boolean): List
         for ((earlier, shared) in overlaps) {
             add("$earlier takes priority over ${plugin.name} for ${shared.joinToString(" and ")} text. Move ${plugin.name} above $earlier to switch.")
         }
-        for (phase in phases) priority.putIfAbsent(phase, plugin.name)
+        for (phase in phases) priority.getOrPut(phase) { plugin.name }
         // Inherited fades can mask a later fade(), but shouldn't trigger a warning themselves.
-        if (fallback?.enter != null) priority.putIfAbsent("entering", plugin.name)
-        if (fallback?.persist != null) priority.putIfAbsent("moving", plugin.name)
-        if (fallback?.exit != null) priority.putIfAbsent("leaving", plugin.name)
+        if (fallback?.enter != null) priority.getOrPut("entering") { plugin.name }
+        if (fallback?.persist != null) priority.getOrPut("moving") { plugin.name }
+        if (fallback?.exit != null) priority.getOrPut("leaving") { plugin.name }
     }
 }
 

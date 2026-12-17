@@ -24,7 +24,7 @@ internal class SlotMask(private val above: Float, private val below: Float, priv
 
 internal class SlotMaskCache {
     private data class Key(val face: Any, val em: Float, val ink: SlotInk)
-    private val masks = LinkedHashMap<Key, SlotMask>(8, 0.75f, true)
+    private val masks = maskCache<Key, SlotMask>()
     private var lastKey: Key? = null
     private var lastMask: SlotMask? = null
     private var explicitClip: MorphClip? = null

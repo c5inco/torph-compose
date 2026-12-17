@@ -68,7 +68,7 @@ internal object Prop {
 internal inline fun forEachProp(mask: Int, block: (Int) -> Unit) {
     var m = mask
     while (m != 0) {
-        val p = Integer.numberOfTrailingZeros(m)
+        val p = m.countTrailingZeroBits()
         block(p)
         m = m and (m - 1)
     }
@@ -180,8 +180,8 @@ internal class AnchorDeltas {
     private fun nearest(keys: LongArray, t: Int, preferBefore: Boolean): Int {
         if (size == 0) return -1
         if (!sorted) {
-            java.util.Arrays.sort(byOld, 0, size)
-            java.util.Arrays.sort(byNew, 0, size)
+            byOld.sort(0, size)
+            byNew.sort(0, size)
             sorted = true
         }
         var lo = 0

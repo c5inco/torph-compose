@@ -132,4 +132,4 @@ public fun TextMorph(
     onAnimationStart, onAnimationComplete, onAnimationCancel, state, plugins,
 )
 
-private fun Locale.toJavaLocale(): java.util.Locale = java.util.Locale.forLanguageTag(toLanguageTag())
+private fun Locale.toJavaLocale(): des.c5inco.torph.core.MorphLocale = parseLocale(toLanguageTag())

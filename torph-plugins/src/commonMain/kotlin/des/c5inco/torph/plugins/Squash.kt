@@ -25,7 +25,7 @@ private val Baseline = TransformOrigin(0.5f, 1f)
 // Each letter's lean, by its place: a jumble, so they don't move as one.
 private val Tilt = floatArrayOf(-9f, 6f, -4f, 10f, -7f, 3f, 8f, -5f)
 
-private fun tilt(index: Int): Float = Tilt[Math.floorMod(index, Tilt.size)]
+private fun tilt(index: Int): Float = Tilt[index.mod(Tilt.size)]
 
 private fun buildSquash(stretch: Float, hop: TextUnit): MorphPlugin = morphPlugin("squash", extends = standard()) {
     val s = stretch
@@ -48,7 +48,7 @@ private fun buildSquash(stretch: Float, hop: TextUnit): MorphPlugin = morphPlugi
             val t = tilt(index)
             val h = hop.toPx()
             origin = Baseline
-            keyframes(duration = duration * 1.4, delay = duration * (0.03 * Math.floorMod(index, 4)), ease = EaseInOut) {
+            keyframes(duration = duration * 1.4, delay = duration * (0.03 * index.mod(4)), ease = EaseInOut) {
                 at(0f, offsetX = x, offsetY = y, scaleX = 1f, scaleY = 1f, rotation = 0f)
                 at(0.12f, offsetX = x, offsetY = y, scaleX = flatX, scaleY = flatY, rotation = 0f)
                 at(0.3f, offsetX = x * 0.75f, offsetY = y * 0.75f - h * 0.7f, scaleX = tallX, scaleY = tallY, rotation = t)

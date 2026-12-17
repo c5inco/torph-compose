@@ -4,13 +4,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import des.c5inco.torph.compose.MorphPlugin
 import des.c5inco.torph.compose.morphPlugin
+import des.c5inco.torph.core.MorphLocale
+import des.c5inco.torph.core.NumberSymbols
 import des.c5inco.torph.core.TweenFrame
-import java.text.DecimalFormatSymbols
-import java.text.NumberFormat
-import java.util.Locale
+import des.c5inco.torph.core.formatNumber
 import kotlin.math.abs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+
+internal expect fun rootLocale(): MorphLocale
+internal expect fun zeroDigit(locale: MorphLocale): Char
+internal expect fun figureFormatter(locale: MorphLocale, grouping: Boolean, precision: Int): (Double) -> String
 
 private val decimalDigit = Regex("""\p{Nd}""")
 private val normalizedNumber = Regex("""[0-9]++(?:,[0-9]++)*+(?:\.[0-9]+)?""")
@@ -24,8 +28,8 @@ private class CountFigure(
     private val after: String,
     private val negativeSuffix: String = after,
 ) {
-    fun render(n: Double, format: NumberFormat): String {
-        val digits = format.format(abs(n))
+    fun render(n: Double, format: (Double) -> String): String {
+        val digits = format(abs(n))
         val belowZero = n < 0 && digits.any { it.digitToIntOrNull() in 1..9 }
         return if (belowZero) negativePrefix + digits + negativeSuffix else positivePrefix + digits + after
     }
@@ -45,15 +49,15 @@ internal fun validGrouping(integer: String, sample: String, separator: Char): Bo
 
 // NumberFormat.parse accepts partial input and misplaced grouping. Validate the whole amount
 // in a canonical alphabet, leaving the original label, sign and currency spelling untouched.
-private fun figure(text: String, locale: Locale, firstOnly: Boolean = false): CountFigure? {
+private fun figure(text: String, locale: MorphLocale, firstOnly: Boolean = false): CountFigure? {
     val start = decimalDigit.find(text)?.range?.first ?: return null
-    val symbols = DecimalFormatSymbols.getInstance(locale)
+    val symbols = NumberSymbols.forLocale(locale)
     val before = text.substring(0, start)
     val separators = ".,٫٬${symbols.decimalSeparator}${symbols.groupingSeparator}"
     if (before.isNotEmpty() && before.last() in separators && !before.last().isWhitespace()) return null
     var end = start
     val zero = text[start] - (text[start].digitToIntOrNull() ?: return null)
-    if (zero != symbols.zeroDigit && zero != '0') return null
+    if (zero != '0' && zero != zeroDigit(locale)) return null
     val core = buildString {
         while (end < text.length) {
             val c = text[end]
@@ -75,7 +79,7 @@ private fun figure(text: String, locale: Locale, firstOnly: Boolean = false): Co
     if (after.isNotEmpty() && after.first() in "+-−") return null
     if (!normalizedNumber.matches(core)) return null
     if (',' in core) {
-        val sample = NumberFormat.getNumberInstance(locale).format(123456789012345L)
+        val sample = formatNumber(123456789012345L, locale = locale)
         if (!validGrouping(core.substringBefore('.'), sample, symbols.groupingSeparator)) return null
     }
     val n = core.replace(",", "").toDoubleOrNull()?.takeIf { it.isFinite() } ?: return null
@@ -102,12 +106,7 @@ public fun countup(time: Duration = 1000.milliseconds, steps: Int = 24): MorphPl
             val a = figure(from, context.locale) ?: return@tween null
             val b = figure(to, context.locale) ?: return@tween null
             if (a.value == b.value || !(b.value - a.value).isFinite()) return@tween null
-            val format = NumberFormat.getNumberInstance(context.locale).apply {
-                isGroupingUsed = ',' in b.core
-                maximumFractionDigits = b.core.substringAfter('.', "").length
-                minimumFractionDigits = maximumFractionDigits
-                roundingMode = java.math.RoundingMode.HALF_UP
-            }
+            val format = figureFormatter(context.locale, ',' in b.core, b.core.substringAfter('.', "").length)
             buildList<TweenFrame> {
                 repeat(steps) { i ->
                     val t = 1.0 - (i + 1.0) / steps
@@ -119,7 +118,7 @@ public fun countup(time: Duration = 1000.milliseconds, steps: Int = 24): MorphPl
         }
     }
 
-internal fun firstFigureValue(text: String, locale: Locale): Double =
+internal fun firstFigureValue(text: String, locale: MorphLocale): Double =
     figure(text, locale, firstOnly = true)?.value ?: Double.NaN
 
 /** Flash arriving ink green on an increase and red on a decrease. */

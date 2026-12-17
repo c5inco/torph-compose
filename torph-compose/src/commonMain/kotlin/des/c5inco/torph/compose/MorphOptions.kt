@@ -1,7 +1,7 @@
 package des.c5inco.torph.compose
 
 import des.c5inco.torph.core.Segmentation
-import java.util.Locale
+import des.c5inco.torph.core.MorphLocale as Locale
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -48,7 +48,7 @@ public data class MorphOptions(
     /** Null uses the first non-null [MorphPlugin.ease], falling back to [MorphEase.Curve]. */
     val ease: MorphEase? = null,
     val duration: Duration = 400.milliseconds,
-    val locale: Locale = Locale.getDefault(),
+    val locale: Locale = systemLocale(),
     /** Caret position for editable text: the number under the caret is matched by position, not place. */
     val cursorIndex: Int? = null,
     val segmentation: Segmentation = Segmentation.AUTO,

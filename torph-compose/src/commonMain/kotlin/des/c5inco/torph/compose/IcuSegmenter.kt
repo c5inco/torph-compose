@@ -1,9 +1,9 @@
 package des.c5inco.torph.compose
 
 import des.c5inco.torph.core.Segmenter
-import java.util.Locale
+import des.c5inco.torph.core.MorphLocale as Locale
 
-/** [Segmenter] backed by ICU's grapheme and word `BreakIterator`s. One iterator pair is cached per locale. */
+/** Uses ICU's grapheme and word iterators on Android and Desktop, and Intl.Segmenter on the web. */
 public expect class IcuSegmenter() : Segmenter {
     override fun graphemes(text: String, locale: Locale): List<IntRange>
 

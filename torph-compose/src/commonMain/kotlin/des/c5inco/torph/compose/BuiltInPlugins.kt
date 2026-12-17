@@ -12,12 +12,12 @@ import des.c5inco.torph.core.SegmentContext
 internal fun digitSequence(from: String, to: String, roll: Int, fullTurn: Boolean = false): List<String> {
     val a = from.digitValue()
     val b = to.digitValue()
-    val zero = to.codePointAt(0) - b
+    val zero = to.scalarAt(0) - b
     val steps = if (fullTurn || (a == b && from != to)) 10 else ((b - a) * roll + 10) % 10
     val out = ArrayList<String>(steps + 1)
     for (k in 0..steps) {
         val d = if (roll > 0) (a + k) % 10 else (a - k + 10) % 10
-        out.add(if (k == 0) from else String(Character.toChars(zero + d)))
+        out.add(if (k == 0) from else glyph(zero + d))
     }
     return out
 }
@@ -97,9 +97,9 @@ internal data object GroupsPlugin : MorphPlugin {
 private val ODOMETER_FIGURE = Regex("""^[^\p{Nd}\s]{0,3}\p{Nd}[\p{Nd}.,:'’٫٬\u00A0\u202F]*[^\p{Nd}\s]{0,3}$""")
 private val ODOMETER_PARTS = Regex("""^([^\p{Nd}]*)(\p{Nd}(?:.*\p{Nd})?)([^\p{Nd}]*)$""")
 
-internal fun String.digitValue(): Int = Character.digit(codePointAt(0), 10)
+internal fun String.digitValue(): Int = digitAtStart(this)
 
-private fun isWheelDigit(s: String): Boolean = s.codePointCount(0, s.length) == 1 && s.digitValue() >= 0
+private fun isWheelDigit(s: String): Boolean = singleScalar(s) && s.digitValue() >= 0
 
 private fun isOdometerFigure(word: String): Boolean {
     if (!ODOMETER_FIGURE.matches(word)) return false
@@ -107,14 +107,10 @@ private fun isOdometerFigure(word: String): Boolean {
     // single grapheme cluster containing a digit is never split by the wheel claim.
     var i = 0
     while (i < word.length) {
-        val cp = word.codePointAt(i)
+        val cp = word.scalarAt(i)
         if (cp == 0x20E3 || cp in 0xFE00..0xFE0F || cp in 0xE0100..0xE01EF) return false
-        val type = Character.getType(cp)
-        if (type == Character.NON_SPACING_MARK.toInt() ||
-            type == Character.ENCLOSING_MARK.toInt() ||
-            type == Character.COMBINING_SPACING_MARK.toInt()
-        ) return false
-        i += Character.charCount(cp)
+        if (mark(cp)) return false
+        i += scalarSize(cp)
     }
     return true
 }
@@ -124,8 +120,8 @@ private fun codePointStrings(text: String): List<String> {
     val out = ArrayList<String>(text.length)
     var i = 0
     while (i < text.length) {
-        val cp = text.codePointAt(i)
-        val len = Character.charCount(cp)
+        val cp = text.scalarAt(i)
+        val len = scalarSize(cp)
         out.add(text.substring(i, i + len))
         i += len
     }
@@ -135,7 +131,7 @@ private fun codePointStrings(text: String): List<String> {
 private fun splitOdometerParts(text: String): Triple<List<String>, List<String>, List<String>> {
     val match = ODOMETER_PARTS.matchEntire(text) ?: return Triple(emptyList(), emptyList(), emptyList())
     fun affix(value: String) = if (value.length < 2) codePointStrings(value) else
-        des.c5inco.torph.core.pluginCutRanges(value, java.util.Locale.ROOT).map { value.substring(it) }
+        des.c5inco.torph.core.pluginCutRanges(value, rootLocale()).map { value.substring(it) }
     return Triple(
         affix(match.groupValues[1]),
         codePointStrings(match.groupValues[2]),
@@ -175,7 +171,7 @@ internal data class OdometerPlugin(val trend: Int) : MorphPlugin {
     override val name: String = "odometer"
 
     override val groupedDigits: Boolean = true
-    override fun touches(value: String): Boolean = value.indices.any { Character.isDigit(value.codePointAt(it)) }
+    override fun touches(value: String): Boolean = value.indices.any { decimalDigit(value.scalarAt(it)) }
 
     override fun claim(word: String, context: ClaimContext): Boolean = isOdometerFigure(word)
 
@@ -331,8 +327,8 @@ internal data class OdometerPlugin(val trend: Int) : MorphPlugin {
                     // Reversing swaps the two visible rows, including across the 9/0 seam.
                     val reverse = active.direction != dir
                     val swap = reverse && active.fraction > 0f
-                    val first = if (swap) String(Character.toChars(active.currentGlyph.codePointAt(0) -
-                        active.currentGlyph.digitValue() + (active.currentGlyph.digitValue() + active.direction + 10) % 10))
+                    val first = if (swap) glyph(active.currentGlyph.scalarAt(0) -
+                        active.currentGlyph.digitValue() + (active.currentGlyph.digitValue() + active.direction + 10) % 10)
                         else active.currentGlyph
                     val fraction = if (swap) 1f - active.fraction else active.fraction
                     strip(

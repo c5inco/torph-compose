@@ -13,7 +13,7 @@ import des.c5inco.torph.core.SegmentContext
 import des.c5inco.torph.core.TweenContext
 import des.c5inco.torph.core.TweenFrame
 import des.c5inco.torph.core.WholeContext
-import java.util.Locale
+import des.c5inco.torph.core.MorphLocale as Locale
 import kotlin.time.Duration
 
 /** Only the innermost plugin DSL receiver is implicit. */
@@ -88,7 +88,7 @@ public class MorphPrepareContext internal constructor(
     public val color: Color = Color.Unspecified,
     public val em: Float = 0f,
     /** The locale used for segmentation and number formatting. */
-    public val locale: Locale = Locale.getDefault(),
+    public val locale: Locale = systemLocale(),
 )
 
 /** A motion hook: declares tracks for one segment on its [MotionTrackScope]. */
@@ -869,7 +869,7 @@ private class BuiltMorphPlugin(
     }
 
     override fun hashCode(): Int =
-        if (key == null) System.identityHashCode(this) else (31 * name.hashCode() + key.hashCode()) * 31 + base.hashCode()
+        if (key == null) super.hashCode() else (31 * name.hashCode() + key.hashCode()) * 31 + base.hashCode()
 
     override fun toString(): String = "MorphPlugin($name)"
 }

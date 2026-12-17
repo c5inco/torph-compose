@@ -46,7 +46,7 @@ internal class WheelStrip(
         if (index !in indices) throw IndexOutOfBoundsException(index.toString())
         return row(index)
     }
-    fun row(index: Int) = initial.getOrNull(index) ?: digits[Math.floorMod(firstDigit + index * direction, 10)]
+    fun row(index: Int) = initial.getOrNull(index) ?: digits[(firstDigit + index * direction).mod(10)]
     fun refresh(layout: (TextLayoutResult) -> TextLayoutResult) =
         WheelStrip(firstDigit, size, digits.map(layout), direction, startProgress, startAlpha, initial.map(layout))
 }

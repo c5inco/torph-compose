@@ -19,11 +19,11 @@ internal class Projection(val lens: Lens) {
     private val values = FloatArray(9)
 
     fun apply(canvas: Canvas, pivot: Offset, motion: SegmentMotion) {
-        val x = Math.toRadians(motion.rotationX.value.toDouble())
-        val y = Math.toRadians(motion.rotationY.value.toDouble())
+        val x = radians(motion.rotationX.value.toDouble())
+        val y = radians(motion.rotationY.value.toDouble())
         val sx = sin(x).toFloat(); val cx = cos(x).toFloat()
         val sy = sin(y).toFloat(); val cy = cos(y).toFloat()
-        val skew = tan(Math.toRadians(motion.skewX.value.toDouble())).toFloat()
+        val skew = tan(radians(motion.skewX.value.toDouble())).toFloat()
         val z = lens.originZ
         values[0] = cy; values[1] = sy * sx + skew * cy; values[2] = -sy * cx * z
         values[3] = 0f; values[4] = cx; values[5] = sx * z
