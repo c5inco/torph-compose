@@ -15,7 +15,7 @@ TextMorph(value = 1234.5, decimals = 2) // or hand it a number
 
 ![Desktop Gallery cycling through wave, odometer, flap, inflate, scramble and slot animations](docs/media/gallery.gif)
 
-Run `./gradlew :desktop-demo:run` to try the Gallery. Open any tile to edit the text, stack plugins and copy the Kotlin example.
+Try the [live browser Gallery](https://torph-compose.c5inco.dev) (experimental Compose Wasm), or run `./gradlew :desktop-demo:run` locally. Open any tile to edit the text, stack plugins and copy the Kotlin example.
 
 <details>
 <summary>Earlier Android recordings: numbers, words, timers and typing</summary>

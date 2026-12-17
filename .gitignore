@@ -5,6 +5,7 @@ local.properties
 *.iml
 .kotlin/
 .DS_Store
+.wrangler/
 
 # Android build and profiling output
 captures/

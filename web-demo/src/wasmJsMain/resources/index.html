@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Torph · Plugin Gallery</title>
+    <link rel="icon" href="data:,">
+    <script>document.documentElement.classList.add('loading')</script>
+    <link rel="stylesheet" href="samples.css">
+    <script defer src="samples.js" onerror="document.documentElement.classList.remove('loading')"></script>
+</head>
+<body>
+    <header>
+        <h1><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4H22M2 8H22M8 8V21M12 8V21M16 8V21"/></svg>Torph</h1>
+        <span role="status" id="status"><span>Loading gallery…</span><noscript>Static previews</noscript></span>
+        <button id="speed" aria-label="Half speed" aria-pressed="false" disabled>1×</button>
+        <button id="theme" aria-label="Light theme" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path fill="currentColor" d="M12 3a9 9 0 0 0 0 18Z"/></svg></button>
+        <button id="all" class="primary" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path id="replay" d="M12 2 8 6l4 4M8 6h5a8 8 0 1 1-8 8"/></svg>Replay all</button>
+    </header>
+    <main aria-label="Plugin gallery">
+        <article id="wave" data-fit="Hi there">Howdy</article>
+        <article id="odometer" class="digits">$1,300</article>
+        <article id="flap" class="mono" data-fit="DEPARTING">BOARDING</article>
+        <article id="inflate" data-fit="Party time">Pop!</article>
+        <article id="scramble" class="mono" data-fit="Signal lost">Connected</article>
+        <article id="slot" data-fit="Status: Online">Status: Away</article>
+        <article id="numbers" class="digits">$1,300</article>
+        <article id="standard" data-fit="100 views">99 views</article>
+        <article id="groups">FEEDBACK</article>
+        <article id="words" data-fit="Ship it Thursday">Ship it Tuesday</article>
+        <article id="caseless" data-fit="HELLO WORLD">Hello World</article>
+        <article id="mask" data-fit="your whole family">The wallet for
+everyday savings</article>
+        <article id="typewriter" data-fit="Goodbye world">Hello world</article>
+        <article id="squash">Blue Red Green</article>
+        <article id="countup" class="digits" data-fit="$12,950">$1,284</article>
+        <article id="trend" class="digits">$1,289.15</article>
+        <article id="reveal" class="digits">4929 1038 5521 4242</article>
+        <article id="lookalike" class="mono">H4CK3R</article>
+        <article id="dissolve">Reconnecting</article>
+        <article id="shatter" data-fit="Repaired">Broken</article>
+        <article id="glitch" data-fit="SYSTEM ONLINE">SIGNAL LOST</article>
+        <article id="neon" data-fit="OPEN LATE">CLOSED</article>
+        <article id="tokens" class="mono" data-fit="src/plugins/blur.ts">src/lib/plugin.ts</article>
+        <article id="rows" class="mono">Katherine  2,290
+Ada        2,140
+Grace      2,010
+Margaret   1,505</article>
+        <article id="redline" class="mono" data-fit='function greet(name, greeting = "Hi") {'>function greet(name, greeting) {
+  const text = greeting + " " + name;
+  return text;
+}</article>
+        <article id="roll" data-fit="Wednesday">Tuesday</article>
+        <article id="ripple" data-fit="well hello there">hello there</article>
+        <article id="stamp" data-fit="Draft Reviewed Approved">Draft Reviewed</article>
+        <article id="blur" data-fit="Processing Transaction">Transaction Safe</article>
+        <article id="smoke" data-fit="Extinguished">Campfire</article>
+    </main>
+    <template id="tile">
+        <div class="row"><h2></h2><button class="again" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#replay"/></svg></button></div>
+        <button class="preview" disabled><span class="fallback"></span></button>
+        <div class="row"><button class="edit" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3m4 0h9M4 17h9m4 0h3"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>Edit</button><span class="duration"></span><button class="next" disabled>Next →</button></div>
+    </template>
+    <dialog aria-labelledby="title">
+        <div class="row"><h2 id="title"></h2><button id="close" aria-label="Close">×</button></div>
+        <p></p>
+        <form>
+            <label>Start<textarea name="start" maxlength="240" required></textarea></label>
+            <label>End<textarea name="end" maxlength="240" required></textarea></label>
+            <div class="row"><label>Duration (ms)<input name="duration" type="number" min="50" max="5000" required></label>
+            <button type="button" id="reset">Reset</button><button class="primary">Apply</button></div>
+        </form>
+        <details><summary>Kotlin preset</summary><pre></pre><button id="copy">Copy Kotlin</button></details>
+    </dialog>
+</body>
+</html>
