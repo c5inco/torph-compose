@@ -56,7 +56,7 @@ jobs:
           ./gradlew :demo:assembleRelease
           dexdump=$(ls -d "$ANDROID_HOME"/build-tools/*/dexdump | sort -V | tail -n 1)
           PATH="$(dirname "$dexdump"):$PATH" sh demo/check-blur-dex.sh
-      # Publishing for real also validates the POMs, and keeps the source-build path
-      # people are told to use in the README working.
+      # Publishing for real also validates the POMs, and keeps the source-build and
+      # GitHub Pages Maven staging paths working.
       - name: Validate publishing
-        run: ./gradlew publishLocal
+        run: ./gradlew publishLocal publishMavenRepo

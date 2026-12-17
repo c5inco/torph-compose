@@ -1,0 +1,132 @@
+name: Publish Maven Repo (GitHub Pages)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-pages-maven
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: gradle/actions/wrapper-validation@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Resolve and verify version
+        id: version
+        run: |
+          version=$(grep '^VERSION_NAME=' gradle.properties | cut -d= -f2)
+          if [ -z "$version" ]; then
+            echo "VERSION_NAME not found in gradle.properties"
+            exit 1
+          fi
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            expected="v${version}"
+            if [[ "${GITHUB_REF_NAME}" != "$expected" ]]; then
+              echo "Tag ${GITHUB_REF_NAME} does not match VERSION_NAME=${version} in gradle.properties"
+              exit 1
+            fi
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Check library ABI dumps
+        run: ./gradlew checkKotlinAbi
+
+      - name: Prepare gh-pages checkout
+        run: |
+          rm -rf "$RUNNER_TEMP/gh-pages"
+          if git ls-remote --exit-code --heads origin gh-pages >/dev/null 2>&1; then
+            git clone --depth=1 --branch gh-pages "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$RUNNER_TEMP/gh-pages"
+          else
+            mkdir -p "$RUNNER_TEMP/gh-pages"
+            git -C "$RUNNER_TEMP/gh-pages" init -b gh-pages
+            git -C "$RUNNER_TEMP/gh-pages" remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          fi
+          mkdir -p "$RUNNER_TEMP/gh-pages/maven"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish libraries to staging Maven repo
+        run: ./gradlew publishMavenRepo -PtorphMavenDir="$RUNNER_TEMP/gh-pages/maven"
+
+      - name: Write GitHub Pages index and .nojekyll
+        run: |
+          touch "$RUNNER_TEMP/gh-pages/.nojekyll"
+          sed 's/^          //' > "$RUNNER_TEMP/gh-pages/index.html" <<'HTML'
+          <!doctype html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <title>Torph for Jetpack Compose — Maven Repository</title>
+            <style>
+              body { font-family: system-ui, -apple-system, sans-serif; max-width: 720px; margin: 3rem auto; padding: 0 1.25rem; line-height: 1.6; color: #18181b; }
+              pre { background: #f4f4f5; padding: 1rem; border-radius: 8px; overflow-x: auto; }
+              code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9em; }
+              a { color: #2563eb; }
+            </style>
+          </head>
+          <body>
+            <h1>Torph for Jetpack Compose — Maven Repository</h1>
+            <p>Static Maven repository for <a href="https://github.com/c5inco/torph-compose">c5inco/torph-compose</a>.</p>
+            <pre><code>// settings.gradle.kts
+          dependencyResolutionManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  maven { url = uri("https://c5inco.github.io/torph-compose/maven") }
+              }
+          }
+
+          // app/build.gradle.kts
+          dependencies {
+              implementation("des.c5inco.torph:torph-compose:${{ steps.version.outputs.version }}")
+              implementation("des.c5inco.torph:torph-plugins:${{ steps.version.outputs.version }}")
+          }</code></pre>
+            <p>Artifacts are published under <code>/maven/des/c5inco/torph/</code>.</p>
+          </body>
+          </html>
+          HTML
+
+      - name: Commit and push gh-pages
+        run: |
+          cd "$RUNNER_TEMP/gh-pages"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to publish."
+            exit 0
+          fi
+          git commit -m "Publish Torph ${{ steps.version.outputs.version }} to Maven repo"
+          git push origin gh-pages
+
+      - name: Build Gallery release APK and verify blur DEX guard
+        run: |
+          ./gradlew :demo:assembleRelease
+          dexdump=$(ls -d "$ANDROID_HOME"/build-tools/*/dexdump | sort -V | tail -n 1)
+          PATH="$(dirname "$dexdump"):$PATH" sh demo/check-blur-dex.sh
+          cp demo/build/outputs/apk/release/demo-release.apk "torph-gallery-${{ steps.version.outputs.version }}-release.apk"
+
+      - name: Upload Gallery release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: torph-gallery-${{ steps.version.outputs.version }}-release-apk
+          path: torph-gallery-${{ steps.version.outputs.version }}-release.apk
+          if-no-files-found: error

@@ -160,9 +160,30 @@ Include captured parameters in `key` (or `remember` the plugin) so equal configu
 
 ## Install
 
-Not on Maven Central yet. Use the same checkout for all modules. Building from source needs a Java 17 toolchain and Android SDK platform 37.1 (`ANDROID_HOME` or `local.properties`), even for the Desktop UI library.
+Not on Maven Central yet. Prebuilt `0.3.0` artifacts are published to a GitHub Pages Maven repository, or you can build from source via `mavenLocal()` or a composite build.
 
-### Option 1: `mavenLocal()`
+### Option 1: GitHub Pages Maven
+
+```kotlin
+// settings.gradle.kts
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven { url = uri("https://c5inco.github.io/torph-compose/maven") }
+    }
+}
+
+// app/build.gradle.kts
+dependencies {
+    implementation("des.c5inco.torph:torph-compose:0.3.0") // includes :torph-core + built-in plugins
+    implementation("des.c5inco.torph:torph-plugins:0.3.0") // optional 26-plugin catalogue
+}
+```
+
+### Option 2: `mavenLocal()` (from source)
+
+Building from source needs a Java 17 toolchain and Android SDK platform 37.1 (`ANDROID_HOME` or `local.properties`), even for the Desktop UI library. Use the same checkout for all modules.
 
 ```bash
 # From this checkout:
@@ -192,7 +213,7 @@ dependencies {
 
 If you override `-PVERSION_NAME=…`, use the printed version for `torphVersion` instead.
 
-### Option 2: Composite build
+### Option 3: Composite build (from source)
 
 ```kotlin
 // settings.gradle.kts

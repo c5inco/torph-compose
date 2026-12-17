@@ -10,7 +10,7 @@ Current implementation status for Torph for Jetpack Compose `0.3.0`.
 - **Rendering optimizations:** Shared bounded `TextMeasurer` pool across views/environments, bidi selection geometry with resolved run directions, and bounded deferred first-layout preparation with shaped paragraph-region reuse for eligible short labels (see [RENDERING.md](RENDERING.md)).
 - **Demo apps (`:demo`, `:desktop-demo`):** Shared interactive plugin Gallery and live Composer across Android and Desktop, plus Android playground, examples, and diagnostic screens.
 - **Verification and profiling:** Unit, Desktop UI, ABI, and Android instrumentation test suites, including the `MorphParityHarness` differential suite, `TypographyReferenceTest`, `DrawAllocationTest`, Macrobenchmarks, and a generated Android Baseline Profile (see [REGRESSION_TESTING.md](REGRESSION_TESTING.md), [TYPOGRAPHY_REFERENCE.md](TYPOGRAPHY_REFERENCE.md), and [BENCHMARKS.md](BENCHMARKS.md)).
-- **Local publishing:** `maven-publish` is configured for all three libraries (`./gradlew publishLocal` and `./gradlew torphCoordinates`), alongside Gradle composite builds (`includeBuild`).
+- **Publishing:** `maven-publish` is configured for all three libraries: tagged releases publish prebuilt KMP artifacts to the GitHub Pages Maven repository (`https://c5inco.github.io/torph-compose/maven`), alongside `./gradlew publishLocal` and Gradle composite builds (`includeBuild`).
 
 ## Not yet set up
 

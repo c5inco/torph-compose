@@ -22,9 +22,19 @@ Adds morphing text transitions to Jetpack Compose (Android `minSdk` 24+, `compil
 
 ## Dependencies
 
-`0.3.0` is not on Maven Central yet. Consumer floors: Android `minSdk` 24 / `compileSdk` 37, or JVM 17 for Compose for Desktop.
+`0.3.0` is published via a GitHub Pages Maven repository (not on Maven Central yet). Consumer floors: Android `minSdk` 24 / `compileSdk` 37, or JVM 17 for Compose for Desktop.
 
 ```kotlin
+// settings.gradle.kts
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven { url = uri("https://c5inco.github.io/torph-compose/maven") }
+    }
+}
+
+// app/build.gradle.kts
 dependencies {
     implementation("des.c5inco.torph:torph-compose:0.3.0") // core + TextMorph + morphPlugin + 6 built-ins
     implementation("des.c5inco.torph:torph-plugins:0.3.0") // optional 26-plugin catalogue
