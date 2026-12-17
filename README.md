@@ -8,7 +8,7 @@ An unofficial port of [torph](https://github.com/lochie/torph) to Jetpack Compos
 
 ![Desktop Gallery cycling through wave, odometer, flap, inflate, scramble and slot animations](docs/media/gallery.gif)
 
-Run `./gradlew :desktop-demo:run` to try all 32 plugins in the interactive Gallery. Open any tile to edit the text, stack plugins and copy the Kotlin snippet.
+Try the [live browser Gallery](https://torph-compose.c5inco.dev) (experimental Compose Wasm), or run `./gradlew :desktop-demo:run` locally to try all 32 plugins and stack them. Open any tile to edit the text and copy the Kotlin snippet.
 
 ## Quick start
 
