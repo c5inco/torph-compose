@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import des.c5inco.torph.demo.screens.Gallery
 import des.c5inco.torph.demo.screens.GalleryTheme
+import des.c5inco.torph.demo.screens.NavigationDurationMs
 import des.c5inco.torph.demo.screens.blurDemos
 import des.c5inco.torph.demo.screens.pluginDemos
 import org.junit.Assert.assertEquals
@@ -33,6 +34,8 @@ class GalleryTest {
         }
         rule.mainClock.advanceTimeBy(64)
     }
+
+    private fun settleNavigation() = rule.mainClock.advanceTimeBy(NavigationDurationMs + 64L)
 
     private fun addPlugin(name: String) {
         rule.onNodeWithContentDescription("Add plugin").performClick()
@@ -60,16 +63,16 @@ class GalleryTest {
         addPlugin("wave")
         font.assert(hasStateDescription("Geist Mono"))
         rule.onNodeWithContentDescription("Back to Gallery").performClick()
-        rule.mainClock.advanceTimeBy(64)
+        settleNavigation()
         rule.onNodeWithText("wave()").performClick()
-        rule.mainClock.advanceTimeBy(64)
+        settleNavigation()
         rule.onNodeWithContentDescription("Font").assert(hasStateDescription("Geist"))
     }
 
     @Test fun groupingGuidanceFollowsStackOrder() {
         launch()
         rule.onNodeWithText("wave()").performClick()
-        rule.mainClock.advanceTimeBy(64)
+        settleNavigation()
         addPlugin("groups")
         val warning = rule.onNodeWithText("Move groups above wave", substring = true)
         warning.assertExists()
@@ -85,7 +88,7 @@ class GalleryTest {
                 if (compact) Modifier.width(360.dp).height(200.dp) else Modifier.width(800.dp))
         }
         rule.mainClock.autoAdvance = false
-        val loop = rule.onNodeWithContentDescription("Loop")
+        val loop = rule.onNodeWithText("Loop")
         loop.performClick()
         rule.mainClock.advanceTimeBy(64)
         compact = true
@@ -100,7 +103,7 @@ class GalleryTest {
         rule.onNodeWithTag("composer-end").assertTextContains("Edited")
     }
 
-    @Test fun editAndReverse() {
+    @Test fun editAndSwapEnds() {
         launch()
         rule.onNodeWithText("wave()").performClick()
         rule.mainClock.advanceTimeBy(1600)
@@ -108,9 +111,11 @@ class GalleryTest {
         rule.mainClock.advanceTimeBy(2200)
         rule.onNodeWithTag("composer-preview").assertContentDescriptionEquals("Hi \$user!")
         rule.onNodeWithTag("composer-code").assertTextContains("Hi \\\$user!", substring = true)
-        rule.onNodeWithContentDescription("Reverse").performClick()
+        rule.onNodeWithText("Swap ends").performClick()
         rule.mainClock.advanceTimeBy(2200)
         rule.onNodeWithTag("composer-preview").assertContentDescriptionEquals("Hello")
+        rule.onNodeWithTag("composer-start").assertTextContains("Hi \$user!")
+        rule.onNodeWithTag("composer-end").assertTextContains("Hello")
         rule.onNodeWithTag("composer-code").assertTextContains("MorphEase.Spring(", substring = true)
         rule.onNodeWithText("Curve").performClick()
         rule.mainClock.advanceTimeBy(64)
@@ -121,18 +126,18 @@ class GalleryTest {
         rule.onNodeWithTag("composer-preview").assertContentDescriptionEquals("Hello")
     }
 
-    @Test fun playbackIconsReplayAndToggleLoop() {
+    @Test fun playbackControlsReplayAndToggleLoop() {
         launch(Modifier.width(360.dp))
         rule.onNodeWithText("wave()").performClick()
         rule.mainClock.advanceTimeBy(1600)
         val preview = rule.onNodeWithTag("composer-preview")
         preview.assertContentDescriptionEquals("Howdy")
-        rule.onNodeWithContentDescription("Replay").assertIsDisplayed().performClick()
+        rule.onNodeWithText("Replay").assertIsDisplayed().performClick()
         rule.mainClock.advanceTimeBy(64)
         preview.assertContentDescriptionEquals("Hello")
         rule.mainClock.advanceTimeBy(1600)
         preview.assertContentDescriptionEquals("Howdy")
-        val loop = rule.onNodeWithContentDescription("Loop")
+        val loop = rule.onNodeWithText("Loop")
         loop.assertIsOff().performClick()
         rule.mainClock.advanceTimeBy(900)
         preview.assertContentDescriptionEquals("Hello")
@@ -145,7 +150,7 @@ class GalleryTest {
     @Test fun stackPreservesSettingsAndExplainsMotionOrder() {
         launch()
         rule.onNodeWithText("wave()").performClick()
-        rule.mainClock.advanceTimeBy(64)
+        settleNavigation()
         addPlugin("words")
         addPlugin("scale")
         rule.onNodeWithContentDescription("Starting scale").performSemanticsAction(SemanticsActions.SetProgress) { it(35f) }
@@ -171,7 +176,7 @@ class GalleryTest {
     @Test fun presetsSplitIntoRemovablePlugins() {
         launch()
         rule.onNodeWithText("slot()").performClick()
-        rule.mainClock.advanceTimeBy(64)
+        settleNavigation()
         val code = rule.onNodeWithTag("composer-code")
         code.assertTextContains("slot(),\n        words()", substring = true)
         for (name in listOf("slot", "words")) {
@@ -196,10 +201,10 @@ class GalleryTest {
         val label = rule.onNodeWithText("typewriter()")
         val bounds = label.fetchSemanticsNode().boundsInRoot
         label.performClick()
-        rule.mainClock.advanceTimeBy(64)
+        settleNavigation()
         rule.onNodeWithTag("composer-end").assertTextContains("Hello world")
         rule.onNodeWithContentDescription("Back to Gallery").performClick()
-        rule.mainClock.advanceTimeBy(64)
+        settleNavigation()
         assertEquals(bounds, label.fetchSemanticsNode().boundsInRoot)
     }
 

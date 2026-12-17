@@ -1,6 +1,7 @@
 package des.c5inco.torph.demo
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
@@ -34,6 +35,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
@@ -41,9 +43,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.activity.compose.LocalActivity
 import androidx.core.view.WindowCompat
+import des.c5inco.torph.compose.rememberReducedMotion
 import des.c5inco.torph.demo.screens.Gallery
 import des.c5inco.torph.demo.screens.GalleryTheme
 import des.c5inco.torph.demo.screens.demos
+import des.c5inco.torph.demo.screens.navigationTransform
 import des.c5inco.torph.demo.screens.DebugScreen
 import des.c5inco.torph.demo.screens.InterruptionScreen
 import des.c5inco.torph.demo.screens.MultiLineScreen
@@ -68,6 +72,13 @@ enum class Screen(val title: String, val blurb: String) {
     Perf("Perf", "50 / 200 / 1000 characters with a frame-time readout."),
 }
 
+private sealed interface Route {
+    val depth: Int
+    data object Gallery : Route { override val depth = 0 }
+    data object Examples : Route { override val depth = 1 }
+    data class Detail(val screen: Screen) : Route { override val depth = 2 }
+}
+
 @Composable
 fun DemoApp(initialScreen: Screen? = null) {
     var theme by rememberSaveable { mutableStateOf(GalleryTheme.Dark) }
@@ -80,6 +91,7 @@ fun DemoApp(initialScreen: Screen? = null) {
             isAppearanceLightNavigationBars = !dark
         }
     }
+    val reduced = rememberReducedMotion()
     val scheme = if (dark) darkColorScheme(primary = Color.White, background = Color.Black, surface = Color.Black)
         else lightColorScheme(primary = Color.Black, background = Color.White, surface = Color.White)
     MaterialTheme(colorScheme = scheme, typography = DemoType.typography) {
@@ -95,13 +107,27 @@ fun DemoApp(initialScreen: Screen? = null) {
             }
         }
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            val current = screen
-            when {
-                current != null -> Detail(current, onBack = { screen = null })
-                examples -> Home(onOpen = { screen = it }, onBack = { examples = false })
-                else -> holder.SaveableStateProvider("gallery") {
-                    Gallery(demos, theme, { theme = it },
-                        selected, { selected = it }, Modifier.safeDrawingPadding(), onExamples = { examples = true })
+            val detail = screen
+            val route: Route = when {
+                detail != null -> Route.Detail(detail)
+                examples -> Route.Examples
+                else -> Route.Gallery
+            }
+            AnimatedContent(
+                targetState = route,
+                modifier = Modifier.fillMaxSize().clipToBounds(),
+                transitionSpec = {
+                    navigationTransform(forward = targetState.depth > initialState.depth, reduced = reduced)
+                },
+                label = "app-navigation",
+            ) { current ->
+                when (current) {
+                    Route.Gallery -> holder.SaveableStateProvider("gallery") {
+                        Gallery(demos, theme, { theme = it },
+                            selected, { selected = it }, Modifier.safeDrawingPadding(), onExamples = { examples = true })
+                    }
+                    Route.Examples -> Home(onOpen = { screen = it }, onBack = { examples = false })
+                    is Route.Detail -> Detail(current.screen, onBack = { screen = null })
                 }
             }
         }
@@ -118,7 +144,7 @@ private fun BackButton(onBack: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Home(onOpen: (Screen) -> Unit, onBack: () -> Unit) {
-    Scaffold(topBar = {
+    Scaffold(modifier = Modifier.fillMaxSize(), topBar = {
         TopAppBar(title = { Text("Examples") }, navigationIcon = {
             BackButton(onBack)
         })
@@ -139,6 +165,7 @@ private fun Home(onOpen: (Screen) -> Unit, onBack: () -> Unit) {
 @Composable
 private fun Detail(screen: Screen, onBack: () -> Unit) {
     Scaffold(
+        modifier = Modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
                 title = { Text(screen.title) },

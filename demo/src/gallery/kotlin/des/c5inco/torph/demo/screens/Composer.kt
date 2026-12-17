@@ -2,7 +2,6 @@ package des.c5inco.torph.demo.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -10,7 +9,6 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -30,6 +28,7 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import des.c5inco.torph.compose.MorphEase
@@ -202,20 +201,21 @@ private fun MorphPreview(
             Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (!reduced) PlaybackButton(Symbol.Replay, "Replay", filled = true) { replay++ }
-            PlaybackButton(Symbol.SwapHoriz, "Reverse", filled = false, onClick = reverse)
-            if (!reduced) PlaybackButton(Symbol.Repeat, "Loop", filled = loop,
-                modifier = Modifier.semantics { toggleableState = ToggleableState(loop) }) { loop = !loop }
+            if (!reduced) Pill("Replay", false, Modifier.heightIn(min = 48.dp), leading = Symbol.Replay) { replay++ }
+            Pill("Swap ends", false, Modifier.heightIn(min = 48.dp), leading = Symbol.SwapHoriz, onClick = reverse)
+            if (!reduced) Pill("Loop", loop, Modifier.heightIn(min = 48.dp)
+                .semantics { toggleableState = ToggleableState(loop) },
+                leading = if (loop) Symbol.Check else Symbol.Repeat) { loop = !loop }
         }
-    }
-}
-
-@Composable
-private fun PlaybackButton(symbol: Symbol, label: String, filled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val ink = MaterialTheme.colors.onBackground
-    val surface = if (filled) Modifier.background(ink, CircleShape) else Modifier.border(1.dp, ink.copy(alpha = .22f), CircleShape)
-    IconButton(onClick, modifier.size(48.dp).then(surface).semantics { contentDescription = label }) {
-        SymbolIcon(symbol, 26.dp, if (filled) MaterialTheme.colors.background else ink)
+        Text(
+            if (reduced) "Swap ends exchanges Start and End."
+            else "Replay plays once · Swap ends exchanges Start and End · Loop repeats until turned off",
+            Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
+            color = MaterialTheme.colors.onBackground.copy(alpha = .65f),
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -230,10 +230,17 @@ internal fun Pill(
         onClick, modifier, shape = RoundedCornerShape(50), elevation = null,
         colors = ButtonDefaults.buttonColors(if (filled) ink else paper, if (filled) paper else ink),
         border = BorderStroke(1.dp, ink.copy(alpha = 0.22f)),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        if (leading != null) SymbolIcon(leading, 18.dp)
+        if (leading != null) {
+            SymbolIcon(leading, 18.dp)
+            Spacer(Modifier.width(6.dp))
+        }
         Text(label)
-        if (trailing != null) SymbolIcon(trailing, 18.dp)
+        if (trailing != null) {
+            Spacer(Modifier.width(6.dp))
+            SymbolIcon(trailing, 18.dp)
+        }
     }
 }
 
