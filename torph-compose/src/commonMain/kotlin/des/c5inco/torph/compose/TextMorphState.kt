@@ -471,10 +471,16 @@ public class TextMorphState internal constructor(
                     ceil(activeHold.size.height).toInt() <= key.maxHeight &&
                         ((!key.softWrap && key.overflow == TextOverflow.Visible) || ceil(activeHold.size.width).toInt() <= key.maxWidth)
                 } != false
-                widthSame && heightSame && holdFits && (key.autoSize == null ||
-                    measureParagraph(key, lastLaidOutText).layoutInput.style == it.layoutInput.style)
+                if (!holdFits || !heightSame) false
+                else if (key.autoSize == null) widthSame
+                else {
+                    val fitted = measureParagraph(key, lastLaidOutText)
+                    fitted.layoutInput.style == it.layoutInput.style && fitted.size == it.size &&
+                        fitted.lineCount == it.lineCount && !isTruncated(it) && !isTruncated(fitted) &&
+                        (0 until fitted.lineCount).all { line -> sameLineGeometry(it, fitted, line) }
+                }
             } == true
-        if (onlyUnchangedBounds && key.autoSize != null && !opts.snap) {
+        if (onlyUnchangedBounds && key.autoSize != null && !(opts.snap && isAnimating)) {
             lastKey = checkNotNull(prev).copy(maxWidth = maxWidth, maxHeight = maxHeight)
         }
         if (pending != null && key != pending.goal && !opts.snap &&
@@ -1184,7 +1190,7 @@ public class TextMorphState internal constructor(
                 if (motion != null || parent.scale.value != 1f) {
                     child.motion = SegmentMotion().apply {
                         if (motion != null) copyFrom(motion, child)
-                        if (child.width > 0f) originX = (pivotX - partX) / child.width
+                        if (child.width > 0f) originX = (pivotX + shift - partX) / child.width
                         if (child.height > 0f) originY = (pivotY - partY) / child.height
                     }
                 }
@@ -1586,6 +1592,7 @@ public class TextMorphState internal constructor(
         }
         // An interrupted blur can keep running without another plugin setup pass.
         val motion = ls.motion
+        if (refreshStrip) motion?.painted?.refreshLayouts()
         if (effectApiLevel >= 31 && motion?.blurred != null) motion.blurred = BlurredInk(ls)
     }
 
@@ -1786,13 +1793,15 @@ public class TextMorphState internal constructor(
         }
         if (effectApiLevel >= 31 && (m.blur.active || m.blur.value > 0f)) m.blurred = BlurredInk(ls)
         plan.painting?.let { painting ->
-            val owner = ls.layout.layoutInput
-            fun glyph(text: String): TextLayoutResult = if (owner.style == cacheStyle && owner.layoutDirection == cacheDirection) {
-                cachedSegmentLayout(text, owner.layoutDirection)
-            } else {
-                textMeasurer.measure(text, owner.style, softWrap = false, maxLines = 1, layoutDirection = owner.layoutDirection)
+            fun glyph(segment: LiveSegment, text: String): TextLayoutResult {
+                val owner = segment.layout.layoutInput
+                return if (owner.style == cacheStyle && owner.layoutDirection == cacheDirection) {
+                    cachedSegmentLayout(text, owner.layoutDirection)
+                } else {
+                    textMeasurer.measure(text, owner.style, softWrap = false, maxLines = 1, layoutDirection = owner.layoutDirection)
+                }
             }
-            m.painted = PaintedInk(ls, painting.glyphs.map(::glyph), painting.painter, ::glyph)
+            m.painted = PaintedInk(ls, painting.glyphs.map { glyph(ls, it) }, painting.painter, ::glyph)
         }
         if (plan.slot) {
             val slot = m.ensureSlot()
@@ -2423,17 +2432,19 @@ internal fun reusableBoxPrefix(old: TextLayoutResult, new: TextLayoutResult): In
     while (common < limit && oldText[common] == newText[common]) common++
     var reusable = 0
     for (line in 0 until minOf(old.lineCount, new.lineCount)) {
-        val start = new.getLineStart(line)
         val end = new.getLineEnd(line)
-        if (end > common) break
-        if (old.getLineStart(line) != start || old.getLineEnd(line) != end ||
-            old.getLineLeft(line) != new.getLineLeft(line) || old.getLineRight(line) != new.getLineRight(line) ||
-            old.getLineTop(line) != new.getLineTop(line) || old.getLineBottom(line) != new.getLineBottom(line) ||
-            old.getParagraphDirection(start) != new.getParagraphDirection(start)
-        ) break
+        if (end > common || !sameLineGeometry(old, new, line)) break
         reusable = end
     }
     return reusable
+}
+
+private fun sameLineGeometry(old: TextLayoutResult, new: TextLayoutResult, line: Int): Boolean {
+    val start = new.getLineStart(line)
+    return old.getLineStart(line) == start && old.getLineEnd(line) == new.getLineEnd(line) &&
+        old.getLineLeft(line) == new.getLineLeft(line) && old.getLineRight(line) == new.getLineRight(line) &&
+        old.getLineTop(line) == new.getLineTop(line) && old.getLineBottom(line) == new.getLineBottom(line) &&
+        old.getParagraphDirection(start) == new.getParagraphDirection(start)
 }
 
 /**

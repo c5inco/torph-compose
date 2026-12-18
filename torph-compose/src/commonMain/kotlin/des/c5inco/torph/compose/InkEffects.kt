@@ -38,9 +38,9 @@ internal class PainterFailure(val error: Exception) : RuntimeException(error)
 
 internal class PaintedInk(
     private val ls: LiveSegment,
-    private val glyphs: List<TextLayoutResult>,
+    private var glyphs: List<TextLayoutResult>,
     private val painter: MorphPainter,
-    private val measure: (String) -> TextLayoutResult,
+    private val measure: (LiveSegment, String) -> TextLayoutResult,
 ) : MorphInk {
     // A substitute face belongs to the whole parent, not to each of its letters.
     fun forChild(child: LiveSegment) = if (glyphs.isEmpty()) PaintedInk(child, glyphs, painter, measure) else null
@@ -53,6 +53,11 @@ internal class PaintedInk(
     override val color get() = overrideColor.takeOrElse { ls.layout.layoutInput.style.color.takeOrElse { Color.Black } }
     override val amount get() = ls.motion!!.effect.value
     private var solo: TextLayoutResult? = null
+    fun refreshLayouts() {
+        solo = null
+        if (glyphs.isNotEmpty()) glyphs = glyphs.map { measure(ls, it.layoutInput.text.text) }
+    }
+
     override fun content(color: Color, shadow: androidx.compose.ui.graphics.Shadow?) {
         val target = checkNotNull(scope)
         val drawColor = color.takeOrElse { overrideColor }
@@ -61,7 +66,7 @@ internal class PaintedInk(
         // A paragraph slice is clipped at its neighbours, which would cut the shadow into a box.
         // Draw the segment's own text instead, so the shadow follows its glyphs.
         val text = ls.segment.text
-        val layout = solo?.takeIf { it.layoutInput.text.text == text } ?: measure(text).also { solo = it }
+        val layout = solo?.takeIf { it.layoutInput.text.text == text } ?: measure(ls, text).also { solo = it }
         target.drawText(layout, drawColor, Offset((width - layout.size.width) / 2f, slice.baseline - layout.firstBaseline), shadow = shadow)
     }
     override fun glyph(index: Int) {

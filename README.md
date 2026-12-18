@@ -296,7 +296,7 @@ TextMorph(
 )
 ```
 
-`StepBased` defaults to 12–112 sp in 0.25 sp steps. It overrides `style.fontSize` and fits the rendered text after plugin transformations. If the minimum still overflows, `overflow` applies. `Modifier.textMorph` takes the same setting through `MorphOptions(autoSize = …)`.
+`StepBased` defaults to 12–112 sp in 0.25 sp steps. It overrides `style.fontSize` and fits the rendered text after plugin transformations. Like `BasicText`, `minLines` reserves space up to the parent's height limit without shrinking the text to fit empty lines. If the minimum still overflows, `overflow` applies. `Modifier.textMorph` takes the same setting through `MorphOptions(autoSize = …)`.
 
 When text changes, matching segments scale around their baselines while they move. Exits keep their old size and arrivals use the target size. `sizeMode = MorphSizeMode.Snap` snaps only the container bounds. A change to constraints alone refits immediately. `onTextLayout` reports the selected paragraph, never search probes or intermediate scales.
 

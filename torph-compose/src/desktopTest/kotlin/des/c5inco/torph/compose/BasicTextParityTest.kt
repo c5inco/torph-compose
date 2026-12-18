@@ -120,6 +120,28 @@ class BasicTextParityTest {
     }
 
     @Test
+    fun wideningAnUnwrappedMultilineTargetKeepsTheMorphRunning() {
+        var text by mutableStateOf("AB\nCD")
+        var width by mutableStateOf(200.dp)
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(text, Modifier.width(width), state = state, autoSize = MorphAutoSize.StepBased(12.sp, 36.sp),
+                segmentation = Segmentation.GRAPHEME, duration = 800.milliseconds, respectReducedMotion = false)
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle { text = "AX\nCD" }
+        rule.mainClock.advanceTimeBy(160)
+        rule.runOnIdle { width = 260.dp }
+        rule.mainClock.advanceTimeBy(80)
+        rule.runOnIdle {
+            assertEquals(2, state.layoutResult!!.lineCount)
+            assertTrue(state.isAnimating)
+        }
+    }
+
+    @Test
     fun largeSpringReductionStaysVisibleAcrossParentResizeAndTimingChange() {
         var text by mutableStateOf("H")
         var width by mutableStateOf(300.dp)
