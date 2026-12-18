@@ -16,6 +16,7 @@ import des.c5inco.torph.demo.screens.NavigationDurationMs
 import des.c5inco.torph.demo.screens.blurDemos
 import des.c5inco.torph.demo.screens.pluginDemos
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -44,6 +45,51 @@ class GalleryTest {
         rule.onNodeWithText(name).performScrollTo().assertIsDisplayed().performClick()
         rule.mainClock.autoAdvance = false
         rule.mainClock.advanceTimeBy(300)
+    }
+
+    @Test fun autoSizePresetFitsEachBalanceAndExportsTheSelectedLimit() {
+        launch(Modifier.width(390.dp))
+        rule.onNodeWithText("Auto-size").performClick()
+        settleNavigation()
+        val preview = rule.onNodeWithTag("composer-preview")
+        val code = rule.onNodeWithTag("composer-code")
+        val toggle = rule.onNodeWithContentDescription("Auto-size")
+        toggle.assertIsOn()
+        rule.onNodeWithText("Replay").performClick()
+        rule.mainClock.advanceTimeBy(64)
+        preview.assertTextEquals("$1,250")
+        val shortHeight = preview.fetchSemanticsNode().size.height
+        rule.mainClock.advanceTimeBy(1400)
+        preview.assertTextEquals("$1,250,000")
+        val longHeight = preview.fetchSemanticsNode().size.height
+        assertTrue(longHeight < shortHeight)
+        rule.onNodeWithContentDescription("Maximum font size").performSemanticsAction(SemanticsActions.SetProgress) { it(24f) }
+        rule.mainClock.advanceTimeBy(64)
+        code.assertTextContains("maxFontSize = 24.sp", substring = true)
+        code.assertTextContains("maxLines = 1", substring = true)
+        code.assertTextContains("Modifier.widthIn(max = 240.dp)", substring = true)
+        assertTrue(preview.fetchSemanticsNode().size.height < longHeight)
+        val minimum = rule.onNodeWithContentDescription("Minimum font size")
+        val step = rule.onNodeWithContentDescription("Step size")
+        minimum.performSemanticsAction(SemanticsActions.SetProgress) { it(40f) }
+        rule.mainClock.advanceTimeBy(64)
+        minimum.assert(hasStateDescription("23 sp"))
+        step.performSemanticsAction(SemanticsActions.SetProgress) { it(0.25f) }
+        rule.mainClock.advanceTimeBy(64)
+        step.assert(hasStateDescription("0.25 sp"))
+        code.assertTextContains("minFontSize = 23.sp", substring = true)
+        code.assertTextContains("stepSize = 0.25.sp", substring = true)
+        toggle.performClick()
+        rule.mainClock.advanceTimeBy(64)
+        toggle.assertIsOff()
+        code.assert(!hasText("MorphAutoSize", substring = true))
+        minimum.assertDoesNotExist()
+        step.assertDoesNotExist()
+        rule.onNodeWithContentDescription("Maximum font size").assertDoesNotExist()
+        toggle.performClick()
+        rule.mainClock.advanceTimeBy(64)
+        minimum.assert(hasStateDescription("23 sp"))
+        step.assert(hasStateDescription("0.25 sp"))
     }
 
     @Test fun fontSelectionReplaysAndStaysLocalToComposer() {

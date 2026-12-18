@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.unit.em
+import des.c5inco.torph.compose.MorphAutoSize
 import des.c5inco.torph.compose.MorphEase
 import des.c5inco.torph.compose.MorphEasings
 import des.c5inco.torph.compose.MorphPlugin
@@ -152,7 +153,11 @@ internal data class Timing(val durationMs: Int, val curve: Curve, val spring: Mo
     val ease get() = spring ?: curve.easing
 }
 
-internal fun snippet(start: String, end: String, effect: Effect, timing: Timing, localeArgument: String?): String = buildString {
+internal fun Float.spLiteral(): String = toString().removeSuffix(".0")
+
+internal fun snippet(
+    start: String, end: String, effect: Effect, timing: Timing, localeArgument: String?, sizing: MorphAutoSize.StepBased?,
+): String = buildString {
     appendLine("val start = ${start.kotlinLiteral()}")
     appendLine("val end = ${end.kotlinLiteral()}")
     appendLine("var text by remember { mutableStateOf(start) }")
@@ -162,6 +167,15 @@ internal fun snippet(start: String, end: String, effect: Effect, timing: Timing,
     appendLine("}")
     appendLine("TextMorph(")
     appendLine("    text = text,")
+    if (sizing != null) {
+        appendLine("    modifier = Modifier.widthIn(max = $AutoSizeWidthDp.dp),")
+        if ('\n' !in start && '\n' !in end) appendLine("    maxLines = 1,")
+        appendLine("    autoSize = MorphAutoSize.StepBased(")
+        appendLine("        minFontSize = ${sizing.minFontSize.value.toInt()}.sp,")
+        appendLine("        maxFontSize = ${sizing.maxFontSize.value.toInt()}.sp,")
+        appendLine("        stepSize = ${sizing.stepSize.value.spLiteral()}.sp,")
+        appendLine("    ),")
+    }
     if (localeArgument != null) appendLine("    $localeArgument")
     val spring = timing.spring
     if (spring == null) {
