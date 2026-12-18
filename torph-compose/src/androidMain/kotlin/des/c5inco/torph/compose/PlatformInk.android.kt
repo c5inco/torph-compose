@@ -14,6 +14,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -68,6 +69,7 @@ internal actual class BlurredInk actual constructor(private val ls: LiveSegment)
     private val pad = 192
     private val scope = CanvasDrawScope()
     private var dynamic = false
+    private var recordedColor = Color.Unspecified
     init {
         val w = ls.width.toInt() + 2 * pad
         val h = ls.height.toInt() + 2 * pad
@@ -75,18 +77,19 @@ internal actual class BlurredInk actual constructor(private val ls: LiveSegment)
         node.clipToBounds = false
     }
 
-    actual fun recordPainted(painted: PaintedInk?) = record(painted != null) {
-        if (painted != null) painted.draw(this, 0f, 0f, 1f) else drawSegmentContent(ls, 0f, 0f, 1f)
+    actual fun recordPainted(painted: PaintedInk?, color: Color) = record(painted != null, color) {
+        if (painted != null) painted.draw(this, 0f, 0f, 1f, color) else drawSegmentContent(ls, 0f, 0f, 1f, color)
     }
 
-    actual fun recordRows(strip: List<TextLayoutResult>, progress: Float, clip: MorphClip) = record(true) {
-        drawRows(ls, strip, progress, 0f, 0f, 1f, clip)
+    actual fun recordRows(strip: List<TextLayoutResult>, progress: Float, clip: MorphClip, color: Color) = record(true, color) {
+        drawRows(ls, strip, progress, 0f, 0f, 1f, clip, color)
     }
 
     // Inline only inside this API-gated class: beginRecording returns a platform RecordingCanvas.
-    private inline fun record(changing: Boolean, block: DrawScope.() -> Unit) {
-        if (!changing && !dynamic && node.hasDisplayList()) return
+    private inline fun record(changing: Boolean, color: Color, block: DrawScope.() -> Unit) {
+        if (!changing && !dynamic && recordedColor == color && node.hasDisplayList()) return
         dynamic = changing
+        recordedColor = color
         val input = ls.layout.layoutInput
         val canvas = node.beginRecording()
         try {

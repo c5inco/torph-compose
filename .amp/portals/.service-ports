@@ -1,0 +1,6 @@
+{
+  "servicePorts": {
+    "torph-gallery-preview": 30755,
+    "torph-gallery-cloudflare": 30220
+  }
+}

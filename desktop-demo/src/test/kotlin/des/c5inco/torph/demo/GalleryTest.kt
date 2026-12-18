@@ -12,9 +12,11 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import des.c5inco.torph.demo.screens.Gallery
 import des.c5inco.torph.demo.screens.GalleryTheme
+import des.c5inco.torph.demo.screens.NavigationDurationMs
 import des.c5inco.torph.demo.screens.blurDemos
 import des.c5inco.torph.demo.screens.pluginDemos
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -34,6 +36,8 @@ class GalleryTest {
         rule.mainClock.advanceTimeBy(64)
     }
 
+    private fun settleNavigation() = rule.mainClock.advanceTimeBy(NavigationDurationMs + 64L)
+
     private fun addPlugin(name: String) {
         rule.onNodeWithContentDescription("Add plugin").performClick()
         rule.mainClock.advanceTimeBy(300)
@@ -41,6 +45,100 @@ class GalleryTest {
         rule.onNodeWithText(name).performScrollTo().assertIsDisplayed().performClick()
         rule.mainClock.autoAdvance = false
         rule.mainClock.advanceTimeBy(300)
+    }
+
+    @Test fun autoSizePresetFitsEachBalanceAndExportsTheSelectedLimit() {
+        launch(Modifier.width(390.dp))
+        rule.onNodeWithText("Auto-size").performClick()
+        settleNavigation()
+        val preview = rule.onNodeWithTag("composer-preview")
+        val code = rule.onNodeWithTag("composer-code")
+        val toggle = rule.onNodeWithContentDescription("Auto-size")
+        toggle.assertIsOn()
+        rule.onNodeWithText("Replay").performClick()
+        rule.mainClock.advanceTimeBy(64)
+        preview.assertTextEquals("$1,250")
+        val shortHeight = preview.fetchSemanticsNode().size.height
+        rule.mainClock.advanceTimeBy(1400)
+        preview.assertTextEquals("$1,250,000")
+        val longHeight = preview.fetchSemanticsNode().size.height
+        assertTrue(longHeight < shortHeight)
+        rule.onNodeWithContentDescription("Maximum font size").performSemanticsAction(SemanticsActions.SetProgress) { it(24f) }
+        rule.mainClock.advanceTimeBy(64)
+        code.assertTextContains("maxFontSize = 24.sp", substring = true)
+        code.assertTextContains("maxLines = 1", substring = true)
+        code.assertTextContains("Modifier.widthIn(max = 240.dp)", substring = true)
+        assertTrue(preview.fetchSemanticsNode().size.height < longHeight)
+        val minimum = rule.onNodeWithContentDescription("Minimum font size")
+        val step = rule.onNodeWithContentDescription("Step size")
+        minimum.performSemanticsAction(SemanticsActions.SetProgress) { it(40f) }
+        rule.mainClock.advanceTimeBy(64)
+        minimum.assert(hasStateDescription("23 sp"))
+        step.performSemanticsAction(SemanticsActions.SetProgress) { it(0.25f) }
+        rule.mainClock.advanceTimeBy(64)
+        step.assert(hasStateDescription("0.25 sp"))
+        code.assertTextContains("minFontSize = 23.sp", substring = true)
+        code.assertTextContains("stepSize = 0.25.sp", substring = true)
+        toggle.performClick()
+        rule.mainClock.advanceTimeBy(64)
+        toggle.assertIsOff()
+        code.assert(!hasText("MorphAutoSize", substring = true))
+        minimum.assertDoesNotExist()
+        step.assertDoesNotExist()
+        rule.onNodeWithContentDescription("Maximum font size").assertDoesNotExist()
+        toggle.performClick()
+        rule.mainClock.advanceTimeBy(64)
+        minimum.assert(hasStateDescription("23 sp"))
+        step.assert(hasStateDescription("0.25 sp"))
+    }
+
+    @Test fun typeScaleAndPresetModesSwitchControlsAndExportKotlin() {
+        launch(Modifier.width(800.dp))
+        rule.mainClock.autoAdvance = true
+        rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Type scale"))
+        rule.mainClock.autoAdvance = false
+        rule.mainClock.advanceTimeBy(64)
+        rule.onNodeWithText("Type scale").performClick()
+        settleNavigation()
+        val preview = rule.onNodeWithTag("composer-preview")
+        val code = rule.onNodeWithTag("composer-code")
+        rule.onNodeWithContentDescription("Auto-size").assertIsOn()
+        rule.onNodeWithText("Styles").assertIsSelected()
+        code.assertTextContains("MorphAutoSize.Styles(", substring = true)
+        code.assertTextContains("lineHeight = 40.sp", substring = true)
+        code.assertTextContains("heightIn(max = 88.dp)", substring = true)
+        code.assertTextContains("maxLines = 2", substring = true)
+
+        // Switching to a tighter Max height shrinks the fitted card text.
+        rule.mainClock.advanceTimeBy(1400)
+        preview.assertTextEquals("Monthly revenue\n$1,248,920")
+        val standardHeight = preview.fetchSemanticsNode().size.height
+        rule.onNodeWithContentDescription("Max height").performSemanticsAction(SemanticsActions.SetProgress) { it(56f) }
+        rule.mainClock.advanceTimeBy(1400)
+        assertTrue(preview.fetchSemanticsNode().size.height < standardHeight)
+        code.assertTextContains("heightIn(max = 56.dp)", substring = true)
+
+        // Switching the Type scale ladder updates the exported styles.
+        rule.onNodeWithContentDescription("Type scale").performClick()
+        rule.mainClock.advanceTimeBy(300)
+        rule.onNodeWithText("Editorial").performClick()
+        rule.mainClock.advanceTimeBy(300)
+        code.assertTextContains("fontSize = 36.sp, lineHeight = 42.sp", substring = true)
+
+        // Switching to Presets exposes toggleable sp chips and disables the last active chip.
+        rule.onNodeWithText("Presets").performClick()
+        rule.mainClock.advanceTimeBy(64)
+        rule.onNodeWithText("Presets").assertIsSelected()
+        code.assertTextContains("MorphAutoSize.Presets(listOf(14.sp, 20.sp, 28.sp, 40.sp, 56.sp))", substring = true)
+        rule.onNodeWithText("72 sp").performClick()
+        rule.mainClock.advanceTimeBy(64)
+        code.assertTextContains("72.sp", substring = true)
+        for (chip in listOf("14 sp", "20 sp", "28 sp", "40 sp", "56 sp")) {
+            rule.onNodeWithText(chip).performClick()
+            rule.mainClock.advanceTimeBy(64)
+        }
+        code.assertTextContains("MorphAutoSize.Presets(listOf(72.sp))", substring = true)
+        rule.onNodeWithText("72 sp").assertIsNotEnabled()
     }
 
     @Test fun fontSelectionReplaysAndStaysLocalToComposer() {
@@ -54,22 +152,22 @@ class GalleryTest {
         rule.mainClock.advanceTimeBy(300)
         rule.onNodeWithText("Geist Mono").performClick()
         rule.mainClock.advanceTimeBy(64)
-        rule.onNodeWithTag("composer-preview").assertContentDescriptionEquals("$1,299")
+        rule.onNodeWithTag("composer-preview").assertTextEquals("$1,299")
         rule.mainClock.advanceTimeBy(1600)
-        rule.onNodeWithTag("composer-preview").assertContentDescriptionEquals("$1,300")
+        rule.onNodeWithTag("composer-preview").assertTextEquals("$1,300")
         addPlugin("wave")
         font.assert(hasStateDescription("Geist Mono"))
         rule.onNodeWithContentDescription("Back to Gallery").performClick()
-        rule.mainClock.advanceTimeBy(64)
+        settleNavigation()
         rule.onNodeWithText("wave()").performClick()
-        rule.mainClock.advanceTimeBy(64)
+        settleNavigation()
         rule.onNodeWithContentDescription("Font").assert(hasStateDescription("Geist"))
     }
 
     @Test fun groupingGuidanceFollowsStackOrder() {
         launch()
         rule.onNodeWithText("wave()").performClick()
-        rule.mainClock.advanceTimeBy(64)
+        settleNavigation()
         addPlugin("groups")
         val warning = rule.onNodeWithText("Move groups above wave", substring = true)
         warning.assertExists()
@@ -85,7 +183,7 @@ class GalleryTest {
                 if (compact) Modifier.width(360.dp).height(200.dp) else Modifier.width(800.dp))
         }
         rule.mainClock.autoAdvance = false
-        val loop = rule.onNodeWithContentDescription("Loop")
+        val loop = rule.onNodeWithText("Loop")
         loop.performClick()
         rule.mainClock.advanceTimeBy(64)
         compact = true
@@ -100,17 +198,19 @@ class GalleryTest {
         rule.onNodeWithTag("composer-end").assertTextContains("Edited")
     }
 
-    @Test fun editAndReverse() {
+    @Test fun editAndSwapEnds() {
         launch()
         rule.onNodeWithText("wave()").performClick()
         rule.mainClock.advanceTimeBy(1600)
         rule.onNodeWithTag("composer-end").performTextReplacement("Hi \$user!")
         rule.mainClock.advanceTimeBy(2200)
-        rule.onNodeWithTag("composer-preview").assertContentDescriptionEquals("Hi \$user!")
+        rule.onNodeWithTag("composer-preview").assertTextEquals("Hi \$user!")
         rule.onNodeWithTag("composer-code").assertTextContains("Hi \\\$user!", substring = true)
-        rule.onNodeWithContentDescription("Reverse").performClick()
+        rule.onNodeWithText("Swap ends").performClick()
         rule.mainClock.advanceTimeBy(2200)
-        rule.onNodeWithTag("composer-preview").assertContentDescriptionEquals("Hello")
+        rule.onNodeWithTag("composer-preview").assertTextEquals("Hello")
+        rule.onNodeWithTag("composer-start").assertTextContains("Hi \$user!")
+        rule.onNodeWithTag("composer-end").assertTextContains("Hello")
         rule.onNodeWithTag("composer-code").assertTextContains("MorphEase.Spring(", substring = true)
         rule.onNodeWithText("Curve").performClick()
         rule.mainClock.advanceTimeBy(64)
@@ -118,34 +218,34 @@ class GalleryTest {
         rule.mainClock.advanceTimeBy(64)
         rule.onNodeWithTag("composer-code").assertTextContains("800.milliseconds", substring = true)
         rule.mainClock.advanceTimeBy(1600)
-        rule.onNodeWithTag("composer-preview").assertContentDescriptionEquals("Hello")
+        rule.onNodeWithTag("composer-preview").assertTextEquals("Hello")
     }
 
-    @Test fun playbackIconsReplayAndToggleLoop() {
+    @Test fun playbackControlsReplayAndToggleLoop() {
         launch(Modifier.width(360.dp))
         rule.onNodeWithText("wave()").performClick()
         rule.mainClock.advanceTimeBy(1600)
         val preview = rule.onNodeWithTag("composer-preview")
-        preview.assertContentDescriptionEquals("Howdy")
-        rule.onNodeWithContentDescription("Replay").assertIsDisplayed().performClick()
+        preview.assertTextEquals("Howdy")
+        rule.onNodeWithText("Replay").assertIsDisplayed().performClick()
         rule.mainClock.advanceTimeBy(64)
-        preview.assertContentDescriptionEquals("Hello")
+        preview.assertTextEquals("Hello")
         rule.mainClock.advanceTimeBy(1600)
-        preview.assertContentDescriptionEquals("Howdy")
-        val loop = rule.onNodeWithContentDescription("Loop")
+        preview.assertTextEquals("Howdy")
+        val loop = rule.onNodeWithText("Loop")
         loop.assertIsOff().performClick()
         rule.mainClock.advanceTimeBy(900)
-        preview.assertContentDescriptionEquals("Hello")
+        preview.assertTextEquals("Hello")
         loop.assertIsOn().performClick()
         rule.mainClock.advanceTimeBy(2400)
         loop.assertIsOff()
-        preview.assertContentDescriptionEquals("Hello")
+        preview.assertTextEquals("Hello")
     }
 
     @Test fun stackPreservesSettingsAndExplainsMotionOrder() {
         launch()
         rule.onNodeWithText("wave()").performClick()
-        rule.mainClock.advanceTimeBy(64)
+        settleNavigation()
         addPlugin("words")
         addPlugin("scale")
         rule.onNodeWithContentDescription("Starting scale").performSemanticsAction(SemanticsActions.SetProgress) { it(35f) }
@@ -171,7 +271,7 @@ class GalleryTest {
     @Test fun presetsSplitIntoRemovablePlugins() {
         launch()
         rule.onNodeWithText("slot()").performClick()
-        rule.mainClock.advanceTimeBy(64)
+        settleNavigation()
         val code = rule.onNodeWithTag("composer-code")
         code.assertTextContains("slot(),\n        words()", substring = true)
         for (name in listOf("slot", "words")) {
@@ -196,10 +296,10 @@ class GalleryTest {
         val label = rule.onNodeWithText("typewriter()")
         val bounds = label.fetchSemanticsNode().boundsInRoot
         label.performClick()
-        rule.mainClock.advanceTimeBy(64)
+        settleNavigation()
         rule.onNodeWithTag("composer-end").assertTextContains("Hello world")
         rule.onNodeWithContentDescription("Back to Gallery").performClick()
-        rule.mainClock.advanceTimeBy(64)
+        settleNavigation()
         assertEquals(bounds, label.fetchSemanticsNode().boundsInRoot)
     }
 
@@ -220,11 +320,11 @@ class GalleryTest {
         launch()
         rule.onAllNodesWithText("Next")[0].performClick()
         rule.mainClock.advanceTimeBy(2000)
-        rule.onNodeWithContentDescription("Hi there").assertIsDisplayed()
+        rule.onNodeWithText("Hi there").assertIsDisplayed()
         rule.onNodeWithText("Replay all").performClick()
         rule.mainClock.advanceTimeByFrame()
-        rule.onNodeWithContentDescription("Howdy").assertIsDisplayed()
+        rule.onNodeWithText("Howdy").assertIsDisplayed()
         rule.mainClock.advanceTimeBy(2000)
-        rule.onNodeWithContentDescription("Hi there").assertIsDisplayed()
+        rule.onNodeWithText("Hi there").assertIsDisplayed()
     }
 }

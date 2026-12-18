@@ -1,0 +1,9 @@
+{
+  "proxies": [
+    {
+      "targetOrigin": "http://localhost:30755",
+      "proxyPort": 25930,
+      "serviceName": "portal-proxy-25930"
+    }
+  ]
+}

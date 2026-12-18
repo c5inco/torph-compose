@@ -110,6 +110,33 @@ class PluginContractTest {
     }
 
     @Test
+    fun wheelOverridesThatCallOdometersHooksKeepTheDigitRoll() {
+        val base = odometer().kinds.getValue(MorphKinds.WHEEL_UP)
+        val pop = morphPlugin("pop-wheel", extends = odometer()) {
+            kind(MorphKinds.WHEEL_UP) {
+                enter { base.enter?.invoke(this); from(scale = 0.5f) }
+                persist { base.persist?.invoke(this); from(scale = 1.2f) }
+            }
+        }
+        val old = MorphSegment("d0", "3", 0, MorphKinds.WHEEL_UP)
+        val new = MorphSegment("d0", "4", 0, MorphKinds.WHEEL_UP)
+        val place = MorphSegment("d1", "2", 1, MorphKinds.WHEEL_UP)
+        val diff = MorphDiffResult(listOf(PersistedSegment(old, new)), listOf(place), emptyList(), listOf(new, place), emptyMap(), emptyMap(), emptyMap())
+        val pipeline = MotionPipeline()
+        pipeline.beginMorph(listOf(pop), MorphPrepareContext("3", "42", diff, duration, linear), em = 20f)
+        try {
+            val roll = pipeline.resolve(MorphPhase.PERSIST, new, cell.topLeft, cell, cell.topLeft, 0, 1, 0, was = old.text)
+            assertEquals(listOf("3", "4"), roll.strip?.glyphs, "a persisting digit still rolls")
+            assertEquals(1.2f, roll.props[Prop.SCALE].value, "the override's own track applies")
+            val arrival = pipeline.resolve(MorphPhase.ENTER, place, cell.topLeft, cell, cell.topLeft, 0, 1, 0)
+            assertEquals(listOf("0", "1", "2"), arrival.strip?.glyphs, "a new place still turns from zero")
+            assertEquals(0.5f, arrival.props[Prop.SCALE].value)
+        } finally {
+            pipeline.endMorph()
+        }
+    }
+
+    @Test
     fun ownStateOnAPluginExtendingOdometerKeepsItsDigitRoll() {
         var seen: Any? = "unset"
         val stateful = morphPlugin("stateful", extends = odometer()) {

@@ -1,10 +1,30 @@
 # Breaking changes
 
-## 0.3.0 alpha (unreleased)
+## 0.5.0
 
-See the [changelog](CHANGELOG.md) for highlights and [installation](README.md#use-it-in-your-project) for local snapshot coordinates. The preview below refers to [PR #9](https://github.com/c5inco/torph-compose/pull/9).
+See the [changelog](CHANGELOG.md) for highlights and [installation](README.md#install) for Maven coordinates.
 
-**Recompile consumers against matching builds of all Torph modules.** The alpha removes overloads and changes types. There is one word-first renderer. No plugin restores the previous diff, IDs or exact pixels.
+### Exhaustive `when` over `MorphAutoSize`
+
+- `MorphAutoSize` adds `MorphAutoSize.Presets` and `MorphAutoSize.Styles` alongside `MorphAutoSize.StepBased`. This is JVM binary-compatible with `0.4.0`, but source-breaking if consumer Kotlin code switches exhaustively over `MorphAutoSize` without an `else` branch. Add branches for `MorphAutoSize.Presets` and `MorphAutoSize.Styles` (or an `else` branch).
+
+## 0.4.0
+
+See the [changelog](CHANGELOG.md) for highlights and [installation](README.md#install) for Maven coordinates.
+
+**Recompile consumers against matching `0.4.0` builds of all Torph modules.** `0.4.0` adds parameters to `TextMorph`, `Modifier.textMorph`, and `MorphOptions` and switches semantics from `contentDescription` to `SemanticsProperties.Text`.
+
+### Semantics and text-layout signatures
+
+- `TextMorph` previously set `contentDescription`; both `TextMorph` and `Modifier.textMorph` now expose `SemanticsProperties.Text` and `SemanticsActions.GetTextLayoutResult` instead, matching `BasicText`. During a tween, the previous label and its matching layout remain until the final frame is laid out. Replace `assertContentDescriptionEquals(...)` / `onNodeWithContentDescription(...)` on morphing labels with `assertTextEquals(...)` / `onNodeWithText(...)` unless the caller explicitly attaches its own `contentDescription`, and remove duplicate text or `contentDescription` semantics on `Modifier.textMorph` hosts.
+- `MorphOptions` adds `softWrap`, `maxLines`, `minLines`, `overflow`, and `autoSize` (validated in `init`: `minLines >= 1`, `maxLines >= 1`, `minLines <= maxLines`). Revisit positional `MorphOptions` constructor calls and destructuring.
+- `Modifier.textMorph` inserts `color: ColorProducer? = null` and `onTextLayout: ((TextLayoutResult) -> Unit)? = null` before `onAnimationStart` / `onAnimationComplete` / `onAnimationCancel`. Use named arguments when passing callbacks.
+
+## 0.3.0
+
+See the [changelog](CHANGELOG.md) for highlights and [installation](README.md#install) for local Maven coordinates. The preview below refers to [PR #9](https://github.com/c5inco/torph-compose/pull/9).
+
+**Recompile consumers against matching builds of all Torph modules.** `0.3.0` removes overloads and changes types. There is one word-first renderer. No plugin restores the previous diff, IDs or exact pixels.
 
 | Source revision | Apply these rules |
 | --- | --- |
@@ -177,7 +197,7 @@ val marks = redline(lingerFraction = 1.5f)
 
 ### Both baselines: check accessibility and live reduced motion
 
-`TextMorph` sets `contentDescription` to the laid-out label after `whole` transforms. During a tween, the previous label remains until the final frame is laid out. Review overrides that still describe the raw input. `Modifier.textMorph` alone adds no semantics; [supply a label on the host](README.md#accessibility-and-custom-containers).
+In `0.3.0`, `TextMorph` set `contentDescription` to the laid-out label after `whole` transforms (superseded in `0.4.0` by `SemanticsProperties.Text` and `GetTextLayoutResult` on both `TextMorph` and `Modifier.textMorph`). During a tween, the previous label remains until the final frame is laid out. Review overrides that still describe the raw input.
 
 Keep `TextMorph`'s default `respectReducedMotion = true`. On Android, `isReducedMotion(context)` is a snapshot. Replace cached reads such as `remember { isReducedMotion(context) }` with `rememberReducedMotion()` in composition. For a custom modifier pass `options.copy(snap = options.snap || reduced)` using that observed value. Android watches animator scale while mounted. Linux/X11 follows the toolkit setting when available; macOS and Windows report `false`.
 

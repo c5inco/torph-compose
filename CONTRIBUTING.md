@@ -6,15 +6,17 @@ issue before starting anything large.
 ## Building
 
 ```bash
-./gradlew :torph-core:test          # pure-Kotlin tests, no device or Android SDK needed
+./gradlew :torph-core:test           # pure-Kotlin tests, no device or Android SDK needed
 ./gradlew :torph-compose:desktopTest # headless Compose UI tests on Desktop JVM
-./gradlew :demo:installDebug        # the demo app
-./gradlew publishLocal              # the libraries into ~/.m2, to try them in another project
+./gradlew :torph-plugins:desktopTest # catalogue plugin tests on Desktop JVM
+./gradlew :desktop-demo:test         # shared Gallery and Composer tests on Desktop JVM
+./gradlew :demo:installDebug         # the demo app
+./gradlew publishLocal               # the three libraries into ~/.m2, to try them in another project
 ```
 
 The full task list, the prerequisites, and the ways to consume a source build are in the README
-([Building from source](README.md#building-from-source) and
-[Use it in your project](README.md#use-it-in-your-project)).
+([Modules and building from source](README.md#modules-and-building-from-source) and
+[Install](README.md#install)).
 
 `:torph-compose` has instrumentation tests that need a running emulator or a
 connected device:
@@ -30,7 +32,7 @@ after `WheelAllocationTest`. With the test APK installed in the named instance:
 
 ```bash
 pkg=des.c5inco.torph.compose
-classes=$(find torph-compose/src/androidTest -name '*Test.kt' ! -name DrawAllocationTest.kt \
+classes=$(find torph-compose/src/androidDeviceTest -name '*Test.kt' ! -name DrawAllocationTest.kt \
   -exec basename {} .kt \; | LC_ALL=C sort | sed "s/^/$pkg./" | paste -sd, -)
 ANDROID_CLI_APKSIM=1 android apksim -- am --instance torph instrument --headless -w -r \
   -e class "$classes,$pkg.DrawAllocationTest" \

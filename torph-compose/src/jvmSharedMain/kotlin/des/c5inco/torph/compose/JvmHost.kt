@@ -41,3 +41,5 @@ internal actual inline fun mark(cp: Int) =
     }
 
 internal actual inline fun glyph(cp: Int) = String(Character.toChars(cp))
+
+internal actual fun <T> unmodifiableList(list: List<T>): List<T> = java.util.Collections.unmodifiableList(list)

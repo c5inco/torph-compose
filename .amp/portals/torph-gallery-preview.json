@@ -1,0 +1,12 @@
+{
+	"links": [
+		{
+			"label": "Torph hybrid gallery",
+			"url": "https://torph-gallery-preview--25kx7j6q1u7y.onamp.dev/"
+		}
+	],
+	"amp": {
+		"owner": "amp-orb-service",
+		"service": "torph-gallery-preview"
+	}
+}

@@ -41,3 +41,5 @@ internal expect fun decimalDigit(cp: Int): Boolean
 internal expect fun mark(cp: Int): Boolean
 
 internal expect fun glyph(cp: Int): String
+
+internal expect fun <T> unmodifiableList(list: List<T>): List<T>

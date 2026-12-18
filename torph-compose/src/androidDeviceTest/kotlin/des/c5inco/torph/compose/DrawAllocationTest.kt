@@ -32,9 +32,11 @@ class DrawAllocationTest {
 
     @Test fun steadyStateDrawAllocatesLittle() = sample(defaultPlugins)
     @Test fun odometerDrawAllocatesLittle() = sample(listOf(des.c5inco.torph.plugins.odometer()))
+    @Test fun autoSizeDrawAllocatesLittle() = sample(defaultPlugins, autoSize = true)
 
-    private fun sample(plugins: List<MorphPlugin>) {
+    private fun sample(plugins: List<MorphPlugin>, autoSize: Boolean = false) {
         var text by mutableStateOf(a)
+        var size by mutableStateOf(16.sp)
         lateinit var state: TextMorphState
         rule.mainClock.autoAdvance = false
         rule.setContent {
@@ -44,6 +46,7 @@ class DrawAllocationTest {
                 state = state,
                 plugins = plugins,
                 style = TextStyle(fontSize = 16.sp),
+                autoSize = if (autoSize) MorphAutoSize.StepBased(size, size) else null,
                 segmentation = Segmentation.GRAPHEME,
                 duration = 40_000.milliseconds,
                 respectReducedMotion = false,
@@ -52,10 +55,12 @@ class DrawAllocationTest {
         rule.mainClock.advanceTimeByFrame()
         rule.waitForIdle()
         text = b
+        if (autoSize) size = 12.sp
         // Warm-up: the diff frame plus a few animated frames (JIT, caches).
         repeat(10) { rule.mainClock.advanceTimeByFrame() }
         rule.waitForIdle() // Android measure/layout is outside the virtual frame clock.
         assertTrue("morph must start before allocation sampling", state.isAnimating)
+        if (autoSize) assertTrue(state.live.any { it.fontScale > 1f })
         Runtime.getRuntime().gc()
         // ART counts 16 KiB buffers, so one buffer contributes about 27 bytes/frame here.
         val frames = 600
@@ -63,7 +68,8 @@ class DrawAllocationTest {
         repeat(frames) { rule.mainClock.advanceTimeByFrame() }
         val bytes = allocatedBytes() - before
         val perFrame = bytes / frames
-        reportAllocation("${if (plugins == defaultPlugins) "default" else "odometer"} live=${state.liveCount} bytes=$bytes bytes/frame=$perFrame")
+        val label = if (autoSize) "auto-size" else if (plugins == defaultPlugins) "default" else "odometer"
+        reportAllocation("$label live=${state.liveCount} bytes=$bytes bytes/frame=$perFrame")
         Log.i("DrawAllocationTest", "live=${state.liveCount} bytes/frame=$perFrame")
         assertTrue("segments should still be animating", state.isAnimating)
         // TODO: Lower back to 12 KB once this builds against Compose 1.13 or later. Compose 1.12

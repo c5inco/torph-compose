@@ -112,6 +112,8 @@ internal actual fun digitAtStart(s: String): Int {
 
 internal actual fun glyph(cp: Int): String = js("String.fromCodePoint(cp)")
 
+internal actual fun <T> unmodifiableList(list: List<T>): List<T> = list
+
 private fun reduced(): Boolean = js("matchMedia('(prefers-reduced-motion: reduce)').matches")
 
 private fun observeMotion(update: (Boolean) -> Unit): () -> Unit =
@@ -166,7 +168,7 @@ private class MaskBlurredGlyph(
     }
 }
 
-internal actual fun createFastBlurredGlyph(ls: LiveSegment): FastBlurredGlyph? {
+internal actual fun createFastBlurredGlyph(ls: LiveSegment, color: Color): FastBlurredGlyph? {
     val text = ls.segment.text
     if (text.isBlank()) return BlankGlyph
     if (text.length != 1) return null
@@ -201,6 +203,10 @@ internal actual fun createFastBlurredGlyph(ls: LiveSegment): FastBlurredGlyph? {
     val slice = ls.paragraphSlice
     val baseline = slice?.let { it.baseline - it.bounds.top } ?: ls.layout.firstBaseline
     val dx = if (slice == null) ls.layout.getLineLeft(0) else (ls.width - font.measureTextWidth(text)) * 0.5f
-    val color = if (style.color == Color.Unspecified) Color.Black else style.color
-    return MaskBlurredGlyph(text, font, dx, baseline, color)
+    val effectiveColor = when {
+        color != Color.Unspecified -> color
+        style.color != Color.Unspecified -> style.color
+        else -> Color.Black
+    }
+    return MaskBlurredGlyph(text, font, dx, baseline, effectiveColor)
 }

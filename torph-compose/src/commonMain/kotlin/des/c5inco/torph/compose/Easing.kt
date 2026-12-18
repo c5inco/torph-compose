@@ -104,6 +104,8 @@ public object MorphEasings {
     public val EaseInOutCubic: Easing = CubicBezierEasing(0.65f, 0f, 0.35f, 1f)
     public val EaseOutBack: Easing = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)
     public val Material: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    /** CSS's `ease-out`: `cubic-bezier(0, 0, 0.58, 1)`. */
+    public val EaseOut: Easing = CubicBezierEasing(0f, 0f, 0.58f, 1f)
     public val Linear: Easing = LinearEasing
 
     /** Named presets for pickers. */
@@ -129,7 +131,7 @@ public fun cssCubicBezier(css: String): Easing {
         "linear" -> return LinearEasing
         "ease" -> return CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
         "ease-in" -> return CubicBezierEasing(0.42f, 0f, 1f, 1f)
-        "ease-out" -> return CubicBezierEasing(0f, 0f, 0.58f, 1f)
+        "ease-out" -> return MorphEasings.EaseOut
         "ease-in-out" -> return CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
     }
     val m = bezierRegex.matchEntire(s) ?: throw IllegalArgumentException("Not a cubic-bezier: $css")

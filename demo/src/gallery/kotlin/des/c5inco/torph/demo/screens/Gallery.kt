@@ -1,5 +1,16 @@
 package des.c5inco.torph.demo.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,8 +37,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import des.c5inco.torph.compose.MorphAutoSize
 import des.c5inco.torph.compose.MorphEase
 import des.c5inco.torph.compose.TextMorph
 import des.c5inco.torph.compose.rememberReducedMotion
@@ -39,7 +52,7 @@ internal enum class GalleryTheme {
     fun isDark(systemDark: Boolean) = this == Dark || (this == System && systemDark)
 }
 
-private val featured = listOf("wave", "odometer", "flap", "inflate", "scramble", "slot")
+private val featured = listOf("wave", "odometer", autoSizeDemo.name, "flap", "inflate", "slot", typeScaleDemo.name, "scramble")
 
 @Composable
 internal fun Gallery(
@@ -60,13 +73,16 @@ internal fun Gallery(
         primary = ink, secondary = ink, onPrimary = paper, onSecondary = paper,
     )
     val catalogue = remember(demos) {
-        demos.sortedBy { featured.indexOf(it.name).takeIf { i -> i >= 0 } ?: featured.size }
+        (demos + autoSizeDemo + typeScaleDemo).sortedBy { featured.indexOf(it.name).takeIf { i -> i >= 0 } ?: featured.size }
     }
     val grid = rememberLazyGridState()
-    var indices by rememberSaveable { mutableStateOf(IntArray(catalogue.size) { 1 }) }
+    // Positional indices are valid only for this order of demos.
+    val names = remember(catalogue) { catalogue.map { it.name } }
+    var indices by key(names) { rememberSaveable { mutableStateOf(IntArray(catalogue.size) { 1 }) } }
     var slow by rememberSaveable { mutableStateOf(false) }
     val reduced = rememberReducedMotion()
     val chosen = catalogue.indexOfFirst { it.name == selected }
+    val open = if (chosen >= 0) selected else null
     MaterialTheme(colors, typography = remember { Typography(defaultFontFamily = DemoType.geist) }) {
         Surface(modifier.fillMaxSize()) {
             Column {
@@ -79,8 +95,24 @@ internal fun Gallery(
                     } else {
                         TorphLogo()
                     }
-                    Text(if (chosen >= 0) "Composer" else "Torph", Modifier.weight(1f), fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp, maxLines = 1)
+                    AnimatedContent(
+                        targetState = chosen >= 0,
+                        modifier = Modifier.weight(1f),
+                        transitionSpec = {
+                            if (reduced) EnterTransition.None togetherWith ExitTransition.None
+                            else {
+                                val motion = tween<IntOffset>(220, easing = FastOutSlowInEasing)
+                                val direction = if (targetState) 1 else -1
+                                (slideInHorizontally(motion) { it * direction / 4 } +
+                                    fadeIn(tween(160, delayMillis = 90))) togetherWith
+                                    (slideOutHorizontally(motion) { -it * direction / 4 } + fadeOut(tween(90)))
+                            }
+                        },
+                        label = "gallery-title",
+                    ) { inComposer ->
+                        Text(if (inComposer) "Composer" else "Torph", fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp, maxLines = 1)
+                    }
                     if (!reduced) IconButton({ slow = !slow }, Modifier.semantics { contentDescription = "Toggle half speed" }) {
                         Text(if (slow) "0.5×" else "1×", fontSize = 15.sp, fontWeight = FontWeight.Medium)
                     }
@@ -103,42 +135,75 @@ internal fun Gallery(
                     }
                 }
                 Divider(color = rule)
-                if (chosen >= 0) {
-                    Composer(catalogue[chosen], catalogue, indices[chosen], slow, Modifier.fillMaxSize())
-                } else {
-                    var replayAll by remember { mutableIntStateOf(0) }
-                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                        val scale = LocalDensity.current.fontScale
-                        val columns = when {
-                            maxWidth >= 700.dp && maxWidth >= 510.dp * scale -> 3
-                            maxWidth >= 320.dp * scale -> 2
-                            else -> 1
-                        }
-                        val rows = if (columns == 2) 3 else 2
-                        val height = ((maxHeight - (rows - 1).dp) / rows).coerceIn(184.dp, 420.dp)
-                        LazyVerticalGrid(GridCells.Fixed(columns), state = grid,
-                            modifier = Modifier.fillMaxSize().background(rule),
-                            horizontalArrangement = Arrangement.spacedBy(1.dp),
-                            verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            itemsIndexed(catalogue, key = { _, demo -> demo.name }) { i, demo ->
-                                Tile(demo, indices[i], slow, replayAll, reduced,
-                                    onOpen = { onSelect(demo.name) },
-                                    onNext = { indices = indices.copyOf().apply { this[i] = (this[i] + 1) % demo.values.size } },
-                                    modifier = Modifier.height(height).background(paper).clipToBounds())
+                AnimatedContent(
+                    targetState = open,
+                    modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds(),
+                    transitionSpec = {
+                        navigationTransform(forward = targetState != null, reduced = reduced)
+                    },
+                    label = "gallery-body",
+                ) { name ->
+                    val index = catalogue.indexOfFirst { it.name == name }
+                    if (index >= 0) {
+                        Composer(catalogue[index], catalogue, indices[index], slow, Modifier.fillMaxSize())
+                    } else {
+                        var replayAll by remember { mutableIntStateOf(0) }
+                        Column(Modifier.fillMaxSize()) {
+                            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                                val scale = LocalDensity.current.fontScale
+                                val columns = when {
+                                    maxWidth >= 700.dp && maxWidth >= 510.dp * scale -> 3
+                                    maxWidth >= 320.dp * scale -> 2
+                                    else -> 1
+                                }
+                                val rows = if (columns == 2) 3 else 2
+                                val height = ((maxHeight - (rows - 1).dp) / rows).coerceIn(184.dp, 420.dp)
+                                LazyVerticalGrid(GridCells.Fixed(columns), state = grid,
+                                    modifier = Modifier.fillMaxSize().background(rule),
+                                    horizontalArrangement = Arrangement.spacedBy(1.dp),
+                                    verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    itemsIndexed(catalogue, key = { _, demo -> demo.name }) { i, demo ->
+                                        Tile(demo, indices[i], slow, replayAll, reduced,
+                                            onOpen = { onSelect(demo.name) },
+                                            onNext = { indices = indices.copyOf().apply { this[i] = (this[i] + 1) % demo.values.size } },
+                                            modifier = Modifier.height(height).background(paper).clipToBounds())
+                                    }
+                                }
+                            }
+                            if (!reduced) Divider(color = rule)
+                            if (!reduced) Button({ replayAll++ }, Modifier.align(Alignment.CenterHorizontally).padding(vertical = 12.dp)
+                                .heightIn(min = 48.dp), shape = CircleShape, elevation = null,
+                                contentPadding = PaddingValues(horizontal = 22.dp)) {
+                                SymbolIcon(Symbol.Replay, 22.dp)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Replay all", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                             }
                         }
-                    }
-                    if (!reduced) Divider(color = rule)
-                    if (!reduced) Button({ replayAll++ }, Modifier.align(Alignment.CenterHorizontally).padding(vertical = 12.dp)
-                        .heightIn(min = 48.dp), shape = CircleShape, elevation = null,
-                        contentPadding = PaddingValues(horizontal = 22.dp)) {
-                        SymbolIcon(Symbol.Replay, 22.dp)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Replay all", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                     }
                 }
             }
         }
+    }
+}
+
+internal const val NavigationDurationMs = 300
+
+/** Pushes the next screen in over the current one, or reverses on back; snaps when motion is reduced. */
+internal fun navigationTransform(forward: Boolean, reduced: Boolean): ContentTransform {
+    if (reduced) return EnterTransition.None togetherWith ExitTransition.None
+    val motion = tween<IntOffset>(NavigationDurationMs, easing = FastOutSlowInEasing)
+    return if (forward) {
+        ContentTransform(
+            targetContentEnter = slideInHorizontally(motion) { it },
+            initialContentExit = slideOutHorizontally(motion) { -it / 4 },
+            targetContentZIndex = 1f,
+        )
+    } else {
+        ContentTransform(
+            targetContentEnter = slideInHorizontally(motion) { -it / 4 },
+            initialContentExit = slideOutHorizontally(motion) { it },
+            targetContentZIndex = -1f,
+        )
     }
 }
 
@@ -156,7 +221,8 @@ private fun Tile(
     val muted = LocalContentColor.current.copy(alpha = 0.65f)
     Column(modifier.padding(horizontal = 5.dp, vertical = 3.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("${demo.name}()", Modifier.weight(1f).clickable(role = Role.Button, onClickLabel = "Open Composer", onClick = onOpen)
+            val title = if (demo === autoSizeDemo || demo === typeScaleDemo) demo.name else "${demo.name}()"
+            Text(title, Modifier.weight(1f).clickable(role = Role.Button, onClickLabel = "Open Composer", onClick = onOpen)
                 .padding(horizontal = 8.dp, vertical = 15.dp), fontFamily = DemoType.geistMono, fontSize = 13.sp)
             if (!reduced) IconButton({ replay++ }, Modifier.semantics { contentDescription = "Replay ${demo.name}" }) {
                 SymbolIcon(Symbol.Replay, 20.dp, muted)
@@ -164,12 +230,29 @@ private fun Tile(
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clickable(role = Role.Button,
             onClickLabel = "Edit ${demo.name} in Composer", onClick = onOpen), contentAlignment = Alignment.Center) {
-            val style = previewStyle(demo.values, demo.font)
+            val sizing: MorphAutoSize? = when (demo) {
+                autoSizeDemo -> balanceSizing
+                typeScaleDemo -> StyleLadder.MaterialDisplay.sizing
+                else -> null
+            }
+            val style = previewStyle(demo.values, demo.font, sizing)
             key(replay, replayAll) {
                 var rewind by remember { mutableStateOf(!reduced && (replay > 0 || initialAll != replayAll)) }
                 LaunchedEffect(index) { if (rewind) withFrameNanos { rewind = false } }
                 val value = if (rewind) (index + demo.values.lastIndex) % demo.values.size else index
+                val previewModifier = when (demo) {
+                    autoSizeDemo -> Modifier.padding(horizontal = 8.dp).widthIn(max = AutoSizeWidthDp.dp)
+                    typeScaleDemo -> Modifier.padding(horizontal = 8.dp).widthIn(max = AutoSizeWidthDp.dp).heightIn(max = TypeScaleHeightDp.dp)
+                    else -> Modifier
+                }
+                val maxLines = when (demo) {
+                    autoSizeDemo -> 1
+                    typeScaleDemo -> 2
+                    else -> Int.MAX_VALUE
+                }
                 TextMorph(demo.values[value], style = style, color = MaterialTheme.colors.onSurface,
+                    modifier = previewModifier,
+                    autoSize = sizing, maxLines = maxLines,
                     locale = demo.locale ?: androidx.compose.ui.text.intl.Locale.current,
                     ease = if (slow) spring?.slowed(2) else null,
                     duration = if (slow) demo.duration * 2 else demo.duration, plugins = plugins)

@@ -21,4 +21,17 @@ class FormatNumberTest {
         assertEquals("1.235", formatNumber(1.2345, locale = testLocale("en-US")))
         assertEquals("1.01", formatNumber(1.005, 2, testLocale("en-US")))
     }
+
+    @Test
+    fun `non-finite values format without crashing`() {
+        val us = testLocale("en-US")
+        for (decimals in listOf(null, 2)) {
+            assertEquals("NaN", formatNumber(Double.NaN, decimals, us))
+            assertEquals("NaN", formatNumber(Float.NaN, decimals, us))
+            assertEquals("∞", formatNumber(Double.POSITIVE_INFINITY, decimals, us))
+            assertEquals("∞", formatNumber(Float.POSITIVE_INFINITY, decimals, us))
+            assertEquals("-∞", formatNumber(Double.NEGATIVE_INFINITY, decimals, us))
+            assertEquals("-∞", formatNumber(Float.NEGATIVE_INFINITY, decimals, us))
+        }
+    }
 }

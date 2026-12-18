@@ -30,8 +30,11 @@ val libraryProjects = listOf(":torph-core", ":torph-compose", ":torph-plugins")
 
 val torphGroup = property("GROUP") as String
 val torphVersion = property("VERSION_NAME") as String
+val mavenRepoUrl = providers.gradleProperty("torphMavenDir").orNull
+    ?.let { file(it).toURI() }
+    ?: layout.buildDirectory.dir("maven-repo").get().asFile.toURI()
 
-// POM metadata the libraries share. Each module sets its own artifactId, name and description.
+// POM metadata and static Maven staging repository shared by the libraries.
 libraryProjects.forEach { path ->
     project(path) {
         plugins.withId("maven-publish") {
@@ -41,6 +44,12 @@ libraryProjects.forEach { path ->
                 }
             }
             configure<PublishingExtension> {
+                repositories {
+                    maven {
+                        name = "pagesMaven"
+                        url = mavenRepoUrl
+                    }
+                }
                 publications.withType<MavenPublication>().configureEach {
                     pom {
                         url.set("https://github.com/c5inco/torph-compose")
@@ -72,6 +81,12 @@ tasks.register("publishLocal") {
     group = "torph"
     description = "Builds the libraries and installs them into ~/.m2/repository (mavenLocal)."
     dependsOn(libraryProjects.map { "$it:publishToMavenLocal" })
+}
+
+tasks.register("publishMavenRepo") {
+    group = "torph"
+    description = "Publishes the libraries into a Maven directory (default: build/maven-repo, or -PtorphMavenDir=...)."
+    dependsOn(libraryProjects.map { "$it:publishAllPublicationsToPagesMavenRepository" })
 }
 
 tasks.register("torphCoordinates") {

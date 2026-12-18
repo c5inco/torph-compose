@@ -4,189 +4,135 @@ An unofficial port of [torph](https://github.com/lochie/torph) to Jetpack Compos
 
 > **Personal project:** Not affiliated with or endorsed by Google or the upstream [torph](https://github.com/lochie/torph) project. See [License and attribution](#license-and-attribution).
 
-**0.3.0 alpha (unreleased).** See the [changelog](CHANGELOG.md) and [migration guide](BREAKING_CHANGES.md) for `v0.2.0` and the [PR #9](https://github.com/c5inco/torph-compose/pull/9) preview.
-
-```kotlin
-import des.c5inco.torph.compose.TextMorph
-
-TextMorph(text = "$1,234.50")          // change the string, get a morph
-TextMorph(value = 1234.5, decimals = 2) // or hand it a number
-```
+**0.5.0.** See the [changelog](CHANGELOG.md) and [migration guide](BREAKING_CHANGES.md).
 
 ![Desktop Gallery cycling through wave, odometer, flap, inflate, scramble and slot animations](docs/media/gallery.gif)
 
-Try the [live browser Gallery](https://torph-compose.c5inco.dev) (experimental Compose Wasm), or run `./gradlew :desktop-demo:run` locally. Open any tile to edit the text, stack plugins and copy the Kotlin example.
+Try the [live browser Gallery](https://torph-compose.c5inco.dev) (experimental Compose Wasm), or run `./gradlew :desktop-demo:run` locally to try all 32 plugins and stack them. Open any tile to edit the text and copy the Kotlin snippet.
 
-<details>
-<summary>Earlier Android recordings: numbers, words, timers and typing</summary>
+## Quick start
 
-| Numbers roll by place value | Shared letters glide into place |
-| :---: | :---: |
-| <img src="docs/media/numbers.gif" alt="A dollar amount changing, with each digit rolling vertically to its new value" width="360"> | <img src="docs/media/words.gif" alt="Hello world morphing into Hello there, Goodbye world and Hello, world 42" width="360"> |
-| **Updates faster than the roll keep rolling** | **Rapid updates never snap** |
-| <img src="docs/media/timer.gif" alt="A stopwatch ticking every 80 ms, its last digits rolling continuously like an odometer" width="360"> | <img src="docs/media/typing.gif" alt="A sentence being typed one character at a time, wrapping across lines" width="360"> |
-
-These Pixel 10 Pro recordings predate the alpha. For the rolling wheel effect, use `plugins = listOf(odometer())`. The default slides directly to the next value.
-
-</details>
-
-## Use it in your project
-
-This alpha is not on Maven Central. Use the same checkout for all modules. Building from source needs a Java 17 toolchain and Android SDK platform 37.1 (`ANDROID_HOME` or `local.properties`), even for the Desktop UI library.
-
-### Option 1: `mavenLocal()`
-
-```bash
-# From the alpha checkout:
-./gradlew publishLocal torphCoordinates  # install all three libraries locally and print coordinates
-```
+Update the string or number you pass to `TextMorph` and it animates the transition automatically:
 
 ```kotlin
-// settings.gradle.kts
-dependencyResolutionManagement {
-    repositories {
-        mavenLocal()
-        google()
-        mavenCentral()
-    }
-}
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
+import des.c5inco.torph.compose.TextMorph
+import des.c5inco.torph.plugins.odometer
 
-// gradle.properties in the consuming project: torphVersion=0.3.0-SNAPSHOT
-// app/build.gradle.kts
-val torphVersion = providers.gradleProperty("torphVersion").get()
-dependencies {
-    implementation("des.c5inco.torph:torph-compose:$torphVersion") // brings :torph-core
-    implementation("des.c5inco.torph:torph-plugins:$torphVersion") // optional catalogue
-}
-```
-
-If you override `-PVERSION_NAME=…`, use the printed version for `torphVersion` instead.
-
-### Option 2: Composite build
-
-```kotlin
-// settings.gradle.kts
-includeBuild("libs/torph-compose")
-
-// app/build.gradle.kts
-dependencies {
-    implementation("des.c5inco.torph:torph-compose")
-    implementation("des.c5inco.torph:torph-plugins") // optional catalogue
-}
-```
-
-Point `includeBuild` at the checkout root. Gradle substitutes local projects by group and name, so omit versions. Match the Android Gradle Plugin in [the version catalogue](gradle/libs.versions.toml).
-
-### Requirements
-
-- Android (`minSdk` 24+, `compileSdk` 37+) or Compose for Desktop (JVM 17+).
-- Built with AGP `9.4.1`, Kotlin `2.4.20` and Compose Multiplatform `1.12.2`. The library uses Compose foundation, animation, UI, UI text and coroutines, not Material.
-- Desktop also depends on ICU4J (about 13 MB) for grapheme and dictionary word breaks; Android uses the platform's `android.icu`.
-- Published as a Kotlin Multiplatform module: `torph-compose` and `torph-plugins` carry Gradle module metadata and resolve to their `-android` (AAR) or `-desktop` (JAR) artifacts. Build tools that ignore Gradle module metadata must depend on the platform artifact directly.
-- `:torph-core` (`des.c5inco.torph:torph-core`) is pure Kotlin/JVM if you only want segmentation and diffing.
-
-## Modules
-
-| Module | What | Depends on |
-| --- | --- | --- |
-| `:torph-core` | Pure Kotlin/JVM: segmentation, place-value number matching, diff, spring math. Unit-tested. | nothing |
-| `:torph-compose` | Kotlin Multiplatform library (Android + Desktop JVM): `TextMorph`, `rememberTextMorphState`, `Modifier.textMorph`, easing helpers, the plugin API (`morphPlugin`) and `standard()`, `groups()`, `fade()`, `numbers()`, `odometer()`, `scale()`. | core, Compose foundation/animation/ui-text |
-| `:torph-plugins` | Kotlin Multiplatform library (Android + Desktop JVM): the [torph catalogue](https://torph.lochie.me/plugins) except `odometer()`, which ships in `:torph-compose`. | compose |
-| `:demo` | Android Gallery and live Composer. Open the menu for the playground, examples and diagnostics. | compose, plugins, Material, Material 3 |
-| `:desktop-demo` | Desktop JVM app sharing the Android Gallery and Composer. | compose, plugins, Compose Desktop |
-
-In the Gallery, **Next** changes the text and **Replay** repeats the same transition. Select a tile to open Composer. Use **Font** to preview the same animation in Geist, Geist Mono or Bitcount Single. Back (Escape on Desktop) returns to the same grid position.
-
-In **Plugin stack**, use **+ Add** to append a plugin, ↑ and ↓ to change its priority, or × to remove it. Tap a plugin with a disclosure arrow to tune it. Try `words()`, `wave()` and `scale()` together, then add `blur()` and move it above `wave()` to see which motion wins. The preview and copied Kotlin follow the stack from top to bottom. The copied Kotlin leaves typography to your app.
-
-## API
-
-```kotlin
 @Composable
-fun TextMorph(
-    text: String,
-    modifier: Modifier = Modifier,
-    style: TextStyle = TextStyle.Default,
-    color: Color = Color.Unspecified,
-    ease: MorphEase? = null,          // first non-null plugin ease, else MorphEase.Curve()
-    duration: Duration = 400.milliseconds,                     // ignored for MorphEase.Spring
-    locale: Locale = Locale.current,  // grapheme/word boundaries and number symbols
-    cursorIndex: Int? = null,         // caret matching for editable fields
-    segmentation: Segmentation = Segmentation.AUTO,  // GRAPHEME | WORD | AUTO
-    sizeMode: MorphSizeMode = MorphSizeMode.Animate, // or Snap for fixed slots
-    clip: MorphClip = MorphClip.Default,              // how far past the line box digits roll
-    disabled: Boolean = false,
-    respectReducedMotion: Boolean = true,
-    debug: Boolean = false,           // draw segment rects, ids, enter/exit colours
-    onAnimationStart: (() -> Unit)? = null,
-    onAnimationComplete: (() -> Unit)? = null,
-    onAnimationCancel: (() -> Unit)? = null,
-    state: TextMorphState = rememberTextMorphState(),
-    plugins: List<MorphPlugin> = listOf(numbers(), groups(), fade()),
-)
+fun PriceDisplay(price: Double, status: String) {
+    // Change the string: shared characters glide, digits slide by place value
+    TextMorph(
+        text = status,
+        style = TextStyle(fontSize = 20.sp),
+    )
+
+    // Or pass a Number for automatic locale grouping and rounding
+    TextMorph(
+        value = price,
+        decimals = 2,
+        style = TextStyle(fontSize = 32.sp),
+        plugins = listOf(odometer()),
+    )
+}
 ```
 
-The signature spells out the default list. `TextMorph(value = amount, decimals = 2)` formats a `Number` with grouping and accepts the same motion options, except `cursorIndex`. Both overloads take `androidx.compose.ui.text.intl.Locale`.
+## Plugins
+
+Plugins control how text is segmented, matched, animated and decorated. All calls use one word-first renderer:
+
+- **Defaults:** Omitting `plugins` runs `listOf(numbers(), groups(), fade())`.
+- **Replacement:** Passing an explicit `plugins` list replaces the defaults. Pass `emptyList()` to keep word-first matching with no motion hooks.
+- **Imports and modules:** **6 built-in plugins** ship in `:torph-compose` and **26 catalogue plugins** ship in `:torph-plugins`. Both share the `des.c5inco.torph.plugins` package, so `import des.c5inco.torph.plugins.*` works for all of them.
+- **Stacking order:** Plugins run left to right. Put figure plugins such as `odometer()` before a text effect such as `wave()` so the wheels claim numbers while the text effect animates words.
+
+### Stacking and tuning
 
 ```kotlin
-import des.c5inco.torph.compose.*
-
-TextMorph(text = title, ease = MorphEase.Curve(cssCubicBezier("cubic-bezier(0.19, 1, 0.22, 1)")))
-TextMorph(text = title, ease = MorphEase.Spring(stiffness = 100f, damping = 10f, mass = 1f))
-```
-
-### Locale and numbers
-
-Use `value` for automatic grouping and half-up rounding. Set `decimals` for a fixed precision (otherwise up to three places). For example, `TextMorph(value = 1234.5, decimals = 2, locale = androidx.compose.ui.text.intl.Locale("de-DE"))` displays `1.234,50`.
-
-`text` does not reformat input. Match the locale to the string's separators and digits, e.g. `1.234,50 €` for `de-DE` or `١٬٢٣٤٫٥٠` for `ar-EG`. `countup()` and `trend()` expect one amount. `mask(MaskSide.Auto)` compares the first. `countup()` preserves target grouping, precision and affixes and declines malformed grouping.
-
-### Accessibility and custom containers
-
-`TextMorph` uses the final text returned by `whole` for its accessibility description. It reuses the layout result so reading semantics never runs the plugin again. During a tween such as `countup()`, the previous description stays in place until the final value is laid out. Use `Modifier.clearAndSetSemantics { contentDescription = label }` to supply your own description.
-
-Changing the available width can reflow the current tween frame without restarting its clock or firing another start callback. Changing the target still interrupts the sequence.
-
-Use one remembered state per mounted label. State is read-only: `isAnimating` is observable, while `segments`, `layoutResult` and `liveCount` are inspection snapshots. For a custom container, pass the inputs to the modifier and provide accessibility semantics for the label:
-
-```kotlin
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import des.c5inco.torph.compose.*
-
-// Inside a composable with title: String and style: TextStyle
-val state = rememberTextMorphState()
-val options = MorphOptions(snap = rememberReducedMotion())
-Spacer(Modifier.semantics { contentDescription = title }.textMorph(
-    state = state, text = title, style = style, options = options,
-))
-```
-
-`MorphOptions` uses `java.util.Locale` (default `Locale.getDefault()`). Both entry points use an explicit ease first, then the first non-null plugin ease, then `MorphEase.Curve()`.
-
-`TextMorph` follows reduced motion by default. Setting Android animator duration scale to zero settles an active morph. Restoring a nonzero scale animates future edits without replaying the last one. Desktop follows toolkit animation settings on Linux/X11 where available; macOS and Windows report `false`. Use `disabled = true` to always snap or `respectReducedMotion = false` to opt out.
-
-For matching without Compose, use `segmentMorph` and `diffMorph` from `des.c5inco.torph.core`.
-
-### Plugins
-
-All calls use one word-first renderer. Omit `plugins` for `numbers()`, `groups()` and `fade()` in that order. **An explicit list replaces the defaults.** `emptyList()` keeps matching without plugin hooks. `standard()` bundles the default look into one plugin that owns plain text, so you can extend it and override individual phases. `groups()` scales and fades wholly replaced runs of six or more boxes together.
-
-```kotlin
-import des.c5inco.torph.compose.*
+import des.c5inco.torph.compose.TextMorph
 import des.c5inco.torph.plugins.*
+import kotlin.time.Duration.Companion.milliseconds
 
-TextMorph(text, plugins = listOf(groups(), fade()))    // treat digits as plain text
-TextMorph(text, plugins = listOf(standard(), scale()))   // masked digits, fading text and a 0.95 scale
-TextMorph(price, plugins = listOf(odometer()))          // turn through intermediate digits
-TextMorph(text, plugins = listOf(wave()))               // from torph-plugins
+// Rolling odometer digits (:torph-compose)
+TextMorph(text = price, duration = 700.milliseconds, plugins = listOf(odometer()))
+
+// Stack left to right: odometer() claims figures, wave() animates words
+TextMorph(text = summary, plugins = listOf(odometer(), wave()))
+
+// Swap whole words through a hard slot window (:torph-plugins)
+TextMorph(text = status, plugins = listOf(slot(), words()))
+
+// Directional mask that drops from above when the first figure decreases
+TextMorph(
+    text = headline,
+    duration = 700.milliseconds,
+    plugins = listOf(mask(from = MaskSide.Auto, bounce = true)),
+)
+
+// Follow reordered rows by key, or keep path tokens together with default motion
+TextMorph(text = leaderboard, plugins = listOf(rows { it.substringBefore(' ') }))
+TextMorph(text = filePath, plugins = listOf(tokens(), standard()))
+
+// Add a subtle scale to defaults, or treat digits as plain text
+TextMorph(text = title, plugins = listOf(standard(), scale(from = 0.95f)))
+TextMorph(text = title, plugins = listOf(groups(), fade()))
 ```
+
+### Built-in plugins (`:torph-compose`)
+
+These ship with the core Compose library and need no extra dependency:
+
+![Built-in plugins: odometer, numbers, standard, groups, fade and scale](docs/media/plugins-builtin.gif)
+
+| Plugin | What it does |
+| --- | --- |
+| `standard()` | Bundles `numbers()`, `groups()` and `fade()` into one plugin that owns plain text, so custom plugins can extend it and override individual phases. |
+| `numbers()` | Morphs figures by place value: digits drop in from above and symbols rise from below behind a soft mask. |
+| `odometer(trend)` | Turns each digit place through intermediate values (`OdometerTrend.Auto`, `Up` or `Down`). |
+| `groups()` | Scales and fades wholly replaced runs of six or more boxes as one shape. |
+| `fade()` | Fades plain text in and out while shared characters glide with their neighbours. |
+| `scale(from)` | Grows arriving text from `from` (default `0.95f`) and shrinks leaving text to it alongside other motion. |
+
+### Plugin catalogue (`:torph-plugins`)
+
+Add `:torph-plugins` for 26 additional Compose plugins covering numbers, matching, masks, physical motion, glyph cycling and ink effects:
+
+![Catalogue plugins: countup, trend, mask, typewriter, glitch and neon](docs/media/plugins-catalogue.gif)
+
+| Category | Plugin | What it does |
+| --- | --- | --- |
+| **Numbers & data** | `countup(time, steps)` | Counts through intermediate formatted values with grouping and precision. |
+| | `trend(up, down)` | Flashes arriving ink green on an increase and red on a decrease. |
+| | `reveal(stagger)` | Turns each changed place over and swaps its glyph edge-on. |
+| **Matching & structure** | `words()` | Swaps changed words whole instead of matching shared letters inside them. Pair with `fade()`, `slot()` or `stamp()`. |
+| | `caseless()` | Keeps a letter's box on case-only changes and pops it to the new case in place. |
+| | `tokens()` | Keeps shared segments of paths and joined identifiers together. Pair with `standard()`. |
+| | `rows(key)` | Tracks multi-line items by `key` as rows reorder. |
+| | `redline(lingerFraction, removed, added)` | Strikes removed words and underlines additions before closing the gaps. |
+| **Masks & reveals** | `mask(from, stagger, cascade, letters, bounce, clear)` | Clears old words behind their line before new ones slide in (`MaskSide.Below`, `Above`, `Left`, `Right`, `Auto`, or a lambda). |
+| | `slot(direction)` | Rolls old text out one edge of a hard cell as new text enters the other (`SlotDirection.Up` or `Down`). |
+| | `roll(direction)` | Rotates the whole value around a horizontal axis behind its face. |
+| | `typewriter(keystroke)` | Backspaces old text from the end, then types in the new text with a caret. |
+| **Playful & physical** | `wave(height, stagger)` | Drops letters in with an underdamped spring bounce and lets exits fall away. |
+| | `squash(stretch, hop)` | Hops letters to new positions with squash, stretch and landing splat. |
+| | `inflate(overshoot, stagger)` | Inflates letters in past full size; exits swell and pop away. |
+| | `ripple(spread)` | Staggers arrivals outward from the first differing character. |
+| | `stamp(lift)` | Drops new text onto the line with an impact recoil. |
+| **Glyph cycling** | `flap(glyphs, flips)` | Flips through a departures-board drum of glyphs per position. |
+| | `scramble(glyphs, rate, stagger)` | Decodes new text from random characters in reading order. |
+| | `lookalike(families, rate)` | Cycles through visually similar glyphs before settling. |
+| **Ink & atmospheric** | `blur(amount, rise, stagger)` | Rises into focus with a blur filter (API 31+ on Android; motion still runs below API 31). |
+| | `smoke(rise)` | Drifts upward and disperses (API 31+ on Android for blur). |
+| | `dissolve(grain)` | Breaks ink into a halftone dot screen. |
+| | `shatter(spread)` | Assembles ink from polygonal shards and lets exits fall away. |
+| | `glitch(colors, cuts)` | Slices boxes into hard cuts with split colour channels. |
+| | `neon(color)` | Flickers like a neon tube (works below API 31 on Android). |
 
 ### Write a custom plugin
 
-For a cart label, lift new letters into place while the count slides by place value. This needs only `torph-compose`. Try changing `count` from 1 to 2: the new **s** rises and fades in.
+Lift arriving letters into place while keeping default digit motion, exits and grouped runs (needs only `:torph-compose`):
 
 ```kotlin
 import androidx.compose.runtime.Composable
@@ -210,118 +156,258 @@ fun CartLabel(count: Int, lift: Float = 0.3f) {
 }
 ```
 
-`letters` requests individual letters where shaping allows. `text.enter` replaces only the plain-text arrival hook. `standard()` keeps digit motion, exits and grouped runs. `em` converts the lift to pixels. Include every captured option in `key` so equal configurations compare equal on recomposition, or remember the plugin with those inputs.
+Include captured parameters in `key` (or `remember` the plugin) so equal configurations compare equal across recompositions. See [docs/PLUGINS.md](docs/PLUGINS.md) for DSL receivers, hook priority, wheels, classifiers, slots and error handling, and [docs/COMING_FROM_TORPH.md](docs/COMING_FROM_TORPH.md) for differences from web torph.
 
-### Plugin order and hooks
+## Install
 
-Kotlin limits each block to its own DSL receiver. Set `letters` on the plugin, register `enter` inside `text`, and set `delay` inside `enter`. Endpoints and keyframes can still read the current segment: `from { offsetX = delta.x; offsetY = -em }` and `keyframes { at(0f) { scale = 0.5f } }` both work. Calling `pass()` inside `from` is a compile error. Call it in `enter` instead.
+Not on Maven Central yet. Prebuilt `0.5.0` artifacts are published to a GitHub Pages Maven repository, or you can build from source via `mavenLocal()` or a composite build.
 
-Plugin order matters:
+### Option 1: GitHub Pages Maven
 
-- The first non-null `tween` wins. For each morph, all plugins run `prepare` in list order before motion hooks. Both contexts expose the configured `java.util.Locale`. `TweenContext.duration` and `TweenFrame.at` are Kotlin `Duration` values. Frame times start at the change, and the last value must match the target.
-- The first plugin to claim a word cuts it. The first run claim gets a contiguous replacement before individual segments. For a segment, the first matching motion hook wins unless it calls `pass()`. If several plugins declare `kind` for the same name, only the **last** owns that kind. `animate` (including `text`) needs no ownership.
-- Matching `decorate` hooks run in list order, specific kind before wildcard within each plugin. The largest `lingerFraction` determines how long removed text holds its space: `1.5f` means one and a half morph durations.
+```kotlin
+// settings.gradle.kts
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven { url = uri("https://c5inco.github.io/torph-compose/maven") }
+    }
+}
 
-`numbers()` slides digits from above and symbols from below, with a fade. `standard()` adds a fade for plain text. `mask()` and `slot()` keep those digits and slide words through soft and hard windows respectively. A leaving segment no plugin handles disappears at once, before decorations run.
+// app/build.gradle.kts
+dependencies {
+    implementation("des.c5inco.torph:torph-compose:0.5.0") // includes :torph-core + built-in plugins
+    implementation("des.c5inco.torph:torph-plugins:0.5.0") // optional 26-plugin catalogue
+}
+```
 
-With `odometer()` and `standard()` together, the first decides how the whole figure moves, including its symbols. Use `odometer(OdometerTrend.Down)` to force a direction. Remember `mask(from = { … })` if the lambda captures state: a new callback makes a different plugin.
+### Option 2: `mavenLocal()` (from source)
 
-If you switch digit scripts mid-roll, `odometer()` keeps the wheel position but switches the destination glyph immediately. For example, a partially visible `6` becomes `٦` without a crossfade or an extra turn. A subsequent change continues from the visible rows, even if it reverses direction.
+Building from source needs a Java 17 toolchain and Android SDK platform 37.1 (`ANDROID_HOME` or `local.properties`), even for the Desktop UI library. Use the same checkout for all modules.
 
-Use `morphPlugin("wheel", extends = odometer()) { … }` to customize a wheel. Kotlin delegation (`object : MorphPlugin by odometer() {}`) does not carry the internal marker used to resolve figure ownership.
+```bash
+# From this checkout:
+./gradlew publishLocal torphCoordinates  # installs all three libraries locally and prints coordinates
+```
 
-Use `classify { if (it.text == "NEW") "badge" else null }` inside `morphPlugin` to route existing segments to `kind("badge")` hooks without changing matching. Keep classifiers pure. The first non-null result wins for the morph. Without hooks, a segment appears on enter, slides on persist and disappears on exit.
+```kotlin
+// settings.gradle.kts
+dependencyResolutionManagement {
+    repositories {
+        mavenLocal()
+        google()
+        mavenCentral()
+    }
+}
 
-Set `slot = SlotInk.Figures` on a kind or on `text` and use `from(moverY = lineClear)` to move the contents separately from the box. The default, `null`, leaves the box open. Use `SlotInk.Glyphs("Åÿ")` to measure other glyphs. `SlotInk.Hard` clips at the cell edges, so `slot()` can cut off italic overhang or accents during motion, as on the web.
+// gradle.properties in the consuming project:
+// torphVersion=0.5.0
 
-`slotted` describes the resolved kind for the selected hook. A primary mover declaration without a slot throws, including in keyframes. If another plugin owns the kind without a slot, the engine ignores just the mover tracks. Decorations follow that same rule and cannot set `slot`. On exit, `to` offsets are relative to the current position, while mover destinations are absolute within the window. Set `removeOnFade = true` in a primary exit to remove the segment when its alpha reaches rest at zero.
+// app/build.gradle.kts
+val torphVersion = providers.gradleProperty("torphVersion").get()
+dependencies {
+    implementation("des.c5inco.torph:torph-compose:$torphVersion") // includes :torph-core + built-in plugins
+    implementation("des.c5inco.torph:torph-plugins:$torphVersion") // optional 26-plugin catalogue
+}
+```
 
-If a motion hook throws during measurement, `TextMorph` snaps to the target and rethrows the exception. If a hook fails during a scheduled tween frame, `TextMorph` logs the exception, cancels the animation and shows the final text without plugins until the next edit. Use `onAnimationCancel` to observe the cancellation.
+If you override `-PVERSION_NAME=…`, use the printed version for `torphVersion` instead.
+
+### Option 3: Composite build (from source)
+
+```kotlin
+// settings.gradle.kts
+includeBuild("libs/torph-compose")
+
+// app/build.gradle.kts
+dependencies {
+    implementation("des.c5inco.torph:torph-compose")
+    implementation("des.c5inco.torph:torph-plugins") // optional catalogue
+}
+```
+
+Point `includeBuild` at the checkout root. Gradle substitutes local projects by group and name, so omit versions. Match the Android Gradle Plugin in [the version catalogue](gradle/libs.versions.toml).
+
+### Requirements
+
+- Android (`minSdk` 24+, `compileSdk` 37+) or Compose for Desktop (JVM 17+). Built with AGP `9.4.1`, Kotlin `2.4.20` and Compose Multiplatform `1.12.2` (no Material dependency).
+- Published as Kotlin Multiplatform modules (`-android` AAR / `-desktop` JAR via Gradle module metadata). Desktop pulls in ICU4J (~13 MB); Android uses `android.icu`.
+- `:torph-core` (`des.c5inco.torph:torph-core`) is pure Kotlin/JVM if you only want `segmentMorph` and `diffMorph`.
+
+## API
+
+### `TextMorph`
+
+```kotlin
+@Composable
+fun TextMorph(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = TextStyle.Default,
+    color: Color = Color.Unspecified,
+    ease: MorphEase? = null,                         // explicit -> first non-null plugin ease -> MorphEase.Curve()
+    duration: Duration = 400.milliseconds,           // ignored for MorphEase.Spring
+    locale: Locale = Locale.current,                 // grapheme/word boundaries and number symbols
+    cursorIndex: Int? = null,                        // caret matching for editable fields
+    segmentation: Segmentation = Segmentation.AUTO,  // GRAPHEME | WORD | AUTO
+    sizeMode: MorphSizeMode = MorphSizeMode.Animate, // or Snap for fixed slots
+    clip: MorphClip = MorphClip.Default,             // how far past the line box digits roll
+    disabled: Boolean = false,
+    respectReducedMotion: Boolean = true,
+    debug: Boolean = false,                          // draw segment rects, ids, enter/exit colours
+    onAnimationStart: (() -> Unit)? = null,
+    onAnimationComplete: (() -> Unit)? = null,
+    onAnimationCancel: (() -> Unit)? = null,
+    state: TextMorphState = rememberTextMorphState(),
+    plugins: List<MorphPlugin> = listOf(numbers(), groups(), fade()),
+    softWrap: Boolean = true,
+    maxLines: Int = Int.MAX_VALUE,
+    minLines: Int = 1,
+    overflow: TextOverflow = TextOverflow.Clip,
+    autoSize: MorphAutoSize? = null,
+    onTextLayout: ((TextLayoutResult) -> Unit)? = null,
+)
+```
+
+A numeric overload formats any `Number` with locale grouping and accepts the same options (except `cursorIndex`):
+
+```kotlin
+@Composable
+fun TextMorph(
+    value: Number,
+    modifier: Modifier = Modifier,
+    decimals: Int? = null, // fixed precision, or up to 3 fraction digits when null
+    // ...same style, timing, locale, clipping, callback, state and plugins parameters
+)
+```
+
+Both overloads also provide draw-phase `ColorProducer` variants (`color: ColorProducer`) that redraw animated colors without recomposition or relayout; returning `Color.Unspecified` falls back to the selected style's color or brush (including a merged `MorphAutoSize.Styles` rung). `TextStyle.brush` gradients span the full paragraph continuously at rest and during multi-line morphs when all active segments share the same brush and alpha and no `style.shadow`, `style.background`, or custom segment painter is active.
+
+Both `TextMorph` and `Modifier.textMorph` emit `FirstBaseline` and `LastBaseline` alignment lines (`Modifier.alignByBaseline()`). Transitions with a truncated endpoint (`maxLines`, `TextOverflow.Ellipsis`, or non-`Visible` overflow) snap cleanly and resume morphing when text fits; `TextOverflow.Visible` continues morphing past bounds.
+
+Both overloads take `androidx.compose.ui.text.intl.Locale`. `value` formats with locale grouping and half-up rounding; `text` keeps your string verbatim, so match `locale` to its separators and digits (for example `1.234,50 €` with `de-DE` or `١٬٢٣٤٫٥٠` with `ar-EG`).
+
+### Smooth auto-sizing
+
+Give a label bounded width or height and let Torph choose the best fit using one of three `MorphAutoSize` strategies:
+
+```kotlin
+// Continuous sp range (defaults: 12.sp..112.sp in 0.25.sp steps)
+TextMorph(
+    text = balance,
+    modifier = Modifier.width(220.dp),
+    maxLines = 1,
+    autoSize = MorphAutoSize.StepBased(16.sp, 64.sp, 1.sp),
+)
+
+// Discrete sp presets (normalized to ascending unique order)
+TextMorph(
+    text = price,
+    modifier = Modifier.width(220.dp),
+    maxLines = 1,
+    autoSize = MorphAutoSize.Presets(listOf(14.sp, 18.sp, 24.sp, 32.sp, 48.sp)),
+)
+
+// Priority-ordered TextStyle ladder (preferred first, fallback last)
+TextMorph(
+    text = headline,
+    modifier = Modifier.width(240.dp).heightIn(max = 88.dp),
+    maxLines = 2,
+    autoSize = MorphAutoSize.Styles(
+        listOf(
+            MaterialTheme.typography.displayMedium,
+            MaterialTheme.typography.headlineLarge,
+            MaterialTheme.typography.headlineSmall,
+            MaterialTheme.typography.titleMedium,
+        ),
+    ),
+)
+```
+
+`StepBased` and `Presets` binary-search finite positive `sp` sizes and override `style.fontSize`. `Styles` scans candidates in order and merges each over the caller's base `TextStyle` (`base.merge(step)`), letting paired attributes like `lineHeight`, `letterSpacing`, and `fontWeight` step down together (each candidate's `fontSize` must be unspecified or finite positive `sp`; explicit `TextMorph(color = ...)` and `ColorProducer` keep precedence over step colors/brushes). All strategies fit the rendered text after plugin transformations. Like `BasicText`, `minLines` reserves space up to the parent's height limit without shrinking the text to fit empty lines; if the smallest size or last style still overflows, `overflow` applies. `Modifier.textMorph` takes the same setting through `MorphOptions(autoSize = …)`.
+
+When text changes, matching segments scale around their baselines while they move. Exits keep their old size and arrivals use the target size. `sizeMode = MorphSizeMode.Snap` snaps only the container bounds. A change to constraints alone refits immediately. `onTextLayout` reports the selected paragraph, never search probes or intermediate scales.
+
+### Easing and springs
+
+Pass `MorphEase.Curve(...)` for duration-based easing or `MorphEase.Spring(...)` for a live spring that preserves velocity on interruption. When `ease` is `null`, `TextMorph` uses the first non-null plugin `ease` and falls back to `MorphEase.Curve()`.
+
+```kotlin
+import des.c5inco.torph.compose.*
+import kotlin.time.Duration.Companion.milliseconds
+
+TextMorph(text = title, ease = MorphEase.Curve(MorphEasings.EaseOutBack), duration = 600.milliseconds)
+TextMorph(text = title, ease = MorphEase.Curve(cssCubicBezier("cubic-bezier(0.19, 1, 0.22, 1)")))
+TextMorph(text = title, ease = MorphEase.Spring(stiffness = 100f, damping = 10f, mass = 1f))
+```
 
 ### Clipping rolling digits
 
-Rolling digits are drawn through a vertical clip band around the line box with faded top and bottom edges, measured in fractions of the line height:
+Rolling and sliding digits draw through a vertical clip band around the line box with faded edges, measured in fractions of the line height (`overflow` extends past the line box; `inset` sets where the fade finishes inside it; keep `inset > -overflow`):
 
 ```kotlin
+import des.c5inco.torph.compose.MorphClip
+import des.c5inco.torph.compose.TextMorph
+
 TextMorph(value = count, clip = MorphClip.Default)    // 25% past the line box, 10% fade inset
 TextMorph(value = count, clip = MorphClip.lineBox())  // clipped at the line box
 TextMorph(value = count, clip = MorphClip.window())   // 6% inside the line box
-TextMorph(value = count, clip = MorphClip(overflow = -0.1f, inset = 0.2f))
 ```
 
-`overflow` sets how far past the line box a digit may draw (negative clips inside it), and `inset` sets how far inside the line box the fade completes. Use `Default` when the figure has room around it, or `lineBox()` / `window()` when a label sits tight above or below. Keep `inset > -overflow` so settled digits are not faded at their edges.
+### Accessibility, reduced motion and custom containers
 
-### Coming from torph
+- **Semantics:** `TextMorph` and `Modifier.textMorph` expose `SemanticsProperties.Text` and `GetTextLayoutResult` for the final laid-out text (after `whole` transforms, holding the previous label during tweens like `countup()`). Override with `Modifier.clearAndSetSemantics`.
+- **Reduced motion:** Observed live by default (Android animator scale `0`, or Linux/X11 toolkit animation settings; macOS/Windows report `false`). Pass `disabled = true` to always snap or `respectReducedMotion = false` to opt out.
+- **Custom containers:** `rememberTextMorphState()` is read-only (`isAnimating` is observable; `segments`, `layoutResult` and `liveCount` are snapshots). Attach one state per mounted label with `Modifier.textMorph` (whose `MorphOptions` uses `java.util.Locale`):
 
-`decimals` (up to 3 fraction digits when unset), `debug`, `disabled`, `respectReducedMotion`, `cursorIndex` and the start, complete and cancel callbacks keep their upstream names. Import `des.c5inco.torph.plugins.*` for both built-ins and catalogue plugins.
+```kotlin
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
+import des.c5inco.torph.compose.*
 
-| torph | here | why |
+@Composable
+fun CustomMorphLabel(title: String, style: TextStyle) {
+    val state = rememberTextMorphState()
+    val options = MorphOptions(snap = rememberReducedMotion())
+    Spacer(Modifier.textMorph(state = state, text = title, style = style, options = options))
+}
+```
+
+## Modules and building from source
+
+| Module | What | Depends on |
 | --- | --- | --- |
-| Default look | Leave `plugins` unset, or extend `standard()` | Override individual hooks while keeping the others. |
-| Framework component or `MorphController.update()` | `TextMorph` composable, or `Modifier.textMorph(state = state, text = title, style = style, options = options)` | Compose inputs replace DOM controllers. |
-| `text` / `children`: string or number | Overloads: `text: String` and `value: Number` | Kotlin overloads replace union types. |
-| `duration`: milliseconds as a number | `duration: Duration`, default `400.milliseconds` | Typed Kotlin `Duration`. |
-| `ease`: CSS easing string or spring params | `ease: MorphEase?` (`Curve(Easing)` or `Spring(stiffness, damping, mass)`); `cssCubicBezier("…")` helper | Compose uses typed `Easing`s. Springs run live and preserve velocity on interruption rather than baking a fixed-length CSS `linear()` curve (so `precision` is unneeded). |
-| `locale`: `Intl.LocalesArgument`, default `"en"` | `locale: Locale`, default `Locale.current` | Follows the device locale by default. |
-| Automatic word vs. character segmentation | `segmentation`: `AUTO` (default), `GRAPHEME`, or `WORD` | `AUTO` keeps words whole where contextual shaping requires it. Compose can fall back to word cuts above 300 segments. |
-| `className`, `style`, `as` | `modifier`, `style: TextStyle`, `color` | Compose styling parameters. |
-| Container size always animates | `sizeMode`: `Animate` (default) or `Snap` | `Snap` skips the per-frame layout pass for fixed-size slots. |
-| Rolling digits clip at the line box (`0.15em` fade) | `clip: MorphClip` (`Default` overflows by `0.25` line height; `MorphClip.lineBox()` matches upstream) | Preserves this port's default look while offering `lineBox()` and `window()`. |
-| `plugins`, `key` | `plugins = listOf(slot(), words())` | Equal options preserve a morph across recompositions. Remember plugins with capturing lambdas. |
-| `element.animate` | `from { rotationY = 90f }`, `to { alpha = 0f }`, `keyframes { at(0.5f) { scale = 1.2f } }` | The engine interrupts and retargets property tracks. |
-| CSS blur | `blur()`, `smoke()` and the blur property require API 31 on Android | Hardware canvases use `RenderEffect` in half-pixel steps up to 64 px. Software canvases and older Android keep the motion without blur. Desktop blurs through a Skia image filter on every canvas. |
-| `linger`, `tween` | `lingerFraction` for deletions, or timed `TweenFrame` values | `redline()` holds removed text in the layout. `countup()` runs a sequence as one morph. |
-| Cutting and matching | `segmentMorph`, `diffMorph` in `torph-core` | Plugins can claim a word, cut it into parts or handle the entire string. |
-
-### Where catalogue effects differ on Android
-
-Compose shapes the text itself. Even with `letters` enabled, words that need contextual shaping stay together. Torph keeps joined emoji such as 👩‍💻 intact even on older Android versions. Adjacent flags follow the platform's ICU boundaries, so 🇫🇷🇩🇪 moves together on Android 7.0. The following effects also differ from [the web catalogue](https://torph.lochie.me/plugins):
-
-- `roll`, `reveal` and `flap` project flat text without CSS backface culling. `reveal` and `flap` sample the turn curves. `flap` has no inset clip and flips once for a case-only change. `lookalike` cycles substitutes on arrival as well as on replacement.
-- `stamp` shakes arriving boxes rather than the container and approximates the cubic drop with one midpoint. `smoke` interpolates drift, shear and rotation separately. `ripple` staggers from logical text offsets.
-- `neon` uses two stepped shadows instead of three. Repainting can thicken edges. Its last flicker holds then fades, and the exit slide follows the morph easing. `glitch` paints the second displaced color over the first inside a local clip, reversing CSS shadow order.
-- `dissolve` uses hard circles of radius 0.058 em instead of tapered dots. `shatter` moves the fragments and box together and switches to whole ink for the last 2% of assembly.
-- `scramble` preselects substitutes and spaces them evenly over each interval, so the rate is approximate. It leaves multi-grapheme boxes intact. `rows` preserves newlines without empty row boxes and wraps to Android constraints.
-- `redline` measures removals and insertions in a temporary paragraph with spaces at replacement boundaries. Marks and colors interpolate linearly without the web underline's 20% to 70% hold. Interrupting a hold caps each remaining exit track at 30% of the new duration.
-
-## Performance
-
-`TextMorph` draws on one node. Eligible short labels draw a whole paragraph initially and defer segment preparation until the first edit. Measure both first display and first update. Ordinary animation frames reuse layouts; a tween such as `countup()` can require new matching and layout for each intermediate string.
-
-- For a fixed counter slot, set `sizeMode = MorphSizeMode.Snap` to skip bounds animation without disabling text motion.
-- For long labels, try `Segmentation.WORD` from `des.c5inco.torph.core` to reduce segment work. The automatic fallback above 300 segments is not a hard cap.
-- Profile wheels, custom painters and blur on the target device. They can draw text multiple times. `DrawAllocationTest` checks process-wide ART allocations over 600 frames for defaults and `odometer()`. Its 16 KiB/frame ceiling is a regression guard, not a GPU or frame-time measurement.
-
-## Building from source
-
-Requires a JDK (uses a Java 17 toolchain) and, for Android modules, an Android SDK with platform 37.1 (`ANDROID_HOME` or `local.properties`).
+| `:torph-core` | Pure Kotlin/JVM: segmentation, place-value number matching, diff, spring math. | nothing |
+| `:torph-compose` | KMP (Android + Desktop): `TextMorph`, `Modifier.textMorph`, easing, `morphPlugin`, and 6 built-in plugins. | core, Compose foundation/animation/ui-text |
+| `:torph-plugins` | KMP (Android + Desktop): 26 optional plugins for numbers, matching, masks, motion, glyph cycling and ink effects. | compose |
+| `:demo` | Android Gallery, Composer, playground, examples and diagnostics. | compose, plugins, Material 3 |
+| `:desktop-demo` | Desktop JVM app sharing the Android Gallery and Composer. | compose, plugins, Compose Desktop |
 
 | Command | What it does |
 | --- | --- |
-| `./gradlew torphCoordinates` | Print the Maven coordinates this checkout publishes. |
-| `./gradlew publishLocal` | Build the three libraries into `~/.m2/repository`. |
-| `./gradlew :torph-core:test` | Core unit tests (pure JVM, no SDK needed). |
-| `./gradlew :torph-compose:desktopTest` | Compose UI and rendering tests on Desktop (headless JVM, no emulator needed). |
-| `./gradlew :torph-plugins:desktopTest` | Catalogue plugin tests on Desktop. |
-| `./gradlew :torph-compose:assembleRelease` | Build the Android library AAR. |
-| `./gradlew :demo:installDebug` | Install the demo app on a connected device or emulator. |
-| `./gradlew :desktop-demo:run` | Open the Gallery on Desktop. |
-| `./gradlew :desktop-demo:test` | Run the shared Gallery and Composer interaction tests headlessly. |
-| `./gradlew :torph-compose:connectedDebugAndroidTest` | Compose instrumentation tests (includes `DrawAllocationTest`). |
-| `./gradlew :benchmark:connectedBenchmarkAndroidTest` | Macrobenchmarks (long text, number rolling, interruption, multi-line reflow). |
+| `./gradlew publishLocal torphCoordinates` | Install the three libraries into `~/.m2/repository` and print coordinates. |
+| `./gradlew :desktop-demo:run` | Open the interactive Gallery and Composer on Desktop. |
+| `./gradlew :demo:installDebug` | Install the demo app on a connected Android device or emulator. |
+| `./gradlew :torph-core:test` | Pure-JVM core unit tests (no Android SDK needed). |
+| `./gradlew :torph-compose:desktopTest :torph-plugins:desktopTest :desktop-demo:test` | Headless Compose, plugin and Gallery tests on Desktop JVM. |
+| `./gradlew :torph-compose:connectedDebugAndroidTest` | Android instrumentation suite (parity, typography, plugins, allocation guard). |
 
-See [docs/REGRESSION_TESTING.md](docs/REGRESSION_TESTING.md) for rendering/lifecycle coverage,
-[the independent typography reference](docs/TYPOGRAPHY_REFERENCE.md) for exact rendering contracts,
-and [the issue #3 implementation report](docs/DEFERRED_PREPARATION.md) for first-layout savings,
-first-update tradeoffs and native-text validation.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development notes and [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for Macrobenchmarks.
 
-See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for benchmark results and frame-phase breakdowns, and [docs/STATUS.md](docs/STATUS.md) for implementation status.
+## Documentation
+
+- [Plugin authoring](docs/PLUGINS.md): DSL receivers, easing and springs, hook priority, wheels, classifiers, slots and error handling.
+- [Coming from web torph](docs/COMING_FROM_TORPH.md): API comparison with upstream `lochie/torph` and catalogue effect differences.
+- [Rendering internals](docs/RENDERING.md): word-first pipeline, shared layout cache, bidi geometry, deferred preparation and performance tips.
+- [Benchmarks](docs/BENCHMARKS.md): Macrobenchmarks, Baseline Profile and draw-allocation guard.
+- [Regression testing](docs/REGRESSION_TESTING.md) and [Typography reference](docs/TYPOGRAPHY_REFERENCE.md): test suites, differential harness and `BasicText` pixel oracle.
+- [Status](docs/STATUS.md): `0.5.0` implementation status and out-of-scope items.
+- [Agent skill](.agents/skills/using-torph-compose/SKILL.md): copy `.agents/skills/using-torph-compose` into your project's `.agents/skills/` or `~/.config/agents/skills/` (or install with `amp skill add c5inco/torph-compose/.agents/skills/using-torph-compose`) for agent-ready `0.5.0` API and plugin guidance.
 
 ## License and attribution
 
 MIT licensed. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
 This is an independent Kotlin port of [torph](https://torph.lochie.me) by [Lochie Axon](https://github.com/lochie) (MIT). It is a personal project by [Chris Sinco](https://github.com/c5inco) and is not affiliated with, endorsed by, or supported by Google LLC.
-
-The ordered changes and checks on each extracted revision are recorded in
-[docs/STACK_VALIDATION.md](docs/STACK_VALIDATION.md).
