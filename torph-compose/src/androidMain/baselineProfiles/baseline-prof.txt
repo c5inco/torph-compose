@@ -26,6 +26,7 @@ HLdes/c5inco/torph/compose/TextMorphState;->hasVisibleTransform**(**)**
 HLdes/c5inco/torph/compose/TextMorphState;->slotMask**(**)**
 HLdes/c5inco/torph/compose/Channel;->animateTo**(**)**
 HLdes/c5inco/torph/compose/Channel;->snapTo**(**)**
-HLdes/c5inco/torph/compose/MorphDrawKt;->drawLiveSegments(**)**
-HLdes/c5inco/torph/compose/MorphDrawKt;->drawSegment(**)**
+HLdes/c5inco/torph/compose/MorphDrawKt;->drawLiveSegments**(**)**
+HLdes/c5inco/torph/compose/MorphDrawKt;->drawMorphContent**(**)**
+HLdes/c5inco/torph/compose/MorphDrawKt;->drawSegment**(**)**
 HSPLdes/c5inco/torph/compose/MorphLayoutKt**;->**(**)**

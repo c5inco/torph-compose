@@ -3,6 +3,7 @@ package des.c5inco.torph.compose
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.Canvas as ComposeCanvas
 import androidx.compose.ui.graphics.asComposeCanvas
@@ -106,22 +107,24 @@ internal actual class BlurredInk actual constructor(private val ls: LiveSegment)
     private val paint = Paint()
     private var picture: Picture? = null
     private var dynamic = false
+    private var recordedColor = Color.Unspecified
     private var recordedWidth = 0f
     private var recordedHeight = 0f
 
     internal val recordedLayerSize: Size get() = Size(recordedWidth, recordedHeight)
 
-    actual fun recordPainted(painted: PaintedInk?) = record(painted != null) {
-        if (painted != null) painted.draw(this, 0f, 0f, 1f) else drawSegmentContent(ls, 0f, 0f, 1f)
+    actual fun recordPainted(painted: PaintedInk?, color: Color) = record(painted != null, color) {
+        if (painted != null) painted.draw(this, 0f, 0f, 1f, color) else drawSegmentContent(ls, 0f, 0f, 1f, color)
     }
 
-    actual fun recordRows(strip: List<TextLayoutResult>, progress: Float, clip: MorphClip) = record(true) {
-        drawRows(ls, strip, progress, 0f, 0f, 1f, clip)
+    actual fun recordRows(strip: List<TextLayoutResult>, progress: Float, clip: MorphClip, color: Color) = record(true, color) {
+        drawRows(ls, strip, progress, 0f, 0f, 1f, clip, color)
     }
 
-    private inline fun record(changing: Boolean, block: DrawScope.() -> Unit) {
-        if (!changing && !dynamic && picture != null) return
+    private inline fun record(changing: Boolean, color: Color, block: DrawScope.() -> Unit) {
+        if (!changing && !dynamic && recordedColor == color && picture != null) return
         dynamic = changing
+        recordedColor = color
         val input = ls.layout.layoutInput
         recordedWidth = ls.width + 2 * pad
         recordedHeight = ls.height + 2 * pad

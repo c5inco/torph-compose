@@ -94,6 +94,12 @@ Attach each state to one node at a time. Detaching cancels active motion using t
 
 `TextMorph` and `MorphOptions` accept `ease: MorphEase?`. An explicit ease wins, then the first non-null plugin ease, then `MorphEase.Curve()`. Omit the ease or pass `null` to inherit. Pass `MorphEase.Curve()` to force the default curve. Review code reading `options.ease` as non-null. Springs settle by motion rather than a fixed duration.
 
+### Semantics and text-layout signatures
+
+- `TextMorph` previously set `contentDescription`; both `TextMorph` and `Modifier.textMorph` now expose `SemanticsProperties.Text` and `SemanticsActions.GetTextLayoutResult` instead, matching `BasicText`. Replace `assertContentDescriptionEquals(...)` / `onNodeWithContentDescription(...)` on morphing labels with `assertTextEquals(...)` / `onNodeWithText(...)` unless the caller explicitly attaches its own `contentDescription`.
+- `MorphOptions` adds `softWrap`, `maxLines`, `minLines`, and `overflow` (validated in `init`: `minLines >= 1`, `maxLines >= 1`, `minLines <= maxLines`). Revisit positional `MorphOptions` constructor calls and destructuring.
+- `Modifier.textMorph` inserts `color: ColorProducer? = null` and `onTextLayout: ((TextLayoutResult) -> Unit)? = null` before `onAnimationStart` / `onAnimationComplete` / `onAnimationCancel`. Use named arguments when passing callbacks.
+
 ### Core: migrate the whole diff loop
 
 Both baselines: use `des.c5inco.torph.core.*`. The preview already offered the new API alongside the removed one.
@@ -177,7 +183,7 @@ val marks = redline(lingerFraction = 1.5f)
 
 ### Both baselines: check accessibility and live reduced motion
 
-`TextMorph` sets `contentDescription` to the laid-out label after `whole` transforms. During a tween, the previous label remains until the final frame is laid out. Review overrides that still describe the raw input. `Modifier.textMorph` alone adds no semantics; [supply a label on the host](README.md#accessibility-reduced-motion-and-custom-containers).
+`TextMorph` and `Modifier.textMorph` now set `SemanticsProperties.Text` (and `SemanticsActions.GetTextLayoutResult`) to the laid-out label after `whole` transforms, replacing `contentDescription`. During a tween, the previous label and its matching layout remain until the final frame is laid out. Review tests or overrides that assumed `contentDescription` or added duplicate text semantics on a `Modifier.textMorph` host.
 
 Keep `TextMorph`'s default `respectReducedMotion = true`. On Android, `isReducedMotion(context)` is a snapshot. Replace cached reads such as `remember { isReducedMotion(context) }` with `rememberReducedMotion()` in composition. For a custom modifier pass `options.copy(snap = options.snap || reduced)` using that observed value. Android watches animator scale while mounted. Linux/X11 follows the toolkit setting when available; macOS and Windows report `false`.
 

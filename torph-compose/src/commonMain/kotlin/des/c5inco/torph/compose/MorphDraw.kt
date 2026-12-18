@@ -7,6 +7,8 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -14,6 +16,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
@@ -25,21 +28,22 @@ import androidx.compose.ui.unit.sp
 /** Per-frame draw: N cached `drawText` calls, no measurement, no allocation on the hot path. */
 internal fun TextMorphState.draw(scope: DrawScope) = with(scope) {
     frameTick.intValue // subscribe to the frame loop
+    val overrideColor = colorProducer?.invoke() ?: Color.Unspecified
     deferredLayout?.let {
-        drawText(it)
+        drawText(it, color = overrideColor)
         return@with
     }
-    if (paragraphOnly || (useParagraphFragments && !isAnimating && !options.debug)) {
-        layoutResult?.let { drawText(it) }
+    if (paragraphOnly || ((useParagraphFragments || style.brush != null) && !isAnimating && !options.debug)) {
+        layoutResult?.let { drawText(it, color = overrideColor) }
         return@with
     }
     val source = handoffSource
     if (source != null && handoffProgress.value == 0f) {
-        drawText(source)
+        drawText(source, color = overrideColor)
         return@with
     }
     if (source == null) {
-        drawLiveSegments(this)
+        drawMorphContent(this, overrideColor)
     } else {
         // Interpolate complete images in an isolated layer. Fading individual overlapping
         // glyphs would change their compositing; ordinary source-over crossfades dim shared ink.
@@ -48,8 +52,14 @@ internal fun TextMorphState.draw(scope: DrawScope) = with(scope) {
             handoffPaint.alpha = handoffProgress.value
             canvas.saveLayer(handoffBounds, handoffPaint)
             try {
-                try { drawLiveSegments(this) } finally { canvas.restore() }
-                drawText(source, alpha = 1f - handoffProgress.value, blendMode = BlendMode.Plus)
+                try { drawMorphContent(this, overrideColor) } finally { canvas.restore() }
+                val sourceFade = 1f - handoffProgress.value
+                val sourceAlpha = if (source.layoutInput.style.brush != null && !overrideColor.isSpecified) {
+                    sourceFade * (source.layoutInput.style.alpha.takeIf { !it.isNaN() } ?: 1f).coerceIn(0f, 1f)
+                } else {
+                    sourceFade
+                }
+                drawText(source, color = overrideColor, alpha = sourceAlpha, blendMode = BlendMode.Plus)
             } finally { canvas.restore() }
         }
     }
@@ -57,12 +67,75 @@ internal fun TextMorphState.draw(scope: DrawScope) = with(scope) {
 
 private val handoffPaint = Paint()
 
-internal fun TextMorphState.drawLiveSegments(scope: DrawScope) {
+private fun TextMorphState.drawMorphContent(scope: DrawScope, overrideColor: Color) {
+    val brush = if (!overrideColor.isSpecified) style.brush else null
+    if (brush == null || options.debug || style.shadow != null || style.background.isSpecified || hasCustomPainter()) {
+        drawLiveSegments(scope, overrideColor)
+        return
+    }
+    val brushAlpha = (style.alpha.takeIf { !it.isNaN() } ?: 1f).coerceIn(0f, 1f)
+    if (brush is SolidColor) {
+        val color = if (brush.value.isSpecified) {
+            brush.value.copy(alpha = (brush.value.alpha * brushAlpha).coerceIn(0f, 1f))
+        } else {
+            overrideColor
+        }
+        drawLiveSegments(scope, color)
+        return
+    }
+    val full = layoutResult
+    val brushW = full?.multiParagraph?.width ?: scope.size.width
+    val brushH = full?.multiParagraph?.height ?: scope.size.height
+    if (brushW <= 0f || brushH <= 0f) {
+        drawLiveSegments(scope, overrideColor)
+        return
+    }
+    val canvas = scope.drawContext.canvas
+    val left = -inkLeft.toFloat()
+    val top = -inkTop.toFloat()
+    val right = scope.size.width - inkLeft.toFloat()
+    val bottom = scope.size.height - inkTop.toFloat()
+    canvas.inkSaveLayer(left, top, right, bottom)
+    try {
+        drawLiveSegments(scope, Color.Black)
+        if (brush is ShaderBrush) {
+            val paint = paragraphBrushPaint(brush, brushW, brushH, brushAlpha)
+            canvas.drawRect(left, top, right, bottom, paint)
+        } else {
+            scope.drawRect(
+                brush = brush,
+                topLeft = Offset(left, top),
+                size = Size(right - left, bottom - top),
+                alpha = brushAlpha,
+                blendMode = BlendMode.SrcIn,
+            )
+        }
+    } finally {
+        canvas.inkRestore()
+    }
+}
+
+private fun TextMorphState.hasCustomPainter(): Boolean =
+    hasCustomPainterIn(live, splitInk)
+
+private fun hasCustomPainterIn(list: List<LiveSegment>, groups: List<SplitInk>): Boolean {
+    for (i in 0 until list.size) {
+        if (list[i].motion?.painted != null) return true
+    }
+    for (i in 0 until groups.size) {
+        val g = groups[i]
+        if (g.parent.motion?.painted != null) return true
+        if (hasCustomPainterIn(g.children, g.nested)) return true
+    }
+    return false
+}
+
+internal fun TextMorphState.drawLiveSegments(scope: DrawScope, overrideColor: Color = Color.Unspecified) {
     val canvas = scope.drawContext.canvas
     val count = canvas.inkSaveCount()
     try {
         for (j in splitInk.lastIndex downTo 0) splitInk[j].measureInk()
-        drawGroup(scope, null)
+        drawGroup(scope, null, overrideColor)
     } catch (failure: PainterFailure) {
         canvas.inkRestoreToCount(count)
         recoverPainter()
@@ -70,7 +143,7 @@ internal fun TextMorphState.drawLiveSegments(scope: DrawScope) {
     }
 }
 
-private fun TextMorphState.drawGroup(scope: DrawScope, group: SplitInk?): Unit = with(scope) {
+private fun TextMorphState.drawGroup(scope: DrawScope, group: SplitInk?, overrideColor: Color): Unit = with(scope) {
     val list = group?.children ?: live
     val groups = group?.nested ?: splitInk
     val debug = options.debug
@@ -86,11 +159,11 @@ private fun TextMorphState.drawGroup(scope: DrawScope, group: SplitInk?): Unit =
         val bounds = if (ink.useCanvasClip) null else ink.bounds
         canvas.inkSaveLayer(bounds)
         canvas.inkSaveLayerAlpha(bounds, 255 - weight)
-        drawSegment(parent, parent.x.value, parent.y.value, parent.scale.value, parent.alpha.value, this@drawGroup)
+        drawSegment(parent, parent.x.value, parent.y.value, parent.scale.value, parent.alpha.value, this@drawGroup, overrideColor)
         canvas.inkRestore()
         if (weight > 0) {
             canvas.inkSaveAddLayer(bounds, weight)
-            drawGroup(scope, ink)
+            drawGroup(scope, ink, overrideColor)
             canvas.inkRestore()
         }
         canvas.inkRestore()
@@ -112,7 +185,7 @@ private fun TextMorphState.drawGroup(scope: DrawScope, group: SplitInk?): Unit =
                 val cell = if (ls.exiting) ls.clip else null
                 if (cell == null || (x == cell.left && y == cell.top)) {
                     withSegmentTransform(ls, x, y, ls.scale.value) {
-                        drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha, clipSpec)
+                        drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha, clipSpec, overrideColor)
                     }
                 } else {
                     val padY = cell.height * clipSpec.overflow
@@ -122,7 +195,7 @@ private fun TextMorphState.drawGroup(scope: DrawScope, group: SplitInk?): Unit =
                     )
                     drawWithSoftClip(outer) {
                         withSegmentTransform(ls, x, y, ls.scale.value) {
-                            drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha, clipSpec)
+                            drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha, clipSpec, overrideColor)
                         }
                     }
                 }
@@ -137,11 +210,11 @@ private fun TextMorphState.drawGroup(scope: DrawScope, group: SplitInk?): Unit =
             val softClip = ls.softClip(left - ls.width * 0.5f, top - padY, left + ls.width * 1.5f, top + h + padY, padY + h * clipSpec.inset)
             drawWithSoftClip(softClip) {
                 withSegmentTransform(ls, x, y, ls.scale.value) {
-                    if (cell == null) drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha, clipSpec)
+                    if (cell == null) drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha, clipSpec, overrideColor)
                     else {
                         // Move only the visible slice of a frozen wheel through the fixed cell.
                         clipRect(x - ls.width * 0.5f, y - padY, x + ls.width * 1.5f, y + h + padY) {
-                            drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha, clipSpec)
+                            drawStrip(ls, strip, ls.stripProgress.value, x, y, alpha, clipSpec, overrideColor)
                         }
                     }
                 }
@@ -155,17 +228,17 @@ private fun TextMorphState.drawGroup(scope: DrawScope, group: SplitInk?): Unit =
                     padY + clip.height * clipSpec.inset,
                 )
                 drawWithSoftClip(softClip) {
-                    drawSegment(ls, x, y, ls.scale.value, alpha, this@drawGroup)
+                    drawSegment(ls, x, y, ls.scale.value, alpha, this@drawGroup, overrideColor)
                 }
             } else {
-                drawSegment(ls, x, y, ls.scale.value, alpha, this@drawGroup)
+                drawSegment(ls, x, y, ls.scale.value, alpha, this@drawGroup, overrideColor)
             }
         }
         if (debug) drawDebug(textMeasurer, ls, x, y)
     }
 }
 
-private fun DrawScope.drawSegment(ls: LiveSegment, x: Float, y: Float, sc: Float, alpha: Float, state: TextMorphState) {
+private fun DrawScope.drawSegment(ls: LiveSegment, x: Float, y: Float, sc: Float, alpha: Float, state: TextMorphState, overrideColor: Color) {
     withSegmentTransform(ls, x, y, sc) {
         val m = ls.motion
         val painted = m?.painted
@@ -173,18 +246,18 @@ private fun DrawScope.drawSegment(ls: LiveSegment, x: Float, y: Float, sc: Float
         when {
             effectApiLevel >= 31 && m?.blurred != null && m.blur.value > 0.25f && canvas.drawsBlur -> {
                 val ink = m.blurred!!
-                ink.recordPainted(painted)
+                ink.recordPainted(painted, overrideColor)
                 ink.draw(canvas, x, y, alpha, m.blur.value)
             }
-            painted != null -> painted.draw(this, x, y, alpha)
-            else -> drawSegmentContent(ls, x, y, alpha)
+            painted != null -> painted.draw(this, x, y, alpha, overrideColor)
+            else -> drawSegmentContent(ls, x, y, alpha, overrideColor)
         }
         if (m != null) {
             val caret = m.caret.value
             if (caret > 0.001f) {
                 // Read only while a caret shows, so the default look's draw reads no more state than before.
                 drawRect(
-                    state.style.color.takeOrElse { Color.Black },
+                    overrideColor.takeOrElse { state.style.color.takeOrElse { Color.Black } },
                     topLeft = Offset(x + ls.width, y),
                     size = Size(m.caretWidth, ls.height),
                     alpha = (alpha * caret).coerceIn(0f, 1f),
@@ -313,17 +386,19 @@ internal fun DrawScope.drawSegmentContent(ls: LiveSegment, x: Float, y: Float, a
 /** Odometer: digit k sits k - progress cells away from the target, in the roll direction. */
 private fun DrawScope.drawStrip(
     ls: LiveSegment, strip: List<TextLayoutResult>, progress: Float, x: Float, y: Float, alpha: Float, clip: MorphClip,
+    color: Color = Color.Unspecified,
 ) {
     val m = ls.motion
     if (effectApiLevel >= 31 && m?.blurred != null && m.blur.value > 0.25f && drawContext.canvas.drawsBlur) {
         val ink = m.blurred!!
-        ink.recordRows(strip, progress, clip)
+        ink.recordRows(strip, progress, clip, color)
         ink.draw(drawContext.canvas, x, y, alpha, m.blur.value)
-    } else drawRows(ls, strip, progress, x, y, alpha, clip)
+    } else drawRows(ls, strip, progress, x, y, alpha, clip, color)
 }
 
 internal fun DrawScope.drawRows(
     ls: LiveSegment, strip: List<TextLayoutResult>, progress: Float, x: Float, y: Float, alpha: Float, clip: MorphClip,
+    color: Color = Color.Unspecified,
 ) {
     val wheel = strip as? WheelStrip
     val h = if (wheel != null && wheel.pitch > 0f) wheel.pitch else ls.cell.height
@@ -382,9 +457,9 @@ internal fun DrawScope.drawRows(
         val dx = if (slice == null) centerX - layout.size.width / 2f
             else centerX - (layout.getLineRight(0) - layout.getLineLeft(0)) / 2f - layout.getLineLeft(0)
         if (k == strip.lastIndex && slice != null) {
-            drawSegmentContent(ls, x, y + ls.stripRoll * (k - progress) * h, alpha)
+            drawSegmentContent(ls, x, y + ls.stripRoll * (k - progress) * h, alpha, color)
         } else {
-            drawText(layout, topLeft = Offset(dx, dy), alpha = alpha)
+            drawText(layout, color = color, topLeft = Offset(dx, dy), alpha = alpha)
         }
         if (opacity < 1f) drawContext.canvas.restore()
         if (opacity < 1f && kotlin.math.abs(k - progress) >= 0.5f) drawContext.canvas.restore()

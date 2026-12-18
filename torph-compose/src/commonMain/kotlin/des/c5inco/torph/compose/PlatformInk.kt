@@ -3,6 +3,7 @@ package des.c5inco.torph.compose
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextLayoutResult
 
 // Native canvas calls the draw path needs and Compose's Canvas lacks, made on [Canvas.nativeCanvas]: layers with no bounds or
@@ -52,8 +53,8 @@ internal expect class PerspectiveMatrix() {
 
 /** Record ordinary ink once. A painter or wheel can change its contents every frame. */
 internal expect class BlurredInk(ls: LiveSegment) {
-    fun recordPainted(painted: PaintedInk?)
-    fun recordRows(strip: List<TextLayoutResult>, progress: Float, clip: MorphClip)
+    fun recordPainted(painted: PaintedInk?, color: Color = Color.Unspecified)
+    fun recordRows(strip: List<TextLayoutResult>, progress: Float, clip: MorphClip, color: Color = Color.Unspecified)
     fun draw(canvas: Canvas, x: Float, y: Float, alpha: Float, radius: Float)
 }
 

@@ -134,18 +134,22 @@ public final class des/c5inco/torph/compose/MorphKinds {
 }
 
 public final class des/c5inco/torph/compose/MorphLayoutKt {
-	public static final fun textMorph (Landroidx/compose/ui/Modifier;Ldes/c5inco/torph/compose/TextMorphState;Ljava/lang/String;Landroidx/compose/ui/text/TextStyle;Ldes/c5inco/torph/compose/MorphOptions;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;)Landroidx/compose/ui/Modifier;
-	public static synthetic fun textMorph$default (Landroidx/compose/ui/Modifier;Ldes/c5inco/torph/compose/TextMorphState;Ljava/lang/String;Landroidx/compose/ui/text/TextStyle;Ldes/c5inco/torph/compose/MorphOptions;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Landroidx/compose/ui/Modifier;
+	public static final fun textMorph (Landroidx/compose/ui/Modifier;Ldes/c5inco/torph/compose/TextMorphState;Ljava/lang/String;Landroidx/compose/ui/text/TextStyle;Ldes/c5inco/torph/compose/MorphOptions;Landroidx/compose/ui/graphics/ColorProducer;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;)Landroidx/compose/ui/Modifier;
+	public static synthetic fun textMorph$default (Landroidx/compose/ui/Modifier;Ldes/c5inco/torph/compose/TextMorphState;Ljava/lang/String;Landroidx/compose/ui/text/TextStyle;Ldes/c5inco/torph/compose/MorphOptions;Landroidx/compose/ui/graphics/ColorProducer;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Landroidx/compose/ui/Modifier;
 }
 
 public final class des/c5inco/torph/compose/MorphOptions {
 	public static final field $stable I
 	public fun <init> ()V
-	public synthetic fun <init> (Ldes/c5inco/torph/compose/MorphEase;JLjava/util/Locale;Ljava/lang/Integer;Ldes/c5inco/torph/core/Segmentation;Ldes/c5inco/torph/compose/MorphSizeMode;ZLdes/c5inco/torph/compose/MorphClip;ZILjava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Ldes/c5inco/torph/compose/MorphEase;JLjava/util/Locale;Ljava/lang/Integer;Ldes/c5inco/torph/core/Segmentation;Ldes/c5inco/torph/compose/MorphSizeMode;ZLdes/c5inco/torph/compose/MorphClip;ZILjava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ldes/c5inco/torph/compose/MorphEase;JLjava/util/Locale;Ljava/lang/Integer;Ldes/c5inco/torph/core/Segmentation;Ldes/c5inco/torph/compose/MorphSizeMode;ZLdes/c5inco/torph/compose/MorphClip;ZILjava/util/List;ZIIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ldes/c5inco/torph/compose/MorphEase;JLjava/util/Locale;Ljava/lang/Integer;Ldes/c5inco/torph/core/Segmentation;Ldes/c5inco/torph/compose/MorphSizeMode;ZLdes/c5inco/torph/compose/MorphClip;ZILjava/util/List;ZIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ldes/c5inco/torph/compose/MorphEase;
 	public final fun component10 ()I
 	public final fun component11 ()Ljava/util/List;
+	public final fun component12 ()Z
+	public final fun component13 ()I
+	public final fun component14 ()I
+	public final fun component15-gIe3tQ8 ()I
 	public final fun component2-UwyO8pc ()J
 	public final fun component3 ()Ljava/util/Locale;
 	public final fun component4 ()Ljava/lang/Integer;
@@ -154,8 +158,8 @@ public final class des/c5inco/torph/compose/MorphOptions {
 	public final fun component7 ()Z
 	public final fun component8 ()Ldes/c5inco/torph/compose/MorphClip;
 	public final fun component9 ()Z
-	public final fun copy-vtTvRgc (Ldes/c5inco/torph/compose/MorphEase;JLjava/util/Locale;Ljava/lang/Integer;Ldes/c5inco/torph/core/Segmentation;Ldes/c5inco/torph/compose/MorphSizeMode;ZLdes/c5inco/torph/compose/MorphClip;ZILjava/util/List;)Ldes/c5inco/torph/compose/MorphOptions;
-	public static synthetic fun copy-vtTvRgc$default (Ldes/c5inco/torph/compose/MorphOptions;Ldes/c5inco/torph/compose/MorphEase;JLjava/util/Locale;Ljava/lang/Integer;Ldes/c5inco/torph/core/Segmentation;Ldes/c5inco/torph/compose/MorphSizeMode;ZLdes/c5inco/torph/compose/MorphClip;ZILjava/util/List;ILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphOptions;
+	public final fun copy-7ll2ak4 (Ldes/c5inco/torph/compose/MorphEase;JLjava/util/Locale;Ljava/lang/Integer;Ldes/c5inco/torph/core/Segmentation;Ldes/c5inco/torph/compose/MorphSizeMode;ZLdes/c5inco/torph/compose/MorphClip;ZILjava/util/List;ZIII)Ldes/c5inco/torph/compose/MorphOptions;
+	public static synthetic fun copy-7ll2ak4$default (Ldes/c5inco/torph/compose/MorphOptions;Ldes/c5inco/torph/compose/MorphEase;JLjava/util/Locale;Ljava/lang/Integer;Ldes/c5inco/torph/core/Segmentation;Ldes/c5inco/torph/compose/MorphSizeMode;ZLdes/c5inco/torph/compose/MorphClip;ZILjava/util/List;ZIIIILjava/lang/Object;)Ldes/c5inco/torph/compose/MorphOptions;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getClip ()Ldes/c5inco/torph/compose/MorphClip;
 	public final fun getCursorIndex ()Ljava/lang/Integer;
@@ -163,11 +167,15 @@ public final class des/c5inco/torph/compose/MorphOptions {
 	public final fun getDuration-UwyO8pc ()J
 	public final fun getEase ()Ldes/c5inco/torph/compose/MorphEase;
 	public final fun getLocale ()Ljava/util/Locale;
+	public final fun getMaxLines ()I
 	public final fun getMaxSegments ()I
+	public final fun getMinLines ()I
+	public final fun getOverflow-gIe3tQ8 ()I
 	public final fun getPlugins ()Ljava/util/List;
 	public final fun getSegmentation ()Ldes/c5inco/torph/core/Segmentation;
 	public final fun getSizeMode ()Ldes/c5inco/torph/compose/MorphSizeMode;
 	public final fun getSnap ()Z
+	public final fun getSoftWrap ()Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -484,8 +492,10 @@ public final class des/c5inco/torph/compose/TextMorphDiagnostics {
 }
 
 public final class des/c5inco/torph/compose/TextMorphKt {
-	public static final fun TextMorph-BspkVMA (Ljava/lang/String;Landroidx/compose/ui/Modifier;Landroidx/compose/ui/text/TextStyle;JLdes/c5inco/torph/compose/MorphEase;JLandroidx/compose/ui/text/intl/Locale;Ljava/lang/Integer;Ldes/c5inco/torph/core/Segmentation;Ldes/c5inco/torph/compose/MorphSizeMode;Ldes/c5inco/torph/compose/MorphClip;ZZZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Ldes/c5inco/torph/compose/TextMorphState;Ljava/util/List;Landroidx/compose/runtime/Composer;III)V
-	public static final fun TextMorph-TegcBts (Ljava/lang/Number;Landroidx/compose/ui/Modifier;Ljava/lang/Integer;Landroidx/compose/ui/text/TextStyle;JLdes/c5inco/torph/compose/MorphEase;JLandroidx/compose/ui/text/intl/Locale;Ldes/c5inco/torph/core/Segmentation;Ldes/c5inco/torph/compose/MorphSizeMode;Ldes/c5inco/torph/compose/MorphClip;ZZZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Ldes/c5inco/torph/compose/TextMorphState;Ljava/util/List;Landroidx/compose/runtime/Composer;III)V
+	public static final fun TextMorph-7higbFI (Ljava/lang/String;Landroidx/compose/ui/Modifier;Landroidx/compose/ui/text/TextStyle;JLdes/c5inco/torph/compose/MorphEase;JLandroidx/compose/ui/text/intl/Locale;Ljava/lang/Integer;Ldes/c5inco/torph/core/Segmentation;Ldes/c5inco/torph/compose/MorphSizeMode;Ldes/c5inco/torph/compose/MorphClip;ZZZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Ldes/c5inco/torph/compose/TextMorphState;Ljava/util/List;ZIIILkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;IIII)V
+	public static final fun TextMorph-ic1YBvI (Ljava/lang/Number;Landroidx/compose/ui/Modifier;Ljava/lang/Integer;Landroidx/compose/ui/text/TextStyle;JLdes/c5inco/torph/compose/MorphEase;JLandroidx/compose/ui/text/intl/Locale;Ldes/c5inco/torph/core/Segmentation;Ldes/c5inco/torph/compose/MorphSizeMode;Ldes/c5inco/torph/compose/MorphClip;ZZZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Ldes/c5inco/torph/compose/TextMorphState;Ljava/util/List;ZIIILkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;IIII)V
+	public static final fun TextMorph-k1O-2hE (Ljava/lang/Number;Landroidx/compose/ui/Modifier;Ljava/lang/Integer;Landroidx/compose/ui/text/TextStyle;Landroidx/compose/ui/graphics/ColorProducer;Ldes/c5inco/torph/compose/MorphEase;JLandroidx/compose/ui/text/intl/Locale;Ldes/c5inco/torph/core/Segmentation;Ldes/c5inco/torph/compose/MorphSizeMode;Ldes/c5inco/torph/compose/MorphClip;ZZZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Ldes/c5inco/torph/compose/TextMorphState;Ljava/util/List;ZIIILkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;IIII)V
+	public static final fun TextMorph-todC95o (Ljava/lang/String;Landroidx/compose/ui/Modifier;Landroidx/compose/ui/text/TextStyle;Landroidx/compose/ui/graphics/ColorProducer;Ldes/c5inco/torph/compose/MorphEase;JLandroidx/compose/ui/text/intl/Locale;Ljava/lang/Integer;Ldes/c5inco/torph/core/Segmentation;Ldes/c5inco/torph/compose/MorphSizeMode;Ldes/c5inco/torph/compose/MorphClip;ZZZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Ldes/c5inco/torph/compose/TextMorphState;Ljava/util/List;ZIIILkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;IIII)V
 }
 
 public final class des/c5inco/torph/compose/TextMorphState {

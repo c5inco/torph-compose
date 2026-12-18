@@ -35,7 +35,7 @@ Compose 1.12 allocates a ~40-byte lambda inside every `drawText` of a `TextLayou
 | class | benchmarks |
 | --- | --- |
 | `PerfScreenBenchmark` | `morph50`, `morph200`, `morph1000`, `morph1000Edit` (`AUTO`), `morph50Grapheme`, `morph200Grapheme` (`GRAPHEME`), `startup` |
-| `FeatureBenchmark` | `numberRolling`, `numberIncrement`, `interruption`, `multiLine` |
+| `FeatureBenchmark` | `numberRolling`, `numberIncrement`, `interruption`, `multiLine`, `colorProducerPlain`, `colorProducerBlurStatic`, `colorProducerBlur` |
 | `ColdChangeBenchmark` | `firstChangesAfterColdStart` |
 | `FirstLayoutBenchmark` | Cold and warm first-layout and first-update comparisons across plain `Text`, eager morph, deferred morph, repeated labels, and bidi (`warmPlain8`, `warmMorph8Auto`, `warmMorph8AutoLazy`, `firstUpdate8AutoLazy`, `warmBidi8Auto`, etc.) |
 

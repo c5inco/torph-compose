@@ -1,5 +1,6 @@
 package des.c5inco.torph.compose
 
+import androidx.compose.ui.text.style.TextOverflow
 import des.c5inco.torph.core.Segmentation
 import java.util.Locale
 import kotlin.time.Duration
@@ -63,6 +64,23 @@ public data class MorphOptions(
     val maxSegments: Int = 300,
     /** Ordered cutters and motion hooks. An empty list keeps word-first matching without hooks. */
     val plugins: List<MorphPlugin> = defaultPlugins,
+    /** Whether the text should break at soft line breaks. */
+    val softWrap: Boolean = true,
+    /** Maximum number of visible lines for the text to span. */
+    val maxLines: Int = Int.MAX_VALUE,
+    /** Minimum height in terms of minimum number of visible lines. */
+    val minLines: Int = 1,
+    /** How visual overflow should be handled. */
+    val overflow: TextOverflow = TextOverflow.Clip,
 ) {
+    init {
+        require(minLines > 0 && maxLines > 0) {
+            "both minLines $minLines and maxLines $maxLines must be greater than zero"
+        }
+        require(minLines <= maxLines) {
+            "minLines $minLines must be less than or equal to maxLines $maxLines"
+        }
+    }
+
     internal val resolvedEase = ease ?: plugins.firstNotNullOfOrNull { it.ease } ?: MorphEase.Curve()
 }

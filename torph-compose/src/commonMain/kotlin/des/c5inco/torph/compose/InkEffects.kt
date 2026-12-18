@@ -47,29 +47,32 @@ internal class PaintedInk(
     var displayed: String? = null
         private set
     private var scope: DrawScope? = null
+    private var overrideColor: Color = Color.Unspecified
     override val width get() = ls.width
     override val height get() = ls.height
-    override val color get() = ls.layout.layoutInput.style.color.takeOrElse { Color.Black }
+    override val color get() = overrideColor.takeOrElse { ls.layout.layoutInput.style.color.takeOrElse { Color.Black } }
     override val amount get() = ls.motion!!.effect.value
     private var solo: TextLayoutResult? = null
     override fun content(color: Color, shadow: androidx.compose.ui.graphics.Shadow?) {
         val target = checkNotNull(scope)
+        val drawColor = color.takeOrElse { overrideColor }
         val slice = ls.paragraphSlice
-        if (shadow == null || slice == null) return target.drawSegmentContent(ls, 0f, 0f, 1f, color, shadow)
+        if (shadow == null || slice == null) return target.drawSegmentContent(ls, 0f, 0f, 1f, drawColor, shadow)
         // A paragraph slice is clipped at its neighbours, which would cut the shadow into a box.
         // Draw the segment's own text instead, so the shadow follows its glyphs.
         val text = ls.segment.text
         val layout = solo?.takeIf { it.layoutInput.text.text == text } ?: measure(text).also { solo = it }
-        target.drawText(layout, color, Offset((width - layout.size.width) / 2f, slice.baseline - layout.firstBaseline), shadow = shadow)
+        target.drawText(layout, drawColor, Offset((width - layout.size.width) / 2f, slice.baseline - layout.firstBaseline), shadow = shadow)
     }
     override fun glyph(index: Int) {
         val layout = glyphs[index]
         displayed = layout.layoutInput.text.text
         val y = (ls.paragraphSlice?.baseline ?: ls.layout.firstBaseline) - layout.firstBaseline
-        checkNotNull(scope).drawText(layout, topLeft = Offset((width - layout.size.width) / 2f, y))
+        checkNotNull(scope).drawText(layout, color = overrideColor, topLeft = Offset((width - layout.size.width) / 2f, y))
     }
-    fun draw(target: DrawScope, x: Float, y: Float, alpha: Float) {
+    fun draw(target: DrawScope, x: Float, y: Float, alpha: Float, color: Color = Color.Unspecified) {
         scope = target
+        overrideColor = color
         displayed = null
         val canvas = target.drawContext.canvas
         val count = if (alpha < 1f) canvas.inkSaveLayerAlpha(null, (alpha * 255).toInt()) else canvas.inkSave()
@@ -80,6 +83,7 @@ internal class PaintedInk(
         } finally {
             canvas.inkRestoreToCount(count)
             scope = null
+            overrideColor = Color.Unspecified
         }
     }
 }
