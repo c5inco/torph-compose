@@ -64,9 +64,55 @@ internal val autoSizeDemo = PluginDemo(
     duration = 900.milliseconds,
     plugins = { listOf(fade()) },
 )
+internal val typeScaleDemo = PluginDemo(
+    name = "Type scale",
+    blurb = "Steps across paired font sizes, line heights, and weights to fit a bounded card.",
+    values = listOf("Revenue\n$1,250", "Monthly revenue\n$1,248,920"),
+    duration = 900.milliseconds,
+    plugins = { listOf(fade()) },
+)
 internal val balanceSizing = MorphAutoSize.StepBased(10.sp, 72.sp, 1.sp)
+internal val defaultPresetSizes = listOf(14, 20, 28, 40, 56)
+internal val presetSizeChoices = listOf(12, 14, 20, 28, 40, 56, 72)
+internal enum class StyleLadder(val label: String, val sizing: MorphAutoSize.Styles) {
+    MaterialDisplay(
+        label = "Material 3 Display",
+        sizing = MorphAutoSize.Styles(
+            listOf(
+                TextStyle(fontSize = 45.sp, lineHeight = 52.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.25).sp),
+                TextStyle(fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold),
+                TextStyle(fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold),
+                TextStyle(fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.15.sp),
+                TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.25.sp),
+            ),
+        ),
+    ),
+    MaterialCard(
+        label = "Material 3 Card",
+        sizing = MorphAutoSize.Styles(
+            listOf(
+                TextStyle(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold),
+                TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold),
+                TextStyle(fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.15.sp),
+                TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.25.sp),
+            ),
+        ),
+    ),
+    Editorial(
+        label = "Editorial",
+        sizing = MorphAutoSize.Styles(
+            listOf(
+                TextStyle(fontSize = 36.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
+                TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.25).sp),
+                TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium),
+                TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal),
+            ),
+        ),
+    ),
+}
 internal const val AutoSizeWidthDp = 240
-private val featured = listOf("wave", "odometer", autoSizeDemo.name, "flap", "inflate", "slot", "scramble")
+internal const val TypeScaleHeightDp = 88
+private val featured = listOf("wave", "odometer", autoSizeDemo.name, "flap", "inflate", "slot", typeScaleDemo.name, "scramble")
 
 @Composable
 internal fun Gallery(
@@ -87,7 +133,7 @@ internal fun Gallery(
         primary = ink, secondary = ink, onPrimary = paper, onSecondary = paper,
     )
     val catalogue = remember(demos) {
-        (demos + autoSizeDemo).sortedBy { featured.indexOf(it.name).takeIf { i -> i >= 0 } ?: featured.size }
+        (demos + autoSizeDemo + typeScaleDemo).sortedBy { featured.indexOf(it.name).takeIf { i -> i >= 0 } ?: featured.size }
     }
     val grid = rememberLazyGridState()
     // Positional indices are valid only for this order of demos.
@@ -235,7 +281,7 @@ private fun Tile(
     val muted = LocalContentColor.current.copy(alpha = 0.65f)
     Column(modifier.padding(horizontal = 5.dp, vertical = 3.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val title = if (demo === autoSizeDemo) demo.name else "${demo.name}()"
+            val title = if (demo === autoSizeDemo || demo === typeScaleDemo) demo.name else "${demo.name}()"
             Text(title, Modifier.weight(1f).clickable(role = Role.Button, onClickLabel = "Open Composer", onClick = onOpen)
                 .padding(horizontal = 8.dp, vertical = 15.dp), fontFamily = DemoType.geistMono, fontSize = 13.sp)
             if (!reduced) IconButton({ replay++ }, Modifier.semantics { contentDescription = "Replay ${demo.name}" }) {
@@ -244,15 +290,29 @@ private fun Tile(
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clickable(role = Role.Button,
             onClickLabel = "Edit ${demo.name} in Composer", onClick = onOpen), contentAlignment = Alignment.Center) {
-            val sizing = if (demo === autoSizeDemo) balanceSizing else null
+            val sizing: MorphAutoSize? = when (demo) {
+                autoSizeDemo -> balanceSizing
+                typeScaleDemo -> StyleLadder.MaterialDisplay.sizing
+                else -> null
+            }
             val style = previewStyle(demo.values, demo.font, sizing)
             key(replay, replayAll) {
                 var rewind by remember { mutableStateOf(!reduced && (replay > 0 || initialAll != replayAll)) }
                 LaunchedEffect(index) { if (rewind) withFrameNanos { rewind = false } }
                 val value = if (rewind) (index + demo.values.lastIndex) % demo.values.size else index
+                val previewModifier = when (demo) {
+                    autoSizeDemo -> Modifier.padding(horizontal = 8.dp).widthIn(max = AutoSizeWidthDp.dp)
+                    typeScaleDemo -> Modifier.padding(horizontal = 8.dp).widthIn(max = AutoSizeWidthDp.dp).heightIn(max = TypeScaleHeightDp.dp)
+                    else -> Modifier
+                }
+                val maxLines = when (demo) {
+                    autoSizeDemo -> 1
+                    typeScaleDemo -> 2
+                    else -> Int.MAX_VALUE
+                }
                 TextMorph(demo.values[value], style = style, color = MaterialTheme.colors.onSurface,
-                    modifier = if (sizing != null) Modifier.padding(horizontal = 8.dp).widthIn(max = AutoSizeWidthDp.dp) else Modifier,
-                    autoSize = sizing, maxLines = if (sizing != null) 1 else Int.MAX_VALUE,
+                    modifier = previewModifier,
+                    autoSize = sizing, maxLines = maxLines,
                     locale = demo.locale ?: androidx.compose.ui.text.intl.Locale.current,
                     ease = if (slow) spring?.slowed(2) else null,
                     duration = if (slow) demo.duration * 2 else demo.duration, plugins = plugins)

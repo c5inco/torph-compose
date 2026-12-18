@@ -156,7 +156,13 @@ internal data class Timing(val durationMs: Int, val curve: Curve, val spring: Mo
 internal fun Float.spLiteral(): String = toString().removeSuffix(".0")
 
 internal fun snippet(
-    start: String, end: String, effect: Effect, timing: Timing, localeArgument: String?, sizing: MorphAutoSize.StepBased?,
+    start: String,
+    end: String,
+    effect: Effect,
+    timing: Timing,
+    localeArgument: String?,
+    sizing: MorphAutoSize?,
+    maxHeightDp: Int? = null,
 ): String = buildString {
     appendLine("val start = ${start.kotlinLiteral()}")
     appendLine("val end = ${end.kotlinLiteral()}")
@@ -168,13 +174,41 @@ internal fun snippet(
     appendLine("TextMorph(")
     appendLine("    text = text,")
     if (sizing != null) {
-        appendLine("    modifier = Modifier.widthIn(max = $AutoSizeWidthDp.dp),")
-        if ('\n' !in start && '\n' !in end) appendLine("    maxLines = 1,")
-        appendLine("    autoSize = MorphAutoSize.StepBased(")
-        appendLine("        minFontSize = ${sizing.minFontSize.value.toInt()}.sp,")
-        appendLine("        maxFontSize = ${sizing.maxFontSize.value.toInt()}.sp,")
-        appendLine("        stepSize = ${sizing.stepSize.value.spLiteral()}.sp,")
-        appendLine("    ),")
+        val heightMod = if (maxHeightDp != null) ".heightIn(max = $maxHeightDp.dp)" else ""
+        appendLine("    modifier = Modifier.widthIn(max = $AutoSizeWidthDp.dp)$heightMod,")
+        val maxLines = if ('\n' !in start && '\n' !in end) 1 else maxOf(start.count { it == '\n' }, end.count { it == '\n' }) + 1
+        appendLine("    maxLines = $maxLines,")
+        when (sizing) {
+            is MorphAutoSize.StepBased -> {
+                appendLine("    autoSize = MorphAutoSize.StepBased(")
+                appendLine("        minFontSize = ${sizing.minFontSize.value.toInt()}.sp,")
+                appendLine("        maxFontSize = ${sizing.maxFontSize.value.toInt()}.sp,")
+                appendLine("        stepSize = ${sizing.stepSize.value.spLiteral()}.sp,")
+                appendLine("    ),")
+            }
+            is MorphAutoSize.Presets -> {
+                val list = sizing.sizes.joinToString(", ") { "${it.value.spLiteral()}.sp" }
+                appendLine("    autoSize = MorphAutoSize.Presets(listOf($list)),")
+            }
+            is MorphAutoSize.Styles -> {
+                appendLine("    autoSize = MorphAutoSize.Styles(")
+                appendLine("        listOf(")
+                for (s in sizing.styles) {
+                    val parts = buildList {
+                        if (s.fontSize.isSp) add("fontSize = ${s.fontSize.value.spLiteral()}.sp")
+                        if (s.lineHeight.isSp) add("lineHeight = ${s.lineHeight.value.spLiteral()}.sp")
+                        s.fontWeight?.let { w -> add("fontWeight = ${w.kotlinExpression()}") }
+                        if (s.letterSpacing.isSp && s.letterSpacing.value != 0f) {
+                            val lit = s.letterSpacing.value.spLiteral()
+                            add("letterSpacing = ${if (s.letterSpacing.value < 0f) "($lit)" else lit}.sp")
+                        }
+                    }
+                    appendLine("            TextStyle(${parts.joinToString(", ")}),")
+                }
+                appendLine("        ),")
+                appendLine("    ),")
+            }
+        }
     }
     if (localeArgument != null) appendLine("    $localeArgument")
     val spring = timing.spring
@@ -195,6 +229,14 @@ internal fun snippet(
         appendLine("    ),")
     }
     append(")")
+}
+
+private fun androidx.compose.ui.text.font.FontWeight.kotlinExpression(): String = when (this) {
+    androidx.compose.ui.text.font.FontWeight.Bold -> "FontWeight.Bold"
+    androidx.compose.ui.text.font.FontWeight.SemiBold -> "FontWeight.SemiBold"
+    androidx.compose.ui.text.font.FontWeight.Medium -> "FontWeight.Medium"
+    androidx.compose.ui.text.font.FontWeight.Normal -> "FontWeight.Normal"
+    else -> if (weight in 100..900 && weight % 100 == 0) "FontWeight.W$weight" else "FontWeight($weight)"
 }
 
 private fun String.kotlinLiteral(): String = buildString {
