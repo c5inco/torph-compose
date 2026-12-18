@@ -46,9 +46,10 @@ for (const article of document.querySelectorAll('article')) {
     preview.onclick = () => edit(sample, preview);
 }
 
-// A viewport owns its WebGL context for the page lifetime. Keep recently scrolled
-// tiles warm in an LRU pool and recycle the oldest offscreen slot only on demand.
-const limit = 10;
+// A viewport owns its WebGL context for the page lifetime. Android Chrome caps
+// active WebGL contexts at 8 per page (16 on desktop), so keep mobile/Android
+// pools within 8 and recycle the oldest offscreen slot only on demand.
+const limit = /Android/i.test(navigator.userAgent) || matchMedia('(pointer: coarse)').matches ? 8 : 10;
 const pool = [];
 const pending = new Set();
 let clock = 0;
@@ -160,10 +161,10 @@ const observer = new IntersectionObserver(entries => {
         if (sample.slot) {
             if (sample.slot.light !== light) render(sample);
         } else if (root.classList.contains('loading')) {
-            if (isOnScreen(sample)) {
+            if (isOnScreen(sample) && pool.length < limit) {
                 acquire(sample);
                 render(sample);
-            } else {
+            } else if (pool.length < limit) {
                 pending.add(sample);
             }
         } else {
