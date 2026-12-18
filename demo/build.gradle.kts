@@ -11,7 +11,7 @@ android {
         applicationId = "des.c5inco.torph.demo"
         minSdk = 28
         targetSdk = 37
-        versionCode = 3
+        versionCode = 4
         versionName = providers.gradleProperty("VERSION_NAME").get()
     }
     buildTypes {

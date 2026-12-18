@@ -1,6 +1,6 @@
 # Rendering internals
 
-How `:torph-compose` measures, caches, places, and draws morphing text in `0.4.0`.
+How `:torph-compose` measures, caches, places, and draws morphing text in `0.5.0`.
 
 ## Single word-first pipeline
 

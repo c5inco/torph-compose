@@ -1,14 +1,14 @@
 ---
 name: using-torph-compose
-description: "Implements and customizes morphing text animations in Jetpack Compose and Compose Multiplatform with torph-compose and torph-plugins. Use when adding TextMorph, Modifier.textMorph, MorphAutoSize smooth auto-sizing (StepBased, Presets, Styles), ColorProducer draw-phase colors, BasicText layout/overflow/semantics parity, built-in or catalogue plugins (odometer, wave, mask, slot, countup, redline, etc.), MorphEase springs or curves, custom morphPlugin hooks, or migrating from torph-compose 0.2.0 or 0.3.0. Not for plain static Compose Text or upstream web/JS torph."
+description: "Implements and customizes morphing text animations in Jetpack Compose and Compose Multiplatform with torph-compose and torph-plugins 0.5.0. Use when adding TextMorph, Modifier.textMorph, MorphAutoSize smooth auto-sizing (StepBased, Presets, Styles), ColorProducer draw-phase colors, BasicText layout/overflow/semantics parity, built-in or catalogue plugins (odometer, wave, mask, slot, countup, redline, etc.), MorphEase springs or curves, custom morphPlugin hooks, or migrating from torph-compose 0.2.0, 0.3.0, or 0.4.0. Not for plain static Compose Text or upstream web/JS torph."
 license: MIT
 ---
 
-# Using Torph for Jetpack Compose (0.4.0)
+# Using Torph for Jetpack Compose (0.5.0)
 
 Adds morphing text transitions to Jetpack Compose (Android `minSdk` 24+, `compileSdk` 37+) and Compose for Desktop (JVM 17+) using `des.c5inco.torph:torph-compose` and optional `des.c5inco.torph:torph-plugins`.
 
-## Critical 0.4.0 rules (avoid these common mistakes)
+## Critical 0.5.0 rules (avoid these common mistakes)
 
 - Do not pass `scale: Boolean` or `numbers: Boolean` to `TextMorph` or `MorphOptions`; those 0.2.0 flags were removed. Use `plugins = listOf(...)` instead.
 - Do not write to `TextMorphState` (`state.text = ...`, `state.style = ...`, `state.options = ...`). `TextMorphState` is read-only (`isAnimating` is observable; `segments`, `layoutResult`, `liveCount` are snapshots). Pass inputs and callbacks to `TextMorph` or `Modifier.textMorph`, and attach each state to only one node at a time (`check(!attached)`).
@@ -25,7 +25,7 @@ Adds morphing text transitions to Jetpack Compose (Android `minSdk` 24+, `compil
 
 ## Dependencies
 
-`0.4.0` is published via a GitHub Pages Maven repository (not on Maven Central yet). Consumer floors: Android `minSdk` 24 / `compileSdk` 37, or JVM 17 for Compose for Desktop.
+`0.5.0` is published via a GitHub Pages Maven repository (not on Maven Central yet). Consumer floors: Android `minSdk` 24 / `compileSdk` 37, or JVM 17 for Compose for Desktop.
 
 ```kotlin
 // settings.gradle.kts
@@ -39,12 +39,12 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    implementation("des.c5inco.torph:torph-compose:0.4.0") // core + TextMorph + morphPlugin + 6 built-ins
-    implementation("des.c5inco.torph:torph-plugins:0.4.0") // optional 26-plugin catalogue
+    implementation("des.c5inco.torph:torph-compose:0.5.0") // core + TextMorph + morphPlugin + 6 built-ins
+    implementation("des.c5inco.torph:torph-plugins:0.5.0") // optional 26-plugin catalogue
 }
 ```
 
-Use `des.c5inco.torph:torph-core:0.4.0` only when you need pure Kotlin/JVM `segmentMorph` and `diffMorph` without Compose.
+Use `des.c5inco.torph:torph-core:0.5.0` only when you need pure Kotlin/JVM `segmentMorph` and `diffMorph` without Compose.
 
 ## Basic usage
 
@@ -147,12 +147,12 @@ Read `reference/custom-plugins.md` when authoring custom plugins using `keyframe
 
 `TextMorph` and `Modifier.textMorph` match key `BasicText` capabilities:
 
-- **Smooth auto-sizing (`MorphAutoSize`):** Fits the rendered text (after plugin transforms) to the parent's bounds and smoothly scales matching segments around their baselines while exits keep their old size and arrivals use the target size. Choose one of three `@Immutable` strategies (`StepBased` is in `0.4.0`; `Presets` and `Styles` are unreleased on `main` and require a source/`publishLocal`/composite build until the next release):
+- **Smooth auto-sizing (`MorphAutoSize`):** Fits the rendered text (after plugin transforms) to the parent's bounds and smoothly scales matching segments around their baselines while exits keep their old size and arrivals use the target size. Choose one of three `@Immutable` strategies:
   - `MorphAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = 112.sp, stepSize = 0.25.sp)`: binary-searches continuous `sp` steps, overriding `style.fontSize`.
-  - `MorphAutoSize.Presets(sizes: List<TextUnit>)` *(unreleased on `main`)*: binary-searches discrete finite positive `sp` sizes (normalized to ascending unique order), overriding `style.fontSize`.
-  - `MorphAutoSize.Styles(styles: List<TextStyle>)` *(unreleased on `main`)*: linearly scans priority-ordered candidate styles (preferred first, fallback last), merging each over the base style (`base.merge(step)`) so `lineHeight`, `letterSpacing`, and `fontWeight` step down together (ideal for Material 3 type scales where a fixed `lineHeight` would clip or gap). Each candidate's `fontSize` must be unspecified or finite positive `sp`; explicit `TextMorph(color = ...)` and `ColorProducer` keep precedence over step colors/brushes.
+  - `MorphAutoSize.Presets(sizes: List<TextUnit>)`: binary-searches discrete finite positive `sp` sizes (normalized to ascending unique order), overriding `style.fontSize`.
+  - `MorphAutoSize.Styles(styles: List<TextStyle>)`: linearly scans priority-ordered candidate styles (preferred first, fallback last), merging each over the base style (`base.merge(step)`) so `lineHeight`, `letterSpacing`, and `fontWeight` step down together (ideal for Material 3 type scales where a fixed `lineHeight` would clip or gap). Each candidate's `fontSize` must be unspecified or finite positive `sp`; explicit `TextMorph(color = ...)` and `ColorProducer` keep precedence over step colors/brushes.
   ```kotlin
-  // StepBased (0.4.0+)
+  // StepBased
   TextMorph(
       text = balance,
       modifier = Modifier.width(220.dp),
@@ -160,7 +160,7 @@ Read `reference/custom-plugins.md` when authoring custom plugins using `keyframe
       autoSize = MorphAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = 64.sp, stepSize = 1.sp),
   )
 
-  // Discrete sizes (unreleased on main)
+  // Discrete sizes
   TextMorph(
       text = balance,
       modifier = Modifier.width(220.dp),
@@ -168,7 +168,7 @@ Read `reference/custom-plugins.md` when authoring custom plugins using `keyframe
       autoSize = MorphAutoSize.Presets(listOf(16.sp, 24.sp, 32.sp, 48.sp)),
   )
 
-  // Material 3 typography ladder (unreleased on main)
+  // Material 3 typography ladder
   TextMorph(
       text = headline,
       modifier = Modifier.width(240.dp).heightIn(max = 88.dp),
@@ -216,10 +216,11 @@ fun CustomMorphLabel(title: String, style: TextStyle) {
 }
 ```
 
-## Migrating from 0.2.0 or 0.3.0
+## Migrating from 0.2.0, 0.3.0, or 0.4.0
 
 See the full migration guide in [BREAKING_CHANGES.md](https://github.com/c5inco/torph-compose/blob/main/BREAKING_CHANGES.md).
 
+- **From 0.4.0 to 0.5.0:** `MorphAutoSize` adds `Presets` and `Styles` (JVM binary-compatible, source-breaking for exhaustive `when (autoSize)` without an `else` branch). Add branches for `MorphAutoSize.Presets` and `MorphAutoSize.Styles` (or an `else` branch).
 - **From 0.3.0 to 0.4.0:** Replace UI test assertions using `assertContentDescriptionEquals(...)` / `onNodeWithContentDescription(...)` on morphing labels with `assertTextEquals(...)` / `onNodeWithText(...)` (matching `BasicText`), remove duplicate `contentDescription` semantics on `Modifier.textMorph` hosts, use named arguments on `Modifier.textMorph` (`color: ColorProducer?` and `onTextLayout` precede animation callbacks), and revisit positional `MorphOptions` calls/destructuring (`softWrap`, `maxLines`, `minLines`, `overflow`, and `autoSize` were added).
 - **From 0.2.0:** Remove `scale` and `numbers` booleans from `TextMorph` and `MorphOptions` (revisit `MorphOptions` positional arguments/destructuring). Note that passing `numbers()` alone drops plain-text fades and run scaling, and omitting `scale()` does not stop `groups()` scaling; map `numbers = false` to `listOf(groups(), fade())` (or `listOf(fade())` for no run scaling), `numbers = true` to `standard()` or `odometer()` plus desired text effects, and `scale = true` to adding `scale(from = 0.5f)`.
 - Move all reads and writes of `text`, `style`, `options`, and callbacks off `TextMorphState` onto `TextMorph` or `Modifier.textMorph`.

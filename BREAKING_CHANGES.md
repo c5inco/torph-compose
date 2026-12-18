@@ -1,6 +1,8 @@
 # Breaking changes
 
-## Unreleased
+## 0.5.0
+
+See the [changelog](CHANGELOG.md) for highlights and [installation](README.md#install) for Maven coordinates.
 
 ### Exhaustive `when` over `MorphAutoSize`
 

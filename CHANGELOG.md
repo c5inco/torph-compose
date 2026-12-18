@@ -1,10 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
+
+See [installation](README.md#install) and [migration notes](BREAKING_CHANGES.md).
 
 ### Breaking changes
 
-- Adding `MorphAutoSize.Presets` and `MorphAutoSize.Styles` to the sealed `MorphAutoSize` interface is JVM binary-compatible with `0.4.0`, but source-breaking for downstream exhaustive `when (autoSize)` expressions without an `else` branch. See [migration notes](BREAKING_CHANGES.md#unreleased).
+- Adding `MorphAutoSize.Presets` and `MorphAutoSize.Styles` to the sealed `MorphAutoSize` interface is JVM binary-compatible with `0.4.0`, but source-breaking for downstream exhaustive `when (autoSize)` expressions without an `else` branch.
 
 ### Added
 
@@ -15,12 +17,14 @@
 
 ### Changed and fixed
 
-- Explicit `TextMorph(color = ...)` now keeps precedence over `MorphAutoSize.Styles` step colors and brushes across active morphs and `onTextLayout`, matching `ColorProducer`.
-- Tightened style-changing morph rendering: preserves per-segment paints, backgrounds, and shadows on outgoing segments when styles diverge, applies `style.alpha` consistently across handoff, segment, and rolling odometer draws, refreshes rejected `Styles` candidates after async font loads, and keeps `em`-sized base fonts aligned in bleed and linger calculations.
+- Explicit `TextMorph(color = ...)` keeps precedence over `MorphAutoSize.Styles` step colors and brushes across measurement, toggling back to `Color.Unspecified`, and `onTextLayout`, while preserving outgoing segment colors when `color` changes mid-morph and keeping dynamic `ColorProducer` updates draw-phase only.
+- `TextStyle.background` highlight blocks now fade smoothly during the 64 ms handoff and across fading segments and rolling odometer rows instead of staying opaque and popping away.
+- `redline()` linger holds now compare layout-affecting geometry only (keeping linger active across paint-only color or brush edits) and ignore older unrelated exits.
+- Tightened mixed-style morph rendering: preserves per-segment paints, backgrounds, and shadows on outgoing segments when styles diverge, applies `style.alpha` consistently across segment and rolling odometer draws, refreshes rejected `Styles` candidates after async font loads, and keeps `em`-sized base fonts aligned in bleed and linger calculations.
 
 ## 0.4.0
 
-See [installation](README.md#install) and [migration notes](BREAKING_CHANGES.md).
+See [installation](README.md#install) and [migration notes](BREAKING_CHANGES.md#040).
 
 ### Breaking changes
 

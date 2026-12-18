@@ -1,6 +1,6 @@
 # Coming from web torph
 
-How Torph for Jetpack Compose (`0.4.0`) maps to upstream [torph](https://github.com/lochie/torph), and where catalogue effects differ from [the web catalogue](https://torph.lochie.me/plugins).
+How Torph for Jetpack Compose (`0.5.0`) maps to upstream [torph](https://github.com/lochie/torph), and where catalogue effects differ from [the web catalogue](https://torph.lochie.me/plugins).
 
 ## API comparison
 

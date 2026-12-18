@@ -4,7 +4,7 @@ An unofficial port of [torph](https://github.com/lochie/torph) to Jetpack Compos
 
 > **Personal project:** Not affiliated with or endorsed by Google or the upstream [torph](https://github.com/lochie/torph) project. See [License and attribution](#license-and-attribution).
 
-**0.4.0.** See the [changelog](CHANGELOG.md) and [migration guide](BREAKING_CHANGES.md).
+**0.5.0.** See the [changelog](CHANGELOG.md) and [migration guide](BREAKING_CHANGES.md).
 
 ![Desktop Gallery cycling through wave, odometer, flap, inflate, scramble and slot animations](docs/media/gallery.gif)
 
@@ -160,7 +160,7 @@ Include captured parameters in `key` (or `remember` the plugin) so equal configu
 
 ## Install
 
-Not on Maven Central yet. Prebuilt `0.4.0` artifacts are published to a GitHub Pages Maven repository, or you can build from source via `mavenLocal()` or a composite build.
+Not on Maven Central yet. Prebuilt `0.5.0` artifacts are published to a GitHub Pages Maven repository, or you can build from source via `mavenLocal()` or a composite build.
 
 ### Option 1: GitHub Pages Maven
 
@@ -176,8 +176,8 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    implementation("des.c5inco.torph:torph-compose:0.4.0") // includes :torph-core + built-in plugins
-    implementation("des.c5inco.torph:torph-plugins:0.4.0") // optional 26-plugin catalogue
+    implementation("des.c5inco.torph:torph-compose:0.5.0") // includes :torph-core + built-in plugins
+    implementation("des.c5inco.torph:torph-plugins:0.5.0") // optional 26-plugin catalogue
 }
 ```
 
@@ -201,7 +201,7 @@ dependencyResolutionManagement {
 }
 
 // gradle.properties in the consuming project:
-// torphVersion=0.4.0
+// torphVersion=0.5.0
 
 // app/build.gradle.kts
 val torphVersion = providers.gradleProperty("torphVersion").get()
@@ -289,10 +289,10 @@ Both overloads take `androidx.compose.ui.text.intl.Locale`. `value` formats with
 
 ### Smooth auto-sizing
 
-Give a label bounded width or height and let Torph choose the best fit using one of three `MorphAutoSize` strategies (`StepBased` is in `0.4.0`; `Presets` and `Styles` are unreleased on `main` and require a source, composite, or `publishLocal` build until the next release):
+Give a label bounded width or height and let Torph choose the best fit using one of three `MorphAutoSize` strategies:
 
 ```kotlin
-// Continuous sp range (0.4.0+; defaults: 12.sp..112.sp in 0.25.sp steps)
+// Continuous sp range (defaults: 12.sp..112.sp in 0.25.sp steps)
 TextMorph(
     text = balance,
     modifier = Modifier.width(220.dp),
@@ -300,7 +300,7 @@ TextMorph(
     autoSize = MorphAutoSize.StepBased(16.sp, 64.sp, 1.sp),
 )
 
-// Discrete sp presets (unreleased on main; normalized to ascending unique order)
+// Discrete sp presets (normalized to ascending unique order)
 TextMorph(
     text = price,
     modifier = Modifier.width(220.dp),
@@ -308,7 +308,7 @@ TextMorph(
     autoSize = MorphAutoSize.Presets(listOf(14.sp, 18.sp, 24.sp, 32.sp, 48.sp)),
 )
 
-// Priority-ordered TextStyle ladder (unreleased on main; preferred first, fallback last)
+// Priority-ordered TextStyle ladder (preferred first, fallback last)
 TextMorph(
     text = headline,
     modifier = Modifier.width(240.dp).heightIn(max = 88.dp),
@@ -403,8 +403,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for development notes and [docs/BENCHMARK
 - [Rendering internals](docs/RENDERING.md): word-first pipeline, shared layout cache, bidi geometry, deferred preparation and performance tips.
 - [Benchmarks](docs/BENCHMARKS.md): Macrobenchmarks, Baseline Profile and draw-allocation guard.
 - [Regression testing](docs/REGRESSION_TESTING.md) and [Typography reference](docs/TYPOGRAPHY_REFERENCE.md): test suites, differential harness and `BasicText` pixel oracle.
-- [Status](docs/STATUS.md): `0.4.0` implementation status and out-of-scope items.
-- [Agent skill](.agents/skills/using-torph-compose/SKILL.md): copy `.agents/skills/using-torph-compose` into your project's `.agents/skills/` or `~/.config/agents/skills/` (or install with `amp skill add c5inco/torph-compose/.agents/skills/using-torph-compose`) for agent-ready `0.4.0` API and plugin guidance.
+- [Status](docs/STATUS.md): `0.5.0` implementation status and out-of-scope items.
+- [Agent skill](.agents/skills/using-torph-compose/SKILL.md): copy `.agents/skills/using-torph-compose` into your project's `.agents/skills/` or `~/.config/agents/skills/` (or install with `amp skill add c5inco/torph-compose/.agents/skills/using-torph-compose`) for agent-ready `0.5.0` API and plugin guidance.
 
 ## License and attribution
 

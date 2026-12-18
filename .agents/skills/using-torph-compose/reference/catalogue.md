@@ -21,7 +21,7 @@ Ship with `:torph-compose` (no `:torph-plugins` dependency required). Omitting `
 
 ## Catalogue plugins (`:torph-plugins`)
 
-Require `implementation("des.c5inco.torph:torph-plugins:0.4.0")`.
+Require `implementation("des.c5inco.torph:torph-plugins:0.5.0")`.
 
 ### Numbers and data
 
