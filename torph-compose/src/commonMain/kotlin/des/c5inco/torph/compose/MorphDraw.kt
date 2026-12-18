@@ -33,7 +33,8 @@ internal fun TextMorphState.draw(scope: DrawScope) = with(scope) {
         drawText(it, color = overrideColor)
         return@with
     }
-    if (paragraphOnly || ((useParagraphFragments || style.brush != null) && !isAnimating && !options.debug)) {
+    val activeStyle = layoutResult?.layoutInput?.style ?: style
+    if (paragraphOnly || ((useParagraphFragments || activeStyle.brush != null) && !isAnimating && !options.debug)) {
         layoutResult?.let { drawText(it, color = overrideColor) }
         return@with
     }
@@ -54,11 +55,7 @@ internal fun TextMorphState.draw(scope: DrawScope) = with(scope) {
             try {
                 try { drawMorphContent(this, overrideColor) } finally { canvas.restore() }
                 val sourceFade = 1f - handoffProgress.value
-                val sourceAlpha = if (source.layoutInput.style.brush != null && !overrideColor.isSpecified) {
-                    sourceFade * (source.layoutInput.style.alpha.takeIf { !it.isNaN() } ?: 1f).coerceIn(0f, 1f)
-                } else {
-                    sourceFade
-                }
+                val sourceAlpha = effectiveDrawAlpha(source, sourceFade, overrideColor)
                 drawText(source, color = overrideColor, alpha = sourceAlpha, blendMode = BlendMode.Plus)
             } finally { canvas.restore() }
         }
@@ -68,12 +65,14 @@ internal fun TextMorphState.draw(scope: DrawScope) = with(scope) {
 private val handoffPaint = Paint()
 
 private fun TextMorphState.drawMorphContent(scope: DrawScope, overrideColor: Color) {
-    val brush = if (!overrideColor.isSpecified) style.brush else null
-    if (brush == null || options.debug || style.shadow != null || style.background.isSpecified || hasCustomPainter()) {
+    val activeStyle = layoutResult?.layoutInput?.style ?: style
+    val brush = if (!overrideColor.isSpecified) activeStyle.brush else null
+    val brushAlpha = (activeStyle.alpha.takeIf { !it.isNaN() } ?: 1f).coerceIn(0f, 1f)
+    if (brush == null || options.debug || activeStyle.shadow != null || activeStyle.background.isSpecified ||
+        hasCustomPainter() || !allSegmentsShareBrush(brush, brushAlpha)) {
         drawLiveSegments(scope, overrideColor)
         return
     }
-    val brushAlpha = (style.alpha.takeIf { !it.isNaN() } ?: 1f).coerceIn(0f, 1f)
     if (brush is SolidColor) {
         val color = if (brush.value.isSpecified) {
             brush.value.copy(alpha = (brush.value.alpha * brushAlpha).coerceIn(0f, 1f))
@@ -117,6 +116,33 @@ private fun TextMorphState.drawMorphContent(scope: DrawScope, overrideColor: Col
 
 private fun TextMorphState.hasCustomPainter(): Boolean =
     hasCustomPainterIn(live, splitInk)
+
+private fun TextMorphState.allSegmentsShareBrush(brush: Brush, alpha: Float): Boolean =
+    segmentsShareBrush(live, brush, alpha) && splitInkShareBrush(splitInk, brush, alpha)
+
+private fun segmentsShareBrush(list: List<LiveSegment>, brush: Brush, alpha: Float): Boolean {
+    for (i in 0 until list.size) {
+        val segStyle = list[i].layout.layoutInput.style
+        val segAlpha = (segStyle.alpha.takeIf { !it.isNaN() } ?: 1f).coerceIn(0f, 1f)
+        if (segStyle.brush != brush || segAlpha != alpha || segStyle.shadow != null || segStyle.background.isSpecified) {
+            return false
+        }
+    }
+    return true
+}
+
+private fun splitInkShareBrush(groups: List<SplitInk>, brush: Brush, alpha: Float): Boolean {
+    for (i in 0 until groups.size) {
+        val group = groups[i]
+        val parentStyle = group.parent.layout.layoutInput.style
+        val parentAlpha = (parentStyle.alpha.takeIf { !it.isNaN() } ?: 1f).coerceIn(0f, 1f)
+        if (parentStyle.brush != brush || parentAlpha != alpha || parentStyle.shadow != null || parentStyle.background.isSpecified) {
+            return false
+        }
+        if (!segmentsShareBrush(group.children, brush, alpha)) return false
+    }
+    return true
+}
 
 private fun hasCustomPainterIn(list: List<LiveSegment>, groups: List<SplitInk>): Boolean {
     for (i in 0 until list.size) {
@@ -275,7 +301,9 @@ private fun DrawScope.drawSegment(ls: LiveSegment, x: Float, y: Float, sc: Float
             if (caret > 0.001f) {
                 // Read only while a caret shows, so the default look's draw reads no more state than before.
                 drawRect(
-                    overrideColor.takeOrElse { state.style.color.takeOrElse { Color.Black } },
+                    overrideColor.takeOrElse {
+                        ls.layout.layoutInput.style.color.takeOrElse { state.style.color.takeOrElse { Color.Black } }
+                    },
                     topLeft = Offset(x + ls.width, y),
                     size = Size(m.caretWidth, ls.height),
                     alpha = (alpha * caret).coerceIn(0f, 1f),
@@ -368,11 +396,21 @@ private inline fun DrawScope.withMover(ls: LiveSegment, m: SegmentMotion, x: Flo
     }
 }
 
+private fun effectiveDrawAlpha(layout: TextLayoutResult, alpha: Float, color: Color): Float {
+    val segStyle = layout.layoutInput.style
+    return if (!color.isSpecified && segStyle.brush != null) {
+        (alpha * (segStyle.alpha.takeIf { !it.isNaN() } ?: 1f).coerceIn(0f, 1f)).coerceIn(0f, 1f)
+    } else {
+        alpha
+    }
+}
+
 internal fun DrawScope.drawSegmentContent(ls: LiveSegment, x: Float, y: Float, alpha: Float, color: Color = Color.Unspecified,
                                           shadow: androidx.compose.ui.graphics.Shadow? = null) {
+    val effectiveAlpha = effectiveDrawAlpha(ls.layout, alpha, color)
     val slice = ls.paragraphSlice
     if (slice == null) {
-        drawText(ls.layout, color = color, topLeft = Offset(x, y), alpha = alpha, shadow = shadow)
+        drawText(ls.layout, color = color, topLeft = Offset(x, y), alpha = effectiveAlpha, shadow = shadow)
     } else {
         translate(x - slice.bounds.left, y - slice.bounds.top) {
             // Under perspective the open ends of a paragraph slice can cross the camera
@@ -385,14 +423,14 @@ internal fun DrawScope.drawSegmentContent(ls: LiveSegment, x: Float, y: Float, a
             val rect = slice.clipRect
             if (rect != null) {
                 clipRect(maxOf(rect.left, left), maxOf(rect.top, top), minOf(rect.right, right), minOf(rect.bottom, bottom)) {
-                    drawText(ls.layout, color = color, alpha = alpha, shadow = shadow)
+                    drawText(ls.layout, color = color, alpha = effectiveAlpha, shadow = shadow)
                 }
             } else {
                 val intervals = checkNotNull(slice.clipIntervals)
                 var i = 0
                 while (i < intervals.size) {
                     clipRect(maxOf(intervals[i], left), top, minOf(intervals[i + 1], right), bottom) {
-                        drawText(ls.layout, color = color, alpha = alpha, shadow = shadow)
+                        drawText(ls.layout, color = color, alpha = effectiveAlpha, shadow = shadow)
                     }
                     i += 2
                 }
@@ -477,7 +515,7 @@ internal fun DrawScope.drawRows(
         if (k == strip.lastIndex && slice != null) {
             drawSegmentContent(ls, x, y + ls.stripRoll * (k - progress) * h, alpha, color)
         } else {
-            drawText(layout, color = color, topLeft = Offset(dx, dy), alpha = alpha)
+            drawText(layout, color = color, topLeft = Offset(dx, dy), alpha = effectiveDrawAlpha(layout, alpha, color))
         }
         if (opacity < 1f) drawContext.canvas.restore()
         if (opacity < 1f && kotlin.math.abs(k - progress) >= 0.5f) drawContext.canvas.restore()

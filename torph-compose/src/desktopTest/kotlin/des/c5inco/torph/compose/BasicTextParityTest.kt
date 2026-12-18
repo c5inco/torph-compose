@@ -35,10 +35,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import des.c5inco.torph.core.MorphSegment
 import des.c5inco.torph.core.Segmentation
@@ -1224,5 +1227,328 @@ class BasicTextParityTest {
             }
         }
         assertTrue("TextStyle.background should remain intact mid-morph (yellow=$yellowPixels)", yellowPixels > 20)
+    }
+
+    @Test
+    fun autoSizePresetsNormalizesSortsAndSelectsLargestFittingStep() {
+        val raw = mutableListOf(36.sp, 14.sp, 24.sp, 14.sp)
+        val presets = MorphAutoSize.Presets(raw)
+        raw.add(99.sp)
+        assertEquals(listOf(14.sp, 24.sp, 36.sp), presets.sizes)
+        assertEquals(MorphAutoSize.Presets(listOf(14.sp, 24.sp, 36.sp)), presets)
+        assertEquals(MorphAutoSize.Presets(listOf(14.sp, 24.sp, 36.sp)).hashCode(), presets.hashCode())
+        @Suppress("UNCHECKED_CAST")
+        assertThrows(UnsupportedOperationException::class.java) { (presets.sizes as MutableList<Any>).clear() }
+        assertThrows(IllegalArgumentException::class.java) { MorphAutoSize.Presets(emptyList()) }
+        assertThrows(IllegalArgumentException::class.java) { MorphAutoSize.Presets(listOf(1.em)) }
+        assertThrows(IllegalArgumentException::class.java) { MorphAutoSize.Presets(listOf(0.sp)) }
+        assertThrows(IllegalArgumentException::class.java) { MorphAutoSize.Presets(listOf(Float.NaN.sp)) }
+
+        var width by mutableStateOf(240.dp)
+        val reports = mutableListOf<TextLayoutResult>()
+        lateinit var state: TextMorphState
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(
+                text = "$1,250,000",
+                modifier = Modifier.width(width),
+                softWrap = false,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                autoSize = presets,
+                state = state,
+                onTextLayout = { reports.add(it) },
+            )
+        }
+        rule.runOnIdle {
+            assertEquals(1, reports.size)
+            assertEquals(36.sp, reports.last().layoutInput.style.fontSize)
+            assertFalse(reports.last().hasVisualOverflow)
+            assertTrue(state.measureIntrinsicWidth(min = false, direction = LayoutDirection.Ltr) > 0)
+            width = 140.dp
+        }
+        rule.runOnIdle {
+            assertEquals(2, reports.size)
+            assertEquals(24.sp, reports.last().layoutInput.style.fontSize)
+            assertFalse(reports.last().hasVisualOverflow)
+            width = 40.dp
+        }
+        rule.runOnIdle {
+            assertEquals(3, reports.size)
+            assertEquals(14.sp, reports.last().layoutInput.style.fontSize)
+            assertTrue(reports.last().hasVisualOverflow || isTruncated(reports.last()))
+        }
+    }
+
+    @Test
+    fun autoSizeStylesStepsTypographyWithPairedLineHeightAndMergesOverBase() {
+        val displayLarge = TextStyle(fontSize = 57.sp, lineHeight = 64.sp, letterSpacing = (-0.25).sp)
+        val headlineSmall = TextStyle(fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.Medium)
+        val titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
+        val raw = mutableListOf(displayLarge, headlineSmall, titleMedium)
+        val ladder = MorphAutoSize.Styles(raw)
+        raw.clear()
+        assertEquals(3, ladder.styles.size)
+        assertEquals(MorphAutoSize.Styles(listOf(displayLarge, headlineSmall, titleMedium)), ladder)
+        assertEquals(MorphAutoSize.Styles(listOf(displayLarge, headlineSmall, titleMedium)).hashCode(), ladder.hashCode())
+        @Suppress("UNCHECKED_CAST")
+        assertThrows(UnsupportedOperationException::class.java) { (ladder.styles as MutableList<Any>).clear() }
+        assertThrows(IllegalArgumentException::class.java) { MorphAutoSize.Styles(emptyList()) }
+        assertThrows(IllegalArgumentException::class.java) { MorphAutoSize.Styles(listOf(TextStyle(fontSize = 0.sp))) }
+        assertThrows(IllegalArgumentException::class.java) { MorphAutoSize.Styles(listOf(TextStyle(fontSize = 1.5.em))) }
+        assertThrows(IllegalArgumentException::class.java) { MorphAutoSize.Styles(listOf(TextStyle(fontSize = Float.NaN.sp))) }
+
+        var stepBasedLayout: TextLayoutResult? = null
+        val stylesReports = mutableListOf<TextLayoutResult>()
+        var fallbackLayout: TextLayoutResult? = null
+        var inheritedFontLayout: TextLayoutResult? = null
+        val text = "Monthly revenue\n$1,248,920"
+        rule.setContent {
+            Row {
+                // StepBased keeps displayLarge's fixed 64.sp lineHeight, so 2 lines overflow a 70.dp box even at minFontSize.
+                TextMorph(
+                    text = text,
+                    modifier = Modifier.width(220.dp).height(70.dp),
+                    style = displayLarge.copy(color = Color.Blue, textAlign = TextAlign.Center),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    autoSize = MorphAutoSize.StepBased(14.sp, 57.sp, 1.sp),
+                    onTextLayout = { stepBasedLayout = it },
+                )
+                // Styles swaps in paired lineHeight and fontWeight while preserving base color and textAlign.
+                TextMorph(
+                    text = text,
+                    modifier = Modifier.width(220.dp).height(70.dp),
+                    style = TextStyle(color = Color.Blue, textAlign = TextAlign.Center),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    autoSize = ladder,
+                    onTextLayout = { stylesReports.add(it) },
+                )
+                // When every rung overflows, Styles falls back to the last rung.
+                TextMorph(
+                    text = text,
+                    modifier = Modifier.width(40.dp).height(20.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    autoSize = ladder,
+                    onTextLayout = { fallbackLayout = it },
+                )
+                // A step with unspecified fontSize inherits the caller's base fontSize while stepping letterSpacing.
+                TextMorph(
+                    text = "ABCDEF",
+                    modifier = Modifier.width(70.dp),
+                    style = TextStyle(fontSize = 16.sp),
+                    maxLines = 1,
+                    autoSize = MorphAutoSize.Styles(
+                        listOf(
+                            TextStyle(letterSpacing = 12.sp),
+                            TextStyle(letterSpacing = 0.sp, fontWeight = FontWeight.Bold),
+                        ),
+                    ),
+                    onTextLayout = { inheritedFontLayout = it },
+                )
+            }
+        }
+        rule.runOnIdle {
+            val stepResult = checkNotNull(stepBasedLayout)
+            assertEquals(14.sp, stepResult.layoutInput.style.fontSize)
+            assertEquals(64.sp, stepResult.layoutInput.style.lineHeight)
+            assertTrue(stepResult.hasVisualOverflow || isTruncated(stepResult))
+
+            val styleResult = stylesReports.single()
+            assertEquals(24.sp, styleResult.layoutInput.style.fontSize)
+            assertEquals(32.sp, styleResult.layoutInput.style.lineHeight)
+            assertEquals(FontWeight.Medium, styleResult.layoutInput.style.fontWeight)
+            assertEquals(Color.Blue, styleResult.layoutInput.style.color)
+            assertEquals(TextAlign.Center, styleResult.layoutInput.style.textAlign)
+            assertFalse(styleResult.hasVisualOverflow)
+            assertFalse(isTruncated(styleResult))
+
+            val fallback = checkNotNull(fallbackLayout)
+            assertEquals(16.sp, fallback.layoutInput.style.fontSize)
+            assertTrue(fallback.hasVisualOverflow || isTruncated(fallback))
+
+            val inherited = checkNotNull(inheritedFontLayout)
+            assertEquals(16.sp, inherited.layoutInput.style.fontSize)
+            assertEquals(0.sp, inherited.layoutInput.style.letterSpacing)
+            assertEquals(FontWeight.Bold, inherited.layoutInput.style.fontWeight)
+        }
+    }
+
+    @Test
+    fun autoSizeStylesScalesSmoothlyRespectsExplicitColorAndPreservesOutgoingPaint() {
+        val redBgStyle = TextStyle(
+            fontSize = 40.sp,
+            lineHeight = 46.sp,
+            color = Color.Red,
+            background = Color.Yellow,
+        )
+        val gradientStyle = TextStyle(
+            fontSize = 20.sp,
+            lineHeight = 24.sp,
+            brush = Brush.horizontalGradient(listOf(Color.Red, Color.Blue)),
+        )
+        var text by mutableStateOf("125X")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            Row {
+                Box(Modifier.testTag("mixed-stage").background(Color.White).padding(8.dp)) {
+                    TextMorph(
+                        text = text,
+                        modifier = Modifier.width(120.dp),
+                        maxLines = 1,
+                        autoSize = MorphAutoSize.Styles(listOf(redBgStyle, gradientStyle)),
+                        duration = 400.milliseconds,
+                        respectReducedMotion = false,
+                        state = state,
+                        plugins = listOf(fade()),
+                    )
+                }
+                Box(Modifier.testTag("color-override").background(Color.White).padding(8.dp)) {
+                    TextMorph(
+                        text = "Hi",
+                        color = Color.Green,
+                        autoSize = MorphAutoSize.Styles(listOf(gradientStyle)),
+                        onTextLayout = {
+                            assertEquals(Color.Green, it.layoutInput.style.color)
+                            assertNull(it.layoutInput.style.brush)
+                        },
+                    )
+                }
+                Box(Modifier.testTag("producer-override").background(Color.White).padding(8.dp)) {
+                    TextMorph(
+                        text = "Hi",
+                        color = ColorProducer { Color.Green },
+                        autoSize = MorphAutoSize.Styles(listOf(gradientStyle)),
+                    )
+                }
+            }
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle {
+            assertEquals(40.sp, state.layoutResult!!.layoutInput.style.fontSize)
+            text = "125,000,000"
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeBy(80L)
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle {
+            assertEquals(20.sp, state.layoutResult!!.layoutInput.style.fontSize)
+            assertTrue(state.isAnimating)
+            val persistingOne = state.live.first { !it.exiting && it.segment.text == "1" }
+            assertNotNull("persisting segment should animate fontPixels", persistingOne.fontPixels)
+            assertTrue(
+                "persisting segment should be at an intermediate fontScale (was ${persistingOne.fontScale})",
+                persistingOne.fontScale > 1.05f && persistingOne.fontScale < 1.95f,
+            )
+        }
+        // Outgoing "X" carried yellow background; the target gradient SrcIn pass must not replace it.
+        val mixedMap = rule.onNodeWithTag("mixed-stage").captureToImage().toPixelMap()
+        var yellowPixels = 0
+        for (y in 0 until mixedMap.height) {
+            for (x in 0 until mixedMap.width) {
+                val c = mixedMap[x, y]
+                if (c.red > 0.7f && c.green > 0.7f && c.blue < 0.4f) yellowPixels++
+            }
+        }
+        assertTrue("outgoing segment background should remain intact mid-morph (yellow=$yellowPixels)", yellowPixels > 10)
+
+        // Both explicit Color and ColorProducer overloads must override a Styles step's brush.
+        for (tag in listOf("color-override", "producer-override")) {
+            val map = rule.onNodeWithTag(tag).captureToImage().toPixelMap()
+            var green = 0
+            var redOrBlue = 0
+            for (y in 0 until map.height) {
+                for (x in 0 until map.width) {
+                    val c = map[x, y]
+                    if (c.green > 0.4f && c.green - c.red > 0.2f && c.green - c.blue > 0.2f) green++
+                    if (c.red - c.green > 0.25f || c.blue - c.green > 0.25f) redOrBlue++
+                }
+            }
+            assertTrue("$tag should paint explicit green instead of step brush (green=$green, redOrBlue=$redOrBlue)", green > 10 && redOrBlue == 0)
+        }
+    }
+
+    @Test
+    fun autoSizeBidiRedlineKeepsLingerHoldWhenStyleUnchanged() {
+        var text by mutableStateOf("שלום\nalpha beta")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(
+                text = text,
+                modifier = Modifier.width(260.dp),
+                autoSize = MorphAutoSize.Presets(listOf(14.sp, 20.sp)),
+                duration = 300.milliseconds,
+                respectReducedMotion = false,
+                state = state,
+                plugins = listOf(redline()),
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle { text = "שלום\nalpha gamma" }
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeBy(80L)
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle {
+            assertTrue("redline linger hold should remain active for unchanged bidi auto-size style", state.isAnimating)
+            val exitingBeta = state.live.first { it.exiting && it.segment.text == "beta" }
+            val enteringGamma = state.live.first { !it.exiting && it.segment.text == "gamma" }
+            assertTrue(
+                "entering 'gamma' should be shifted right of lingering 'beta' (gammaX=${enteringGamma.x.value}, betaRight=${exitingBeta.x.value + exitingBeta.width})",
+                enteringGamma.x.value > exitingBeta.x.value + exitingBeta.width - 1f,
+            )
+        }
+    }
+
+    @Test
+    fun autoSizeStylesTranslucentBrushFallbackPreservesStyleAlpha() {
+        val solidRung = TextStyle(fontSize = 36.sp, color = Color.Red)
+        val translucentBrushRung = TextStyle(
+            fontSize = 20.sp,
+            brush = Brush.horizontalGradient(listOf(Color.Blue, Color.Blue)),
+            alpha = 0.25f,
+        )
+        var text by mutableStateOf("12")
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            Box(Modifier.testTag("alpha-stage").background(Color.White).padding(8.dp)) {
+                TextMorph(
+                    text = text,
+                    modifier = Modifier.width(120.dp),
+                    maxLines = 1,
+                    autoSize = MorphAutoSize.Styles(listOf(solidRung, translucentBrushRung)),
+                    duration = 400.milliseconds,
+                    respectReducedMotion = false,
+                    plugins = listOf(odometer()),
+                )
+            }
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle { text = "19,000,000" }
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeBy(140L)
+        rule.mainClock.advanceTimeByFrame()
+
+        val map = rule.onNodeWithTag("alpha-stage").captureToImage().toPixelMap()
+        // At 0.25f brush alpha on white, pure blue blends to ~(0.75, 0.75, 1.0); never saturated dark blue (red < 0.55).
+        var translucentBlue = 0
+        var opaqueBlue = 0
+        for (y in 0 until map.height) {
+            for (x in 0 until map.width) {
+                val c = map[x, y]
+                if (c.blue - c.red > 0.1f) {
+                    if (c.red >= 0.55f) translucentBlue++ else opaqueBlue++
+                }
+            }
+        }
+        assertTrue(
+            "translucent brush rung (including rolling odometer rows) should stay translucent in mixed-style fallback (translucent=$translucentBlue, opaque=$opaqueBlue)",
+            translucentBlue > 10 && opaqueBlue == 0,
+        )
     }
 }
