@@ -97,7 +97,7 @@ Attach each state to one node at a time. Detaching cancels active motion using t
 ### Semantics and text-layout signatures
 
 - `TextMorph` previously set `contentDescription`; both `TextMorph` and `Modifier.textMorph` now expose `SemanticsProperties.Text` and `SemanticsActions.GetTextLayoutResult` instead, matching `BasicText`. Replace `assertContentDescriptionEquals(...)` / `onNodeWithContentDescription(...)` on morphing labels with `assertTextEquals(...)` / `onNodeWithText(...)` unless the caller explicitly attaches its own `contentDescription`.
-- `MorphOptions` adds `softWrap`, `maxLines`, `minLines`, and `overflow` (validated in `init`: `minLines >= 1`, `maxLines >= 1`, `minLines <= maxLines`). Revisit positional `MorphOptions` constructor calls and destructuring.
+- `MorphOptions` adds `softWrap`, `maxLines`, `minLines`, `overflow`, and `autoSize` (validated in `init`: `minLines >= 1`, `maxLines >= 1`, `minLines <= maxLines`). Revisit positional `MorphOptions` constructor calls and destructuring.
 - `Modifier.textMorph` inserts `color: ColorProducer? = null` and `onTextLayout: ((TextLayoutResult) -> Unit)? = null` before `onAnimationStart` / `onAnimationComplete` / `onAnimationCancel`. Use named arguments when passing callbacks.
 
 ### Core: migrate the whole diff loop

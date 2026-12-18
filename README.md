@@ -281,6 +281,10 @@ fun TextMorph(
 )
 ```
 
+Both overloads also provide draw-phase `ColorProducer` variants (`color: ColorProducer`) that redraw animated colors without recomposition or relayout; returning `Color.Unspecified` falls back to `style.color` or `style.brush`. `TextStyle.brush` gradients span the full paragraph continuously at rest and during multi-line morphs (unless `style.shadow`, `style.background`, or a custom segment painter is active).
+
+Both `TextMorph` and `Modifier.textMorph` emit `FirstBaseline` and `LastBaseline` alignment lines (`Modifier.alignByBaseline()`). Transitions with a truncated endpoint (`maxLines`, `TextOverflow.Ellipsis`, or non-`Visible` overflow) snap cleanly and resume morphing when text fits; `TextOverflow.Visible` continues morphing past bounds.
+
 Both overloads take `androidx.compose.ui.text.intl.Locale`. `value` formats with locale grouping and half-up rounding; `text` keeps your string verbatim, so match `locale` to its separators and digits (for example `1.234,50 €` with `de-DE` or `١٬٢٣٤٫٥٠` with `ar-EG`).
 
 ### Smooth auto-sizing

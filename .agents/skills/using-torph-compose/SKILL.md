@@ -1,6 +1,6 @@
 ---
 name: using-torph-compose
-description: "Implements and customizes morphing text animations in Jetpack Compose and Compose Multiplatform with torph-compose and torph-plugins 0.3.0. Use when adding TextMorph, Modifier.textMorph, built-in or catalogue plugins (odometer, wave, mask, slot, countup, redline, etc.), MorphEase springs or curves, custom morphPlugin hooks, or migrating from torph-compose 0.2.0. Not for plain static Compose Text or upstream web/JS torph."
+description: "Implements and customizes morphing text animations in Jetpack Compose and Compose Multiplatform with torph-compose and torph-plugins 0.3.0. Use when adding TextMorph, Modifier.textMorph, MorphAutoSize smooth auto-sizing, ColorProducer draw-phase colors, BasicText layout/overflow/semantics parity, built-in or catalogue plugins (odometer, wave, mask, slot, countup, redline, etc.), MorphEase springs or curves, custom morphPlugin hooks, or migrating from torph-compose 0.2.0. Not for plain static Compose Text or upstream web/JS torph."
 license: MIT
 ---
 
@@ -17,6 +17,9 @@ Adds morphing text transitions to Jetpack Compose (Android `minSdk` 24+, `compil
 - Both built-in plugins (`:torph-compose`, 6 plugins) and catalogue plugins (`:torph-plugins`, 26 plugins) live in package `des.c5inco.torph.plugins`.
 - `TextMorph` takes `androidx.compose.ui.text.intl.Locale` (default `Locale.current`). `MorphOptions` (default `java.util.Locale.getDefault()`), `MorphPrepareContext`, `TweenContext`, and `:torph-core` take `java.util.Locale`.
 - Core types (`Segmentation`, `MorphSegment`, `TweenFrame`, `TweenContext`, `segmentMorph`, `diffMorph`) live in `des.c5inco.torph.core`, not `des.c5inco.torph.compose`.
+- Both `TextMorph` and `Modifier.textMorph` expose `SemanticsProperties.Text` and `SemanticsActions.GetTextLayoutResult` (not `contentDescription`). Use `assertTextEquals` / `onNodeWithText` in UI tests, and do not add redundant `Modifier.semantics { contentDescription = ... }` around `Modifier.textMorph`.
+- On `Modifier.textMorph`, `color: ColorProducer? = null` and `onTextLayout: ((TextLayoutResult) -> Unit)? = null` appear before `onAnimationStart`/`onAnimationComplete`/`onAnimationCancel`; always pass callbacks by name.
+- `MorphAutoSize.StepBased` requires `sp` units (`0 < minFontSize <= maxFontSize`, finite, `stepSize >= 0.0001.sp`) and overrides `style.fontSize`. `MorphOptions` requires `1 <= minLines <= maxLines`.
 - Include all captured parameters in `morphPlugin(..., key = ...)` or `remember` plugins that capture state (such as `mask(from = { ... })` or `rows { ... }`), otherwise recomposition creates an unequal plugin instance.
 - `tween { from, to, ctx -> ... }` in `morphPlugin` returns a `List<TweenFrame>?` of multi-step string sequences (like `countup()`), not easing curves. Use `MorphEase.Curve` or `MorphEase.Spring` for animation easing.
 
@@ -140,19 +143,34 @@ fun BouncyLabel(text: String, lift: Float = 0.3f) {
 
 Read `reference/custom-plugins.md` when authoring custom plugins using `keyframes`, `SlotInk` movers, `classify`, `runs`, `draw` painters, `tween` sequences, wheel extensions (`odometer()`), or hook priority rules.
 
+## Text layout, auto-sizing, and draw-phase color
+
+`TextMorph` and `Modifier.textMorph` match key `BasicText` capabilities:
+
+- **Smooth auto-sizing (`MorphAutoSize.StepBased`):** Fits the rendered text (after plugin transforms) to the parent's bounds, overriding `style.fontSize`, and smoothly scales matching segments around their baselines while exits keep their old size and arrivals use the target size:
+  ```kotlin
+  TextMorph(
+      text = balance,
+      modifier = Modifier.width(220.dp),
+      maxLines = 1,
+      autoSize = MorphAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = 64.sp, stepSize = 1.sp),
+  )
+  ```
+  Defaults are `12.sp`–`112.sp` in `0.25.sp` steps (all in `sp`). `minLines` reserves vertical space without shrinking text to fill empty lines; if the minimum size still overflows, `overflow` applies. `sizeMode = MorphSizeMode.Snap` snaps only container bounds. Constraint-only changes refit immediately, and `onTextLayout` reports only the selected paragraph (never search probes or intermediate scales). On `Modifier.textMorph`, pass `MorphOptions(autoSize = ...)`.
+- **Wrapping, overflow, baselines, and `onTextLayout`:** Pass `softWrap: Boolean = true`, `maxLines: Int = Int.MAX_VALUE`, `minLines: Int = 1`, `overflow: TextOverflow = TextOverflow.Clip` (`Clip`, `Ellipsis`, `Visible`), and `onTextLayout: ((TextLayoutResult) -> Unit)? = null`. Both `TextMorph` and `Modifier.textMorph` emit `FirstBaseline` and `LastBaseline` alignment lines (`Modifier.alignByBaseline()`). Transitions with a truncated endpoint (`maxLines`, ellipsis, or non-`Visible` overflow) snap cleanly and resume morphing once text fits; `TextOverflow.Visible` keeps morphing past bounds.
+- **Draw-phase `ColorProducer` and paragraph-space `TextStyle.brush`:** Both `String` and `Number` `TextMorph` overloads (and `Modifier.textMorph`) accept `color: ColorProducer` so color animations redraw without recomposing or relayout (returning `Color.Unspecified` falls back to `style.color` or `style.brush`). `TextStyle.brush` gradients span the full paragraph continuously at rest and during multi-line morphs (unless `style.shadow`, `style.background`, or a custom segment painter is active).
+
 ## Clipping, accessibility, reduced motion, and custom containers
 
 - **Digit clipping:** `MorphClip.Default` (`overflow = 0.25f`, `inset = 0.1f`) clips rolling strips with 25% overflow / 10% inset and uses measured glyph ink + `0.15em` fade for `SlotInk.Figures`/`SlotInk.Glyphs`. Non-default clips (`MorphClip.lineBox()`, `MorphClip.window()`, or custom `MorphClip(...)`) override both rolling strips and soft slot measurement. Keep `inset > -overflow`.
 - **Fixed counter slots and long text:** Use `sizeMode = MorphSizeMode.Snap` to skip per-frame bounds layout for fixed-size slots. Use `segmentation = Segmentation.WORD` (`import des.c5inco.torph.core.Segmentation`) for long paragraphs.
-- **Accessibility and reduced motion:** `TextMorph` exposes the final laid-out text (after `whole` transforms; during a tween such as `countup()`, the previous description remains until the final frame is laid out) and observes reduced motion live (`rememberReducedMotion()`). On Desktop, Linux/X11 reads toolkit animation settings where available; macOS, Windows, and headless JVMs report `false`. Override semantics with `Modifier.clearAndSetSemantics`.
-- **Custom containers (`Modifier.textMorph`):** Provide accessibility semantics and reduced-motion snapping explicitly on the host, and attach each remembered state to only one node at a time:
+- **Accessibility and reduced motion:** Both `TextMorph` and `Modifier.textMorph` expose `SemanticsProperties.Text` and `SemanticsActions.GetTextLayoutResult` for the final laid-out text (after `whole` transforms; during a tween such as `countup()`, the previous label and layout remain until the final frame is laid out). Override with `Modifier.clearAndSetSemantics`. `TextMorph` observes reduced motion live (`rememberReducedMotion()`); on Desktop, Linux/X11 reads toolkit animation settings where available, while macOS, Windows, and headless JVMs report `false`.
+- **Custom containers (`Modifier.textMorph`):** Semantics and baseline alignment lines are built into `Modifier.textMorph`. Wire reduced-motion snapping explicitly via `MorphOptions(snap = rememberReducedMotion())`, pass `color: ColorProducer?` / `onTextLayout` / animation callbacks by name, and attach each remembered state to only one node at a time:
 
 ```kotlin
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import des.c5inco.torph.compose.*
 
@@ -161,9 +179,12 @@ fun CustomMorphLabel(title: String, style: TextStyle) {
     val state = rememberTextMorphState()
     val options = MorphOptions(snap = rememberReducedMotion())
     Spacer(
-        Modifier
-            .semantics { contentDescription = title }
-            .textMorph(state = state, text = title, style = style, options = options),
+        Modifier.textMorph(
+            state = state,
+            text = title,
+            style = style,
+            options = options,
+        ),
     )
 }
 ```
@@ -172,7 +193,8 @@ fun CustomMorphLabel(title: String, style: TextStyle) {
 
 See the full migration guide in [BREAKING_CHANGES.md](https://github.com/c5inco/torph-compose/blob/main/BREAKING_CHANGES.md).
 
-- Remove `scale` and `numbers` booleans from `TextMorph` and `MorphOptions` (revisit `MorphOptions` positional arguments/destructuring because component positions changed). Note that passing `numbers()` alone drops plain-text fades and run scaling, and omitting `scale()` does not stop `groups()` scaling; map `numbers = false` to `listOf(groups(), fade())` (or `listOf(fade())` for no run scaling), `numbers = true` to `standard()` or `odometer()` plus desired text effects, and `scale = true` to adding `scale(from = 0.5f)`.
-- Move all reads and writes of `text`, `style`, `options`, and callbacks off `TextMorphState` onto `TextMorph` or `Modifier.textMorph`.
+- Remove `scale` and `numbers` booleans from `TextMorph` and `MorphOptions` (revisit `MorphOptions` positional arguments/destructuring because `softWrap`, `maxLines`, `minLines`, `overflow`, and `autoSize` were also added). Note that passing `numbers()` alone drops plain-text fades and run scaling, and omitting `scale()` does not stop `groups()` scaling; map `numbers = false` to `listOf(groups(), fade())` (or `listOf(fade())` for no run scaling), `numbers = true` to `standard()` or `odometer()` plus desired text effects, and `scale = true` to adding `scale(from = 0.5f)`.
+- Move all reads and writes of `text`, `style`, `options`, and callbacks off `TextMorphState` onto `TextMorph` or `Modifier.textMorph`. Use named arguments on `Modifier.textMorph` because `color: ColorProducer?` and `onTextLayout` precede the animation callbacks.
+- Replace UI test assertions using `assertContentDescriptionEquals(...)` / `onNodeWithContentDescription(...)` on morphing labels with `assertTextEquals(...)` / `onNodeWithText(...)` (matching `BasicText`), and remove duplicate `contentDescription` semantics on `Modifier.textMorph` hosts.
 - In `:torph-core`, replace `segmentText`/`SimpleSegmenter`/`diffSegments`/`Segment`/`DiffResult` with `segmentMorph`/`MorphSegmenter`/`diffMorph`/`MorphSegment`/`MorphDiffResult` (opaque `String` IDs, `PersistedSegment.old`/`.new`; core numeric kinds are plain strings `"digit"` and `"symbol"`, while `MorphKinds.DIGIT`/`MorphKinds.SYMBOL` live in `des.c5inco.torph.compose` only; drop `firstId`/`nextId` and pass the target string rather than two pre-cut lists).
 - Replace cached `remember { isReducedMotion(context) }` with live `rememberReducedMotion()`.
