@@ -14,12 +14,16 @@ class MainActivity : ComponentActivity() {
         setContent {
             val sample = intent.getStringExtra("shortChange")
             val mode = intent.getStringExtra("firstLayout")
-            if (sample != null) des.c5inco.torph.demo.screens.ShortChangeScreen(sample)
-            else if (mode == null) DemoApp(Screen.entries.find { it.name == intent.getStringExtra("demoScreen") })
-            else des.c5inco.torph.demo.screens.FirstLayoutScreen(
-                mode, intent.getIntExtra("labels", 8), intent.getBooleanExtra("repeated", false),
-                intent.getBooleanExtra("logTimings", false),
-            )
+            val colorBlur = intent.getStringExtra("colorBlur")
+            when {
+                sample != null -> des.c5inco.torph.demo.screens.ShortChangeScreen(sample)
+                colorBlur != null -> des.c5inco.torph.demo.screens.ColorBlurBenchmarkScreen(colorBlur)
+                mode == null -> DemoApp(Screen.entries.find { it.name == intent.getStringExtra("demoScreen") })
+                else -> des.c5inco.torph.demo.screens.FirstLayoutScreen(
+                    mode, intent.getIntExtra("labels", 8), intent.getBooleanExtra("repeated", false),
+                    intent.getBooleanExtra("logTimings", false),
+                )
+            }
         }
     }
 }

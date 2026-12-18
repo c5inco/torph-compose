@@ -46,6 +46,8 @@ class BaselineProfileGenerator {
         // The plugin runs against :demo's non-minified release build, which has no id suffix.
         packageName = PACKAGE,
     ) {
+        device.wakeUp()
+        device.executeShellCommand("wm dismiss-keyguard")
         pressHome()
 
         visit("Perf") {
@@ -85,6 +87,11 @@ class BaselineProfileGenerator {
             }
         }
         visit("Scripts") { Thread.sleep(3_000) }
+        startActivityAndWait(demoIntent().apply { putExtra("colorBlur", "parity") })
+        check(device.wait(Until.hasObject(By.desc("color-blur-ready:parity")), 5_000)) {
+            "Parity profile screen not found within 5 seconds"
+        }
+        Thread.sleep(3_500)
         visit("Plugins") {
             // Advance all samples together, including the price carry and standard counter.
             checkNotNull(device.wait(Until.findObject(By.checkable(true)), 5_000)) {
