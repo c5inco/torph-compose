@@ -1613,4 +1613,141 @@ class BasicTextParityTest {
         }
         assertEquals("re-applying Color.Black should override rung brush again", 0, countRedPixels())
     }
+
+    @Test
+    fun explicitColorChangeKeepsOutgoingTextColorDuringMorph() {
+        var text by mutableStateOf("AOLD")
+        var color by mutableStateOf(Color.Red)
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            Box(Modifier.testTag("color-morph").background(Color.White).padding(8.dp)) {
+                TextMorph(
+                    text = text,
+                    style = TextStyle(fontSize = 32.sp),
+                    color = color,
+                    duration = 800.milliseconds,
+                    respectReducedMotion = false,
+                    state = state,
+                    plugins = listOf(fade()),
+                )
+            }
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle {
+            text = "ANEW"
+            color = Color.Blue
+        }
+        rule.mainClock.advanceTimeByFrame()
+        // At 80ms of 800ms: past the 64ms handoff; persisting "A" is blue and exiting "OLD" is still 60% opaque red.
+        rule.mainClock.advanceTimeBy(80L)
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle {
+            assertTrue(state.isAnimating)
+            assertNull(state.handoffSource)
+        }
+
+        val map = rule.onNodeWithTag("color-morph").captureToImage().toPixelMap()
+        var redPixels = 0
+        var bluePixels = 0
+        for (y in 0 until map.height) {
+            for (x in 0 until map.width) {
+                val c = map[x, y]
+                if (c.red - c.blue > 0.2f && c.red - c.green > 0.2f) redPixels++
+                if (c.blue - c.red > 0.2f && c.blue - c.green > 0.2f) bluePixels++
+            }
+        }
+        assertTrue("exiting text should retain its measured red color while persisting text turns blue (red=$redPixels, blue=$bluePixels)", redPixels > 10 && bluePixels > 10)
+    }
+
+    @Test
+    fun handoffFadesSourceBackgroundSmoothly() {
+        val bgStyle = TextStyle(fontSize = 32.sp, color = Color.Black, background = Color.Yellow)
+        val plainStyle = TextStyle(fontSize = 16.sp, color = Color.Black)
+        var text by mutableStateOf("AAA")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            Box(Modifier.testTag("handoff-bg").background(Color.White).padding(8.dp)) {
+                TextMorph(
+                    text = text,
+                    modifier = Modifier.width(150.dp),
+                    maxLines = 1,
+                    autoSize = MorphAutoSize.Styles(listOf(bgStyle, plainStyle)),
+                    duration = 400.milliseconds,
+                    respectReducedMotion = false,
+                    state = state,
+                    plugins = emptyList(),
+                )
+            }
+        }
+        rule.mainClock.advanceTimeByFrame()
+        val beforeMap = rule.onNodeWithTag("handoff-bg").captureToImage().toPixelMap()
+        fun countSaturatedYellow(map: androidx.compose.ui.graphics.PixelMap): Int {
+            var count = 0
+            for (y in 0 until map.height) {
+                for (x in 0 until map.width) {
+                    val c = map[x, y]
+                    if (c.red > 0.85f && c.green > 0.85f && c.blue < 0.2f) count++
+                }
+            }
+            return count
+        }
+        assertTrue("baseline should have solid yellow background", countSaturatedYellow(beforeMap) > 50)
+
+        rule.runOnIdle { text = "BBBBBBBBBBBB" }
+        rule.mainClock.advanceTimeByFrame()
+        // Sample inside the 64 ms handoff (at ~48 ms, handoffProgress ~0.75 so sourceFade ~0.25).
+        // With plugins = emptyList(), only handoffSource carries the yellow background.
+        rule.mainClock.advanceTimeBy(48L)
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle {
+            assertNotNull("should still be inside handoff at 48ms", state.handoffSource)
+        }
+        val duringHandoff = rule.onNodeWithTag("handoff-bg").captureToImage().toPixelMap()
+        assertEquals(
+            "source background should fade during handoff instead of staying full solid yellow",
+            0,
+            countSaturatedYellow(duringHandoff),
+        )
+    }
+
+    @Test
+    fun replacingDynamicColorProducerUnderStylesSkipsRelayout() {
+        val redStyle = TextStyle(fontSize = 24.sp, color = Color.Red)
+        var targetColor by mutableStateOf(Color.Green)
+        var layoutCount = 0
+        rule.setContent {
+            // Capture targetColor directly so each recomposition creates a new ColorProducer instance.
+            val captured = targetColor
+            Box(Modifier.testTag("dynamic-producer-styles").background(Color.White).padding(8.dp)) {
+                TextMorph(
+                    text = "Hello",
+                    color = ColorProducer { captured },
+                    autoSize = MorphAutoSize.Styles(listOf(redStyle)),
+                    onTextLayout = { layoutCount++ },
+                )
+            }
+        }
+        rule.runOnIdle {
+            assertEquals(1, layoutCount)
+            targetColor = Color.Blue
+        }
+        rule.runOnIdle {
+            assertEquals("replacing a dynamic ColorProducer under Styles must not re-measure", 1, layoutCount)
+        }
+        val map = rule.onNodeWithTag("dynamic-producer-styles").captureToImage().toPixelMap()
+        var blue = 0
+        var green = 0
+        for (y in 0 until map.height) {
+            for (x in 0 until map.width) {
+                val c = map[x, y]
+                if (c.blue - c.red > 0.25f && c.blue - c.green > 0.25f) blue++
+                if (c.green - c.red > 0.25f && c.green - c.blue > 0.25f) green++
+            }
+        }
+        assertTrue("replaced dynamic ColorProducer should redraw blue (blue=$blue, green=$green)", blue > 10 && green == 0)
+    }
 }

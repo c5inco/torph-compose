@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.sp
 /** Per-frame draw: N cached `drawText` calls, no measurement, no allocation on the hot path. */
 internal fun TextMorphState.draw(scope: DrawScope) = with(scope) {
     frameTick.intValue // subscribe to the frame loop
-    val overrideColor = colorProducer?.invoke() ?: Color.Unspecified
+    val overrideColor = colorProducer?.takeUnless { it is FixedColorProducer }?.invoke() ?: Color.Unspecified
     deferredLayout?.let {
         drawText(it, color = overrideColor)
         return@with
@@ -48,21 +48,23 @@ internal fun TextMorphState.draw(scope: DrawScope) = with(scope) {
     } else {
         // Interpolate complete images in an isolated layer. Fading individual overlapping
         // glyphs would change their compositing; ordinary source-over crossfades dim shared ink.
+        // Isolating the source too fades its full image (including TextStyle.background).
         drawIntoCanvas { canvas ->
             canvas.saveLayer(handoffBounds, layerPaint)
-            handoffPaint.alpha = handoffProgress.value
-            canvas.saveLayer(handoffBounds, handoffPaint)
             try {
+                handoffPaint.alpha = handoffProgress.value
+                canvas.saveLayer(handoffBounds, handoffPaint)
                 try { drawMorphContent(this, overrideColor) } finally { canvas.restore() }
-                val sourceFade = 1f - handoffProgress.value
-                val sourceAlpha = effectiveDrawAlpha(source, sourceFade, overrideColor)
-                drawText(source, color = overrideColor, alpha = sourceAlpha, blendMode = BlendMode.Plus)
+                sourceHandoffPaint.alpha = 1f - handoffProgress.value
+                canvas.saveLayer(handoffBounds, sourceHandoffPaint)
+                try { drawText(source, color = overrideColor) } finally { canvas.restore() }
             } finally { canvas.restore() }
         }
     }
 }
 
 private val handoffPaint = Paint()
+private val sourceHandoffPaint = Paint().apply { blendMode = BlendMode.Plus }
 
 private fun TextMorphState.drawMorphContent(scope: DrawScope, overrideColor: Color) {
     val activeStyle = layoutResult?.layoutInput?.style ?: style

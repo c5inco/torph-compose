@@ -86,8 +86,8 @@ public fun TextMorph(
         style.brush != null || style.color.isSpecified -> style
         else -> style.copy(color = Color.Black)
     }
-    // Keep explicit `color` taking precedence over `MorphAutoSize.Styles` step colors/brushes
-    // (including outgoing segments after switching away from `Styles`), matching `ColorProducer`.
+    // Pass explicit `color` as a FixedColorProducer so `MorphAutoSize.Styles` can apply it over
+    // candidate step colors/brushes during measurement without overriding outgoing segments at draw.
     val colorOverride = if (color.isSpecified) FixedColorProducer(color) else null
     TextMorphImpl(
         text = text,

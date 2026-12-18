@@ -320,7 +320,7 @@ public class TextMorphState internal constructor(
     }
 
     internal fun semanticLayoutResult(result: TextLayoutResult): TextLayoutResult =
-        result.withSemanticColor(colorProducer?.invoke() ?: Color.Unspecified)
+        result.withSemanticColor(colorProducer?.takeUnless { it is FixedColorProducer }?.invoke() ?: Color.Unspecified)
     // Per-morph scratch, cleared after each morph so nothing outlives it.
     /** Per persist entry: its live segment (null when it was not live), new place, and pre-rebase active strip. */
     private val persistLive = ArrayList<LiveSegment?>()
@@ -369,7 +369,11 @@ public class TextMorphState internal constructor(
 
     private fun layoutKey(opts: MorphOptions, maxWidth: Int, maxHeight: Int, direction: LayoutDirection) = LayoutKey(
         text, style,
-        if (opts.autoSize is MorphAutoSize.Styles) (colorProducer as? FixedColorProducer)?.color ?: Color.Unspecified else Color.Unspecified,
+        if (opts.autoSize is MorphAutoSize.Styles) {
+            Snapshot.withoutReadObservation { (colorProducer as? FixedColorProducer)?.color ?: Color.Unspecified }
+        } else {
+            Color.Unspecified
+        },
         maxWidth, maxHeight, direction, opts.segmentation, opts.locale, opts.maxSegments,
         opts.plugins, opts.softWrap, opts.maxLines, opts.minLines, opts.overflow, opts.autoSize,
     )
@@ -2450,17 +2454,17 @@ internal fun rememberTextMorphState(measurer: TextMeasurer): TextMorphState {
     return remember(measurer) { TextMorphState(measurer, scope, segmenter) }
 }
 
+private fun sameParagraphStyle(segmentStyle: TextStyle, paragraphStyle: TextStyle): Boolean =
+    segmentStyle == paragraphStyle ||
+        (segmentStyle.textDirection != paragraphStyle.textDirection &&
+            segmentStyle.copy(textDirection = paragraphStyle.textDirection) == paragraphStyle)
+
 /**
  * How many leading characters of [new] have exactly the boxes they had in [old]: the whole lines
  * before the first changed character whose start, end, extent and paragraph direction are
  * unchanged. Line breaking can look ahead, and paragraph direction can depend on later text, so this
  * compares the laid-out lines rather than assuming the text before an edit keeps its layout.
  */
-private fun sameParagraphStyle(segmentStyle: TextStyle, paragraphStyle: TextStyle): Boolean =
-    segmentStyle == paragraphStyle ||
-        (segmentStyle.textDirection != paragraphStyle.textDirection &&
-            segmentStyle.copy(textDirection = paragraphStyle.textDirection) == paragraphStyle)
-
 internal fun reusableBoxPrefix(old: TextLayoutResult, new: TextLayoutResult): Int {
     // Font completion can change interior advances even when the line's total extent is equal.
     if (old.multiParagraph.intrinsics.hasStaleResolvedFonts) return 0
