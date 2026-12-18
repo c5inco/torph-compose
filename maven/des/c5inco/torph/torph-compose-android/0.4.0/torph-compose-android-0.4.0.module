@@ -1,0 +1,172 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "url": "../../torph-compose/0.4.0/torph-compose-0.4.0.module",
+    "group": "des.c5inco.torph",
+    "module": "torph-compose",
+    "version": "0.4.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.8.0"
+    }
+  },
+  "variants": [
+    {
+      "name": "androidApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "dependencies": [
+        {
+          "group": "des.c5inco.torph",
+          "module": "torph-core",
+          "version": {
+            "requires": "0.4.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.compose.animation",
+          "module": "animation",
+          "version": {
+            "requires": "1.12.2"
+          }
+        },
+        {
+          "group": "org.jetbrains.compose.ui",
+          "module": "ui",
+          "version": {
+            "requires": "1.12.2"
+          }
+        },
+        {
+          "group": "org.jetbrains.compose.ui",
+          "module": "ui-text",
+          "version": {
+            "requires": "1.12.2"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.20"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "torph-compose.aar",
+          "url": "torph-compose-android-0.4.0.aar",
+          "size": 513691,
+          "sha512": "2b0963a1f396b2687be1c631fb1424199dd36d899fd2e4dd62f2d044ece8b7d6fd014343bfbae49b9456b3f0fe00e701c27c30aab18c94b62809670c867fd3d8",
+          "sha256": "9bf47f1d086b20e7ec7204fad18e07cb9a0df64e8305d4d62ebf30c08c864142",
+          "sha1": "5965c2cffeb7dc77a18ca4d0f33992a08cde69a6",
+          "md5": "cbe0e6943f996c04192ed0c16d1bfe73"
+        }
+      ]
+    },
+    {
+      "name": "androidRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "dependencies": [
+        {
+          "group": "des.c5inco.torph",
+          "module": "torph-core",
+          "version": {
+            "requires": "0.4.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.compose.animation",
+          "module": "animation",
+          "version": {
+            "requires": "1.12.2"
+          }
+        },
+        {
+          "group": "org.jetbrains.compose.ui",
+          "module": "ui",
+          "version": {
+            "requires": "1.12.2"
+          }
+        },
+        {
+          "group": "org.jetbrains.compose.ui",
+          "module": "ui-text",
+          "version": {
+            "requires": "1.12.2"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.20"
+          }
+        },
+        {
+          "group": "org.jetbrains.compose.foundation",
+          "module": "foundation",
+          "version": {
+            "requires": "1.12.2"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-core",
+          "version": {
+            "requires": "1.11.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "torph-compose.aar",
+          "url": "torph-compose-android-0.4.0.aar",
+          "size": 513691,
+          "sha512": "2b0963a1f396b2687be1c631fb1424199dd36d899fd2e4dd62f2d044ece8b7d6fd014343bfbae49b9456b3f0fe00e701c27c30aab18c94b62809670c867fd3d8",
+          "sha256": "9bf47f1d086b20e7ec7204fad18e07cb9a0df64e8305d4d62ebf30c08c864142",
+          "sha1": "5965c2cffeb7dc77a18ca4d0f33992a08cde69a6",
+          "md5": "cbe0e6943f996c04192ed0c16d1bfe73"
+        }
+      ]
+    },
+    {
+      "name": "androidSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "files": [
+        {
+          "name": "torph-compose-android-0.4.0-sources.jar",
+          "url": "torph-compose-android-0.4.0-sources.jar",
+          "size": 111775,
+          "sha512": "2edecbf4266aaa105ebc2bc827500754d518ddc5cd1c026e42c6101d7485832a66b9cbfceed07d90fd166e2ce1df1cf5a45acdc25962a80e4585e4027081b75a",
+          "sha256": "90500ad99f84cbe6b53f9f8d37769c5210381efdb15ab5c4a45136ee40a5d0f9",
+          "sha1": "c7a46dceef30a0903af90f705023af28ed083627",
+          "md5": "c59e8abcedbe43f5d903b620d4c944e4"
+        }
+      ]
+    }
+  ]
+}

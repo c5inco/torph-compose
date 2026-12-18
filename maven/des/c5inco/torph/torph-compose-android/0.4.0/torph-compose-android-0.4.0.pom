@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <!-- This module was also published with a richer model, Gradle metadata,  -->
+  <!-- which should be used instead. Do not delete the following line which  -->
+  <!-- is to indicate to Gradle or any Gradle module metadata file consumer  -->
+  <!-- that they should prefer consuming it instead. -->
+  <!-- do_not_remove: published-with-gradle-metadata -->
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>des.c5inco.torph</groupId>
+  <artifactId>torph-compose-android</artifactId>
+  <version>0.4.0</version>
+  <packaging>aar</packaging>
+  <name>Torph for Compose</name>
+  <description>Morphing text for Jetpack Compose and Compose Multiplatform. An unofficial port of lochie/torph.</description>
+  <url>https://github.com/c5inco/torph-compose</url>
+  <licenses>
+    <license>
+      <name>MIT License</name>
+      <url>https://opensource.org/licenses/MIT</url>
+    </license>
+  </licenses>
+  <developers>
+    <developer>
+      <id>c5inco</id>
+      <name>Chris Sinco</name>
+    </developer>
+  </developers>
+  <scm>
+    <connection>scm:git:https://github.com/c5inco/torph-compose.git</connection>
+    <developerConnection>scm:git:ssh://git@github.com/c5inco/torph-compose.git</developerConnection>
+    <url>https://github.com/c5inco/torph-compose</url>
+  </scm>
+  <dependencies>
+    <dependency>
+      <groupId>des.c5inco.torph</groupId>
+      <artifactId>torph-core</artifactId>
+      <version>0.4.0</version>
+      <scope>compile</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.jetbrains.compose.animation</groupId>
+      <artifactId>animation-android</artifactId>
+      <version>1.12.2</version>
+      <scope>compile</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.jetbrains.compose.ui</groupId>
+      <artifactId>ui-android</artifactId>
+      <version>1.12.2</version>
+      <scope>compile</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.jetbrains.compose.ui</groupId>
+      <artifactId>ui-text-android</artifactId>
+      <version>1.12.2</version>
+      <scope>compile</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.jetbrains.kotlin</groupId>
+      <artifactId>kotlin-stdlib</artifactId>
+      <version>2.4.20</version>
+      <scope>compile</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.jetbrains.compose.foundation</groupId>
+      <artifactId>foundation-android</artifactId>
+      <version>1.12.2</version>
+      <scope>runtime</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.jetbrains.kotlinx</groupId>
+      <artifactId>kotlinx-coroutines-core-jvm</artifactId>
+      <version>1.11.0</version>
+      <scope>runtime</scope>
+    </dependency>
+  </dependencies>
+</project>
