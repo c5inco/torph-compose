@@ -163,6 +163,7 @@ internal fun snippet(
     localeArgument: String?,
     sizing: MorphAutoSize?,
     maxHeightDp: Int? = null,
+    fontLabel: String? = null,
 ): String = buildString {
     appendLine("val start = ${start.kotlinLiteral()}")
     appendLine("val end = ${end.kotlinLiteral()}")
@@ -195,6 +196,9 @@ internal fun snippet(
                 appendLine("    autoSize = MorphAutoSize.Presets(listOf($list)),")
             }
             is MorphAutoSize.Styles -> {
+                if (fontLabel != null) {
+                    appendLine("    // Preview uses $fontLabel; pass your app's style/FontFamily to match rung breakpoints.")
+                }
                 appendLine("    autoSize = MorphAutoSize.Styles(")
                 appendLine("        listOf(")
                 for (s in sizing.styles) {

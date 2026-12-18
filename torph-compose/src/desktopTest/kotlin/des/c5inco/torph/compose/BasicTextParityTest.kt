@@ -1514,7 +1514,7 @@ class BasicTextParityTest {
             brush = Brush.horizontalGradient(listOf(Color.Blue, Color.Blue)),
             alpha = 0.25f,
         )
-        var text by mutableStateOf("12")
+        var text by mutableStateOf("12X")
         lateinit var state: TextMorphState
         rule.mainClock.autoAdvance = false
         rule.setContent {
@@ -1525,7 +1525,7 @@ class BasicTextParityTest {
                     modifier = Modifier.width(150.dp),
                     maxLines = 1,
                     autoSize = MorphAutoSize.Styles(listOf(solidRung, translucentBrushRung)),
-                    duration = 400.milliseconds,
+                    duration = 800.milliseconds,
                     respectReducedMotion = false,
                     state = state,
                     plugins = listOf(odometer()),
@@ -1535,11 +1535,22 @@ class BasicTextParityTest {
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle { text = "19,000,000" }
         rule.mainClock.advanceTimeByFrame()
-        rule.mainClock.advanceTimeBy(140L)
+        // At 100ms of 800ms: handoff (64ms) has ended, exiting "X" (solid red) is still alive,
+        // and odometer digit "2" -> "9" is mid-roll — forcing the mixed-style fallback draw path.
+        rule.mainClock.advanceTimeBy(100L)
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
             assertFalse(state.layoutResult!!.hasVisualOverflow)
             assertTrue(state.isAnimating)
+            assertNull(state.handoffSource)
+            assertTrue(
+                "mixed-style fallback requires a differently painted live exit alongside rolling rows",
+                state.live.any { it.exiting && it.alpha.value > 0.1f && it.layout.layoutInput.style.brush == null },
+            )
+            assertTrue(
+                "odometer digit should have an active rolling strip during capture",
+                state.live.any { !it.exiting && it.strip != null },
+            )
         }
 
         val map = rule.onNodeWithTag("alpha-stage").captureToImage().toPixelMap()
@@ -1837,6 +1848,95 @@ class BasicTextParityTest {
             val enteringGamma = state.live.first { !it.exiting && it.segment.text == "gamma" }
             assertTrue(
                 "entering 'gamma' should stay shifted right of lingering 'beta' (gammaX=${enteringGamma.x.value}, betaRight=${exitingBeta.x.value + exitingBeta.width})",
+                enteringGamma.x.value > exitingBeta.x.value + exitingBeta.width - 1f,
+            )
+        }
+    }
+
+    @Test
+    fun redlineKeepsLingerHoldWhenRemovingBrushOnModifierTextMorph() {
+        var text by mutableStateOf("alpha beta")
+        var style by mutableStateOf(
+            TextStyle(fontSize = 20.sp, brush = Brush.horizontalGradient(listOf(Color.Red, Color.Blue))),
+        )
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            Box(
+                Modifier.textMorph(
+                    state = state,
+                    text = text,
+                    style = style,
+                    options = MorphOptions(duration = 300.milliseconds, plugins = listOf(redline())),
+                ),
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle {
+            text = "alpha gamma"
+            // Color.Unspecified + brush = null on Modifier.textMorph must still match brush style geometry.
+            style = TextStyle(fontSize = 20.sp)
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeBy(80L)
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle {
+            assertTrue("redline linger hold should stay active when brush is removed", state.isAnimating)
+            val exitingBeta = state.live.first { it.exiting && it.segment.text == "beta" }
+            val enteringGamma = state.live.first { !it.exiting && it.segment.text == "gamma" }
+            assertTrue(
+                "entering 'gamma' should stay shifted right of lingering 'beta' after brush removal (gammaX=${enteringGamma.x.value}, betaRight=${exitingBeta.x.value + exitingBeta.width})",
+                enteringGamma.x.value > exitingBeta.x.value + exitingBeta.width - 1f,
+            )
+        }
+    }
+
+    @Test
+    fun redlineKeepsLingerHoldDespiteOlderDifferentlySizedExit() {
+        val largeRung = TextStyle(fontSize = 48.sp)
+        val smallRung = TextStyle(fontSize = 14.sp)
+        var text by mutableStateOf("old")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(
+                text = text,
+                modifier = Modifier.width(240.dp),
+                maxLines = 1,
+                autoSize = MorphAutoSize.Styles(listOf(largeRung, smallRung)),
+                duration = 400.milliseconds,
+                respectReducedMotion = false,
+                state = state,
+                plugins = listOf(redline()),
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle {
+            assertEquals(48.sp, state.layoutResult!!.layoutInput.style.fontSize)
+            // First edit drops from 48.sp to 14.sp, leaving "old" exiting at 48.sp.
+            text = "alpha beta longword"
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeBy(40L)
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle {
+            assertEquals(14.sp, state.layoutResult!!.layoutInput.style.fontSize)
+            assertFalse(state.layoutResult!!.hasVisualOverflow)
+            assertTrue("older 48.sp exit should still be live", state.live.any { it.exiting && it.layout.layoutInput.style.fontSize == 48.sp })
+            // Second edit stays at 14.sp and replaces "beta" with "gamma"; older 48.sp exit must not veto linger.
+            text = "alpha gamma longword"
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeBy(80L)
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle {
+            assertFalse(state.layoutResult!!.hasVisualOverflow)
+            val exitingBeta = state.live.first { it.exiting && it.segment.text == "beta" }
+            val enteringGamma = state.live.first { !it.exiting && it.segment.text == "gamma" }
+            assertTrue(
+                "entering 'gamma' should stay shifted right of lingering 'beta' even while older 48.sp exit fades out (gammaX=${enteringGamma.x.value}, betaRight=${exitingBeta.x.value + exitingBeta.width})",
                 enteringGamma.x.value > exitingBeta.x.value + exitingBeta.width - 1f,
             )
         }

@@ -1072,9 +1072,14 @@ public class TextMorphState internal constructor(
                 val linger = plugins.maxOfOrNull { it.lingerFraction } ?: 0f
                 // The synthetic linger paragraph has a single geometry style for exits and arrivals;
                 // paint-only differences (color, brush, background, shadow) keep identical metrics.
-                val mixedStyles = linger > 0 && live.any {
-                    it.fontPixels != null || !sameLayoutGeometry(it.layout.layoutInput.style, full.layoutInput.style)
-                }
+                // Check only segments participating in the new hold, ignoring older unrelated exits.
+                val mixedStyles = if (linger > 0 && linger.isFinite()) {
+                    val currentExits = diff.exit.mapTo(HashSet(diff.exit.size)) { it.id }
+                    live.any { ls ->
+                        (!ls.exiting || ls.id in currentExits) &&
+                            (ls.fontPixels != null || !sameLayoutGeometry(ls.layout.layoutInput.style, full.layoutInput.style))
+                    }
+                } else false
                 if (linger > 0 && linger.isFinite() && !mixedStyles) {
                     val candidate = LingerLayout((morphDuration * linger.toDouble()).inWholeNanoseconds, moveSpec, newSize, opts.sizeMode)
                     if (candidate.open(diff, previousMorphSegments, live, textMeasurer, full, now)) {
@@ -2460,18 +2465,18 @@ private fun sameParagraphStyle(segmentStyle: TextStyle, paragraphStyle: TextStyl
         (segmentStyle.textDirection != paragraphStyle.textDirection &&
             segmentStyle.copy(textDirection = paragraphStyle.textDirection) == paragraphStyle)
 
-private fun sameLayoutGeometry(segmentStyle: TextStyle, paragraphStyle: TextStyle): Boolean {
-    if (sameParagraphStyle(segmentStyle, paragraphStyle)) return true
-    val normalized = segmentStyle.copy(
-        color = paragraphStyle.color,
-        background = paragraphStyle.background,
-        textDecoration = paragraphStyle.textDecoration,
-        shadow = paragraphStyle.shadow,
-        drawStyle = paragraphStyle.drawStyle,
-        textDirection = paragraphStyle.textDirection,
-    )
-    return (if (paragraphStyle.brush != null) normalized.copy(brush = paragraphStyle.brush, alpha = paragraphStyle.alpha) else normalized) == paragraphStyle
-}
+private fun TextStyle.geometrySignature(): TextStyle = copy(
+    color = Color.Black,
+    background = Color.Unspecified,
+    textDecoration = null,
+    shadow = null,
+    drawStyle = null,
+    textDirection = TextDirection.Unspecified,
+)
+
+private fun sameLayoutGeometry(segmentStyle: TextStyle, paragraphStyle: TextStyle): Boolean =
+    sameParagraphStyle(segmentStyle, paragraphStyle) ||
+        segmentStyle.geometrySignature() == paragraphStyle.geometrySignature()
 
 /**
  * How many leading characters of [new] have exactly the boxes they had in [old]: the whole lines

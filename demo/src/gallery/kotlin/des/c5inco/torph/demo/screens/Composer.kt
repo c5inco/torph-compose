@@ -215,7 +215,7 @@ internal fun Composer(
                         DialSlider(duration)
                     }
                     Divider(color = rule)
-                    KotlinSample(snippet(start, end, effect, timing, demo.localeArgument, sizing, maxHeightDp))
+                    KotlinSample(snippet(start, end, effect, timing, demo.localeArgument, sizing, maxHeightDp, font.label))
                 }
             }
             val wide = maxWidth >= 720.dp
