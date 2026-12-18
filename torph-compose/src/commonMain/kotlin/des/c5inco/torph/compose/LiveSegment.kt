@@ -76,7 +76,7 @@ internal class LiveSegment(
     var fontPixels: Channel? = null
     val fontScale: Float get() {
         val px = fontPixels ?: return 1f
-        return (px.value / px.target).coerceAtLeast(0f)
+        return px.value.coerceAtLeast(minOf(1f, px.target)) / px.target
     }
     /** Old-side paragraph region; avoids shaping old segments again on the first update. */
     var paragraphSlice: ParagraphSlice? = null

@@ -21,6 +21,9 @@ public sealed interface MorphAutoSize {
                 "Expected 0 < minFontSize <= maxFontSize and finite sizes"
             }
             require(stepSize.value.isFinite() && stepSize.value >= 0.0001f) { "Expected a finite stepSize >= 0.0001sp" }
+            require((maxFontSize.value - minFontSize.value) / stepSize.value < Int.MAX_VALUE.toFloat()) {
+                "Too many auto-size steps"
+            }
         }
     }
 }

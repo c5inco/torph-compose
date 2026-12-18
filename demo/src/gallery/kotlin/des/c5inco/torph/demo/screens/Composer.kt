@@ -105,7 +105,7 @@ internal fun Composer(
                             colors = SwitchDefaults.colors(checkedThumbColor = foreground))
                     }
                     if (autoSize) {
-                        DialSlider("Minimum font size", "$minFont sp", minFont.toFloat(), 6f..(maxFont - 1f)) {
+                        DialSlider("Minimum font size", "$minFont sp", minFont.toFloat(), 6f..minOf(110f, maxFont - 1f)) {
                             minFont = it.roundToInt()
                         }
                         DialSlider("Maximum font size", "$maxFont sp", maxFont.toFloat(), maxOf(16f, minFont + 1f)..112f) {

@@ -68,7 +68,8 @@ class DrawAllocationTest {
         repeat(frames) { rule.mainClock.advanceTimeByFrame() }
         val bytes = allocatedBytes() - before
         val perFrame = bytes / frames
-        reportAllocation("${if (plugins == defaultPlugins) "default" else "odometer"} live=${state.liveCount} bytes=$bytes bytes/frame=$perFrame")
+        val label = if (autoSize) "auto-size" else if (plugins == defaultPlugins) "default" else "odometer"
+        reportAllocation("$label live=${state.liveCount} bytes=$bytes bytes/frame=$perFrame")
         Log.i("DrawAllocationTest", "live=${state.liveCount} bytes/frame=$perFrame")
         assertTrue("segments should still be animating", state.isAnimating)
         // TODO: Lower back to 12 KB once this builds against Compose 1.13 or later. Compose 1.12

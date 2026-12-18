@@ -120,6 +120,34 @@ class BasicTextParityTest {
     }
 
     @Test
+    fun largeSpringReductionStaysVisibleAcrossParentResizeAndTimingChange() {
+        var text by mutableStateOf("H")
+        var width by mutableStateOf(300.dp)
+        var ease by mutableStateOf<MorphEase>(MorphEase.Spring())
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            val size = if (text.length == 1) 112.sp else 12.sp
+            TextMorph(text, Modifier.width(width), state = state, autoSize = MorphAutoSize.StepBased(size, size),
+                segmentation = Segmentation.GRAPHEME, ease = ease, duration = 80.milliseconds, respectReducedMotion = false)
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle { text = "HA" }
+        rule.mainClock.advanceTimeBy(160)
+        rule.runOnIdle { width = 310.dp }
+        rule.mainClock.advanceTimeBy(208)
+        rule.runOnIdle {
+            assertTrue(state.isAnimating)
+            assertTrue(state.live.first { it.segment.text == "H" }.fontScale > 1f)
+            ease = MorphEase.Curve(LinearEasing)
+            text = "HB"
+        }
+        rule.mainClock.advanceTimeBy(128)
+        rule.runOnIdle { assertEquals(1f, state.live.first { it.segment.text == "H" }.fontScale) }
+    }
+
+    @Test
     fun persistentInkResizesEvenWithSnapBoundsAndRetargetsFromItsCurrentSize() {
         var text by mutableStateOf("H")
         lateinit var state: TextMorphState
