@@ -1401,7 +1401,7 @@ class BasicTextParityTest {
                         modifier = Modifier.width(150.dp),
                         maxLines = 1,
                         autoSize = MorphAutoSize.Styles(listOf(redBgStyle, gradientStyle)),
-                        duration = 400.milliseconds,
+                        duration = 800.milliseconds,
                         respectReducedMotion = false,
                         state = state,
                         plugins = listOf(fade()),
@@ -1452,7 +1452,7 @@ class BasicTextParityTest {
         for (y in 0 until mixedMap.height) {
             for (x in 0 until mixedMap.width) {
                 val c = mixedMap[x, y]
-                if (c.red > 0.7f && c.green > 0.7f && c.blue < 0.4f) yellowPixels++
+                if (c.red > 0.8f && c.green > 0.8f && c.red - c.blue > 0.3f) yellowPixels++
             }
         }
         assertTrue("outgoing segment background should remain intact mid-morph (yellow=$yellowPixels)", yellowPixels > 10)
@@ -1749,5 +1749,96 @@ class BasicTextParityTest {
             }
         }
         assertTrue("replaced dynamic ColorProducer should redraw blue (blue=$blue, green=$green)", blue > 10 && green == 0)
+    }
+
+    @Test
+    fun exitingSegmentBackgroundFadesAfterHandoff() {
+        val bgStyle = TextStyle(fontSize = 32.sp, color = Color.Black, background = Color.Yellow)
+        val plainStyle = TextStyle(fontSize = 16.sp, color = Color.Black)
+        var text by mutableStateOf("AAA")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            Box(Modifier.testTag("seg-bg-fade").background(Color.White).padding(8.dp)) {
+                TextMorph(
+                    text = text,
+                    modifier = Modifier.width(150.dp),
+                    maxLines = 1,
+                    autoSize = MorphAutoSize.Styles(listOf(bgStyle, plainStyle)),
+                    duration = 800.milliseconds,
+                    respectReducedMotion = false,
+                    state = state,
+                    plugins = listOf(fade()),
+                )
+            }
+        }
+        rule.mainClock.advanceTimeByFrame()
+        fun countSaturatedYellow(map: androidx.compose.ui.graphics.PixelMap): Int {
+            var count = 0
+            for (y in 0 until map.height) {
+                for (x in 0 until map.width) {
+                    val c = map[x, y]
+                    if (c.red > 0.85f && c.green > 0.85f && c.blue < 0.2f) count++
+                }
+            }
+            return count
+        }
+        val before = rule.onNodeWithTag("seg-bg-fade").captureToImage().toPixelMap()
+        assertTrue("baseline should have solid yellow background", countSaturatedYellow(before) > 50)
+
+        rule.runOnIdle { text = "BBBBBBBBBBBB" }
+        rule.mainClock.advanceTimeByFrame()
+        // At 120ms of 800ms: handoff (64ms) is finished; fadeOut (0..200ms) is at alpha ~0.40.
+        rule.mainClock.advanceTimeBy(120L)
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle {
+            assertTrue(state.isAnimating)
+            assertNull("handoff should be complete at 120ms", state.handoffSource)
+            assertTrue("exiting AAA should still be live", state.live.any { it.exiting && it.alpha.value > 0.1f })
+        }
+        val afterHandoff = rule.onNodeWithTag("seg-bg-fade").captureToImage().toPixelMap()
+        assertEquals(
+            "exiting segment background should fade with segment alpha after handoff",
+            0,
+            countSaturatedYellow(afterHandoff),
+        )
+    }
+
+    @Test
+    fun redlineKeepsLingerHoldOnPaintOnlyColorChange() {
+        var text by mutableStateOf("alpha beta")
+        var color by mutableStateOf(Color.Black)
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(
+                text = text,
+                style = TextStyle(fontSize = 20.sp),
+                color = color,
+                duration = 300.milliseconds,
+                respectReducedMotion = false,
+                state = state,
+                plugins = listOf(redline()),
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle {
+            text = "alpha gamma"
+            color = Color.Blue
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeBy(80L)
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle {
+            assertTrue("redline linger hold should stay active when only color changes", state.isAnimating)
+            val exitingBeta = state.live.first { it.exiting && it.segment.text == "beta" }
+            val enteringGamma = state.live.first { !it.exiting && it.segment.text == "gamma" }
+            assertTrue(
+                "entering 'gamma' should stay shifted right of lingering 'beta' (gammaX=${enteringGamma.x.value}, betaRight=${exitingBeta.x.value + exitingBeta.width})",
+                enteringGamma.x.value > exitingBeta.x.value + exitingBeta.width - 1f,
+            )
+        }
     }
 }

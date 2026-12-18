@@ -289,10 +289,10 @@ Both overloads take `androidx.compose.ui.text.intl.Locale`. `value` formats with
 
 ### Smooth auto-sizing
 
-Give a label bounded width or height and let Torph choose the best fit using one of three `MorphAutoSize` strategies:
+Give a label bounded width or height and let Torph choose the best fit using one of three `MorphAutoSize` strategies (`StepBased` is in `0.4.0`; `Presets` and `Styles` are unreleased on `main` and require a source, composite, or `publishLocal` build until the next release):
 
 ```kotlin
-// Continuous sp range (defaults: 12.sp..112.sp in 0.25.sp steps)
+// Continuous sp range (0.4.0+; defaults: 12.sp..112.sp in 0.25.sp steps)
 TextMorph(
     text = balance,
     modifier = Modifier.width(220.dp),
@@ -300,7 +300,7 @@ TextMorph(
     autoSize = MorphAutoSize.StepBased(16.sp, 64.sp, 1.sp),
 )
 
-// Discrete sp presets (normalized to ascending unique order)
+// Discrete sp presets (unreleased on main; normalized to ascending unique order)
 TextMorph(
     text = price,
     modifier = Modifier.width(220.dp),
@@ -308,7 +308,7 @@ TextMorph(
     autoSize = MorphAutoSize.Presets(listOf(14.sp, 18.sp, 24.sp, 32.sp, 48.sp)),
 )
 
-// Priority-ordered TextStyle ladder (preferred first, fallback last)
+// Priority-ordered TextStyle ladder (unreleased on main; preferred first, fallback last)
 TextMorph(
     text = headline,
     modifier = Modifier.width(240.dp).heightIn(max = 88.dp),

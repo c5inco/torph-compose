@@ -407,37 +407,62 @@ private fun effectiveDrawAlpha(layout: TextLayoutResult, alpha: Float, color: Co
     }
 }
 
+private fun backgroundFadePad(style: TextStyle, shadow: androidx.compose.ui.graphics.Shadow?, width: Float, height: Float): Float {
+    val activeShadow = shadow ?: style.shadow
+    val shadowPad = if (activeShadow != null) {
+        activeShadow.blurRadius + maxOf(kotlin.math.abs(activeShadow.offset.x), kotlin.math.abs(activeShadow.offset.y))
+    } else 0f
+    return maxOf(width, height) * 0.5f + shadowPad
+}
+
 internal fun DrawScope.drawSegmentContent(ls: LiveSegment, x: Float, y: Float, alpha: Float, color: Color = Color.Unspecified,
                                           shadow: androidx.compose.ui.graphics.Shadow? = null) {
-    val effectiveAlpha = effectiveDrawAlpha(ls.layout, alpha, color)
+    if (alpha <= 0f) return
+    val segStyle = ls.layout.layoutInput.style
     val slice = ls.paragraphSlice
-    if (slice == null) {
-        drawText(ls.layout, color = color, topLeft = Offset(x, y), alpha = effectiveAlpha, shadow = shadow)
-    } else {
-        translate(x - slice.bounds.left, y - slice.bounds.top) {
-            // Under perspective the open ends of a paragraph slice can cross the camera
-            // plane. Android 7 then clips the opposite side, exposing neighbouring glyphs.
-            val pad = if (ls.motion?.projection != null) minOf(ls.width, ls.height) * 0.5f else 1_000_000f
-            val left = slice.bounds.left - pad
-            val right = slice.bounds.right + pad
-            val top = slice.bounds.top - pad
-            val bottom = slice.bounds.bottom + pad
-            val rect = slice.clipRect
-            if (rect != null) {
-                clipRect(maxOf(rect.left, left), maxOf(rect.top, top), minOf(rect.right, right), minOf(rect.bottom, bottom)) {
-                    drawText(ls.layout, color = color, alpha = effectiveAlpha, shadow = shadow)
-                }
-            } else {
-                val intervals = checkNotNull(slice.clipIntervals)
-                var i = 0
-                while (i < intervals.size) {
-                    clipRect(maxOf(intervals[i], left), top, minOf(intervals[i + 1], right), bottom) {
+    // drawText(alpha = ...) fades foreground ink but not TextStyle.background; isolate in an alpha layer.
+    val fadedLayer = segStyle.background.isSpecified && alpha < 1f
+    val effectiveAlpha = effectiveDrawAlpha(ls.layout, if (fadedLayer) 1f else alpha, color)
+    if (fadedLayer) {
+        val w = if (slice == null) maxOf(ls.width, ls.layout.size.width.toFloat()) else ls.width
+        val h = if (slice == null) maxOf(ls.height, ls.layout.size.height.toFloat()) else ls.height
+        val pad = backgroundFadePad(segStyle, shadow, w, h)
+        drawContext.canvas.inkSaveLayerAlpha(
+            x - pad, y - pad, x + w + pad, y + h + pad,
+            (alpha.coerceIn(0f, 1f) * 255f).toInt(),
+        )
+    }
+    try {
+        if (slice == null) {
+            drawText(ls.layout, color = color, topLeft = Offset(x, y), alpha = effectiveAlpha, shadow = shadow)
+        } else {
+            translate(x - slice.bounds.left, y - slice.bounds.top) {
+                // Under perspective the open ends of a paragraph slice can cross the camera
+                // plane. Android 7 then clips the opposite side, exposing neighbouring glyphs.
+                val pad = if (ls.motion?.projection != null) minOf(ls.width, ls.height) * 0.5f else 1_000_000f
+                val left = slice.bounds.left - pad
+                val right = slice.bounds.right + pad
+                val top = slice.bounds.top - pad
+                val bottom = slice.bounds.bottom + pad
+                val rect = slice.clipRect
+                if (rect != null) {
+                    clipRect(maxOf(rect.left, left), maxOf(rect.top, top), minOf(rect.right, right), minOf(rect.bottom, bottom)) {
                         drawText(ls.layout, color = color, alpha = effectiveAlpha, shadow = shadow)
                     }
-                    i += 2
+                } else {
+                    val intervals = checkNotNull(slice.clipIntervals)
+                    var i = 0
+                    while (i < intervals.size) {
+                        clipRect(maxOf(intervals[i], left), top, minOf(intervals[i + 1], right), bottom) {
+                            drawText(ls.layout, color = color, alpha = effectiveAlpha, shadow = shadow)
+                        }
+                        i += 2
+                    }
                 }
             }
         }
+    } finally {
+        if (fadedLayer) drawContext.canvas.restore()
     }
 }
 
@@ -516,8 +541,24 @@ internal fun DrawScope.drawRows(
             else centerX - (layout.getLineRight(0) - layout.getLineLeft(0)) / 2f - layout.getLineLeft(0)
         if (k == strip.lastIndex && slice != null) {
             drawSegmentContent(ls, x, y + ls.stripRoll * (k - progress) * h, alpha, color)
-        } else {
-            drawText(layout, color = color, topLeft = Offset(dx, dy), alpha = effectiveDrawAlpha(layout, alpha, color))
+        } else if (alpha > 0f) {
+            val rowStyle = layout.layoutInput.style
+            val rowFadedLayer = rowStyle.background.isSpecified && alpha < 1f
+            val rowAlpha = effectiveDrawAlpha(layout, if (rowFadedLayer) 1f else alpha, color)
+            if (rowFadedLayer) {
+                val rw = layout.size.width.toFloat()
+                val rh = layout.size.height.toFloat()
+                val pad = backgroundFadePad(rowStyle, null, rw, rh)
+                drawContext.canvas.inkSaveLayerAlpha(
+                    dx - pad, dy - pad, dx + rw + pad, dy + rh + pad,
+                    (alpha.coerceIn(0f, 1f) * 255f).toInt(),
+                )
+            }
+            try {
+                drawText(layout, color = color, topLeft = Offset(dx, dy), alpha = rowAlpha)
+            } finally {
+                if (rowFadedLayer) drawContext.canvas.restore()
+            }
         }
         if (opacity < 1f) drawContext.canvas.restore()
         if (opacity < 1f && kotlin.math.abs(k - progress) >= 0.5f) drawContext.canvas.restore()

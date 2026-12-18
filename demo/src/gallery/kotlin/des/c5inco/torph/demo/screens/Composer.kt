@@ -294,7 +294,8 @@ private fun MorphPreview(
                 val maxLines = when {
                     sizing == null -> Int.MAX_VALUE
                     '\n' !in start && '\n' !in end -> 1
-                    else -> maxOf(start.count { it == '\n' }, end.count { it == '\n' }) + 1
+                    sizing is MorphAutoSize.Styles -> maxOf(start.count { it == '\n' }, end.count { it == '\n' }) + 1
+                    else -> Int.MAX_VALUE
                 }
                 TextMorph(
                     text = if (atEnd) end else start,

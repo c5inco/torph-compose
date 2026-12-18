@@ -176,8 +176,12 @@ internal fun snippet(
     if (sizing != null) {
         val heightMod = if (maxHeightDp != null) ".heightIn(max = $maxHeightDp.dp)" else ""
         appendLine("    modifier = Modifier.widthIn(max = $AutoSizeWidthDp.dp)$heightMod,")
-        val maxLines = if ('\n' !in start && '\n' !in end) 1 else maxOf(start.count { it == '\n' }, end.count { it == '\n' }) + 1
-        appendLine("    maxLines = $maxLines,")
+        val maxLines = when {
+            '\n' !in start && '\n' !in end -> 1
+            sizing is MorphAutoSize.Styles -> maxOf(start.count { it == '\n' }, end.count { it == '\n' }) + 1
+            else -> null
+        }
+        if (maxLines != null) appendLine("    maxLines = $maxLines,")
         when (sizing) {
             is MorphAutoSize.StepBased -> {
                 appendLine("    autoSize = MorphAutoSize.StepBased(")
