@@ -1,14 +1,14 @@
 ---
 name: using-torph-compose
-description: "Implements and customizes morphing text animations in Jetpack Compose and Compose Multiplatform with torph-compose and torph-plugins 0.3.0. Use when adding TextMorph, Modifier.textMorph, MorphAutoSize smooth auto-sizing, ColorProducer draw-phase colors, BasicText layout/overflow/semantics parity, built-in or catalogue plugins (odometer, wave, mask, slot, countup, redline, etc.), MorphEase springs or curves, custom morphPlugin hooks, or migrating from torph-compose 0.2.0. Not for plain static Compose Text or upstream web/JS torph."
+description: "Implements and customizes morphing text animations in Jetpack Compose and Compose Multiplatform with torph-compose and torph-plugins 0.4.0. Use when adding TextMorph, Modifier.textMorph, MorphAutoSize smooth auto-sizing, ColorProducer draw-phase colors, BasicText layout/overflow/semantics parity, built-in or catalogue plugins (odometer, wave, mask, slot, countup, redline, etc.), MorphEase springs or curves, custom morphPlugin hooks, or migrating from torph-compose 0.2.0 or 0.3.0. Not for plain static Compose Text or upstream web/JS torph."
 license: MIT
 ---
 
-# Using Torph for Jetpack Compose (0.3.0)
+# Using Torph for Jetpack Compose (0.4.0)
 
 Adds morphing text transitions to Jetpack Compose (Android `minSdk` 24+, `compileSdk` 37+) and Compose for Desktop (JVM 17+) using `des.c5inco.torph:torph-compose` and optional `des.c5inco.torph:torph-plugins`.
 
-## Critical 0.3.0 rules (avoid these common mistakes)
+## Critical 0.4.0 rules (avoid these common mistakes)
 
 - Do not pass `scale: Boolean` or `numbers: Boolean` to `TextMorph` or `MorphOptions`; those 0.2.0 flags were removed. Use `plugins = listOf(...)` instead.
 - Do not write to `TextMorphState` (`state.text = ...`, `state.style = ...`, `state.options = ...`). `TextMorphState` is read-only (`isAnimating` is observable; `segments`, `layoutResult`, `liveCount` are snapshots). Pass inputs and callbacks to `TextMorph` or `Modifier.textMorph`, and attach each state to only one node at a time (`check(!attached)`).
@@ -25,7 +25,7 @@ Adds morphing text transitions to Jetpack Compose (Android `minSdk` 24+, `compil
 
 ## Dependencies
 
-`0.3.0` is published via a GitHub Pages Maven repository (not on Maven Central yet). Consumer floors: Android `minSdk` 24 / `compileSdk` 37, or JVM 17 for Compose for Desktop.
+`0.4.0` is published via a GitHub Pages Maven repository (not on Maven Central yet). Consumer floors: Android `minSdk` 24 / `compileSdk` 37, or JVM 17 for Compose for Desktop.
 
 ```kotlin
 // settings.gradle.kts
@@ -39,12 +39,12 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    implementation("des.c5inco.torph:torph-compose:0.3.0") // core + TextMorph + morphPlugin + 6 built-ins
-    implementation("des.c5inco.torph:torph-plugins:0.3.0") // optional 26-plugin catalogue
+    implementation("des.c5inco.torph:torph-compose:0.4.0") // core + TextMorph + morphPlugin + 6 built-ins
+    implementation("des.c5inco.torph:torph-plugins:0.4.0") // optional 26-plugin catalogue
 }
 ```
 
-Use `des.c5inco.torph:torph-core:0.3.0` only when you need pure Kotlin/JVM `segmentMorph` and `diffMorph` without Compose.
+Use `des.c5inco.torph:torph-core:0.4.0` only when you need pure Kotlin/JVM `segmentMorph` and `diffMorph` without Compose.
 
 ## Basic usage
 
@@ -189,12 +189,12 @@ fun CustomMorphLabel(title: String, style: TextStyle) {
 }
 ```
 
-## Migrating from 0.2.0
+## Migrating from 0.2.0 or 0.3.0
 
 See the full migration guide in [BREAKING_CHANGES.md](https://github.com/c5inco/torph-compose/blob/main/BREAKING_CHANGES.md).
 
-- Remove `scale` and `numbers` booleans from `TextMorph` and `MorphOptions` (revisit `MorphOptions` positional arguments/destructuring because `softWrap`, `maxLines`, `minLines`, `overflow`, and `autoSize` were also added). Note that passing `numbers()` alone drops plain-text fades and run scaling, and omitting `scale()` does not stop `groups()` scaling; map `numbers = false` to `listOf(groups(), fade())` (or `listOf(fade())` for no run scaling), `numbers = true` to `standard()` or `odometer()` plus desired text effects, and `scale = true` to adding `scale(from = 0.5f)`.
-- Move all reads and writes of `text`, `style`, `options`, and callbacks off `TextMorphState` onto `TextMorph` or `Modifier.textMorph`. Use named arguments on `Modifier.textMorph` because `color: ColorProducer?` and `onTextLayout` precede the animation callbacks.
-- Replace UI test assertions using `assertContentDescriptionEquals(...)` / `onNodeWithContentDescription(...)` on morphing labels with `assertTextEquals(...)` / `onNodeWithText(...)` (matching `BasicText`), and remove duplicate `contentDescription` semantics on `Modifier.textMorph` hosts.
+- **From 0.3.0 to 0.4.0:** Replace UI test assertions using `assertContentDescriptionEquals(...)` / `onNodeWithContentDescription(...)` on morphing labels with `assertTextEquals(...)` / `onNodeWithText(...)` (matching `BasicText`), remove duplicate `contentDescription` semantics on `Modifier.textMorph` hosts, use named arguments on `Modifier.textMorph` (`color: ColorProducer?` and `onTextLayout` precede animation callbacks), and revisit positional `MorphOptions` calls/destructuring (`softWrap`, `maxLines`, `minLines`, `overflow`, and `autoSize` were added).
+- **From 0.2.0:** Remove `scale` and `numbers` booleans from `TextMorph` and `MorphOptions` (revisit `MorphOptions` positional arguments/destructuring). Note that passing `numbers()` alone drops plain-text fades and run scaling, and omitting `scale()` does not stop `groups()` scaling; map `numbers = false` to `listOf(groups(), fade())` (or `listOf(fade())` for no run scaling), `numbers = true` to `standard()` or `odometer()` plus desired text effects, and `scale = true` to adding `scale(from = 0.5f)`.
+- Move all reads and writes of `text`, `style`, `options`, and callbacks off `TextMorphState` onto `TextMorph` or `Modifier.textMorph`.
 - In `:torph-core`, replace `segmentText`/`SimpleSegmenter`/`diffSegments`/`Segment`/`DiffResult` with `segmentMorph`/`MorphSegmenter`/`diffMorph`/`MorphSegment`/`MorphDiffResult` (opaque `String` IDs, `PersistedSegment.old`/`.new`; core numeric kinds are plain strings `"digit"` and `"symbol"`, while `MorphKinds.DIGIT`/`MorphKinds.SYMBOL` live in `des.c5inco.torph.compose` only; drop `firstId`/`nextId` and pass the target string rather than two pre-cut lists).
 - Replace cached `remember { isReducedMotion(context) }` with live `rememberReducedMotion()`.

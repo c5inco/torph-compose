@@ -2,7 +2,7 @@
 
 How Torph for Jetpack Compose is profiled on Android, how the allocation guard works, and how to reproduce measurements on a physical device.
 
-## Drawing and hot path (`0.3.0`)
+## Drawing and hot path (`0.4.0`)
 
 - **No per-frame composition:** Animation state lives in plain float channels driven by one frame loop and read only in layout and draw.
 - **Deferred short-label first layout:** Eligible single-line labels (up to 64 UTF-16 code units) measure and draw the full paragraph once on initial display and defer segment preparation until the first text change, reusing shaped paragraph regions on update (see [RENDERING.md](RENDERING.md)).

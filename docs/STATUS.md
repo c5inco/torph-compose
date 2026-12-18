@@ -1,6 +1,6 @@
 # Status
 
-Current implementation status for Torph for Jetpack Compose `0.3.0`.
+Current implementation status for Torph for Jetpack Compose `0.4.0`.
 
 ## Implemented
 
