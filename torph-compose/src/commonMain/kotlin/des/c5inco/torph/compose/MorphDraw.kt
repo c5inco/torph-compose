@@ -143,6 +143,17 @@ internal fun TextMorphState.drawLiveSegments(scope: DrawScope, overrideColor: Co
     }
 }
 
+// Scale the complete cell, including its mask and any plugin transforms, around the same
+// baseline and line origin used by rebasePersisting. The target layout stays immutable.
+private inline fun DrawScope.withFontScale(ls: LiveSegment, block: () -> Unit) {
+    val factor = ls.fontScale
+    if (factor == 1f) return block()
+    val slice = ls.paragraphSlice
+    val left = if (slice == null) ls.layout.getLineLeft(0) else 0f
+    val baseline = slice?.baseline ?: ls.layout.firstBaseline
+    scale(factor, factor, Offset(ls.x.value + left, ls.y.value + baseline)) { block() }
+}
+
 private fun TextMorphState.drawGroup(scope: DrawScope, group: SplitInk?, overrideColor: Color): Unit = with(scope) {
     val list = group?.children ?: live
     val groups = group?.nested ?: splitInk
@@ -159,7 +170,9 @@ private fun TextMorphState.drawGroup(scope: DrawScope, group: SplitInk?, overrid
         val bounds = if (ink.useCanvasClip) null else ink.bounds
         canvas.inkSaveLayer(bounds)
         canvas.inkSaveLayerAlpha(bounds, 255 - weight)
-        drawSegment(parent, parent.x.value, parent.y.value, parent.scale.value, parent.alpha.value, this@drawGroup, overrideColor)
+        withFontScale(parent) {
+            drawSegment(parent, parent.x.value, parent.y.value, parent.scale.value, parent.alpha.value, this@drawGroup, overrideColor)
+        }
         canvas.inkRestore()
         if (weight > 0) {
             canvas.inkSaveAddLayer(bounds, weight)
@@ -177,6 +190,12 @@ private fun TextMorphState.drawGroup(scope: DrawScope, group: SplitInk?, overrid
         val alpha = ls.alpha.value
         if (alpha <= 0.001f && !debug) continue
         if (ls.split !== group) continue
+        withFontScale(ls) { drawCell(ls, alpha, clipSpec, debug, this@drawGroup, overrideColor) }
+    }
+}
+
+private fun DrawScope.drawCell(ls: LiveSegment, alpha: Float, clipSpec: MorphClip, debug: Boolean, state: TextMorphState, overrideColor: Color) =
+    with(state) {
         val x = ls.x.value
         val y = ls.y.value
         val strip = ls.strip
@@ -200,7 +219,7 @@ private fun TextMorphState.drawGroup(scope: DrawScope, group: SplitInk?, overrid
                     }
                 }
                 if (debug) drawDebug(textMeasurer, ls, x, y)
-                continue
+                return@with
             }
             val h = ls.cell.height
             val padY = h * clipSpec.overflow
@@ -228,15 +247,14 @@ private fun TextMorphState.drawGroup(scope: DrawScope, group: SplitInk?, overrid
                     padY + clip.height * clipSpec.inset,
                 )
                 drawWithSoftClip(softClip) {
-                    drawSegment(ls, x, y, ls.scale.value, alpha, this@drawGroup, overrideColor)
+                    drawSegment(ls, x, y, ls.scale.value, alpha, state, overrideColor)
                 }
             } else {
-                drawSegment(ls, x, y, ls.scale.value, alpha, this@drawGroup, overrideColor)
+                drawSegment(ls, x, y, ls.scale.value, alpha, state, overrideColor)
             }
         }
         if (debug) drawDebug(textMeasurer, ls, x, y)
     }
-}
 
 private fun DrawScope.drawSegment(ls: LiveSegment, x: Float, y: Float, sc: Float, alpha: Float, state: TextMorphState, overrideColor: Color) {
     withSegmentTransform(ls, x, y, sc) {

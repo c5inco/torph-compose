@@ -72,6 +72,8 @@ public data class MorphOptions(
     val minLines: Int = 1,
     /** How visual overflow should be handled. */
     val overflow: TextOverflow = TextOverflow.Clip,
+    /** Fit the target font independently of the animated container [sizeMode]. */
+    val autoSize: MorphAutoSize? = null,
 ) {
     init {
         require(minLines > 0 && maxLines > 0) {

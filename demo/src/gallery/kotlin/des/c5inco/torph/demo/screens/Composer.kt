@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import des.c5inco.torph.compose.MorphAutoSize
 import des.c5inco.torph.compose.MorphEase
 import des.c5inco.torph.compose.TextMorph
 import des.c5inco.torph.compose.rememberReducedMotion
@@ -53,6 +54,11 @@ internal fun Composer(
     var start by rememberSaveable { mutableStateOf(demo.values[(initialIndex + demo.values.lastIndex) % demo.values.size]) }
     var end by rememberSaveable { mutableStateOf(demo.values[initialIndex]) }
     var font by rememberSaveable { mutableStateOf(demo.font) }
+    var autoSize by rememberSaveable { mutableStateOf(demo === autoSizeDemo) }
+    var minFont by rememberSaveable { mutableIntStateOf(balanceSizing.minFontSize.value.toInt()) }
+    var maxFont by rememberSaveable { mutableIntStateOf(balanceSizing.maxFontSize.value.toInt()) }
+    var step by rememberSaveable { mutableFloatStateOf(balanceSizing.stepSize.value) }
+    val sizing = if (autoSize) MorphAutoSize.StepBased(minFont.sp, maxFont.sp, step.sp) else null
     val catalogue = remember(demos) { (demos.flatMap { it.plugins() } + scale()).associateBy { it.name } }
     var stack by rememberSaveable { mutableStateOf(demo.plugins().map { it.name }) }
     val factor = if (slow) 2 else 1
@@ -75,7 +81,7 @@ internal fun Composer(
     CompositionLocalProvider(LocalContentColor provides foreground) {
         BoxWithConstraints(modifier.fillMaxSize().background(MaterialTheme.colors.background).imePadding()) {
             val preview: @Composable (Modifier) -> Unit = {
-                MorphPreview(start, end, font, effect, timing, demo.locale ?: androidx.compose.ui.text.intl.Locale.current, it) {
+                MorphPreview(start, end, font, sizing, effect, timing, demo.locale ?: androidx.compose.ui.text.intl.Locale.current, it) {
                     val oldStart = start
                     start = end
                     end = oldStart
@@ -92,6 +98,22 @@ internal fun Composer(
                     }
                     Picker("Font", font.label, PreviewFont.entries.map { it.label }) { label ->
                         font = PreviewFont.entries.first { it.label == label }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Auto-size", Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                        Switch(autoSize, { autoSize = it }, Modifier.semantics { contentDescription = "Auto-size" },
+                            colors = SwitchDefaults.colors(checkedThumbColor = foreground))
+                    }
+                    if (autoSize) {
+                        DialSlider("Minimum font size", "$minFont sp", minFont.toFloat(), 6f..minOf(110f, maxFont - 1f)) {
+                            minFont = it.roundToInt()
+                        }
+                        DialSlider("Maximum font size", "$maxFont sp", maxFont.toFloat(), maxOf(16f, minFont + 1f)..112f) {
+                            maxFont = it.roundToInt()
+                        }
+                        DialSlider("Step size", "${step.spLiteral()} sp", step, 0.25f..8f) {
+                            step = (it * 4).roundToInt() / 4f
+                        }
                     }
                     Divider(color = rule)
                     PluginStack(catalogue, layers, multiline = '\n' in start || '\n' in end) { stack = it }
@@ -110,7 +132,7 @@ internal fun Composer(
                         DialSlider(duration)
                     }
                     Divider(color = rule)
-                    KotlinSample(snippet(start, end, effect, timing, demo.localeArgument))
+                    KotlinSample(snippet(start, end, effect, timing, demo.localeArgument, sizing))
                 }
             }
             val wide = maxWidth >= 720.dp
@@ -153,6 +175,7 @@ private fun MorphPreview(
     start: String,
     end: String,
     font: PreviewFont,
+    sizing: MorphAutoSize.StepBased?,
     effect: Effect,
     timing: Timing,
     locale: androidx.compose.ui.text.intl.Locale,
@@ -167,9 +190,9 @@ private fun MorphPreview(
             Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp),
             contentAlignment = Alignment.Center,
         ) {
-            val style = previewStyle(listOf(start, end), font)
+            val style = previewStyle(listOf(start, end), font, sizing)
             // Give every edit a fresh first layout, including when only plugin options changed.
-            key(start, end, font, effect.expression, timing, replay) {
+            key(start, end, font, sizing, effect.expression, timing, replay) {
                 val state = rememberTextMorphState()
                 var atEnd by remember { mutableStateOf(reduced) }
                 LaunchedEffect(reduced) {
@@ -187,7 +210,11 @@ private fun MorphPreview(
                 TextMorph(
                     text = if (atEnd) end else start,
                     locale = locale,
-                    modifier = Modifier.testTag("composer-preview"),
+                    modifier = Modifier.testTag("composer-preview").then(
+                        if (sizing != null) Modifier.widthIn(max = AutoSizeWidthDp.dp) else Modifier,
+                    ),
+                    autoSize = sizing,
+                    maxLines = if (sizing != null && '\n' !in start && '\n' !in end) 1 else Int.MAX_VALUE,
                     style = style,
                     color = MaterialTheme.colors.onBackground,
                     state = state,
@@ -279,17 +306,26 @@ private fun Picker(label: String, current: String, items: List<String>, choose: 
 
 @Composable
 internal fun DialSlider(dial: Dial, display: String = "${dial.value}${dial.unit}") {
+    DialSlider(dial.label, display, dial.value.toFloat(), dial.range.first.toFloat()..dial.range.last.toFloat()) {
+        dial.state.intValue = it.roundToInt()
+    }
+}
+
+@Composable
+private fun DialSlider(
+    label: String, display: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit,
+) {
     val ink = MaterialTheme.colors.onBackground
     Column {
         Row {
-            Text(dial.label, Modifier.weight(1f), fontWeight = FontWeight.Medium)
+            Text(label, Modifier.weight(1f), fontWeight = FontWeight.Medium)
             Text(display, color = ink.copy(alpha = 0.7f))
         }
         Slider(
-            value = dial.value.toFloat(),
-            onValueChange = { dial.state.intValue = it.roundToInt() },
-            valueRange = dial.range.first.toFloat()..dial.range.last.toFloat(),
-            modifier = Modifier.semantics { contentDescription = dial.label; stateDescription = display },
+            value = value,
+            onValueChange = onChange,
+            valueRange = range,
+            modifier = Modifier.semantics { contentDescription = label; stateDescription = display },
             colors = SliderDefaults.colors(thumbColor = ink, activeTrackColor = ink),
         )
     }

@@ -71,6 +71,13 @@ internal class LiveSegment(
     val y = Channel(initial.y)
     val alpha = Channel(initialAlpha)
     val scale = Channel(initialScale)
+    // Animate physical em size separately from plugin scale. A retarget keeps the current
+    // size and spring velocity even though the underlying glyph has already been replaced.
+    var fontPixels: Channel? = null
+    val fontScale: Float get() {
+        val px = fontPixels ?: return 1f
+        return px.value.coerceAtLeast(minOf(1f, px.target)) / px.target
+    }
     /** Old-side paragraph region; avoids shaping old segments again on the first update. */
     var paragraphSlice: ParagraphSlice? = null
     var exiting = false
@@ -110,6 +117,10 @@ internal class LiveSegment(
         active = y.tick(now) || active
         active = alpha.tick(now) || active
         active = scale.tick(now) || active
+        val pixels = fontPixels
+        if (!exiting && pixels != null) {
+            if (pixels.tick(now)) active = true else fontPixels = null
+        }
         if (stripProgress.tick(now)) {
             active = true
         } else if (strip != null && !exiting) {
@@ -202,7 +213,7 @@ internal class SplitInk(val parent: LiveSegment) {
 
     private fun include(ls: LiveSegment) {
         // A custom painter can translate or draw arbitrarily far outside the text box.
-        if (ls.motion?.painted != null) useCanvasClip = true
+        if (ls.motion?.painted != null || ls.fontScale > 1f) useCanvasClip = true
         val shadow = ls.layout.layoutInput.style.shadow
         val pad = ls.height + 3f * (ls.motion?.blur?.value ?: 0f) +
             (shadow?.let { it.blurRadius * 3f + it.offset.getDistance() } ?: 0f)

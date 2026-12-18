@@ -205,7 +205,7 @@ private class MorphNode(private var inputs: MorphElement) : Modifier.Node(), Lay
 
     override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
         val size = state.measure(constraints, layoutDirection)
-        val fontSize = state.style.fontSize
+        val fontSize = state.layoutResult?.layoutInput?.style?.fontSize ?: state.style.fontSize
         state.updateInkBleed(size, (if (fontSize.isSp) fontSize else 14.sp).toPx(), layoutDirection)
         val left = state.inkLeft
         val top = state.inkTop

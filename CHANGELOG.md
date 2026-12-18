@@ -12,6 +12,7 @@ See [installation](README.md#install) and [migration from v0.2.0 or the PR #9 pr
 
 ### Added
 
+- `MorphAutoSize.StepBased` fits text to the available space and smoothly scales matching segments during a morph, independently of plugin transforms and `MorphSizeMode`.
 - Build effects with `morphPlugin` in `torph-compose`, or add `torph-plugins` for the catalogue. Try and combine effects in the shared Android and Desktop Gallery and copy Kotlin from Composer.
 - Added `BasicText` parity features to `TextMorph`, `Modifier.textMorph`, and `MorphOptions`: `FirstBaseline` / `LastBaseline` alignment lines (`Modifier.alignByBaseline()`), `SemanticsProperties.Text` and `GetTextLayoutResult`, `onTextLayout`, draw-phase `ColorProducer` overloads, and `softWrap`, `maxLines`, `minLines`, and `overflow` (`Clip`, `Ellipsis`, `Visible`).
 
