@@ -10,12 +10,13 @@ let editing, slow = false, light = false;
 
 for (const article of document.querySelectorAll('article')) {
     const name = article.id;
+    const title = article.dataset.title || `${name}()`;
     const text = article.textContent;
     article.replaceChildren(byId('tile').content.cloneNode(true));
-    article.querySelector('h2').textContent = `${name}()`;
+    article.querySelector('h2').textContent = title;
     const preview = article.querySelector('.preview');
     const fallback = preview.querySelector('.fallback');
-    const sample = { name, article, preview, fallback, to: text };
+    const sample = { name, title, article, preview, fallback, to: text };
     samples.set(name, sample);
     fallback.textContent = text;
     // Match previewStyle's 48px measurement and 72px cap before Wasm loads.
@@ -183,7 +184,7 @@ function fill(from, to, duration) {
 
 function edit(sample, opener) {
     editing = sample;
-    byId('title').textContent = `${sample.name}()`;
+    byId('title').textContent = sample.title;
     dialog.querySelector('p').textContent = sample.blurb;
     dialog.querySelector('pre').textContent = sample.code;
     dialog.querySelector('details').open = false;

@@ -3,6 +3,9 @@ package des.c5inco.torph.demo
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -14,7 +17,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.text.platform.Font
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.ComposeViewport
+import des.c5inco.torph.compose.MorphAutoSize
 import des.c5inco.torph.compose.MorphEase
 import des.c5inco.torph.compose.TextMorph
 import des.c5inco.torph.demo.screens.*
@@ -82,15 +87,34 @@ private fun Preview(sample: Sample, redrawTick: () -> Int) = with(sample) {
         contentAlignment = Alignment.Center,
     ) {
         val density = LocalDensity.current
+        val sizing: MorphAutoSize? = when (demo) {
+            autoSizeDemo -> balanceSizing
+            typeScaleDemo -> StyleLadder.MaterialDisplay.sizing
+            else -> null
+        }
         val fitValues = remember(demo, from, to) {
             if (from in demo.values && to in demo.values) demo.values else demo.values + from + to
         }
-        val styleKey = remember(demo.name, constraints.maxWidth, constraints.maxHeight, density.density, density.fontScale, fitValues) {
-            StyleKey(demo.name, constraints.maxWidth, constraints.maxHeight, density.density, density.fontScale, fitValues)
+        val style = if (sizing != null) {
+            previewStyle(fitValues, demo.font, sizing)
+        } else {
+            val styleKey = remember(demo.name, constraints.maxWidth, constraints.maxHeight, density.density, density.fontScale, fitValues) {
+                StyleKey(demo.name, constraints.maxWidth, constraints.maxHeight, density.density, density.fontScale, fitValues)
+            }
+            styleCache[styleKey] ?: previewStyle(fitValues, demo.font, null).also {
+                if (styleCache.size >= 128) styleCache.remove(styleCache.keys.first())
+                styleCache[styleKey] = it
+            }
         }
-        val style = styleCache[styleKey] ?: previewStyle(fitValues, demo.font).also {
-            if (styleCache.size >= 128) styleCache.remove(styleCache.keys.first())
-            styleCache[styleKey] = it
+        val previewModifier = when (demo) {
+            autoSizeDemo -> Modifier.padding(horizontal = 8.dp).widthIn(max = AutoSizeWidthDp.dp)
+            typeScaleDemo -> Modifier.padding(horizontal = 8.dp).widthIn(max = AutoSizeWidthDp.dp).heightIn(max = TypeScaleHeightDp.dp)
+            else -> Modifier
+        }
+        val maxLines = when (demo) {
+            autoSizeDemo -> 1
+            typeScaleDemo -> 2
+            else -> Int.MAX_VALUE
         }
         var rewinding by remember(sample) { mutableStateOf(play && rewind) }
         LaunchedEffect(sample) {
@@ -99,6 +123,7 @@ private fun Preview(sample: Sample, redrawTick: () -> Int) = with(sample) {
         }
         TextMorph(
             text = if (rewinding) from else to,
+            modifier = previewModifier,
             style = style,
             color = if (light) Color.Black else Color.White,
             locale = demo.locale ?: Locale.current,
@@ -106,6 +131,8 @@ private fun Preview(sample: Sample, redrawTick: () -> Int) = with(sample) {
             duration = duration.milliseconds * if (slow) 2 else 1,
             disabled = !play || rewinding,
             plugins = plugins,
+            maxLines = maxLines,
+            autoSize = sizing,
         )
     }
 }
@@ -133,6 +160,34 @@ private fun register(name: String, values: JsArray<JsString>, duration: Int, blu
 private fun connect(factory: (Element) -> Render): Unit = js("window.torph.connect(factory)")
 private fun unavailable(): Unit = js("window.torph.unavailable()")
 
+private fun PluginDemo.webId(): String = when (this) {
+    autoSizeDemo -> "auto-size"
+    typeScaleDemo -> "type-scale"
+    else -> name
+}
+
+private fun PluginDemo.webCode(): String = when (this) {
+    autoSizeDemo -> snippet(
+        start = values[0],
+        end = values[1],
+        effect = Effect("fade()", plugins()),
+        timing = Timing(duration.inWholeMilliseconds.toInt(), Curve.Default, null),
+        localeArgument = localeArgument,
+        sizing = balanceSizing,
+    )
+    typeScaleDemo -> snippet(
+        start = values[0],
+        end = values[1],
+        effect = Effect("fade()", plugins()),
+        timing = Timing(duration.inWholeMilliseconds.toInt(), Curve.Default, null),
+        localeArgument = localeArgument,
+        sizing = StyleLadder.MaterialDisplay.sizing,
+        maxHeightDp = TypeScaleHeightDp,
+        fontLabel = font.label,
+    )
+    else -> code
+}
+
 suspend fun main() {
     try {
         DemoType.fonts = loadFonts()
@@ -142,10 +197,10 @@ suspend fun main() {
         unavailable()
         return
     }
-    val demos = (pluginDemos() + blurDemos()).associateBy { it.name }
-    for (demo in demos.values) {
-        register(demo.name, demo.values.map { it.toJsString() }.toJsArray(),
-            demo.duration.inWholeMilliseconds.toInt(), demo.blurb, demo.code)
+    val demos = (pluginDemos() + blurDemos() + autoSizeDemo + typeScaleDemo).associateBy { it.webId() }
+    for ((id, demo) in demos) {
+        register(id, demo.values.map { it.toJsString() }.toJsArray(),
+            demo.duration.inWholeMilliseconds.toInt(), demo.blurb, demo.webCode())
     }
     connect { mount(it, demos) }
 }
