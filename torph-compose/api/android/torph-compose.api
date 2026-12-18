@@ -22,6 +22,15 @@ public abstract interface annotation class des/c5inco/torph/compose/InternalTorp
 public abstract interface class des/c5inco/torph/compose/MorphAutoSize {
 }
 
+public final class des/c5inco/torph/compose/MorphAutoSize$Presets : des/c5inco/torph/compose/MorphAutoSize {
+	public static final field $stable I
+	public fun <init> (Ljava/util/List;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getSizes ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class des/c5inco/torph/compose/MorphAutoSize$StepBased : des/c5inco/torph/compose/MorphAutoSize {
 	public static final field $stable I
 	public fun <init> ()V
@@ -36,6 +45,15 @@ public final class des/c5inco/torph/compose/MorphAutoSize$StepBased : des/c5inco
 	public final fun getMaxFontSize-XSAIIZE ()J
 	public final fun getMinFontSize-XSAIIZE ()J
 	public final fun getStepSize-XSAIIZE ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class des/c5inco/torph/compose/MorphAutoSize$Styles : des/c5inco/torph/compose/MorphAutoSize {
+	public static final field $stable I
+	public fun <init> (Ljava/util/List;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getStyles ()Ljava/util/List;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

@@ -28,12 +28,13 @@ import androidx.compose.ui.unit.sp
 /** Per-frame draw: N cached `drawText` calls, no measurement, no allocation on the hot path. */
 internal fun TextMorphState.draw(scope: DrawScope) = with(scope) {
     frameTick.intValue // subscribe to the frame loop
-    val overrideColor = colorProducer?.invoke() ?: Color.Unspecified
+    val overrideColor = colorProducer?.takeUnless { it is FixedColorProducer }?.invoke() ?: Color.Unspecified
     deferredLayout?.let {
         drawText(it, color = overrideColor)
         return@with
     }
-    if (paragraphOnly || ((useParagraphFragments || style.brush != null) && !isAnimating && !options.debug)) {
+    val activeStyle = layoutResult?.layoutInput?.style ?: style
+    if (paragraphOnly || ((useParagraphFragments || activeStyle.brush != null) && !isAnimating && !options.debug)) {
         layoutResult?.let { drawText(it, color = overrideColor) }
         return@with
     }
@@ -47,33 +48,33 @@ internal fun TextMorphState.draw(scope: DrawScope) = with(scope) {
     } else {
         // Interpolate complete images in an isolated layer. Fading individual overlapping
         // glyphs would change their compositing; ordinary source-over crossfades dim shared ink.
+        // Isolating the source too fades its full image (including TextStyle.background).
         drawIntoCanvas { canvas ->
             canvas.saveLayer(handoffBounds, layerPaint)
-            handoffPaint.alpha = handoffProgress.value
-            canvas.saveLayer(handoffBounds, handoffPaint)
             try {
+                handoffPaint.alpha = handoffProgress.value
+                canvas.saveLayer(handoffBounds, handoffPaint)
                 try { drawMorphContent(this, overrideColor) } finally { canvas.restore() }
-                val sourceFade = 1f - handoffProgress.value
-                val sourceAlpha = if (source.layoutInput.style.brush != null && !overrideColor.isSpecified) {
-                    sourceFade * (source.layoutInput.style.alpha.takeIf { !it.isNaN() } ?: 1f).coerceIn(0f, 1f)
-                } else {
-                    sourceFade
-                }
-                drawText(source, color = overrideColor, alpha = sourceAlpha, blendMode = BlendMode.Plus)
+                sourceHandoffPaint.alpha = 1f - handoffProgress.value
+                canvas.saveLayer(handoffBounds, sourceHandoffPaint)
+                try { drawText(source, color = overrideColor) } finally { canvas.restore() }
             } finally { canvas.restore() }
         }
     }
 }
 
 private val handoffPaint = Paint()
+private val sourceHandoffPaint = Paint().apply { blendMode = BlendMode.Plus }
 
 private fun TextMorphState.drawMorphContent(scope: DrawScope, overrideColor: Color) {
-    val brush = if (!overrideColor.isSpecified) style.brush else null
-    if (brush == null || options.debug || style.shadow != null || style.background.isSpecified || hasCustomPainter()) {
+    val activeStyle = layoutResult?.layoutInput?.style ?: style
+    val brush = if (!overrideColor.isSpecified) activeStyle.brush else null
+    val brushAlpha = (activeStyle.alpha.takeIf { !it.isNaN() } ?: 1f).coerceIn(0f, 1f)
+    if (brush == null || options.debug || activeStyle.shadow != null || activeStyle.background.isSpecified ||
+        hasCustomPainter() || !allSegmentsShareBrush(brush, brushAlpha)) {
         drawLiveSegments(scope, overrideColor)
         return
     }
-    val brushAlpha = (style.alpha.takeIf { !it.isNaN() } ?: 1f).coerceIn(0f, 1f)
     if (brush is SolidColor) {
         val color = if (brush.value.isSpecified) {
             brush.value.copy(alpha = (brush.value.alpha * brushAlpha).coerceIn(0f, 1f))
@@ -117,6 +118,33 @@ private fun TextMorphState.drawMorphContent(scope: DrawScope, overrideColor: Col
 
 private fun TextMorphState.hasCustomPainter(): Boolean =
     hasCustomPainterIn(live, splitInk)
+
+private fun TextMorphState.allSegmentsShareBrush(brush: Brush, alpha: Float): Boolean =
+    segmentsShareBrush(live, brush, alpha) && splitInkShareBrush(splitInk, brush, alpha)
+
+private fun segmentsShareBrush(list: List<LiveSegment>, brush: Brush, alpha: Float): Boolean {
+    for (i in 0 until list.size) {
+        val segStyle = list[i].layout.layoutInput.style
+        val segAlpha = (segStyle.alpha.takeIf { !it.isNaN() } ?: 1f).coerceIn(0f, 1f)
+        if (segStyle.brush != brush || segAlpha != alpha || segStyle.shadow != null || segStyle.background.isSpecified) {
+            return false
+        }
+    }
+    return true
+}
+
+private fun splitInkShareBrush(groups: List<SplitInk>, brush: Brush, alpha: Float): Boolean {
+    for (i in 0 until groups.size) {
+        val group = groups[i]
+        val parentStyle = group.parent.layout.layoutInput.style
+        val parentAlpha = (parentStyle.alpha.takeIf { !it.isNaN() } ?: 1f).coerceIn(0f, 1f)
+        if (parentStyle.brush != brush || parentAlpha != alpha || parentStyle.shadow != null || parentStyle.background.isSpecified) {
+            return false
+        }
+        if (!segmentsShareBrush(group.children, brush, alpha)) return false
+    }
+    return true
+}
 
 private fun hasCustomPainterIn(list: List<LiveSegment>, groups: List<SplitInk>): Boolean {
     for (i in 0 until list.size) {
@@ -275,7 +303,9 @@ private fun DrawScope.drawSegment(ls: LiveSegment, x: Float, y: Float, sc: Float
             if (caret > 0.001f) {
                 // Read only while a caret shows, so the default look's draw reads no more state than before.
                 drawRect(
-                    overrideColor.takeOrElse { state.style.color.takeOrElse { Color.Black } },
+                    overrideColor.takeOrElse {
+                        ls.layout.layoutInput.style.color.takeOrElse { state.style.color.takeOrElse { Color.Black } }
+                    },
                     topLeft = Offset(x + ls.width, y),
                     size = Size(m.caretWidth, ls.height),
                     alpha = (alpha * caret).coerceIn(0f, 1f),
@@ -368,36 +398,71 @@ private inline fun DrawScope.withMover(ls: LiveSegment, m: SegmentMotion, x: Flo
     }
 }
 
+private fun effectiveDrawAlpha(layout: TextLayoutResult, alpha: Float, color: Color): Float {
+    val segStyle = layout.layoutInput.style
+    return if (!color.isSpecified && segStyle.brush != null) {
+        (alpha * (segStyle.alpha.takeIf { !it.isNaN() } ?: 1f).coerceIn(0f, 1f)).coerceIn(0f, 1f)
+    } else {
+        alpha
+    }
+}
+
+private fun backgroundFadePad(style: TextStyle, shadow: androidx.compose.ui.graphics.Shadow?, width: Float, height: Float): Float {
+    val activeShadow = shadow ?: style.shadow
+    val shadowPad = if (activeShadow != null) {
+        activeShadow.blurRadius + maxOf(kotlin.math.abs(activeShadow.offset.x), kotlin.math.abs(activeShadow.offset.y))
+    } else 0f
+    return maxOf(width, height) * 0.5f + shadowPad
+}
+
 internal fun DrawScope.drawSegmentContent(ls: LiveSegment, x: Float, y: Float, alpha: Float, color: Color = Color.Unspecified,
                                           shadow: androidx.compose.ui.graphics.Shadow? = null) {
+    if (alpha <= 0f) return
+    val segStyle = ls.layout.layoutInput.style
     val slice = ls.paragraphSlice
-    if (slice == null) {
-        drawText(ls.layout, color = color, topLeft = Offset(x, y), alpha = alpha, shadow = shadow)
-    } else {
-        translate(x - slice.bounds.left, y - slice.bounds.top) {
-            // Under perspective the open ends of a paragraph slice can cross the camera
-            // plane. Android 7 then clips the opposite side, exposing neighbouring glyphs.
-            val pad = if (ls.motion?.projection != null) minOf(ls.width, ls.height) * 0.5f else 1_000_000f
-            val left = slice.bounds.left - pad
-            val right = slice.bounds.right + pad
-            val top = slice.bounds.top - pad
-            val bottom = slice.bounds.bottom + pad
-            val rect = slice.clipRect
-            if (rect != null) {
-                clipRect(maxOf(rect.left, left), maxOf(rect.top, top), minOf(rect.right, right), minOf(rect.bottom, bottom)) {
-                    drawText(ls.layout, color = color, alpha = alpha, shadow = shadow)
-                }
-            } else {
-                val intervals = checkNotNull(slice.clipIntervals)
-                var i = 0
-                while (i < intervals.size) {
-                    clipRect(maxOf(intervals[i], left), top, minOf(intervals[i + 1], right), bottom) {
-                        drawText(ls.layout, color = color, alpha = alpha, shadow = shadow)
+    // drawText(alpha = ...) fades foreground ink but not TextStyle.background; isolate in an alpha layer.
+    val fadedLayer = segStyle.background.isSpecified && alpha < 1f
+    val effectiveAlpha = effectiveDrawAlpha(ls.layout, if (fadedLayer) 1f else alpha, color)
+    if (fadedLayer) {
+        val w = if (slice == null) maxOf(ls.width, ls.layout.size.width.toFloat()) else ls.width
+        val h = if (slice == null) maxOf(ls.height, ls.layout.size.height.toFloat()) else ls.height
+        val pad = backgroundFadePad(segStyle, shadow, w, h)
+        drawContext.canvas.inkSaveLayerAlpha(
+            x - pad, y - pad, x + w + pad, y + h + pad,
+            (alpha.coerceIn(0f, 1f) * 255f).toInt(),
+        )
+    }
+    try {
+        if (slice == null) {
+            drawText(ls.layout, color = color, topLeft = Offset(x, y), alpha = effectiveAlpha, shadow = shadow)
+        } else {
+            translate(x - slice.bounds.left, y - slice.bounds.top) {
+                // Under perspective the open ends of a paragraph slice can cross the camera
+                // plane. Android 7 then clips the opposite side, exposing neighbouring glyphs.
+                val pad = if (ls.motion?.projection != null) minOf(ls.width, ls.height) * 0.5f else 1_000_000f
+                val left = slice.bounds.left - pad
+                val right = slice.bounds.right + pad
+                val top = slice.bounds.top - pad
+                val bottom = slice.bounds.bottom + pad
+                val rect = slice.clipRect
+                if (rect != null) {
+                    clipRect(maxOf(rect.left, left), maxOf(rect.top, top), minOf(rect.right, right), minOf(rect.bottom, bottom)) {
+                        drawText(ls.layout, color = color, alpha = effectiveAlpha, shadow = shadow)
                     }
-                    i += 2
+                } else {
+                    val intervals = checkNotNull(slice.clipIntervals)
+                    var i = 0
+                    while (i < intervals.size) {
+                        clipRect(maxOf(intervals[i], left), top, minOf(intervals[i + 1], right), bottom) {
+                            drawText(ls.layout, color = color, alpha = effectiveAlpha, shadow = shadow)
+                        }
+                        i += 2
+                    }
                 }
             }
         }
+    } finally {
+        if (fadedLayer) drawContext.canvas.restore()
     }
 }
 
@@ -476,8 +541,24 @@ internal fun DrawScope.drawRows(
             else centerX - (layout.getLineRight(0) - layout.getLineLeft(0)) / 2f - layout.getLineLeft(0)
         if (k == strip.lastIndex && slice != null) {
             drawSegmentContent(ls, x, y + ls.stripRoll * (k - progress) * h, alpha, color)
-        } else {
-            drawText(layout, color = color, topLeft = Offset(dx, dy), alpha = alpha)
+        } else if (alpha > 0f) {
+            val rowStyle = layout.layoutInput.style
+            val rowFadedLayer = rowStyle.background.isSpecified && alpha < 1f
+            val rowAlpha = effectiveDrawAlpha(layout, if (rowFadedLayer) 1f else alpha, color)
+            if (rowFadedLayer) {
+                val rw = layout.size.width.toFloat()
+                val rh = layout.size.height.toFloat()
+                val pad = backgroundFadePad(rowStyle, null, rw, rh)
+                drawContext.canvas.inkSaveLayerAlpha(
+                    dx - pad, dy - pad, dx + rw + pad, dy + rh + pad,
+                    (alpha.coerceIn(0f, 1f) * 255f).toInt(),
+                )
+            }
+            try {
+                drawText(layout, color = color, topLeft = Offset(dx, dy), alpha = rowAlpha)
+            } finally {
+                if (rowFadedLayer) drawContext.canvas.restore()
+            }
         }
         if (opacity < 1f) drawContext.canvas.restore()
         if (opacity < 1f && kotlin.math.abs(k - progress) >= 0.5f) drawContext.canvas.restore()

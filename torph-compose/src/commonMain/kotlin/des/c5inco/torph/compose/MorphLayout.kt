@@ -168,7 +168,9 @@ private class MorphNode(private var inputs: MorphElement) : Modifier.Node(), Lay
     fun update(next: MorphElement) {
         val prev = inputs
         val stateChanged = prev.state !== next.state
-        val layoutChanged = prev.text != next.text || prev.style != next.style || prev.options != next.options
+        val prevFixed = if (prev.options.autoSize is MorphAutoSize.Styles) prev.color as? FixedColorProducer else null
+        val nextFixed = if (next.options.autoSize is MorphAutoSize.Styles) next.color as? FixedColorProducer else null
+        val layoutChanged = prev.text != next.text || prev.style != next.style || prev.options != next.options || prevFixed != nextFixed
         if (stateChanged) unbind()
         inputs = next
         if (bound) {
@@ -206,7 +208,12 @@ private class MorphNode(private var inputs: MorphElement) : Modifier.Node(), Lay
     override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
         val size = state.measure(constraints, layoutDirection)
         val fontSize = state.layoutResult?.layoutInput?.style?.fontSize ?: state.style.fontSize
-        state.updateInkBleed(size, (if (fontSize.isSp) fontSize else 14.sp).toPx(), layoutDirection)
+        val emPx = when {
+            fontSize.isSp -> fontSize.toPx()
+            fontSize.isEm -> fontSize.value * 14.sp.toPx()
+            else -> 14.sp.toPx()
+        }
+        state.updateInkBleed(size, emPx, layoutDirection)
         val left = state.inkLeft
         val top = state.inkTop
         val placeable = measurable.measure(

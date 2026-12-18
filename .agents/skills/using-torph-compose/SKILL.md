@@ -1,6 +1,6 @@
 ---
 name: using-torph-compose
-description: "Implements and customizes morphing text animations in Jetpack Compose and Compose Multiplatform with torph-compose and torph-plugins 0.4.0. Use when adding TextMorph, Modifier.textMorph, MorphAutoSize smooth auto-sizing, ColorProducer draw-phase colors, BasicText layout/overflow/semantics parity, built-in or catalogue plugins (odometer, wave, mask, slot, countup, redline, etc.), MorphEase springs or curves, custom morphPlugin hooks, or migrating from torph-compose 0.2.0 or 0.3.0. Not for plain static Compose Text or upstream web/JS torph."
+description: "Implements and customizes morphing text animations in Jetpack Compose and Compose Multiplatform with torph-compose and torph-plugins. Use when adding TextMorph, Modifier.textMorph, MorphAutoSize smooth auto-sizing (StepBased, Presets, Styles), ColorProducer draw-phase colors, BasicText layout/overflow/semantics parity, built-in or catalogue plugins (odometer, wave, mask, slot, countup, redline, etc.), MorphEase springs or curves, custom morphPlugin hooks, or migrating from torph-compose 0.2.0 or 0.3.0. Not for plain static Compose Text or upstream web/JS torph."
 license: MIT
 ---
 
@@ -19,7 +19,7 @@ Adds morphing text transitions to Jetpack Compose (Android `minSdk` 24+, `compil
 - Core types (`Segmentation`, `MorphSegment`, `TweenFrame`, `TweenContext`, `segmentMorph`, `diffMorph`) live in `des.c5inco.torph.core`, not `des.c5inco.torph.compose`.
 - Both `TextMorph` and `Modifier.textMorph` expose `SemanticsProperties.Text` and `SemanticsActions.GetTextLayoutResult` (not `contentDescription`). Use `assertTextEquals` / `onNodeWithText` in UI tests, and do not add redundant `Modifier.semantics { contentDescription = ... }` around `Modifier.textMorph`.
 - On `Modifier.textMorph`, `color: ColorProducer? = null` and `onTextLayout: ((TextLayoutResult) -> Unit)? = null` appear before `onAnimationStart`/`onAnimationComplete`/`onAnimationCancel`; always pass callbacks by name.
-- `MorphAutoSize.StepBased` requires `sp` units (`0 < minFontSize <= maxFontSize`, finite, `stepSize >= 0.0001.sp`) and overrides `style.fontSize`. `MorphOptions` requires `1 <= minLines <= maxLines`.
+- `MorphAutoSize.StepBased` and `MorphAutoSize.Presets` require finite positive `sp` values (`0 < minFontSize <= maxFontSize`, `stepSize >= 0.0001.sp`; `Presets` requires a non-empty list, normalized to ascending unique order) and override `style.fontSize`. `MorphAutoSize.Styles` takes a non-empty priority-ordered `List<TextStyle>` (preferred first, fallback last) merged over the base style (`base.merge(step)`); each candidate's `fontSize` must be unspecified or finite positive `sp` (not `em`), and explicit `TextMorph(color = ...)` or `ColorProducer` keeps precedence over step colors/brushes. `MorphOptions` requires `1 <= minLines <= maxLines`.
 - Include all captured parameters in `morphPlugin(..., key = ...)` or `remember` plugins that capture state (such as `mask(from = { ... })` or `rows { ... }`), otherwise recomposition creates an unequal plugin instance.
 - `tween { from, to, ctx -> ... }` in `morphPlugin` returns a `List<TweenFrame>?` of multi-step string sequences (like `countup()`), not easing curves. Use `MorphEase.Curve` or `MorphEase.Spring` for animation easing.
 
@@ -147,18 +147,45 @@ Read `reference/custom-plugins.md` when authoring custom plugins using `keyframe
 
 `TextMorph` and `Modifier.textMorph` match key `BasicText` capabilities:
 
-- **Smooth auto-sizing (`MorphAutoSize.StepBased`):** Fits the rendered text (after plugin transforms) to the parent's bounds, overriding `style.fontSize`, and smoothly scales matching segments around their baselines while exits keep their old size and arrivals use the target size:
+- **Smooth auto-sizing (`MorphAutoSize`):** Fits the rendered text (after plugin transforms) to the parent's bounds and smoothly scales matching segments around their baselines while exits keep their old size and arrivals use the target size. Choose one of three `@Immutable` strategies (`StepBased` is in `0.4.0`; `Presets` and `Styles` are unreleased on `main` and require a source/`publishLocal`/composite build until the next release):
+  - `MorphAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = 112.sp, stepSize = 0.25.sp)`: binary-searches continuous `sp` steps, overriding `style.fontSize`.
+  - `MorphAutoSize.Presets(sizes: List<TextUnit>)` *(unreleased on `main`)*: binary-searches discrete finite positive `sp` sizes (normalized to ascending unique order), overriding `style.fontSize`.
+  - `MorphAutoSize.Styles(styles: List<TextStyle>)` *(unreleased on `main`)*: linearly scans priority-ordered candidate styles (preferred first, fallback last), merging each over the base style (`base.merge(step)`) so `lineHeight`, `letterSpacing`, and `fontWeight` step down together (ideal for Material 3 type scales where a fixed `lineHeight` would clip or gap). Each candidate's `fontSize` must be unspecified or finite positive `sp`; explicit `TextMorph(color = ...)` and `ColorProducer` keep precedence over step colors/brushes.
   ```kotlin
+  // StepBased (0.4.0+)
   TextMorph(
       text = balance,
       modifier = Modifier.width(220.dp),
       maxLines = 1,
       autoSize = MorphAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = 64.sp, stepSize = 1.sp),
   )
+
+  // Discrete sizes (unreleased on main)
+  TextMorph(
+      text = balance,
+      modifier = Modifier.width(220.dp),
+      maxLines = 1,
+      autoSize = MorphAutoSize.Presets(listOf(16.sp, 24.sp, 32.sp, 48.sp)),
+  )
+
+  // Material 3 typography ladder (unreleased on main)
+  TextMorph(
+      text = headline,
+      modifier = Modifier.width(240.dp).heightIn(max = 88.dp),
+      maxLines = 2,
+      autoSize = MorphAutoSize.Styles(
+          listOf(
+              MaterialTheme.typography.displayMedium,
+              MaterialTheme.typography.headlineLarge,
+              MaterialTheme.typography.headlineSmall,
+              MaterialTheme.typography.titleMedium,
+          ),
+      ),
+  )
   ```
-  Defaults are `12.sp`–`112.sp` in `0.25.sp` steps (all in `sp`). `minLines` reserves vertical space without shrinking text to fill empty lines; if the minimum size still overflows, `overflow` applies. `sizeMode = MorphSizeMode.Snap` snaps only container bounds. Constraint-only changes refit immediately, and `onTextLayout` reports only the selected paragraph (never search probes or intermediate scales). On `Modifier.textMorph`, pass `MorphOptions(autoSize = ...)`.
+  `minLines` reserves vertical space without shrinking text to fill empty lines; if the smallest size or last style still overflows, `overflow` applies. `sizeMode = MorphSizeMode.Snap` snaps only container bounds. Constraint-only changes refit immediately, and `onTextLayout` reports only the selected paragraph (never search probes or intermediate scales). On `Modifier.textMorph`, pass `MorphOptions(autoSize = ...)`.
 - **Wrapping, overflow, baselines, and `onTextLayout`:** Pass `softWrap: Boolean = true`, `maxLines: Int = Int.MAX_VALUE`, `minLines: Int = 1`, `overflow: TextOverflow = TextOverflow.Clip` (`Clip`, `Ellipsis`, `Visible`), and `onTextLayout: ((TextLayoutResult) -> Unit)? = null`. Both `TextMorph` and `Modifier.textMorph` emit `FirstBaseline` and `LastBaseline` alignment lines (`Modifier.alignByBaseline()`). Transitions with a truncated endpoint (`maxLines`, ellipsis, or non-`Visible` overflow) snap cleanly and resume morphing once text fits; `TextOverflow.Visible` keeps morphing past bounds.
-- **Draw-phase `ColorProducer` and paragraph-space `TextStyle.brush`:** Both `String` and `Number` `TextMorph` overloads (and `Modifier.textMorph`) accept `color: ColorProducer` so color animations redraw without recomposing or relayout (returning `Color.Unspecified` falls back to `style.color` or `style.brush`). `TextStyle.brush` gradients span the full paragraph continuously at rest and during multi-line morphs (unless `style.shadow`, `style.background`, or a custom segment painter is active).
+- **Draw-phase `ColorProducer` and paragraph-space `TextStyle.brush`:** Both `String` and `Number` `TextMorph` overloads (and `Modifier.textMorph`) accept `color: ColorProducer` so color animations redraw without recomposing or relayout (returning `Color.Unspecified` falls back to the selected style's color or brush, including a merged `MorphAutoSize.Styles` rung). `TextStyle.brush` gradients span the full paragraph continuously at rest and during multi-line morphs when all active segments share the same brush and alpha and no `style.shadow`, `style.background`, or custom segment painter is active.
 
 ## Clipping, accessibility, reduced motion, and custom containers
 

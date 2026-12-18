@@ -281,7 +281,7 @@ fun TextMorph(
 )
 ```
 
-Both overloads also provide draw-phase `ColorProducer` variants (`color: ColorProducer`) that redraw animated colors without recomposition or relayout; returning `Color.Unspecified` falls back to `style.color` or `style.brush`. `TextStyle.brush` gradients span the full paragraph continuously at rest and during multi-line morphs (unless `style.shadow`, `style.background`, or a custom segment painter is active).
+Both overloads also provide draw-phase `ColorProducer` variants (`color: ColorProducer`) that redraw animated colors without recomposition or relayout; returning `Color.Unspecified` falls back to the selected style's color or brush (including a merged `MorphAutoSize.Styles` rung). `TextStyle.brush` gradients span the full paragraph continuously at rest and during multi-line morphs when all active segments share the same brush and alpha and no `style.shadow`, `style.background`, or custom segment painter is active.
 
 Both `TextMorph` and `Modifier.textMorph` emit `FirstBaseline` and `LastBaseline` alignment lines (`Modifier.alignByBaseline()`). Transitions with a truncated endpoint (`maxLines`, `TextOverflow.Ellipsis`, or non-`Visible` overflow) snap cleanly and resume morphing when text fits; `TextOverflow.Visible` continues morphing past bounds.
 
@@ -289,18 +289,42 @@ Both overloads take `androidx.compose.ui.text.intl.Locale`. `value` formats with
 
 ### Smooth auto-sizing
 
-Give a balance a fixed width and let Torph choose the largest font that fits:
+Give a label bounded width or height and let Torph choose the best fit using one of three `MorphAutoSize` strategies (`StepBased` is in `0.4.0`; `Presets` and `Styles` are unreleased on `main` and require a source, composite, or `publishLocal` build until the next release):
 
 ```kotlin
+// Continuous sp range (0.4.0+; defaults: 12.sp..112.sp in 0.25.sp steps)
 TextMorph(
     text = balance,
     modifier = Modifier.width(220.dp),
     maxLines = 1,
     autoSize = MorphAutoSize.StepBased(16.sp, 64.sp, 1.sp),
 )
+
+// Discrete sp presets (unreleased on main; normalized to ascending unique order)
+TextMorph(
+    text = price,
+    modifier = Modifier.width(220.dp),
+    maxLines = 1,
+    autoSize = MorphAutoSize.Presets(listOf(14.sp, 18.sp, 24.sp, 32.sp, 48.sp)),
+)
+
+// Priority-ordered TextStyle ladder (unreleased on main; preferred first, fallback last)
+TextMorph(
+    text = headline,
+    modifier = Modifier.width(240.dp).heightIn(max = 88.dp),
+    maxLines = 2,
+    autoSize = MorphAutoSize.Styles(
+        listOf(
+            MaterialTheme.typography.displayMedium,
+            MaterialTheme.typography.headlineLarge,
+            MaterialTheme.typography.headlineSmall,
+            MaterialTheme.typography.titleMedium,
+        ),
+    ),
+)
 ```
 
-`StepBased` defaults to 12–112 sp in 0.25 sp steps. It overrides `style.fontSize` and fits the rendered text after plugin transformations. Like `BasicText`, `minLines` reserves space up to the parent's height limit without shrinking the text to fit empty lines. If the minimum still overflows, `overflow` applies. `Modifier.textMorph` takes the same setting through `MorphOptions(autoSize = …)`.
+`StepBased` and `Presets` binary-search finite positive `sp` sizes and override `style.fontSize`. `Styles` scans candidates in order and merges each over the caller's base `TextStyle` (`base.merge(step)`), letting paired attributes like `lineHeight`, `letterSpacing`, and `fontWeight` step down together (each candidate's `fontSize` must be unspecified or finite positive `sp`; explicit `TextMorph(color = ...)` and `ColorProducer` keep precedence over step colors/brushes). All strategies fit the rendered text after plugin transformations. Like `BasicText`, `minLines` reserves space up to the parent's height limit without shrinking the text to fit empty lines; if the smallest size or last style still overflows, `overflow` applies. `Modifier.textMorph` takes the same setting through `MorphOptions(autoSize = …)`.
 
 When text changes, matching segments scale around their baselines while they move. Exits keep their old size and arrivals use the target size. `sizeMode = MorphSizeMode.Snap` snaps only the container bounds. A change to constraints alone refits immediately. `onTextLayout` reports the selected paragraph, never search probes or intermediate scales.
 

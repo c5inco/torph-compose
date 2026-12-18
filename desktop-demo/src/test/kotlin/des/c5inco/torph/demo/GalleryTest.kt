@@ -92,6 +92,55 @@ class GalleryTest {
         step.assert(hasStateDescription("0.25 sp"))
     }
 
+    @Test fun typeScaleAndPresetModesSwitchControlsAndExportKotlin() {
+        launch(Modifier.width(800.dp))
+        rule.mainClock.autoAdvance = true
+        rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Type scale"))
+        rule.mainClock.autoAdvance = false
+        rule.mainClock.advanceTimeBy(64)
+        rule.onNodeWithText("Type scale").performClick()
+        settleNavigation()
+        val preview = rule.onNodeWithTag("composer-preview")
+        val code = rule.onNodeWithTag("composer-code")
+        rule.onNodeWithContentDescription("Auto-size").assertIsOn()
+        rule.onNodeWithText("Styles").assertIsSelected()
+        code.assertTextContains("MorphAutoSize.Styles(", substring = true)
+        code.assertTextContains("lineHeight = 40.sp", substring = true)
+        code.assertTextContains("heightIn(max = 88.dp)", substring = true)
+        code.assertTextContains("maxLines = 2", substring = true)
+
+        // Switching to a tighter Max height shrinks the fitted card text.
+        rule.mainClock.advanceTimeBy(1400)
+        preview.assertTextEquals("Monthly revenue\n$1,248,920")
+        val standardHeight = preview.fetchSemanticsNode().size.height
+        rule.onNodeWithContentDescription("Max height").performSemanticsAction(SemanticsActions.SetProgress) { it(56f) }
+        rule.mainClock.advanceTimeBy(1400)
+        assertTrue(preview.fetchSemanticsNode().size.height < standardHeight)
+        code.assertTextContains("heightIn(max = 56.dp)", substring = true)
+
+        // Switching the Type scale ladder updates the exported styles.
+        rule.onNodeWithContentDescription("Type scale").performClick()
+        rule.mainClock.advanceTimeBy(300)
+        rule.onNodeWithText("Editorial").performClick()
+        rule.mainClock.advanceTimeBy(300)
+        code.assertTextContains("fontSize = 36.sp, lineHeight = 42.sp", substring = true)
+
+        // Switching to Presets exposes toggleable sp chips and disables the last active chip.
+        rule.onNodeWithText("Presets").performClick()
+        rule.mainClock.advanceTimeBy(64)
+        rule.onNodeWithText("Presets").assertIsSelected()
+        code.assertTextContains("MorphAutoSize.Presets(listOf(14.sp, 20.sp, 28.sp, 40.sp, 56.sp))", substring = true)
+        rule.onNodeWithText("72 sp").performClick()
+        rule.mainClock.advanceTimeBy(64)
+        code.assertTextContains("72.sp", substring = true)
+        for (chip in listOf("14 sp", "20 sp", "28 sp", "40 sp", "56 sp")) {
+            rule.onNodeWithText(chip).performClick()
+            rule.mainClock.advanceTimeBy(64)
+        }
+        code.assertTextContains("MorphAutoSize.Presets(listOf(72.sp))", substring = true)
+        rule.onNodeWithText("72 sp").assertIsNotEnabled()
+    }
+
     @Test fun fontSelectionReplaysAndStaysLocalToComposer() {
         launch()
         rule.onNodeWithText("odometer()").performClick()

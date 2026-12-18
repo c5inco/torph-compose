@@ -18,6 +18,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorProducer
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.text.AnnotatedString
@@ -287,6 +288,7 @@ public class TextMorphState internal constructor(
     // within one paragraph, so it must not reuse the other run's standalone layout.
     private var bidiLtrLayoutCache: HashMap<String, TextLayoutResult>? = null
     private var bidiRtlLayoutCache: HashMap<String, TextLayoutResult>? = null
+    private var rejectedAutoSizeLayouts: MutableList<TextLayoutResult>? = null
     private var cacheStyle: TextStyle? = null
     private var cacheDirection: LayoutDirection? = null
     /** Per-character (left, top, right, bottom) boxes of [charBoxesFor], filled once per layout for [place]. */
@@ -318,7 +320,7 @@ public class TextMorphState internal constructor(
     }
 
     internal fun semanticLayoutResult(result: TextLayoutResult): TextLayoutResult =
-        result.withSemanticColor(colorProducer?.invoke() ?: Color.Unspecified)
+        result.withSemanticColor(colorProducer?.takeUnless { it is FixedColorProducer }?.invoke() ?: Color.Unspecified)
     // Per-morph scratch, cleared after each morph so nothing outlives it.
     /** Per persist entry: its live segment (null when it was not live), new place, and pre-rebase active strip. */
     private val persistLive = ArrayList<LiveSegment?>()
@@ -348,6 +350,7 @@ public class TextMorphState internal constructor(
     private data class LayoutKey(
         val text: String,
         val style: TextStyle,
+        val fixedColor: Color,
         val maxWidth: Int,
         val maxHeight: Int,
         val direction: LayoutDirection,
@@ -365,7 +368,13 @@ public class TextMorphState internal constructor(
     // region layout pass
 
     private fun layoutKey(opts: MorphOptions, maxWidth: Int, maxHeight: Int, direction: LayoutDirection) = LayoutKey(
-        text, style, maxWidth, maxHeight, direction, opts.segmentation, opts.locale, opts.maxSegments,
+        text, style,
+        if (opts.autoSize is MorphAutoSize.Styles) {
+            Snapshot.withoutReadObservation { (colorProducer as? FixedColorProducer)?.color ?: Color.Unspecified }
+        } else {
+            Color.Unspecified
+        },
+        maxWidth, maxHeight, direction, opts.segmentation, opts.locale, opts.maxSegments,
         opts.plugins, opts.softWrap, opts.maxLines, opts.minLines, opts.overflow, opts.autoSize,
     )
 
@@ -425,7 +434,13 @@ public class TextMorphState internal constructor(
         return measureParagraph(key, display, widthOnly)
     }
 
-    private fun measureParagraph(key: LayoutKey, display: String, widthOnly: Boolean = false): TextLayoutResult {
+    private fun measureParagraph(
+        key: LayoutKey,
+        display: String,
+        widthOnly: Boolean = false,
+        trackRejected: Boolean = false,
+    ): TextLayoutResult {
+        if (trackRejected) rejectedAutoSizeLayouts?.clear()
         val input = AnnotatedString(display)
         fun measure(candidate: TextStyle) = textMeasurer.measure(
             text = input,
@@ -439,6 +454,26 @@ public class TextMorphState internal constructor(
         return when (val sizing = key.autoSize) {
             null -> measure(key.style)
             is MorphAutoSize.StepBased -> sizing.fit(widthOnly) { measure(key.style.copy(fontSize = it)) }
+            is MorphAutoSize.Presets -> sizing.fit(widthOnly) { measure(key.style.copy(fontSize = it)) }
+            is MorphAutoSize.Styles -> sizing.fit(
+                widthOnly = widthOnly,
+                baseStyle = key.style,
+                measure = { candidate ->
+                    val fixed = key.fixedColor
+                    val effective = if (fixed.isSpecified && (candidate.color != fixed || candidate.brush != null)) {
+                        candidate.copy(color = fixed)
+                    } else {
+                        candidate
+                    }
+                    measure(effective)
+                },
+                onRejected = { rejected ->
+                    if (trackRejected) {
+                        val list = rejectedAutoSizeLayouts ?: ArrayList<TextLayoutResult>(4).also { rejectedAutoSizeLayouts = it }
+                        list.add(rejected)
+                    }
+                },
+            )
         }
     }
 
@@ -451,7 +486,10 @@ public class TextMorphState internal constructor(
         val prev = lastKey
         // Keep an in-flight morph's frozen layouts until it settles when only fonts change.
         // Reading isAnimating here subscribes layout to completion, so the refresh is not lost.
-        val refreshFonts = layoutResult?.multiParagraph?.intrinsics?.hasStaleResolvedFonts == true && !isAnimating
+        val refreshFonts = !isAnimating && (
+            layoutResult?.multiParagraph?.intrinsics?.hasStaleResolvedFonts == true ||
+                rejectedAutoSizeLayouts?.any { it.multiParagraph.intrinsics.hasStaleResolvedFonts } == true
+            )
         val pending = sequence
         val target = pending?.goal ?: prev
         val boundsOnly = target != null &&
@@ -488,6 +526,7 @@ public class TextMorphState internal constructor(
                 maxWidth = pending.goal.maxWidth,
                 maxHeight = pending.goal.maxHeight,
                 style = pending.goal.style,
+                fixedColor = pending.goal.fixedColor,
                 softWrap = pending.goal.softWrap,
                 maxLines = pending.goal.maxLines,
                 minLines = pending.goal.minLines,
@@ -501,6 +540,7 @@ public class TextMorphState internal constructor(
                     maxWidth = maxWidth,
                     maxHeight = maxHeight,
                     style = key.style,
+                    fixedColor = key.fixedColor,
                     softWrap = key.softWrap,
                     maxLines = key.maxLines,
                     minLines = key.minLines,
@@ -628,7 +668,7 @@ public class TextMorphState internal constructor(
 
         val layoutText = lastLaidOutText
         val full = morphTrace("Morph:fullMeasure") {
-            measureParagraph(key, layoutText)
+            measureParagraph(key, layoutText, trackRejected = true)
         }
         if (diag) { val n = System.nanoTime(); timings.measureText = n - mark; mark = n }
         layoutResult = full
@@ -1030,11 +1070,17 @@ public class TextMorphState internal constructor(
             morphSegments(diff, previousMorphSegments, full, map, moveSpec, fadeSpec, opts, now)
             if (diff.exit.isNotEmpty()) {
                 val linger = plugins.maxOfOrNull { it.lingerFraction } ?: 0f
-                // The synthetic linger paragraph has a single font size for exits and arrivals.
-                val mixedSizes = linger > 0 && opts.autoSize != null && live.any {
-                    it.fontPixels != null || it.layout.layoutInput.style.fontSize != full.layoutInput.style.fontSize
-                }
-                if (linger > 0 && linger.isFinite() && !mixedSizes) {
+                // The synthetic linger paragraph has a single geometry style for exits and arrivals;
+                // paint-only differences (color, brush, background, shadow) keep identical metrics.
+                // Check only segments participating in the new hold, ignoring older unrelated exits.
+                val mixedStyles = if (linger > 0 && linger.isFinite()) {
+                    val currentExits = diff.exit.mapTo(HashSet(diff.exit.size)) { it.id }
+                    live.any { ls ->
+                        (!ls.exiting || ls.id in currentExits) &&
+                            (ls.fontPixels != null || !sameLayoutGeometry(ls.layout.layoutInput.style, full.layoutInput.style))
+                    }
+                } else false
+                if (linger > 0 && linger.isFinite() && !mixedStyles) {
                     val candidate = LingerLayout((morphDuration * linger.toDouble()).inWholeNanoseconds, moveSpec, newSize, opts.sizeMode)
                     if (candidate.open(diff, previousMorphSegments, live, textMeasurer, full, now)) {
                         hold = candidate
@@ -1164,7 +1210,8 @@ public class TextMorphState internal constructor(
                 val partLayout = if (slice != null) parentLayout else {
                     val rtl = parentLayout.getBidiRunDirection(local.index) == ResolvedTextDirection.Rtl
                     val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-                    if (parentLayout.layoutInput.style.fontSize != cacheStyle?.fontSize) {
+                    val targetStyle = cacheStyle
+                    if (targetStyle == null || !sameParagraphStyle(parentLayout.layoutInput.style, targetStyle)) {
                         val style = parentLayout.layoutInput.style.copy(textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr)
                         textMeasurer.measure(part.text, style, softWrap = false, maxLines = 1, layoutDirection = direction)
                     } else cachedSegmentLayout(part.text, direction)
@@ -1252,7 +1299,7 @@ public class TextMorphState internal constructor(
             val restOffsetX = ls.x.target - ls.x.value
             val restOffsetY = ls.y.target - ls.y.value
             if (opts.autoSize != null && ((timingChanged && ls.fontPixels != null) ||
-                    ls.layout.layoutInput.style.fontSize != full.layoutInput.style.fontSize)) {
+                    emPx(ls.layout) != morphEm)) {
                 val pixels = ls.fontPixels ?: Channel(emPx(ls.layout)).also { ls.fontPixels = it }
                 pixels.animateTo(morphEm, fontSpec, now)
             } else if (opts.autoSize == null) {
@@ -1989,6 +2036,8 @@ public class TextMorphState internal constructor(
         layoutResult = null
         lastReportedLayout = null
         minLinesCache.clear()
+        rejectedAutoSizeLayouts?.clear()
+        rejectedAutoSizeLayouts = null
         brushCache?.clear()
         brushCache = null
         paragraphOnly = false
@@ -2410,6 +2459,24 @@ internal fun rememberTextMorphState(measurer: TextMeasurer): TextMorphState {
     val segmenter = remember { IcuSegmenter() }
     return remember(measurer) { TextMorphState(measurer, scope, segmenter) }
 }
+
+private fun sameParagraphStyle(segmentStyle: TextStyle, paragraphStyle: TextStyle): Boolean =
+    segmentStyle == paragraphStyle ||
+        (segmentStyle.textDirection != paragraphStyle.textDirection &&
+            segmentStyle.copy(textDirection = paragraphStyle.textDirection) == paragraphStyle)
+
+private fun TextStyle.geometrySignature(): TextStyle = copy(
+    color = Color.Black,
+    background = Color.Unspecified,
+    textDecoration = null,
+    shadow = null,
+    drawStyle = null,
+    textDirection = TextDirection.Unspecified,
+)
+
+private fun sameLayoutGeometry(segmentStyle: TextStyle, paragraphStyle: TextStyle): Boolean =
+    sameParagraphStyle(segmentStyle, paragraphStyle) ||
+        segmentStyle.geometrySignature() == paragraphStyle.geometrySignature()
 
 /**
  * How many leading characters of [new] have exactly the boxes they had in [old]: the whole lines

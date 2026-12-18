@@ -86,11 +86,14 @@ public fun TextMorph(
         style.brush != null || style.color.isSpecified -> style
         else -> style.copy(color = Color.Black)
     }
+    // Pass explicit `color` as a FixedColorProducer so `MorphAutoSize.Styles` can apply it over
+    // candidate step colors/brushes during measurement without overriding outgoing segments at draw.
+    val colorOverride = if (color.isSpecified) FixedColorProducer(color) else null
     TextMorphImpl(
         text = text,
         modifier = modifier,
         style = resolvedStyle,
-        colorProducer = null,
+        colorProducer = colorOverride,
         ease = ease,
         duration = duration,
         locale = locale,
@@ -358,6 +361,10 @@ private fun TextMorphImpl(
             onAnimationCancel = onAnimationCancel,
         ),
     )
+}
+
+internal data class FixedColorProducer(val color: Color) : ColorProducer {
+    override fun invoke(): Color = color
 }
 
 private fun Locale.toJavaLocale(): java.util.Locale = java.util.Locale.forLanguageTag(toLanguageTag())
