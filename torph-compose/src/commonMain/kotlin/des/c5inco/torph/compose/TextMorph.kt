@@ -50,6 +50,7 @@ import kotlin.time.Duration.Companion.milliseconds
  * @param maxLines Maximum number of visible lines for the text to span.
  * @param minLines Minimum height in terms of minimum number of visible lines.
  * @param overflow How visual overflow should be handled.
+ * @param autoSize Fit each target to the available space and smoothly resize persistent segments.
  * @param onTextLayout Called whenever a new [TextLayoutResult] is calculated.
  */
 @Composable
@@ -77,6 +78,7 @@ public fun TextMorph(
     maxLines: Int = Int.MAX_VALUE,
     minLines: Int = 1,
     overflow: TextOverflow = TextOverflow.Clip,
+    autoSize: MorphAutoSize? = null,
     onTextLayout: ((TextLayoutResult) -> Unit)? = null,
 ) {
     val resolvedStyle = when {
@@ -108,6 +110,7 @@ public fun TextMorph(
         maxLines = maxLines,
         minLines = minLines,
         overflow = overflow,
+        autoSize = autoSize,
         onTextLayout = onTextLayout,
     )
 }
@@ -142,6 +145,7 @@ public fun TextMorph(
     maxLines: Int = Int.MAX_VALUE,
     minLines: Int = 1,
     overflow: TextOverflow = TextOverflow.Clip,
+    autoSize: MorphAutoSize? = null,
     onTextLayout: ((TextLayoutResult) -> Unit)? = null,
 ) {
     TextMorphImpl(
@@ -168,6 +172,7 @@ public fun TextMorph(
         maxLines = maxLines,
         minLines = minLines,
         overflow = overflow,
+        autoSize = autoSize,
         onTextLayout = onTextLayout,
     )
 }
@@ -204,6 +209,7 @@ public fun TextMorph(
     maxLines: Int = Int.MAX_VALUE,
     minLines: Int = 1,
     overflow: TextOverflow = TextOverflow.Clip,
+    autoSize: MorphAutoSize? = null,
     onTextLayout: ((TextLayoutResult) -> Unit)? = null,
 ): Unit = TextMorph(
     text = formatNumber(value, decimals, locale.toJavaLocale()),
@@ -229,6 +235,7 @@ public fun TextMorph(
     maxLines = maxLines,
     minLines = minLines,
     overflow = overflow,
+    autoSize = autoSize,
     onTextLayout = onTextLayout,
 )
 
@@ -261,6 +268,7 @@ public fun TextMorph(
     maxLines: Int = Int.MAX_VALUE,
     minLines: Int = 1,
     overflow: TextOverflow = TextOverflow.Clip,
+    autoSize: MorphAutoSize? = null,
     onTextLayout: ((TextLayoutResult) -> Unit)? = null,
 ): Unit = TextMorph(
     text = formatNumber(value, decimals, locale.toJavaLocale()),
@@ -286,6 +294,7 @@ public fun TextMorph(
     maxLines = maxLines,
     minLines = minLines,
     overflow = overflow,
+    autoSize = autoSize,
     onTextLayout = onTextLayout,
 )
 
@@ -314,6 +323,7 @@ private fun TextMorphImpl(
     maxLines: Int,
     minLines: Int,
     overflow: TextOverflow,
+    autoSize: MorphAutoSize?,
     onTextLayout: ((TextLayoutResult) -> Unit)?,
 ) {
     val reduced = rememberReducedMotion()
@@ -333,6 +343,7 @@ private fun TextMorphImpl(
         maxLines = maxLines,
         minLines = minLines,
         overflow = overflow,
+        autoSize = autoSize,
     )
     Spacer(
         modifier.textMorph(

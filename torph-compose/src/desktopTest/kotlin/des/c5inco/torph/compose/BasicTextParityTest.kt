@@ -1,5 +1,6 @@
 package des.c5inco.torph.compose
 
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -34,10 +36,12 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import des.c5inco.torph.core.MorphSegment
+import des.c5inco.torph.core.Segmentation
 import des.c5inco.torph.core.TweenFrame
 import des.c5inco.torph.plugins.blur
 import des.c5inco.torph.plugins.fade
@@ -57,6 +61,101 @@ import kotlin.time.Duration.Companion.milliseconds
 class BasicTextParityTest {
 
     @get:Rule val rule = createComposeRule()
+
+    @Test
+    fun autoSizeMatchesBasicTextAndGrowsWhenTheBoxWidens() {
+        val text = "1,250,000"
+        var width by mutableStateOf(140.dp)
+        var overflow by mutableStateOf(TextOverflow.Visible)
+        lateinit var ref: TextLayoutResult
+        val reports = mutableListOf<TextLayoutResult>()
+        rule.setContent {
+            BasicText(text, Modifier.width(width), softWrap = false, maxLines = 1, overflow = overflow,
+                autoSize = TextAutoSize.StepBased(12.sp, 64.sp, 2.sp), onTextLayout = { ref = it })
+            TextMorph(text, Modifier.width(width), softWrap = false, maxLines = 1, overflow = overflow,
+                autoSize = MorphAutoSize.StepBased(12.sp, 64.sp, 2.sp), onTextLayout = { reports.add(it) })
+        }
+        rule.runOnIdle {
+            assertEquals(ref.layoutInput.style.fontSize, reports.single().layoutInput.style.fontSize)
+            assertFalse(reports.single().hasVisualOverflow)
+            width = 260.dp
+        }
+        rule.runOnIdle {
+            assertTrue(reports.last().layoutInput.style.fontSize > reports.first().layoutInput.style.fontSize)
+            assertEquals(ref.layoutInput.style.fontSize, reports.last().layoutInput.style.fontSize)
+            width = 24.dp
+            overflow = TextOverflow.Ellipsis
+        }
+        rule.runOnIdle {
+            assertEquals(12.sp, reports.last().layoutInput.style.fontSize)
+            assertTrue(reports.last().hasVisualOverflow)
+        }
+    }
+
+    @Test
+    fun autoSizeUsesTheCutTextAndHeightLimitWithoutChangingIntrinsicProbesOrStyle() {
+        lateinit var state: TextMorphState
+        rule.setContent { state = rememberTextMorphState() }
+        rule.runOnIdle {
+            val cutter = morphPlugin("two lines") {
+                whole { _, context -> listOf(MorphSegment(context.id(), "First\nSecond")) }
+            }
+            state.style = TextStyle(fontSize = 18.sp)
+            state.text = "a"
+            state.options = MorphOptions(plugins = listOf(cutter), minLines = 2, maxLines = 2,
+                autoSize = MorphAutoSize.StepBased(10.sp, 51.sp, 3.sp))
+            state.measure(Constraints(maxHeight = 70), LayoutDirection.Ltr)
+            val bounded = state.layoutResult!!
+            assertEquals("First\nSecond", bounded.layoutInput.text.text)
+            assertFalse(bounded.hasVisualOverflow)
+            assertTrue(bounded.layoutInput.style.fontSize < 49.sp)
+            assertTrue(state.measureIntrinsicHeight(500, LayoutDirection.Ltr) > 70)
+            assertSame(bounded, state.layoutResult)
+            state.measure(Constraints(), LayoutDirection.Ltr)
+            assertEquals(49.sp, state.layoutResult!!.layoutInput.style.fontSize)
+            state.options = state.options.copy(autoSize = null)
+            state.measure(Constraints(), LayoutDirection.Ltr)
+            assertEquals(18.sp, state.layoutResult!!.layoutInput.style.fontSize)
+        }
+    }
+
+    @Test
+    fun persistentInkResizesEvenWithSnapBoundsAndRetargetsFromItsCurrentSize() {
+        var text by mutableStateOf("H")
+        lateinit var state: TextMorphState
+        val reports = mutableListOf<TextLayoutResult>()
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            Box(Modifier.width(220.dp).height(100.dp).background(Color.White).testTag("ink")) {
+                TextMorph(text, state = state, style = TextStyle(color = Color.Black), maxLines = 1,
+                    autoSize = MorphAutoSize.StepBased(10.sp, 72.sp, 1.sp),
+                    sizeMode = MorphSizeMode.Snap, segmentation = Segmentation.GRAPHEME,
+                    duration = 800.milliseconds, ease = MorphEase.Curve(LinearEasing), respectReducedMotion = false,
+                    onTextLayout = { reports.add(it) })
+            }
+        }
+        fun inkHeight(): Int {
+            val pixels = rule.onNodeWithTag("ink").captureToImage().toPixelMap()
+            return (0 until pixels.height).count { y -> (0 until 20).any { x -> pixels[x, y].red < 0.5f } }
+        }
+        rule.mainClock.advanceTimeByFrame()
+        val start = inkHeight()
+        rule.runOnIdle { text = "HMMMMMMMMM" }
+        rule.mainClock.advanceTimeBy(400)
+        val middle = inkHeight()
+        val target = state.layoutResult!!
+        assertTrue("start=$start middle=$middle", middle in 1 until start)
+        assertTrue(middle > target.size.height)
+        assertEquals(2, reports.size)
+        rule.runOnIdle { text = "H" }
+        rule.mainClock.advanceTimeByFrame()
+        assertEquals(middle.toDouble(), inkHeight().toDouble(), 3.0)
+        rule.mainClock.advanceTimeBy(1000)
+        assertEquals(start, inkHeight())
+        assertFalse(state.isAnimating)
+        assertEquals(3, reports.size)
+    }
 
     @Test
     fun baselineAlignmentLinesMatchBasicTextAtRestAndMidMorph() {

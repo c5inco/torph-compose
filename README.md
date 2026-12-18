@@ -260,6 +260,12 @@ fun TextMorph(
     onAnimationCancel: (() -> Unit)? = null,
     state: TextMorphState = rememberTextMorphState(),
     plugins: List<MorphPlugin> = listOf(numbers(), groups(), fade()),
+    softWrap: Boolean = true,
+    maxLines: Int = Int.MAX_VALUE,
+    minLines: Int = 1,
+    overflow: TextOverflow = TextOverflow.Clip,
+    autoSize: MorphAutoSize? = null,
+    onTextLayout: ((TextLayoutResult) -> Unit)? = null,
 )
 ```
 
@@ -276,6 +282,23 @@ fun TextMorph(
 ```
 
 Both overloads take `androidx.compose.ui.text.intl.Locale`. `value` formats with locale grouping and half-up rounding; `text` keeps your string verbatim, so match `locale` to its separators and digits (for example `1.234,50 €` with `de-DE` or `١٬٢٣٤٫٥٠` with `ar-EG`).
+
+### Smooth auto-sizing
+
+Give a balance a fixed width and let Torph choose the largest font that fits:
+
+```kotlin
+TextMorph(
+    text = balance,
+    modifier = Modifier.width(220.dp),
+    maxLines = 1,
+    autoSize = MorphAutoSize.StepBased(16.sp, 64.sp, 1.sp),
+)
+```
+
+`StepBased` defaults to 12–112 sp in 0.25 sp steps. It overrides `style.fontSize` and fits the rendered text after plugin transformations. If the minimum still overflows, `overflow` applies. `Modifier.textMorph` takes the same setting through `MorphOptions(autoSize = …)`.
+
+When text changes, matching segments scale around their baselines while they move. Exits keep their old size and arrivals use the target size. `sizeMode = MorphSizeMode.Snap` snaps only the container bounds. A change to constraints alone refits immediately. `onTextLayout` reports the selected paragraph, never search probes or intermediate scales.
 
 ### Easing and springs
 
