@@ -100,7 +100,17 @@ public class TextMorphState internal constructor(
     internal var onSemanticsChanged: (() -> Unit)? = null
     private var lastReportedLayout: TextLayoutResult? = null
     private val minLinesCache = MinLinesHeightCache()
-    internal val brushCache = ParagraphBrushCache()
+    private var brushCache: ParagraphBrushCache? = null
+
+    internal fun paragraphBrushPaint(
+        brush: androidx.compose.ui.graphics.ShaderBrush,
+        width: Float,
+        height: Float,
+        alpha: Float,
+    ): androidx.compose.ui.graphics.Paint {
+        val cache = brushCache ?: ParagraphBrushCache().also { brushCache = it }
+        return cache.paintFor(brush, width, height, alpha)
+    }
 
     /** True between `onAnimationStart` and the matching complete/cancel. */
     public var isAnimating: Boolean by mutableStateOf(false)
@@ -130,8 +140,9 @@ public class TextMorphState internal constructor(
         var extraTop = 0
         var extraBottom = 0
         if (options.overflow == TextOverflow.Visible) {
-            fun includeOverflow(result: TextLayoutResult?) {
-                if (result == null || !result.hasVisualOverflow) return
+            for (pass in 0..1) {
+                val result = if (pass == 0) layoutResult else hold?.layout
+                if (result == null || !result.hasVisualOverflow) continue
                 result.measureVisualBounds { minLeft, maxRight, minTop, maxBottom ->
                     extraLeft = maxOf(extraLeft, ceil((-minLeft).coerceAtLeast(0f)).toInt())
                     extraRight = maxOf(extraRight, ceil((maxRight - size.width).coerceAtLeast(0f)).toInt())
@@ -139,8 +150,6 @@ public class TextMorphState internal constructor(
                     extraBottom = maxOf(extraBottom, ceil((maxBottom - size.height).coerceAtLeast(0f)).toInt())
                 }
             }
-            includeOverflow(layoutResult)
-            includeOverflow(hold?.layout)
         }
         val visibleW = size.width + extraLeft + extraRight
         val visibleH = size.height + extraTop + extraBottom
@@ -296,12 +305,15 @@ public class TextMorphState internal constructor(
     private var lastLaidOutText: String = ""
     internal var accessibleText: String = ""
         private set
+    internal var semanticLayout: TextLayoutResult? = null
+        private set
 
     private fun updateAccessibleText(value: String) {
-        if (accessibleText != value) {
-            accessibleText = value
-            onSemanticsChanged?.invoke()
-        }
+        val currentLayout = layoutResult?.takeIf { it.layoutInput.text.text == value }
+        val changed = accessibleText != value || semanticLayout !== currentLayout
+        accessibleText = value
+        semanticLayout = currentLayout
+        if (changed) onSemanticsChanged?.invoke()
     }
 
     internal fun semanticLayoutResult(result: TextLayoutResult): TextLayoutResult =
@@ -442,7 +454,7 @@ public class TextMorphState internal constructor(
                         minOf(prev.maxHeight, key.maxHeight))
                 val holdFits = hold?.let { activeHold ->
                     ceil(activeHold.size.height).toInt() <= key.maxHeight &&
-                        (key.overflow == TextOverflow.Visible || ceil(activeHold.size.width).toInt() <= key.maxWidth)
+                        ((!key.softWrap && key.overflow == TextOverflow.Visible) || ceil(activeHold.size.width).toInt() <= key.maxWidth)
                 } != false
                 widthSame && heightSame && holdFits
             } == true
@@ -505,7 +517,9 @@ public class TextMorphState internal constructor(
         val currentLayout = layoutResult
         if (currentLayout != null && currentLayout !== lastReportedLayout) {
             lastReportedLayout = currentLayout
-            onTextLayout?.invoke(currentLayout)
+            onTextLayout?.let { callback ->
+                Snapshot.withoutReadObservation { callback(currentLayout) }
+            }
         }
         sizeTick.intValue // subscribe: re-measure while the size animates
         return constraints.constrain(IntSize(ceil(width.value).toInt(), ceil(height.value).toInt()))
@@ -1918,7 +1932,8 @@ public class TextMorphState internal constructor(
         layoutResult = null
         lastReportedLayout = null
         minLinesCache.clear()
-        brushCache.clear()
+        brushCache?.clear()
+        brushCache = null
         paragraphOnly = false
         preparedLive.clear()
         splitInk.clear()

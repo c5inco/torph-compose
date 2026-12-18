@@ -18,6 +18,6 @@ See [installation](README.md#install) and [migration from v0.2.0 or the PR #9 pr
 ### Changed and fixed
 
 - `TextMorph` follows live reduced-motion settings where available and exposes the final rendered label to accessibility services, not intermediate tween values.
-- Numeric effects use the configured locale. Width, height, style, and line/overflow changes can reflow a tween without restarting its clock.
-- `TextStyle.brush` gradients now span the full paragraph continuously both at rest and during multi-line morphs.
+- Numeric effects use the configured locale. Width, height, style, and line/overflow changes can reflow a pending plugin tween without restarting its clock. Transitions involving a truncated endpoint (`maxLines`, ellipsis, or non-`Visible` overflow) snap cleanly and resume morphing when text fits.
+- `TextStyle.brush` gradients now span the full paragraph continuously both at rest and during multi-line morphs (unless `style.shadow`, `style.background`, or a custom segment painter is active).
 - Mixed-direction text placement is more accurate. Shared layout caches and deferred preparation reduce initial work for eligible labels, moving some work to the first edit.

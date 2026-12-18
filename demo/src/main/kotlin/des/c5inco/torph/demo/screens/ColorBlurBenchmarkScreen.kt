@@ -23,6 +23,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.semantics.contentDescription
@@ -35,6 +36,9 @@ import des.c5inco.torph.compose.rememberTextMorphState
 import des.c5inco.torph.compose.textMorph
 import des.c5inco.torph.demo.cycling
 import des.c5inco.torph.plugins.blur
+import des.c5inco.torph.plugins.fade
+import des.c5inco.torph.plugins.groups
+import des.c5inco.torph.plugins.numbers
 import kotlin.time.Duration.Companion.milliseconds
 
 private val colorBlurPhrases = listOf(
@@ -44,27 +48,17 @@ private val colorBlurPhrases = listOf(
 )
 
 /**
- * Intent-driven benchmark screen comparing animated [ColorProducer] on plain text, static-color
- * [blur], and animated [ColorProducer] combined with [blur], plus a parity workload for Baseline
- * Profile generation.
+ * Intent-driven benchmark screen comparing animated [ColorProducer] on default plain morphing,
+ * static-color [blur], and animated [ColorProducer] combined with [blur], plus a parity workload
+ * for Baseline Profile generation.
  */
 @Composable
 fun ColorBlurBenchmarkScreen(mode: String) {
-    LogMorphTimings()
-    val transition = rememberInfiniteTransition(label = "color-blur-tint")
-    val animatedTint = transition.animateColor(
-        initialValue = Color(0xFF38BDF8),
-        targetValue = Color(0xFFFB7185),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1_200, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "tint",
-    )
-    // Read animatedTint.value only inside ColorProducer so color updates stay draw-only.
-    val liveColor = remember(animatedTint) { ColorProducer { animatedTint.value } }
     val text by cycling(colorBlurPhrases, 1_100L)
-    val plugins = remember(mode) { if (mode == "blur" || mode == "blurStatic" || mode == "parity") listOf(blur()) else emptyList() }
+    val plugins = remember(mode) {
+        if (mode == "blur" || mode == "blurStatic" || mode == "parity") listOf(blur())
+        else listOf(numbers(), groups(), fade())
+    }
 
     Column(
         modifier = Modifier
@@ -76,6 +70,7 @@ fun ColorBlurBenchmarkScreen(mode: String) {
     ) {
         Text(text = "ColorBlur:$mode", style = MaterialTheme.typography.titleMedium)
         when (mode) {
+            // Do not mount rememberInfiniteTransition for the static control so idle gaps do not tick frames.
             "blurStatic" -> TextMorph(
                 text = text,
                 style = MaterialTheme.typography.titleLarge,
@@ -83,14 +78,31 @@ fun ColorBlurBenchmarkScreen(mode: String) {
                 duration = 700.milliseconds,
                 plugins = plugins,
             )
-            "parity" -> ParityProfileContent(text = text, liveColor = liveColor, plugins = plugins)
-            else -> TextMorph(
-                text = text,
-                style = MaterialTheme.typography.titleLarge,
-                color = liveColor,
-                duration = 700.milliseconds,
-                plugins = plugins,
-            )
+            else -> {
+                val transition = rememberInfiniteTransition(label = "color-blur-tint")
+                val animatedTint = transition.animateColor(
+                    initialValue = Color(0xFF38BDF8),
+                    targetValue = Color(0xFFFB7185),
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 1_200, easing = LinearEasing),
+                        repeatMode = RepeatMode.Reverse,
+                    ),
+                    label = "tint",
+                )
+                // Read animatedTint.value only inside ColorProducer so color updates stay draw-only.
+                val liveColor = remember(animatedTint) { ColorProducer { animatedTint.value } }
+                if (mode == "parity") {
+                    ParityProfileContent(text = text, liveColor = liveColor, plugins = plugins)
+                } else {
+                    TextMorph(
+                        text = text,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = liveColor,
+                        duration = 700.milliseconds,
+                        plugins = plugins,
+                    )
+                }
+            }
         }
     }
 }
@@ -110,6 +122,9 @@ private fun ParityProfileContent(
         listOf("Ready", "Ready to deploy\n3 checks passed\n0 warnings"),
         900L,
     )
+    val gradient = remember {
+        Brush.horizontalGradient(listOf(Color(0xFF38BDF8), Color(0xFFA78BFA), Color(0xFFFB7185)))
+    }
     Row(Modifier.fillMaxWidth()) {
         Text("Total ", modifier = Modifier.alignByBaseline(), style = MaterialTheme.typography.bodyMedium)
         TextMorph(
@@ -129,6 +144,11 @@ private fun ParityProfileContent(
         style = MaterialTheme.typography.bodyLarge,
         duration = 650.milliseconds,
         plugins = plugins,
+    )
+    TextMorph(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium.copy(brush = gradient),
+        duration = 650.milliseconds,
     )
     Box(Modifier.width(120.dp)) {
         TextMorph(

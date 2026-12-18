@@ -53,7 +53,13 @@ internal fun TextMorphState.draw(scope: DrawScope) = with(scope) {
             canvas.saveLayer(handoffBounds, handoffPaint)
             try {
                 try { drawMorphContent(this, overrideColor) } finally { canvas.restore() }
-                drawText(source, color = overrideColor, alpha = 1f - handoffProgress.value, blendMode = BlendMode.Plus)
+                val sourceFade = 1f - handoffProgress.value
+                val sourceAlpha = if (source.layoutInput.style.brush != null && !overrideColor.isSpecified) {
+                    sourceFade * (source.layoutInput.style.alpha.takeIf { !it.isNaN() } ?: 1f).coerceIn(0f, 1f)
+                } else {
+                    sourceFade
+                }
+                drawText(source, color = overrideColor, alpha = sourceAlpha, blendMode = BlendMode.Plus)
             } finally { canvas.restore() }
         }
     }
@@ -63,13 +69,18 @@ private val handoffPaint = Paint()
 
 private fun TextMorphState.drawMorphContent(scope: DrawScope, overrideColor: Color) {
     val brush = if (!overrideColor.isSpecified) style.brush else null
-    if (brush == null || options.debug || style.shadow != null || hasCustomPainter()) {
+    if (brush == null || options.debug || style.shadow != null || style.background.isSpecified || hasCustomPainter()) {
         drawLiveSegments(scope, overrideColor)
         return
     }
-    val brushAlpha = style.alpha.takeIf { !it.isNaN() } ?: 1f
+    val brushAlpha = (style.alpha.takeIf { !it.isNaN() } ?: 1f).coerceIn(0f, 1f)
     if (brush is SolidColor) {
-        drawLiveSegments(scope, brush.value.copy(alpha = brush.value.alpha * brushAlpha))
+        val color = if (brush.value.isSpecified) {
+            brush.value.copy(alpha = (brush.value.alpha * brushAlpha).coerceIn(0f, 1f))
+        } else {
+            overrideColor
+        }
+        drawLiveSegments(scope, color)
         return
     }
     val full = layoutResult
@@ -88,13 +99,13 @@ private fun TextMorphState.drawMorphContent(scope: DrawScope, overrideColor: Col
     try {
         drawLiveSegments(scope, Color.Black)
         if (brush is ShaderBrush) {
-            val paint = brushCache.paintFor(brush, brushW, brushH, brushAlpha)
+            val paint = paragraphBrushPaint(brush, brushW, brushH, brushAlpha)
             canvas.drawRect(left, top, right, bottom, paint)
         } else {
             scope.drawRect(
                 brush = brush,
-                topLeft = Offset.Zero,
-                size = Size(brushW, brushH),
+                topLeft = Offset(left, top),
+                size = Size(right - left, bottom - top),
                 alpha = brushAlpha,
                 blendMode = BlendMode.SrcIn,
             )

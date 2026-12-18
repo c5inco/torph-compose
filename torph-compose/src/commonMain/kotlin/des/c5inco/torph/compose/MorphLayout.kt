@@ -193,7 +193,7 @@ private class MorphNode(private var inputs: MorphElement) : Modifier.Node(), Lay
     override fun SemanticsPropertyReceiver.applySemantics() {
         text = AnnotatedString(state.accessibleText)
         getTextLayoutResult { list ->
-            val result = state.layoutResult
+            val result = state.semanticLayout
             if (result != null && result.layoutInput.text.text == state.accessibleText) {
                 list.add(state.semanticLayoutResult(result))
                 true

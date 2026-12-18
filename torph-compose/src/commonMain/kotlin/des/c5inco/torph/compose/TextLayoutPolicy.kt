@@ -65,7 +65,8 @@ internal class MinLinesHeightCache {
         style: TextStyle,
         direction: LayoutDirection,
     ): Constraints {
-        val minH = if (minLines > 1) height(textMeasurer, minLines, style, direction).coerceAtMost(maxHeight) else 0
+        val maxMinH = if (maxHeight == Constraints.Infinity) Constraints.Infinity - 1 else maxHeight
+        val minH = if (minLines > 1) height(textMeasurer, minLines, style, direction).coerceAtMost(maxMinH) else 0
         return Constraints(minWidth = 0, maxWidth = maxWidth, minHeight = minH, maxHeight = maxHeight)
     }
 

@@ -305,16 +305,14 @@ TextMorph(value = count, clip = MorphClip.window())   // 6% inside the line box
 
 ### Accessibility, reduced motion and custom containers
 
-- **Semantics:** `TextMorph` exposes the final laid-out text (after `whole` transforms, holding the previous label during tweens like `countup()`). Override with `Modifier.clearAndSetSemantics`.
+- **Semantics:** `TextMorph` and `Modifier.textMorph` expose `SemanticsProperties.Text` and `GetTextLayoutResult` for the final laid-out text (after `whole` transforms, holding the previous label during tweens like `countup()`). Override with `Modifier.clearAndSetSemantics`.
 - **Reduced motion:** Observed live by default (Android animator scale `0`, or Linux/X11 toolkit animation settings; macOS/Windows report `false`). Pass `disabled = true` to always snap or `respectReducedMotion = false` to opt out.
-- **Custom containers:** `rememberTextMorphState()` is read-only (`isAnimating` is observable; `segments`, `layoutResult` and `liveCount` are snapshots). Attach one state per mounted label with `Modifier.textMorph` (whose `MorphOptions` uses `java.util.Locale`) and supply accessibility semantics on the host:
+- **Custom containers:** `rememberTextMorphState()` is read-only (`isAnimating` is observable; `segments`, `layoutResult` and `liveCount` are snapshots). Attach one state per mounted label with `Modifier.textMorph` (whose `MorphOptions` uses `java.util.Locale`):
 
 ```kotlin
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import des.c5inco.torph.compose.*
 
@@ -322,11 +320,7 @@ import des.c5inco.torph.compose.*
 fun CustomMorphLabel(title: String, style: TextStyle) {
     val state = rememberTextMorphState()
     val options = MorphOptions(snap = rememberReducedMotion())
-    Spacer(
-        Modifier
-            .semantics { contentDescription = title }
-            .textMorph(state = state, text = title, style = style, options = options),
-    )
+    Spacer(Modifier.textMorph(state = state, text = title, style = style, options = options))
 }
 ```
 

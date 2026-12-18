@@ -705,12 +705,13 @@ class BasicTextParityTest {
         assertEquals(1, tweenCalls)
         assertEquals("middle", state.layoutResult!!.layoutInput.text.text)
 
-        // While intermediate frame differs from accessibleText ("start"), GetTextLayoutResult must withhold it.
+        // While intermediate frame differs from accessibleText ("start"), GetTextLayoutResult retains
+        // the last layout matching the announced text rather than leaking the intermediate tween frame.
         val midLayouts = mutableListOf<TextLayoutResult>()
         val midOk = rule.onNodeWithTag("tween").fetchSemanticsNode()
             .config[SemanticsActions.GetTextLayoutResult].action!!.invoke(midLayouts)
-        assertFalse("GetTextLayoutResult must not return intermediate tween layout", midOk)
-        assertTrue(midLayouts.isEmpty())
+        assertTrue("GetTextLayoutResult should return the retained layout matching accessibleText", midOk)
+        assertEquals("start", midLayouts.single().layoutInput.text.text)
 
         // Changing maxLines mid-tween reflows without restarting the tween or firing cancel.
         rule.runOnIdle { maxLines = 1 }
@@ -1006,5 +1007,52 @@ class BasicTextParityTest {
         }
         assertTrue("left side mid-morph should stay red with no blue restart (leftRed=$leftRed, leftBlue=$leftBlue)", leftRed > 20 && leftBlue == 0)
         assertTrue("right side mid-morph should stay blue with no red restart (rightBlue=$rightBlue, rightRed=$rightRed)", rightBlue > 20 && rightRed == 0)
+    }
+
+    @Test
+    fun solidColorBrushWithUnclampedAlphaAndBrushWithBackgroundRenderSafely() {
+        var text by mutableStateOf("Alpha")
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            Box(Modifier.testTag("stage").background(Color.White).padding(8.dp)) {
+                Row {
+                    TextMorph(
+                        text = text,
+                        style = TextStyle(
+                            fontSize = 20.sp,
+                            brush = androidx.compose.ui.graphics.SolidColor(Color.Red),
+                            alpha = 1.5f,
+                        ),
+                        duration = 300.milliseconds,
+                        respectReducedMotion = false,
+                    )
+                    TextMorph(
+                        text = text,
+                        style = TextStyle(
+                            fontSize = 20.sp,
+                            brush = Brush.horizontalGradient(listOf(Color.Red, Color.Blue)),
+                            background = Color.Yellow,
+                        ),
+                        duration = 300.milliseconds,
+                        respectReducedMotion = false,
+                    )
+                }
+            }
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle { text = "Omega" }
+        rule.mainClock.advanceTimeBy(120L)
+        rule.mainClock.advanceTimeByFrame()
+
+        val map = rule.onNodeWithTag("stage").captureToImage().toPixelMap()
+        // Yellow background must remain visible rather than being replaced by SrcIn gradient.
+        var yellowPixels = 0
+        for (y in 0 until map.height) {
+            for (x in 0 until map.width) {
+                val c = map[x, y]
+                if (c.red > 0.8f && c.green > 0.8f && c.blue < 0.3f) yellowPixels++
+            }
+        }
+        assertTrue("TextStyle.background should remain intact mid-morph (yellow=$yellowPixels)", yellowPixels > 20)
     }
 }
