@@ -120,6 +120,27 @@ class BasicTextParityTest {
     }
 
     @Test
+    fun disablingAutoSizeKeepsTheOutgoingSplitAtItsOriginalSize() {
+        var text by mutableStateOf("pnpm i torph")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(text, state = state, style = TextStyle(fontSize = 16.sp, letterSpacing = (-1).sp),
+                autoSize = if (text.startsWith("p")) MorphAutoSize.StepBased(72.sp, 72.sp) else null,
+                plugins = listOf(fade()), duration = 800.milliseconds, respectReducedMotion = false)
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle { text = "npm i torph" }
+        rule.mainClock.advanceTimeBy(32)
+        rule.runOnIdle {
+            val exit = state.live.single { it.exiting && it.segment.text == "p" }
+            assertEquals(72.sp, exit.layout.layoutInput.style.fontSize)
+            assertEquals(16.sp, state.layoutResult!!.layoutInput.style.fontSize)
+        }
+    }
+
+    @Test
     fun wideningAnUnwrappedMultilineTargetKeepsTheMorphRunning() {
         var text by mutableStateOf("AB\nCD")
         var width by mutableStateOf(200.dp)

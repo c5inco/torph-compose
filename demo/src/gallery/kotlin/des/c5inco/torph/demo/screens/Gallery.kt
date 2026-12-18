@@ -90,7 +90,9 @@ internal fun Gallery(
         (demos + autoSizeDemo).sortedBy { featured.indexOf(it.name).takeIf { i -> i >= 0 } ?: featured.size }
     }
     val grid = rememberLazyGridState()
-    var indices by rememberSaveable { mutableStateOf(IntArray(catalogue.size) { 1 }) }
+    // Positional indices are valid only for this order of demos.
+    val names = remember(catalogue) { catalogue.map { it.name } }
+    var indices by key(names) { rememberSaveable { mutableStateOf(IntArray(catalogue.size) { 1 }) } }
     var slow by rememberSaveable { mutableStateOf(false) }
     val reduced = rememberReducedMotion()
     val chosen = catalogue.indexOfFirst { it.name == selected }

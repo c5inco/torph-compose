@@ -1164,7 +1164,7 @@ public class TextMorphState internal constructor(
                 val partLayout = if (slice != null) parentLayout else {
                     val rtl = parentLayout.getBidiRunDirection(local.index) == ResolvedTextDirection.Rtl
                     val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-                    if (options.autoSize != null && parentLayout.layoutInput.style.fontSize != cacheStyle?.fontSize) {
+                    if (parentLayout.layoutInput.style.fontSize != cacheStyle?.fontSize) {
                         val style = parentLayout.layoutInput.style.copy(textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr)
                         textMeasurer.measure(part.text, style, softWrap = false, maxLines = 1, layoutDirection = direction)
                     } else cachedSegmentLayout(part.text, direction)
@@ -1763,8 +1763,9 @@ public class TextMorphState internal constructor(
         val radians = Math.toRadians((m?.rotation?.value ?: 0f).toDouble())
         val c = cos(radians).toFloat()
         val s = sin(radians).toFloat()
-        x.rebase((dx * c - dy * s) * scale.value * (m?.scaleX?.value ?: 1f) - dx, now)
-        y.rebase((dx * s + dy * c) * scale.value * (m?.scaleY?.value ?: 1f) - dy, now)
+        val factor = fontScale
+        x.rebase(((dx * c - dy * s) * scale.value * (m?.scaleX?.value ?: 1f) - dx) * factor, now)
+        y.rebase(((dx * s + dy * c) * scale.value * (m?.scaleY?.value ?: 1f) - dy) * factor, now)
         return true
     }
 
