@@ -1,0 +1,197 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "des.c5inco.torph",
+    "module": "torph-compose",
+    "version": "0.5.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.8.0"
+    }
+  },
+  "variants": [
+    {
+      "name": "metadataApiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-metadata",
+        "org.jetbrains.kotlin.platform.type": "common"
+      },
+      "dependencies": [
+        {
+          "group": "des.c5inco.torph",
+          "module": "torph-core",
+          "version": {
+            "requires": "0.5.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.compose.animation",
+          "module": "animation",
+          "version": {
+            "requires": "1.12.2"
+          }
+        },
+        {
+          "group": "org.jetbrains.compose.ui",
+          "module": "ui",
+          "version": {
+            "requires": "1.12.2"
+          }
+        },
+        {
+          "group": "org.jetbrains.compose.ui",
+          "module": "ui-text",
+          "version": {
+            "requires": "1.12.2"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.4.20"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "torph-compose-metadata-0.5.0.jar",
+          "url": "torph-compose-0.5.0.jar",
+          "size": 757,
+          "sha512": "3578cc26cb8da4cf0396affdeb8ca21affd0bd9c84deb60f6d64065c0af2fbcf9d42f553e89b4a16ce2f73b58f3c30872a0777b6328d3a128e1a42900abf5b5b",
+          "sha256": "6af793f9da0bfb5a1d1bd5d16ce5a5160f1edc2db5df42d7d1aecd735ae0caef",
+          "sha1": "c135538428f609e29ab555a98fc166ebb92c11e1",
+          "md5": "d0ad7ab59aa45fb11b415f5a6bd4ee12"
+        }
+      ]
+    },
+    {
+      "name": "metadataSourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "non-jvm",
+        "org.gradle.usage": "kotlin-runtime",
+        "org.jetbrains.kotlin.platform.type": "common"
+      },
+      "files": [
+        {
+          "name": "torph-compose-kotlin-0.5.0-sources.jar",
+          "url": "torph-compose-0.5.0-sources.jar",
+          "size": 107705,
+          "sha512": "5325dfabd074f62150cdf0ce0e41d89405b3e5888a3b3c7fa14bbdf2c97b3205e9068db61ce731d4735884bd4009d35fb3296f8936462330df405f19b902f280",
+          "sha256": "ec4fb630bcb1bb1d931517540b2776808cdd429d519c2f298e36a855bc1ee404",
+          "sha1": "ddb45ecdb2647631031cbfd003760e76e9133194",
+          "md5": "393b50f6594f90bad881941c76caa5e5"
+        }
+      ]
+    },
+    {
+      "name": "androidApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "available-at": {
+        "url": "../../torph-compose-android/0.5.0/torph-compose-android-0.5.0.module",
+        "group": "des.c5inco.torph",
+        "module": "torph-compose-android",
+        "version": "0.5.0"
+      }
+    },
+    {
+      "name": "androidRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "available-at": {
+        "url": "../../torph-compose-android/0.5.0/torph-compose-android-0.5.0.module",
+        "group": "des.c5inco.torph",
+        "module": "torph-compose-android",
+        "version": "0.5.0"
+      }
+    },
+    {
+      "name": "androidSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "android",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "androidJvm"
+      },
+      "available-at": {
+        "url": "../../torph-compose-android/0.5.0/torph-compose-android-0.5.0.module",
+        "group": "des.c5inco.torph",
+        "module": "torph-compose-android",
+        "version": "0.5.0"
+      }
+    },
+    {
+      "name": "desktopApiElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "available-at": {
+        "url": "../../torph-compose-desktop/0.5.0/torph-compose-desktop-0.5.0.module",
+        "group": "des.c5inco.torph",
+        "module": "torph-compose-desktop",
+        "version": "0.5.0"
+      }
+    },
+    {
+      "name": "desktopRuntimeElements-published",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "available-at": {
+        "url": "../../torph-compose-desktop/0.5.0/torph-compose-desktop-0.5.0.module",
+        "group": "des.c5inco.torph",
+        "module": "torph-compose-desktop",
+        "version": "0.5.0"
+      }
+    },
+    {
+      "name": "desktopSourcesElements-published",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "available-at": {
+        "url": "../../torph-compose-desktop/0.5.0/torph-compose-desktop-0.5.0.module",
+        "group": "des.c5inco.torph",
+        "module": "torph-compose-desktop",
+        "version": "0.5.0"
+      }
+    }
+  ]
+}
