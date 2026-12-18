@@ -1,5 +1,11 @@
 # Breaking changes
 
+## Unreleased
+
+### Exhaustive `when` over `MorphAutoSize`
+
+- `MorphAutoSize` adds `MorphAutoSize.Presets` and `MorphAutoSize.Styles` alongside `MorphAutoSize.StepBased`. This is JVM binary-compatible with `0.4.0`, but source-breaking if consumer Kotlin code switches exhaustively over `MorphAutoSize` without an `else` branch. Add branches for `MorphAutoSize.Presets` and `MorphAutoSize.Styles` (or an `else` branch).
+
 ## 0.4.0
 
 See the [changelog](CHANGELOG.md) for highlights and [installation](README.md#install) for Maven coordinates.

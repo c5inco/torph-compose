@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Breaking changes
+
+- Adding `MorphAutoSize.Presets` and `MorphAutoSize.Styles` to the sealed `MorphAutoSize` interface is JVM binary-compatible with `0.4.0`, but source-breaking for downstream exhaustive `when (autoSize)` expressions without an `else` branch. See [migration notes](BREAKING_CHANGES.md#unreleased).
+
+### Added
+
+- `MorphAutoSize.Presets(sizes)` selects the largest fitting size from a non-empty list of finite positive `sp` values (normalized to ascending unique order), sharing `StepBased`'s binary search and baseline-anchored smooth scaling.
+- `MorphAutoSize.Styles(styles)` scans a priority-ordered list of `TextStyle` candidates (preferred first, fallback last) and merges each over the caller's base `TextStyle`, allowing `lineHeight`, `letterSpacing`, `fontWeight`, and `fontSize` (unspecified or finite positive `sp`) to step down together on design-system type scales such as Material 3.
+- `@Immutable` annotations on `MorphAutoSize` and its implementations (`StepBased`, `Presets`, `Styles`).
+- Gallery `Type scale` featured tile and Composer `Step` / `Presets` / `Styles` auto-size mode controls with editable preset chips, type-scale ladder presets, max-height slider, and Kotlin snippet generation.
+
+### Changed and fixed
+
+- Explicit `TextMorph(color = ...)` now keeps precedence over `MorphAutoSize.Styles` step colors and brushes across active morphs and `onTextLayout`, matching `ColorProducer`.
+- Tightened style-changing morph rendering: preserves per-segment paints, backgrounds, and shadows on outgoing segments when styles diverge, applies `style.alpha` consistently across handoff, segment, and rolling odometer draws, refreshes rejected `Styles` candidates after async font loads, and keeps `em`-sized base fonts aligned in bleed and linger calculations.
+
 ## 0.4.0
 
 See [installation](README.md#install) and [migration notes](BREAKING_CHANGES.md).
