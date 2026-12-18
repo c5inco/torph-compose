@@ -5,6 +5,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import des.c5inco.torph.core.MorphDiffResult
 import des.c5inco.torph.core.MorphSegment
 
@@ -21,9 +23,11 @@ internal class LingerLayout(
     private val held = ArrayList<LiveSegment>()
     var size = finalSize
         private set
+    var layout: TextLayoutResult? = null
+        private set
 
     fun open(diff: MorphDiffResult, old: List<MorphSegment>, live: List<LiveSegment>, measurer: TextMeasurer,
-             full: TextLayoutResult, now: Long) {
+             full: TextLayoutResult, now: Long): Boolean {
         val exits = diff.exit.mapTo(HashSet()) { it.id }
         val gaps = HashMap<String?, MutableList<MorphSegment>>()
         var anchor: String? = null
@@ -50,8 +54,21 @@ internal class LingerLayout(
             }
         }
         val input = full.layoutInput
-        val layout = measurer.measure(merged, input.style, constraints = input.constraints, layoutDirection = input.layoutDirection)
+        val layout = measurer.measure(
+            text = merged,
+            style = input.style,
+            softWrap = input.softWrap,
+            constraints = Constraints(maxWidth = input.constraints.maxWidth, minHeight = input.constraints.minHeight),
+            layoutDirection = input.layoutDirection,
+        )
+        if (layout.lineCount > input.maxLines ||
+            layout.size.height > input.constraints.maxHeight ||
+            (layout.didOverflowWidth && input.overflow != TextOverflow.Visible)
+        ) {
+            return false
+        }
         size = Size(layout.size.width.toFloat(), layout.size.height.toFloat())
+        this.layout = layout
         val ranges = BidiRangeBounds()
         for (ls in live) {
             val segment = ls.segment
@@ -74,6 +91,7 @@ internal class LingerLayout(
             }
         }
         start = now
+        return true
     }
 
     fun interrupt(now: Long, cap: Long) {

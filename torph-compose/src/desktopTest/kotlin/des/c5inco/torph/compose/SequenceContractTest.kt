@@ -7,7 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.TextStyle
@@ -97,7 +97,7 @@ class SequenceContractTest {
         for (target in listOf("private", "broken")) {
             text = target
             rule.mainClock.advanceTimeBy(800)
-            rule.onNodeWithTag("label").assertContentDescriptionEquals("B")
+            rule.onNodeWithTag("label").assertTextEquals("B")
             assertEquals("B", state.layoutResult!!.layoutInput.text.text)
             assertEquals(false, state.isAnimating)
         }
@@ -126,16 +126,16 @@ class SequenceContractTest {
         }
         rule.mainClock.advanceTimeByFrame()
         val label = rule.onNodeWithTag("label")
-        label.assertContentDescriptionEquals("Masked 1")
+        label.assertTextEquals("Masked 1")
         text = "private"
         rule.mainClock.advanceTimeBy(160)
         width = 30.dp
         rule.mainClock.advanceTimeByFrame()
         assertTrue(state.layoutResult!!.lineCount > 1)
         assertEquals("Masked 2", state.layoutResult!!.layoutInput.text.text)
-        label.assertContentDescriptionEquals("Masked 1")
+        label.assertTextEquals("Masked 1")
         rule.mainClock.advanceTimeBy(500)
-        label.assertContentDescriptionEquals("Masked 3")
+        label.assertTextEquals("Masked 3")
         assertTrue(state.layoutResult!!.lineCount > 1)
         assertEquals("Masked 3", state.layoutResult!!.layoutInput.text.text)
         assertEquals(listOf("secret", "middle", "private"), calls)

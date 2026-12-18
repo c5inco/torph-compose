@@ -94,6 +94,12 @@ Attach each state to one node at a time. Detaching cancels active motion using t
 
 `TextMorph` and `MorphOptions` accept `ease: MorphEase?`. An explicit ease wins, then the first non-null plugin ease, then `MorphEase.Curve()`. Omit the ease or pass `null` to inherit. Pass `MorphEase.Curve()` to force the default curve. Review code reading `options.ease` as non-null. Springs settle by motion rather than a fixed duration.
 
+### Semantics and text-layout signatures
+
+- `TextMorph` and `Modifier.textMorph` now expose `SemanticsProperties.Text` and `SemanticsActions.GetTextLayoutResult` instead of setting `contentDescription`, matching `BasicText`. Replace `assertContentDescriptionEquals(...)` / `onNodeWithContentDescription(...)` on morphing labels with `assertTextEquals(...)` / `onNodeWithText(...)` unless the caller explicitly attaches its own `contentDescription`.
+- `MorphOptions` adds `softWrap`, `maxLines`, `minLines`, and `overflow` (validated in `init`: `minLines >= 1`, `maxLines >= 1`, `minLines <= maxLines`). Revisit positional `MorphOptions` constructor calls and destructuring.
+- `Modifier.textMorph` inserts `color: ColorProducer? = null` and `onTextLayout: ((TextLayoutResult) -> Unit)? = null` before `onAnimationStart` / `onAnimationComplete` / `onAnimationCancel`. Use named arguments when passing callbacks.
+
 ### Core: migrate the whole diff loop
 
 Both baselines: use `des.c5inco.torph.core.*`. The preview already offered the new API alongside the removed one.
