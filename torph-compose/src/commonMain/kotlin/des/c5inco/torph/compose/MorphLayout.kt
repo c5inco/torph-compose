@@ -168,7 +168,9 @@ private class MorphNode(private var inputs: MorphElement) : Modifier.Node(), Lay
     fun update(next: MorphElement) {
         val prev = inputs
         val stateChanged = prev.state !== next.state
-        val layoutChanged = prev.text != next.text || prev.style != next.style || prev.options != next.options
+        val prevFixed = if (prev.options.autoSize is MorphAutoSize.Styles) prev.color as? FixedColorProducer else null
+        val nextFixed = if (next.options.autoSize is MorphAutoSize.Styles) next.color as? FixedColorProducer else null
+        val layoutChanged = prev.text != next.text || prev.style != next.style || prev.options != next.options || prevFixed != nextFixed
         if (stateChanged) unbind()
         inputs = next
         if (bound) {

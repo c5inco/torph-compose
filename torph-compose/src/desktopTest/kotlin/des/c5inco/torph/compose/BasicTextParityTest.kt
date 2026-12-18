@@ -1385,8 +1385,8 @@ class BasicTextParityTest {
             background = Color.Yellow,
         )
         val gradientStyle = TextStyle(
-            fontSize = 20.sp,
-            lineHeight = 24.sp,
+            fontSize = 16.sp,
+            lineHeight = 20.sp,
             brush = Brush.horizontalGradient(listOf(Color.Red, Color.Blue)),
         )
         var text by mutableStateOf("125X")
@@ -1398,7 +1398,7 @@ class BasicTextParityTest {
                 Box(Modifier.testTag("mixed-stage").background(Color.White).padding(8.dp)) {
                     TextMorph(
                         text = text,
-                        modifier = Modifier.width(120.dp),
+                        modifier = Modifier.width(150.dp),
                         maxLines = 1,
                         autoSize = MorphAutoSize.Styles(listOf(redBgStyle, gradientStyle)),
                         duration = 400.milliseconds,
@@ -1436,13 +1436,14 @@ class BasicTextParityTest {
         rule.mainClock.advanceTimeBy(80L)
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
-            assertEquals(20.sp, state.layoutResult!!.layoutInput.style.fontSize)
+            assertEquals(16.sp, state.layoutResult!!.layoutInput.style.fontSize)
+            assertFalse(state.layoutResult!!.hasVisualOverflow)
             assertTrue(state.isAnimating)
             val persistingOne = state.live.first { !it.exiting && it.segment.text == "1" }
             assertNotNull("persisting segment should animate fontPixels", persistingOne.fontPixels)
             assertTrue(
                 "persisting segment should be at an intermediate fontScale (was ${persistingOne.fontScale})",
-                persistingOne.fontScale > 1.05f && persistingOne.fontScale < 1.95f,
+                persistingOne.fontScale > 1.05f && persistingOne.fontScale < 2.45f,
             )
         }
         // Outgoing "X" carried yellow background; the target gradient SrcIn pass must not replace it.
@@ -1509,21 +1510,24 @@ class BasicTextParityTest {
     fun autoSizeStylesTranslucentBrushFallbackPreservesStyleAlpha() {
         val solidRung = TextStyle(fontSize = 36.sp, color = Color.Red)
         val translucentBrushRung = TextStyle(
-            fontSize = 20.sp,
+            fontSize = 16.sp,
             brush = Brush.horizontalGradient(listOf(Color.Blue, Color.Blue)),
             alpha = 0.25f,
         )
         var text by mutableStateOf("12")
+        lateinit var state: TextMorphState
         rule.mainClock.autoAdvance = false
         rule.setContent {
+            state = rememberTextMorphState()
             Box(Modifier.testTag("alpha-stage").background(Color.White).padding(8.dp)) {
                 TextMorph(
                     text = text,
-                    modifier = Modifier.width(120.dp),
+                    modifier = Modifier.width(150.dp),
                     maxLines = 1,
                     autoSize = MorphAutoSize.Styles(listOf(solidRung, translucentBrushRung)),
                     duration = 400.milliseconds,
                     respectReducedMotion = false,
+                    state = state,
                     plugins = listOf(odometer()),
                 )
             }
@@ -1533,6 +1537,10 @@ class BasicTextParityTest {
         rule.mainClock.advanceTimeByFrame()
         rule.mainClock.advanceTimeBy(140L)
         rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle {
+            assertFalse(state.layoutResult!!.hasVisualOverflow)
+            assertTrue(state.isAnimating)
+        }
 
         val map = rule.onNodeWithTag("alpha-stage").captureToImage().toPixelMap()
         // At 0.25f brush alpha on white, pure blue blends to ~(0.75, 0.75, 1.0); never saturated dark blue (red < 0.55).
@@ -1550,5 +1558,59 @@ class BasicTextParityTest {
             "translucent brush rung (including rolling odometer rows) should stay translucent in mixed-style fallback (translucent=$translucentBlue, opaque=$opaqueBlue)",
             translucentBlue > 10 && opaqueBlue == 0,
         )
+    }
+
+    @Test
+    fun autoSizeStylesRestoresRungPaintWhenFixedBlackOverrideRemoved() {
+        val redBrushRung = TextStyle(
+            fontSize = 28.sp,
+            brush = Brush.horizontalGradient(listOf(Color.Red, Color.Red)),
+        )
+        var overrideColor by mutableStateOf(Color.Black)
+        val reports = mutableListOf<TextLayoutResult>()
+        rule.setContent {
+            Box(Modifier.testTag("toggle-override").background(Color.White).padding(8.dp)) {
+                TextMorph(
+                    text = "Hello",
+                    color = overrideColor,
+                    autoSize = MorphAutoSize.Styles(listOf(redBrushRung)),
+                    onTextLayout = { reports.add(it) },
+                )
+            }
+        }
+
+        fun countRedPixels(): Int {
+            val map = rule.onNodeWithTag("toggle-override").captureToImage().toPixelMap()
+            var red = 0
+            for (y in 0 until map.height) {
+                for (x in 0 until map.width) {
+                    val c = map[x, y]
+                    if (c.red > 0.5f && c.red - c.green > 0.3f && c.red - c.blue > 0.3f) red++
+                }
+            }
+            return red
+        }
+
+        rule.runOnIdle {
+            assertEquals(1, reports.size)
+            assertEquals(Color.Black, reports.last().layoutInput.style.color)
+            assertNull(reports.last().layoutInput.style.brush)
+        }
+        assertEquals("explicit Color.Black should override rung brush", 0, countRedPixels())
+
+        rule.runOnIdle { overrideColor = Color.Unspecified }
+        rule.runOnIdle {
+            assertEquals(2, reports.size)
+            assertNotNull("removing Color.Black override should restore rung brush", reports.last().layoutInput.style.brush)
+        }
+        assertTrue("removing Color.Black override should paint rung red", countRedPixels() > 10)
+
+        rule.runOnIdle { overrideColor = Color.Black }
+        rule.runOnIdle {
+            assertEquals(3, reports.size)
+            assertEquals(Color.Black, reports.last().layoutInput.style.color)
+            assertNull(reports.last().layoutInput.style.brush)
+        }
+        assertEquals("re-applying Color.Black should override rung brush again", 0, countRedPixels())
     }
 }

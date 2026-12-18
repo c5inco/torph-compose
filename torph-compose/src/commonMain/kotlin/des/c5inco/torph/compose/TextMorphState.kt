@@ -350,6 +350,7 @@ public class TextMorphState internal constructor(
     private data class LayoutKey(
         val text: String,
         val style: TextStyle,
+        val fixedColor: Color,
         val maxWidth: Int,
         val maxHeight: Int,
         val direction: LayoutDirection,
@@ -367,7 +368,9 @@ public class TextMorphState internal constructor(
     // region layout pass
 
     private fun layoutKey(opts: MorphOptions, maxWidth: Int, maxHeight: Int, direction: LayoutDirection) = LayoutKey(
-        text, style, maxWidth, maxHeight, direction, opts.segmentation, opts.locale, opts.maxSegments,
+        text, style,
+        if (opts.autoSize is MorphAutoSize.Styles) (colorProducer as? FixedColorProducer)?.color ?: Color.Unspecified else Color.Unspecified,
+        maxWidth, maxHeight, direction, opts.segmentation, opts.locale, opts.maxSegments,
         opts.plugins, opts.softWrap, opts.maxLines, opts.minLines, opts.overflow, opts.autoSize,
     )
 
@@ -452,8 +455,8 @@ public class TextMorphState internal constructor(
                 widthOnly = widthOnly,
                 baseStyle = key.style,
                 measure = { candidate ->
-                    val fixed = (colorProducer as? FixedColorProducer)?.color
-                    val effective = if (fixed != null && fixed.isSpecified && (candidate.color != fixed || candidate.brush != null)) {
+                    val fixed = key.fixedColor
+                    val effective = if (fixed.isSpecified && (candidate.color != fixed || candidate.brush != null)) {
                         candidate.copy(color = fixed)
                     } else {
                         candidate
@@ -519,6 +522,7 @@ public class TextMorphState internal constructor(
                 maxWidth = pending.goal.maxWidth,
                 maxHeight = pending.goal.maxHeight,
                 style = pending.goal.style,
+                fixedColor = pending.goal.fixedColor,
                 softWrap = pending.goal.softWrap,
                 maxLines = pending.goal.maxLines,
                 minLines = pending.goal.minLines,
@@ -532,6 +536,7 @@ public class TextMorphState internal constructor(
                     maxWidth = maxWidth,
                     maxHeight = maxHeight,
                     style = key.style,
+                    fixedColor = key.fixedColor,
                     softWrap = key.softWrap,
                     maxLines = key.maxLines,
                     minLines = key.minLines,
