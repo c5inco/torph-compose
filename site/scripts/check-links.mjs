@@ -7,6 +7,8 @@ const distDir = path.join(siteDir, 'dist');
 const dataDir = path.join(siteDir, 'src/data');
 const SITE_ORIGIN = 'https://torph-compose.c5inco.dev';
 const WASM_LOADER_RE = /\/wasm\/gallery\.js|__torphWasmBase/;
+const EXPECTED_GALLERY_TILES = 32;
+const EXPECTED_PLUGINS = 32;
 
 function walkHtmlFiles(dir, out = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -41,6 +43,17 @@ function resolveDistTarget(urlPath) {
   return null;
 }
 
+function parseTagAttributes(attrString) {
+  const attrs = new Map();
+  const re = /([a-zA-Z_:][a-zA-Z0-9_.:-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+  for (const match of attrString.matchAll(re)) {
+    const key = match[1].toLowerCase();
+    const value = match[2] ?? match[3] ?? match[4] ?? '';
+    if (!attrs.has(key)) attrs.set(key, value);
+  }
+  return attrs;
+}
+
 const errors = [];
 const htmlFiles = walkHtmlFiles(distDir);
 const idCache = new Map();
@@ -50,8 +63,9 @@ function getIdsInHtml(filePath) {
   if (idCache.has(filePath)) return idCache.get(filePath);
   const html = fs.readFileSync(filePath, 'utf8');
   const ids = new Set();
-  for (const match of html.matchAll(/\bid="([^"]+)"/g)) {
-    ids.add(match[1]);
+  for (const tagMatch of html.matchAll(/<[a-zA-Z][a-zA-Z0-9:-]*\b([^>]*?)>/g)) {
+    const id = parseTagAttributes(tagMatch[1]).get('id');
+    if (id) ids.add(id);
   }
   idCache.set(filePath, ids);
   return ids;
@@ -60,6 +74,9 @@ function getIdsInHtml(filePath) {
 function extractLocalModuleImports(code) {
   const specs = new Set();
   for (const m of code.matchAll(/\b(?:import|export)\b[^'"]*?\bfrom\s*["']([^"']+)["']/g)) {
+    specs.add(m[1]);
+  }
+  for (const m of code.matchAll(/\bimport\s*["']([^"']+)["']/g)) {
     specs.add(m[1]);
   }
   for (const m of code.matchAll(/\bimport\s*\(\s*["']([^"']+)["']\s*\)/g)) {
@@ -105,8 +122,8 @@ for (const file of htmlFiles) {
   const baseUrl = new URL(pageUrlPath(file), SITE_ORIGIN);
   const html = fs.readFileSync(file, 'utf8');
 
-  for (const match of html.matchAll(/<a\b[^>]*\bhref="([^"]+)"/g)) {
-    const rawHref = match[1].trim();
+  for (const match of html.matchAll(/<a\b([^>]*?)>/gi)) {
+    const rawHref = (parseTagAttributes(match[1]).get('href') ?? '').trim();
     if (
       !rawHref ||
       rawHref.startsWith('mailto:') ||
@@ -147,8 +164,14 @@ for (const file of htmlFiles) {
   }
 }
 
-// 2. Verify all 32 plugins and all 32 gallery demos exist in the built site.
+// 2. Verify all 32 unique plugins and all 32 unique gallery demos exist in the built site.
 const pluginsData = JSON.parse(fs.readFileSync(path.join(dataDir, 'plugins.json'), 'utf8'));
+const uniquePluginIds = new Set(pluginsData.plugins.map((p) => p.id));
+if (pluginsData.plugins.length !== EXPECTED_PLUGINS || uniquePluginIds.size !== EXPECTED_PLUGINS) {
+  errors.push(
+    `Expected ${EXPECTED_PLUGINS} unique plugins in plugins.json, found ${pluginsData.plugins.length} (${uniquePluginIds.size} unique)`,
+  );
+}
 for (const plugin of pluginsData.plugins) {
   const page = path.join(distDir, 'plugins', plugin.id, 'index.html');
   if (!fs.existsSync(page)) {
@@ -157,6 +180,12 @@ for (const plugin of pluginsData.plugins) {
 }
 
 const demosData = JSON.parse(fs.readFileSync(path.join(dataDir, 'demos.json'), 'utf8'));
+const uniqueDemoIds = new Set(demosData.demos.map((d) => d.id));
+if (demosData.demos.length !== EXPECTED_GALLERY_TILES || uniqueDemoIds.size !== EXPECTED_GALLERY_TILES) {
+  errors.push(
+    `Expected ${EXPECTED_GALLERY_TILES} unique demos in demos.json, found ${demosData.demos.length} (${uniqueDemoIds.size} unique)`,
+  );
+}
 const galleryHtmlPath = path.join(distDir, 'gallery/index.html');
 const galleryIds = getIdsInHtml(galleryHtmlPath);
 for (const demo of demosData.demos) {
@@ -166,7 +195,7 @@ for (const demo of demosData.demos) {
 }
 
 // 3. Verify every prose page (everything except allowed interactive Wasm routes) loads zero Wasm scripts,
-// including inline script bodies and transitive _astro module imports.
+// including inline script bodies, side-effect imports, and relative/same-origin <script src>.
 const wasmAllowedPages = new Set(['index.html', 'gallery/index.html']);
 let proseChecked = 0;
 for (const file of htmlFiles) {
@@ -177,15 +206,20 @@ for (const file of htmlFiles) {
   const html = fs.readFileSync(file, 'utf8');
 
   for (const scriptMatch of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
-    const attrs = scriptMatch[1] || '';
+    const attrs = parseTagAttributes(scriptMatch[1] || '');
     const body = scriptMatch[2] || '';
-    const srcMatch = attrs.match(/\bsrc="([^"]+)"/i);
-    if (srcMatch) {
-      const src = srcMatch[1];
-      if (WASM_LOADER_RE.test(src)) {
-        errors.push(`Prose page ${rel} directly loads a Wasm script (${src})`);
-      } else if (src.startsWith('/')) {
-        if (scriptReferencesWasm(src)) {
+    const src = attrs.get('src');
+    if (src) {
+      let resolvedSrc;
+      try {
+        resolvedSrc = new URL(src, baseUrl);
+      } catch {
+        resolvedSrc = null;
+      }
+      if (resolvedSrc && resolvedSrc.origin === SITE_ORIGIN) {
+        if (WASM_LOADER_RE.test(resolvedSrc.pathname)) {
+          errors.push(`Prose page ${rel} directly loads a Wasm script (${src})`);
+        } else if (scriptReferencesWasm(resolvedSrc.pathname)) {
           errors.push(`Prose page ${rel} transitively loads Wasm via ${src}`);
         }
       }
