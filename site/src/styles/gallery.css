@@ -100,6 +100,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.6 Mono,monosp
     h1 { font-size: 20px }
     .header-nav { margin-left: 4px }
     .nav-link { padding: 0 8px; font-size: 12px }
+    .hide-narrow { display: none }
     #status:not(:empty) ~ #speed, #status:not(:empty) ~ #all { display: none }
     article { height: max(230px,calc(33.333svh - 24px)) }
     h2 { font-size: 12px; margin-left: 7px }

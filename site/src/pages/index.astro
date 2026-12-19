@@ -62,7 +62,9 @@ implementation("${TORPH_GROUP}:torph-plugins:${TORPH_VERSION}")`;
         </a>
         <nav class="primary-nav" aria-label="Primary">
           <a href="/getting-started/install/">Docs</a>
+          <a href="/plugins/">Plugins</a>
           <a href="/gallery/">Gallery</a>
+          <a class="hide-narrow" href="/changelog/">Changelog</a>
         </nav>
       </div>
       <div class="header-right">
@@ -243,8 +245,10 @@ implementation("${TORPH_GROUP}:torph-plugins:${TORPH_VERSION}")`;
     </p>
     <div class="footer-links">
       <a href="/getting-started/install/">Install</a>
-      <a href="/getting-started/quick-start/">Quick Start</a>
+      <a href="/plugins/">Plugins</a>
       <a href="/gallery/">Gallery</a>
+      <a href="/changelog/">Changelog</a>
+      <a href="/ai-skill/">AI Skill</a>
       <a href={TORPH_REPO_URL}>GitHub</a>
     </div>
   </footer>
@@ -768,6 +772,7 @@ implementation("${TORPH_GROUP}:torph-plugins:${TORPH_VERSION}")`;
       .header-right { gap: 2px; }
       .primary-nav { margin-left: 4px; gap: 2px; }
       .primary-nav a { padding: 6px 8px; font-size: 13px; }
+      .primary-nav .hide-narrow { display: none; }
       .version-pill { display: none; }
       main { padding: 0 16px; }
       .hero { padding: 36px 0 36px; gap: 28px; }

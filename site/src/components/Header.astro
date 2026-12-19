@@ -9,7 +9,9 @@ import ThemeSelect from 'virtual:starlight/components/ThemeSelect';
 const shouldRenderSearch =
   config.pagefind || config.components.Search !== '@astrojs/starlight/components/Search.astro';
 const pathname = Astro.url.pathname;
-const isDocs = pathname.startsWith('/getting-started/') || pathname.startsWith('/guides/') || pathname.startsWith('/reference/');
+const isPlugins = pathname.startsWith('/plugins');
+const isChangelog = pathname.startsWith('/changelog') || pathname.startsWith('/migration');
+const isDocs = !isPlugins && !isChangelog && !pathname.startsWith('/gallery');
 ---
 
 <div class="header">
@@ -17,7 +19,9 @@ const isDocs = pathname.startsWith('/getting-started/') || pathname.startsWith('
     <SiteTitle />
     <nav class="top-nav sl-hidden md:sl-flex" aria-label="Primary">
       <a href="/getting-started/install/" aria-current={isDocs ? 'page' : undefined}>Docs</a>
+      <a href="/plugins/" aria-current={isPlugins ? 'page' : undefined}>Plugins</a>
       <a href="/gallery/">Gallery</a>
+      <a href="/changelog/" aria-current={isChangelog ? 'page' : undefined}>Changelog</a>
     </nav>
   </div>
   <div class="sl-flex print:hidden">

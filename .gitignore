@@ -7,11 +7,21 @@ local.properties
 .DS_Store
 .wrangler/
 
-# Documentation site build outputs and synced Wasm assets
+# Documentation site build outputs and synced assets
 site/node_modules/
 site/dist/
 site/.astro/
 site/public/wasm/
+site/public/llms.txt
+site/public/llms-full.txt
+site/src/data/plugins.json
+site/src/content/docs/guides/custom-plugins.md
+site/src/content/docs/guides/coming-from-torph.md
+site/src/content/docs/internals/
+site/src/content/docs/changelog.md
+site/src/content/docs/migration.md
+site/src/content/docs/ai-skill.md
+site/src/content/docs/plugins/*.md
 
 # Android build and profiling output
 captures/

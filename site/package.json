@@ -5,8 +5,10 @@
   "private": true,
   "scripts": {
     "sync:wasm": "node scripts/sync-wasm.mjs",
-    "dev": "node scripts/sync-wasm.mjs && astro dev",
-    "build": "node scripts/sync-wasm.mjs && astro build",
+    "sync:docs": "node scripts/sync-docs.mjs",
+    "check": "node scripts/check-links.mjs",
+    "dev": "node scripts/sync-wasm.mjs && node scripts/sync-docs.mjs && astro dev",
+    "build": "node scripts/sync-wasm.mjs && node scripts/sync-docs.mjs && astro build && node scripts/check-links.mjs",
     "preview": "astro preview",
     "astro": "astro"
   },

@@ -24,3 +24,13 @@ dependencies {
 }
 
 tasks.test { systemProperty("java.awt.headless", "true") }
+
+tasks.register<JavaExec>("exportDemoManifest") {
+    group = "documentation"
+    description = "Exports the shared Kotlin demo catalogue to site/src/data/demos.json."
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("des.c5inco.torph.demo.ExportDemoManifestKt")
+    args(rootProject.file("site/src/data/demos.json").absolutePath)
+    systemProperty("java.awt.headless", "true")
+}
+

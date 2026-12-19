@@ -1,0 +1,24 @@
+---
+title: Plugin Catalogue
+description: Browse all 32 Torph plugins across :torph-compose (6 built-in) and :torph-plugins (26 catalogue).
+tableOfContents: false
+---
+
+import PluginCatalogue from '../../../components/PluginCatalogue.astro';
+
+All **32 plugins** live in package `des.c5inco.torph.plugins`, so `import des.c5inco.torph.plugins.*` works for both the **6 built-in plugins** in `:torph-compose` and the **26 optional catalogue plugins** in `:torph-plugins`.
+
+Omitting `plugins` on `TextMorph` runs `listOf(numbers(), groups(), fade())`. Passing an explicit `plugins` list replaces the defaults and evaluates hooks left to right (put figure plugins like `odometer()` before prose effects like `wave()`).
+
+<PluginCatalogue />
+
+## Enums and platform caveats
+
+- **`OdometerTrend`:** `Auto`, `Up`, `Down`.
+- **`MaskSide`:** `Below`, `Above`, `Left`, `Right`, `Auto`.
+- **`MaskCascade`:** `Word`, `Line` (`Line` counts explicit newlines, not soft wraps).
+- **`SlotDirection`:** `Up`, `Down`.
+- **Android `@RequiresApi(31)` blur:** `blur()`, `smoke()`, and `MotionProperties.blur` are annotated `@RequiresApi(31)`. Hardware canvases on API 31+ blur via `RenderEffect` in half-pixel steps capped at 64 px; older Android versions and software canvases run the motion without blur. Desktop blurs via Skia on every canvas.
+- **Contextual shaping:** Even with `letters = true`, scripts requiring contextual shaping (Arabic, Indic, joined emoji) stay intact.
+
+Want to build your own? Read [Custom Plugins](/guides/custom-plugins/) or open all 32 live demos in the [Interactive Gallery](/gallery/).
