@@ -87,7 +87,7 @@ internal fun Composer(
     val layers = stack.map { name -> key(name) { effectSettings(catalogue.getValue(name), factor) } }
     val effect = Effect(layers.joinToString(",\n") { it.expression }, layers.flatMap { it.plugins })
     val multiline = '\n' in start || '\n' in end
-    val defaultSpring = leadingSpring(effect.plugins)
+    val defaultSpring = leadingSpring(effect.plugins, multiline)
     var useSpring by rememberSaveable { mutableStateOf(defaultSpring != null) }
     var customTiming by rememberSaveable { mutableStateOf(false) }
     var curve by rememberSaveable { mutableStateOf(Curve.Default) }
@@ -203,8 +203,8 @@ internal fun Composer(
                     Divider(color = rule)
                     PluginStack(catalogue, layers, multiline = multiline) { next ->
                         if (!customTiming) {
-                            val prevSpring = leadingSpring(effect.plugins)
-                            val nextSpring = leadingSpring(next.map(catalogue::getValue))
+                            val prevSpring = leadingSpring(effect.plugins, multiline)
+                            val nextSpring = leadingSpring(next.map(catalogue::getValue), multiline)
                             if (nextSpring != prevSpring) {
                                 useSpring = nextSpring != null
                                 if (nextSpring != null) {

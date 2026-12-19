@@ -45,8 +45,9 @@ private fun MorphPlugin.handlesWhole(multiline: Boolean): Boolean =
 private fun MorphPlugin.hasTextEnterOrExit(): Boolean =
     animate[MorphKinds.TEXT]?.let { it.enter != null || it.exit != null } == true
 
-internal fun leadingSpring(plugins: List<MorphPlugin>): MorphEase.Spring? {
-    if (plugins.any { it.name in WholeText }) return null
+internal fun leadingSpring(plugins: List<MorphPlugin>, multiline: Boolean): MorphEase.Spring? {
+    val whole = plugins.firstOrNull { it.handlesWhole(multiline) }
+    if (whole != null && whole.name != "redline") return null
     for (plugin in plugins) {
         if (plugin.ease != null) return plugin.ease as? MorphEase.Spring
         if (plugin.hasTextEnterOrExit()) return null
@@ -60,9 +61,9 @@ private fun MorphPlugin.mustFollow(earlier: MorphPlugin, multiline: Boolean): Bo
     val keepsNonClaimMatcher = name !in ClaimsAll &&
         name !in setOf("numbers", "groups", "words", "tokens")
     return when (earlier.name) {
-        "odometer" -> name != "groups"
+        "odometer" -> name != "groups" && name != "fade"
         "groups" -> disablesGrouping()
-        "numbers" -> name != "groups"
+        "numbers" -> name != "groups" && name != "fade"
         "tokens" -> name in ClaimsAll || keepsNonClaimMatcher
         "words" -> keepsNonClaimMatcher
         else -> false

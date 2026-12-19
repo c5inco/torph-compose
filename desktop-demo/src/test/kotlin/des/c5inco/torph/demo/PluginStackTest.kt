@@ -135,20 +135,35 @@ class PluginStackTest {
         assertEquals(emptyList<String>(), stackGuidance(plugins(*overGroups.names.toTypedArray()), true))
     }
 
+    @Test fun fadeLandsAboveOdometerAndNumbersWithoutConflict() {
+        val onOdometer = place("odometer", add = "fade")
+        assertEquals(listOf("fade", "odometer"), onOdometer.names)
+        assertNull(onOdometer.note)
+        assertEquals(emptyList<String>(), stackGuidance(plugins(*onOdometer.names.toTypedArray()), false))
+
+        val onNumbers = place("numbers", add = "fade")
+        assertEquals(listOf("fade", "numbers"), onNumbers.names)
+        assertNull(onNumbers.note)
+        assertEquals(emptyList<String>(), stackGuidance(plugins(*onNumbers.names.toTypedArray()), false))
+    }
+
     @Test fun leadingSpringIgnoresPersistOnlyAndNonTextPlugins() {
         val waveSpring = wave().ease as MorphEase.Spring
         val blurSpring = blur().ease as MorphEase.Spring
 
-        assertEquals(waveSpring, leadingSpring(plugins("wave")))
-        assertEquals(waveSpring, leadingSpring(plugins("odometer", "wave")))
-        assertEquals(waveSpring, leadingSpring(plugins("numbers", "wave")))
-        assertEquals(waveSpring, leadingSpring(plugins("caseless", "wave")))
-        assertEquals(waveSpring, leadingSpring(plugins("reveal", "wave")))
-        assertEquals(blurSpring, leadingSpring(plugins("odometer", "blur", "wave")))
-        assertNull(leadingSpring(plugins("inflate", "wave")))
-        assertNull(leadingSpring(plugins("roll", "wave")))
-        assertNull(leadingSpring(plugins("wave", "roll")))
-        assertNull(leadingSpring(plugins("wave", "rows")))
-        assertNull(leadingSpring(plugins("odometer", "trend")))
+        assertEquals(waveSpring, leadingSpring(plugins("wave"), multiline = false))
+        assertEquals(waveSpring, leadingSpring(plugins("odometer", "wave"), multiline = false))
+        assertEquals(waveSpring, leadingSpring(plugins("numbers", "wave"), multiline = false))
+        assertEquals(waveSpring, leadingSpring(plugins("caseless", "wave"), multiline = false))
+        assertEquals(waveSpring, leadingSpring(plugins("reveal", "wave"), multiline = false))
+        assertEquals(blurSpring, leadingSpring(plugins("odometer", "blur", "wave"), multiline = false))
+        assertEquals(waveSpring, leadingSpring(plugins("wave", "redline", "roll"), multiline = true))
+        assertNull(leadingSpring(plugins("wave", "redline", "roll"), multiline = false))
+        assertNull(leadingSpring(plugins("wave", "roll", "redline"), multiline = true))
+        assertNull(leadingSpring(plugins("inflate", "wave"), multiline = false))
+        assertNull(leadingSpring(plugins("roll", "wave"), multiline = false))
+        assertNull(leadingSpring(plugins("wave", "roll"), multiline = false))
+        assertNull(leadingSpring(plugins("wave", "rows"), multiline = false))
+        assertNull(leadingSpring(plugins("odometer", "trend"), multiline = false))
     }
 }
