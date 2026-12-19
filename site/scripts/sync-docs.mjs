@@ -79,6 +79,10 @@ function yamlEscape(value) {
 function writeDocFile(relOutPath, { title, description, body, editPath }) {
   const outPath = path.join(docsOutDir, relOutPath);
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
+  const isMdx = relOutPath.endsWith('.mdx');
+  const marker = isMdx
+    ? '{/* Generated from repository source by site/scripts/sync-docs.mjs. Do not edit directly. */}'
+    : '<!-- Generated from repository source by site/scripts/sync-docs.mjs. Do not edit directly. -->';
   const frontmatter = [
     '---',
     `title: ${yamlEscape(title)}`,
@@ -86,7 +90,7 @@ function writeDocFile(relOutPath, { title, description, body, editPath }) {
     ...(editPath ? [`editUrl: ${yamlEscape(`${REPO_URL}/edit/main/${editPath}`)}`] : []),
     '---',
     '',
-    '<!-- Generated from repository source by site/scripts/sync-docs.mjs. Do not edit directly. -->',
+    marker,
     '',
   ].join('\n');
   const content = `${frontmatter}${body.trim()}\n`;
@@ -267,13 +271,13 @@ fs.writeFileSync(
   `${JSON.stringify({ version: VERSION, plugins, caveatsMarkdown }, null, 2)}\n`,
 );
 
-// Remove only stale generated plugin .md pages (preserving handwritten files).
-const GENERATED_MARKER = '<!-- Generated from repository source by site/scripts/sync-docs.mjs.';
+// Remove only stale generated plugin .md/.mdx pages (preserving handwritten files like index.mdx).
+const GENERATED_MARKER = 'Generated from repository source by site/scripts/sync-docs.mjs.';
 const pluginsDocsDir = path.join(docsOutDir, 'plugins');
 fs.mkdirSync(pluginsDocsDir, { recursive: true });
-const expectedPluginFiles = new Set(plugins.map((p) => `${p.id}.md`));
+const expectedPluginFiles = new Set(plugins.map((p) => `${p.id}.${p.demo ? 'mdx' : 'md'}`));
 for (const entry of fs.readdirSync(pluginsDocsDir)) {
-  if (!entry.endsWith('.md') || expectedPluginFiles.has(entry)) continue;
+  if ((!entry.endsWith('.md') && !entry.endsWith('.mdx')) || expectedPluginFiles.has(entry)) continue;
   const candidate = path.join(pluginsDocsDir, entry);
   if (fs.readFileSync(candidate, 'utf8').includes(GENERATED_MARKER)) {
     fs.rmSync(candidate, { force: true });
@@ -296,7 +300,9 @@ for (const plugin of plugins) {
     plugin.module === ':torph-compose'
       ? `implementation("des.c5inco.torph:torph-compose:${VERSION}")`
       : `implementation("des.c5inco.torph:torph-plugins:${VERSION}")`;
+  const hasDemo = Boolean(plugin.demo);
   const lines = [
+    ...(hasDemo ? ["import MorphDemo from '../../../components/MorphDemo.astro';", ''] : []),
     `\`${plugin.signature}\``,
     '',
     `- **Module:** \`${plugin.module}\` (\`des.c5inco.torph.plugins.${plugin.id}\`)`,
@@ -308,6 +314,7 @@ for (const plugin of plugins) {
       : []),
     '',
     plugin.summary,
+    ...(hasDemo ? ['', `<MorphDemo id=${JSON.stringify(plugin.id)} />`] : []),
     '',
     '## Usage',
     '',
@@ -341,9 +348,10 @@ for (const plugin of plugins) {
       '',
       ...plugin.demo.values.map((v) => `- \`${v.replace(/\n/g, ' ↵ ')}\``),
       '',
-      `[Open \`${plugin.name}\` in the interactive Gallery →](/gallery/#${plugin.id})`,
+      `[Open \`${plugin.name}\` in the Gallery →](/gallery/#${plugin.id}) · [Customize in Playground →](/playground/?demo=${plugin.id})`,
     );
   } else {
+    const playgroundQuery = plugin.id === 'scale' ? 'plugins=standard,scale' : `plugins=${plugin.id}`;
     lines.push(
       '',
       '## Stacking note',
@@ -351,12 +359,14 @@ for (const plugin of plugins) {
       plugin.id === 'fade'
         ? '`fade()` is included in the default plugin list (`listOf(numbers(), groups(), fade())`) and combined with `groups()` and `words()` across the [Interactive Gallery](/gallery/).'
         : '`scale()` is a decorator plugin designed to stack alongside `standard()` or other motion plugins such as `odometer()` and `fade()`.',
+      '',
+      `[Try \`${plugin.name}\` in the Playground →](/playground/?${playgroundQuery})`,
     );
   }
 
   lines.push('', '[← Back to all 32 plugins](/plugins/)');
 
-  writeDocFile(`plugins/${plugin.id}.md`, {
+  writeDocFile(`plugins/${plugin.id}.${hasDemo ? 'mdx' : 'md'}`, {
     title: plugin.name,
     description: `${plugin.name} (${plugin.module}, ${plugin.category}): ${plugin.summary}`,
     body: lines.join('\n'),
@@ -384,6 +394,7 @@ const llmsTxt = [
   '- [API Reference](https://torph-compose.c5inco.dev/reference/api/): TextMorph, Modifier.textMorph, MorphOptions, MorphAutoSize, :torph-core',
   '- [Plugin Catalogue (32 plugins)](https://torph-compose.c5inco.dev/plugins/): All 6 built-in and 26 catalogue plugins',
   '- [Interactive Gallery](https://torph-compose.c5inco.dev/gallery/): Live Compose Wasm gallery with 32 interactive tiles',
+  '- [Interactive Playground](https://torph-compose.c5inco.dev/playground/): Compose custom text, plugin stacks, timing curves, springs, and MorphAutoSize live with generated Kotlin code',
   '',
   '## Internals & Releases',
   '- [Rendering Internals](https://torph-compose.c5inco.dev/internals/rendering/)',

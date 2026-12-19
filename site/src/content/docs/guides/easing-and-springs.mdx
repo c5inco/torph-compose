@@ -3,6 +3,8 @@ title: Easing, Springs & Clipping
 description: Configure duration curves, CSS cubic-beziers, live velocity-preserving springs, and rolling digit clip bands.
 ---
 
+import MorphDemo from '../../../components/MorphDemo.astro';
+
 Control how morphing segments accelerate, settle, interrupt, and clip past line boxes using `MorphEase` and `MorphClip`.
 
 ## Duration curves vs live springs
@@ -44,6 +46,10 @@ When `TextMorph(ease = null)` is passed (the default):
 2. If no plugin specifies an `ease`, Torph falls back to `MorphEase.Curve(MorphEasings.Default)`.
 
 Passing an explicit `ease` on `TextMorph` always overrides plugin-level defaults.
+
+<MorphDemo id="wave" caption="Live spring-driven wave() motion with velocity preservation on interruption." />
+
+<MorphDemo id="flap" caption="Duration-based curve driving discrete split-flap transitions." />
 
 ## Clipping rolling and sliding digits (`MorphClip`)
 

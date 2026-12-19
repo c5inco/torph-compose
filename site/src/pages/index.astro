@@ -64,11 +64,12 @@ implementation("${TORPH_GROUP}:torph-plugins:${TORPH_VERSION}")`;
           <a href="/getting-started/install/">Docs</a>
           <a href="/plugins/">Plugins</a>
           <a href="/gallery/">Gallery</a>
+          <a href="/playground/">Playground</a>
           <a class="hide-narrow" href="/changelog/">Changelog</a>
         </nav>
       </div>
       <div class="header-right">
-        <a class="icon-btn" href={TORPH_REPO_URL} aria-label="GitHub repository" rel="noopener noreferrer">
+        <a class="icon-btn hide-narrow" href={TORPH_REPO_URL} aria-label="GitHub repository" rel="noopener noreferrer">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path
               fill="currentColor"
@@ -90,16 +91,16 @@ implementation("${TORPH_GROUP}:torph-plugins:${TORPH_VERSION}")`;
   <main>
     <section class="hero">
       <div class="hero-copy">
-        <p class="eyebrow">Jetpack Compose &amp; Compose for Desktop · {TORPH_VERSION}</p>
         <h1>Text that morphs between values.</h1>
         <p class="lead">
           Shared characters glide to their new positions, digits roll by place value, and bounded
-          labels scale smoothly around their baselines on one word-first Compose renderer with zero
-          per-frame recomposition.
+          labels scale smoothly around their baselines in Jetpack Compose and Compose for Desktop,
+          with zero per-frame recomposition.
         </p>
         <div class="hero-actions">
           <a href="/getting-started/install/" class="btn primary">Get started</a>
-          <a href="/gallery/" class="btn secondary">Explore 32-demo gallery →</a>
+          <a href="/gallery/" class="btn secondary">Explore 32-demo gallery</a>
+          <a href="/playground/" class="btn secondary">Open playground</a>
         </div>
       </div>
 
@@ -140,7 +141,7 @@ implementation("${TORPH_GROUP}:torph-plugins:${TORPH_VERSION}")`;
           <code class="stage-code" data-torph-code>{initialHero.code}</code>
           <div class="stage-controls">
             <button type="button" class="mini-btn" data-torph-action="replay" disabled>Replay</button>
-            <button type="button" class="mini-btn" data-torph-action="next" disabled>Next →</button>
+            <button type="button" class="mini-btn" data-torph-action="next" disabled>Next</button>
           </div>
         </div>
       </div>
@@ -152,7 +153,7 @@ implementation("${TORPH_GROUP}:torph-plugins:${TORPH_VERSION}")`;
           <h2 id="featured-heading">Live previews from the {TORPH_VERSION} catalogue</h2>
           <p>Rendered by Compose Wasm with the same shared plugin engine as Android and Desktop.</p>
         </div>
-        <a class="text-link" href="/gallery/">View all 32 demos →</a>
+        <a class="text-link" href="/gallery/">View all 32 demos</a>
       </div>
 
       <div class="featured-grid">
@@ -174,7 +175,7 @@ implementation("${TORPH_GROUP}:torph-plugins:${TORPH_VERSION}")`;
             <div class="card-row card-actions">
               <div class="stage-controls">
                 <button type="button" class="mini-btn" data-torph-action="replay" disabled>Replay</button>
-                <button type="button" class="mini-btn" data-torph-action="next" disabled>Next →</button>
+                <button type="button" class="mini-btn" data-torph-action="next" disabled>Next</button>
               </div>
               <a class="text-link small" href={`/gallery/#${tile.id}`}>Open in gallery</a>
             </div>
@@ -191,8 +192,8 @@ implementation("${TORPH_GROUP}:torph-plugins:${TORPH_VERSION}")`;
           and Desktop JVM 17+) ship via GitHub Pages Maven with zero Material dependency.
         </p>
         <div class="inline-links">
-          <a class="text-link" href="/getting-started/install/">All install options →</a>
-          <a class="text-link" href="/getting-started/quick-start/">Quick Start guide →</a>
+          <a class="text-link" href="/getting-started/install/">All install options</a>
+          <a class="text-link" href="/getting-started/quick-start/">Quick Start guide</a>
         </div>
       </div>
       <div class="code-box">
@@ -247,6 +248,7 @@ implementation("${TORPH_GROUP}:torph-plugins:${TORPH_VERSION}")`;
       <a href="/getting-started/install/">Install</a>
       <a href="/plugins/">Plugins</a>
       <a href="/gallery/">Gallery</a>
+      <a href="/playground/">Playground</a>
       <a href="/changelog/">Changelog</a>
       <a href="/ai-skill/">AI Skill</a>
       <a href={TORPH_REPO_URL}>GitHub</a>
@@ -283,14 +285,23 @@ implementation("${TORPH_GROUP}:torph-plugins:${TORPH_VERSION}")`;
 
     const copyBtn = document.getElementById('copy-install');
     const codeEl = document.getElementById('install-code');
+    let copyTimer;
+    let copyToken = 0;
     copyBtn?.addEventListener('click', async () => {
+      const token = ++copyToken;
+      clearTimeout(copyTimer);
       try {
         await navigator.clipboard.writeText(codeEl?.textContent || '');
+        if (token !== copyToken) return;
         copyBtn.textContent = 'Copied';
-        setTimeout(() => (copyBtn.textContent = 'Copy'), 1800);
       } catch {
+        if (token !== copyToken) return;
         copyBtn.textContent = 'Copy failed';
       }
+      copyTimer = setTimeout(() => {
+        if (token !== copyToken) return;
+        copyBtn.textContent = 'Copy';
+      }, 1800);
     });
   </script>
 
@@ -330,12 +341,25 @@ implementation("${TORPH_GROUP}:torph-plugins:${TORPH_VERSION}")`;
       background: var(--paper);
       color: var(--ink);
       font: 15px/1.6 Geist, system-ui, -apple-system, sans-serif;
+      caret-color: var(--ink);
+      scrollbar-color: var(--line) var(--paper);
       -webkit-font-smoothing: antialiased;
     }
 
-    a { color: inherit; }
+    ::selection {
+      background: var(--ink);
+      color: var(--paper);
+    }
+
+    a {
+      color: inherit;
+      text-underline-offset: 0.2em;
+      text-decoration-thickness: 1px;
+    }
     code { font-family: Mono, ui-monospace, monospace; font-size: 0.88em; }
     :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    h1, h2, h3 { text-wrap: balance; }
+    p { text-wrap: pretty; }
 
     .sr-only {
       position: absolute;
@@ -392,7 +416,8 @@ implementation("${TORPH_GROUP}:torph-plugins:${TORPH_VERSION}")`;
     }
 
     .version-pill {
-      font: 500 11px/1.4 Mono, monospace;
+      font: 500 12px/1.4 Mono, monospace;
+      font-variant-numeric: tabular-nums;
       letter-spacing: 0;
       color: var(--muted);
       border: 1px solid var(--line);
@@ -456,18 +481,11 @@ implementation("${TORPH_GROUP}:torph-plugins:${TORPH_VERSION}")`;
       border-bottom: 1px solid var(--line);
     }
 
-    .eyebrow {
-      margin: 0 0 14px;
-      font: 500 12px/1.4 Mono, monospace;
-      color: var(--muted);
-      letter-spacing: 0.02em;
-    }
-
     h1 {
       margin: 0 0 18px;
       font-size: clamp(36px, 4.8vw, 56px);
-      line-height: 1.04;
-      letter-spacing: -0.04em;
+      line-height: 1.05;
+      letter-spacing: -0.03em;
       font-weight: 600;
     }
 
@@ -767,12 +785,13 @@ implementation("${TORPH_GROUP}:torph-plugins:${TORPH_VERSION}")`;
     }
 
     @media (max-width: 600px) {
-      .header-inner { padding: 0 14px; gap: 8px; }
-      .header-left { gap: 6px; }
-      .header-right { gap: 2px; }
-      .primary-nav { margin-left: 4px; gap: 2px; }
-      .primary-nav a { padding: 6px 8px; font-size: 13px; }
-      .primary-nav .hide-narrow { display: none; }
+      .header-inner { padding: 0 12px; gap: 6px; }
+      .header-left { gap: 6px; min-width: 0; overflow: hidden; }
+      .header-right { gap: 2px; flex-shrink: 0; }
+      .primary-nav { margin-left: 2px; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+      .primary-nav::-webkit-scrollbar { display: none; }
+      .primary-nav a { padding: 5px 6px; font-size: 12.5px; white-space: nowrap; }
+      .hide-narrow { display: none; }
       .version-pill { display: none; }
       main { padding: 0 16px; }
       .hero { padding: 36px 0 36px; gap: 28px; }

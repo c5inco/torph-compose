@@ -3,7 +3,11 @@ title: Smooth Auto-Sizing
 description: Fit morphing text into bounded containers using MorphAutoSize.StepBased, Presets, or Styles ladders.
 ---
 
+import MorphDemo from '../../../components/MorphDemo.astro';
+
 Give a `TextMorph` label bounded width or height and let Torph choose the best fit while smoothly scaling persistent segments around their baselines during transitions.
+
+<MorphDemo id="auto-size" caption="MorphAutoSize.StepBased(10.sp, 72.sp, 1.sp) inside a 240.dp bounded row." />
 
 ## Three sizing strategies
 
@@ -60,6 +64,8 @@ TextMorph(
 | `MorphAutoSize.Styles(styles)` | Linearly scans candidates in priority order (preferred first, fallback last), merging each over the caller's base `TextStyle` (`base.merge(step)`) | Non-empty list; each candidate's `fontSize` must be unspecified or finite positive `sp` (not `em`) |
 
 `MorphAutoSize.Styles` lets paired typography attributes (`fontSize`, `lineHeight`, `letterSpacing`, `fontWeight`) step down together across Material or custom type scales. Explicit `TextMorph(color = ...)` and `ColorProducer` lambdas keep precedence over step colors or brushes.
+
+<MorphDemo id="type-scale" caption="MorphAutoSize.Styles stepping down a Material 3 Display ladder inside 240.dp × 88.dp." />
 
 ## Motion, layout, and `BasicText` parity
 
