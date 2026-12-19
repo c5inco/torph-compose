@@ -2,11 +2,23 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+function findGradleProperties(): string {
+  const roots = [process.cwd(), path.dirname(fileURLToPath(import.meta.url))];
+  for (const start of roots) {
+    let dir = path.resolve(start);
+    while (true) {
+      const candidate = path.join(dir, 'gradle.properties');
+      if (fs.existsSync(candidate)) return candidate;
+      const parent = path.dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+  }
+  throw new Error('Could not locate gradle.properties in any parent directory.');
+}
+
 function readGradleProperties(): Record<string, string> {
-  const propsPath = path.resolve(
-    path.dirname(fileURLToPath(import.meta.url)),
-    '../../../gradle.properties',
-  );
+  const propsPath = findGradleProperties();
   const props: Record<string, string> = {};
   const lines = fs.readFileSync(propsPath, 'utf8').split(/\r?\n/);
   for (const line of lines) {

@@ -44,6 +44,11 @@ function setWidgetStatus(widget, text) {
   if (widget.statusEl) widget.statusEl.textContent = text;
 }
 
+function setControlsEnabled(widget, enabled) {
+  widget.preview.disabled = !enabled;
+  for (const btn of widget.controls) btn.disabled = !enabled;
+}
+
 function detach(widget) {
   const slot = widget.slot;
   if (!slot) return;
@@ -70,6 +75,7 @@ function acquire(widget) {
     if (previous) {
       previous.preview.classList.remove('ready');
       previous.slot = null;
+      setWidgetStatus(previous, 'Static preview');
     }
     widget.preview.append(slot.host);
   } else if (!slot) {
@@ -124,7 +130,7 @@ function render(widget, play = false, rewind = play) {
       }
       widget.preview.classList.add('ready');
       setWidgetStatus(widget, 'Live Wasm');
-      for (const btn of widget.controls) btn.disabled = false;
+      setControlsEnabled(widget, true);
     },
   );
 }
@@ -167,7 +173,10 @@ function scheduleFlush() {
   flushScheduled = true;
   requestAnimationFrame(() => {
     flushScheduled = false;
-    if (!mount || failed) return;
+    if (!mount || failed || reduced.matches) {
+      pending.clear();
+      return;
+    }
     let mounted = 0;
     for (const widget of pending) {
       pending.delete(widget);
@@ -185,11 +194,39 @@ function markUnavailable() {
   failed = true;
   clearTimeout(timeoutId);
   pending.clear();
+  observer?.disconnect();
+  themeObserver?.disconnect();
+  reduced.removeEventListener('change', onReducedMotionChange);
   mount = null;
   for (const widget of widgets) {
     detach(widget);
-    for (const btn of widget.controls) btn.disabled = true;
+    setControlsEnabled(widget, false);
     setWidgetStatus(widget, 'Static preview');
+  }
+}
+
+function onReducedMotionChange() {
+  if (failed) return;
+  if (reduced.matches) {
+    pending.clear();
+    for (const widget of widgets) {
+      detach(widget);
+      setControlsEnabled(widget, false);
+      setWidgetStatus(widget, 'Reduced motion');
+    }
+    return;
+  }
+  for (const widget of widgets) {
+    if (!widget.visible) {
+      setWidgetStatus(widget, 'Static preview');
+      continue;
+    }
+    if (!mount && !booting) {
+      bootRuntime();
+    } else if (mount) {
+      pending.add(widget);
+      scheduleFlush();
+    }
   }
 }
 
@@ -207,7 +244,7 @@ function bootRuntime() {
   window.__torphWasmBase = '/wasm/';
   window.torph = {
     play(name, from, to, duration) {
-      if (!mount || failed) return false;
+      if (!mount || failed || reduced.matches) return false;
       let played = false;
       for (const widget of widgets) {
         if (widget.demoId !== name) continue;
@@ -227,6 +264,7 @@ function bootRuntime() {
       if (failed) return;
       clearTimeout(timeoutId);
       mount = factory;
+      if (reduced.matches) return;
       for (const widget of widgets) {
         if (widget.visible) {
           pending.add(widget);
@@ -348,7 +386,7 @@ for (const el of document.querySelectorAll('[data-torph-demo]')) {
 
 // Re-render visible slots whenever the site theme toggles between dark and light.
 const themeObserver = new MutationObserver(() => {
-  if (!mount || failed) return;
+  if (!mount || failed || reduced.matches) return;
   for (const { owner } of pool) {
     if (owner && owner.visible) render(owner, false, false);
   }
@@ -358,8 +396,10 @@ themeObserver.observe(document.documentElement, {
   attributeFilter: ['data-theme'],
 });
 
+reduced.addEventListener('change', onReducedMotionChange);
+
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden || !mount || failed) return;
+  if (document.hidden || !mount || failed || reduced.matches) return;
   for (const { owner } of pool) {
     if (owner && owner.visible) render(owner, false, false);
   }

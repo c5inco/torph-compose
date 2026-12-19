@@ -11,7 +11,25 @@ import '../../styles/gallery.css';
   <title>Torph · Plugin Gallery</title>
   <meta name="description" content="Interactive Compose Wasm gallery showcasing all 30 Torph plugins plus Auto-size and Type scale demos." />
   <link rel="icon" href="data:," />
-  <script is:inline>document.documentElement.classList.add('loading');</script>
+  <script is:inline>
+    (() => {
+      document.documentElement.classList.add('loading');
+      try {
+        const stored = localStorage.getItem('starlight-theme');
+        const prefersLight = matchMedia('(prefers-color-scheme: light)').matches;
+        if (stored === 'light' || (!stored && prefersLight)) {
+          document.documentElement.classList.add('light');
+        }
+      } catch {}
+      window.__torphGalleryBootstrapTimer = setTimeout(() => {
+        if (!window.__torphGalleryStarted) {
+          document.documentElement.classList.remove('loading');
+          const status = document.getElementById('status');
+          if (status) status.textContent = 'Static previews · animations unavailable';
+        }
+      }, 8000);
+    })();
+  </script>
 </head>
 <body>
   <header>

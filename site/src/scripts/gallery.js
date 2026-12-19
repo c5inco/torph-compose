@@ -1,9 +1,15 @@
+window.__torphGalleryStarted = true;
+if (window.__torphGalleryBootstrapTimer) {
+    clearTimeout(window.__torphGalleryBootstrapTimer);
+}
+
 const byId = id => document.getElementById(id);
 const root = document.documentElement;
 const gallery = document.querySelector('main');
 gallery.inert = true;
 const samples = new Map();
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const systemLight = matchMedia('(prefers-color-scheme: light)');
 const dialog = document.querySelector('dialog');
 const form = dialog.querySelector('form');
 
@@ -16,11 +22,23 @@ const readStoredTheme = () => {
 };
 
 let editing, slow = false;
-let light = readStoredTheme() === 'light';
-if (light) {
-    document.body.classList.add('light');
-    byId('theme')?.setAttribute('aria-pressed', 'true');
-}
+const applyTheme = nextLight => {
+    light = nextLight;
+    root.classList.toggle('light', light);
+    document.body.classList.toggle('light', light);
+    byId('theme')?.setAttribute('aria-pressed', String(light));
+};
+
+const storedTheme = readStoredTheme();
+let light = storedTheme === 'light' || (!storedTheme && systemLight.matches);
+applyTheme(light);
+
+systemLight.addEventListener('change', event => {
+    const currentStored = readStoredTheme();
+    if (currentStored === 'light' || currentStored === 'dark') return;
+    applyTheme(event.matches);
+    for (const { owner } of pool) if (owner && isOnScreen(owner)) render(owner);
+});
 
 for (const article of document.querySelectorAll('article')) {
     const name = article.id;
@@ -227,8 +245,7 @@ form.onsubmit = event => {
 };
 
 byId('theme').onclick = () => {
-    light = document.body.classList.toggle('light');
-    byId('theme').setAttribute('aria-pressed', String(light));
+    applyTheme(!light);
     try {
         localStorage.setItem('starlight-theme', light ? 'light' : 'dark');
     } catch {}

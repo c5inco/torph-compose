@@ -7,7 +7,7 @@ body {
     background: var(--paper); color: var(--ink); margin: 0; font: 14px Geist, sans-serif;
     color-scheme: dark;
 }
-body.light {
+body.light, html.light body {
     --paper: #fff; --ink: #000; --line: #ddd; --muted: #606060; --hover: #eee;
     color-scheme: light;
 }

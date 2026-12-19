@@ -42,6 +42,10 @@ implementation("${TORPH_GROUP}:torph-plugins:${TORPH_VERSION}")`;
         const stored = localStorage.getItem('starlight-theme');
         if (stored === 'light' || stored === 'dark') {
           document.documentElement.dataset.theme = stored;
+        } else {
+          document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: light)').matches
+            ? 'light'
+            : 'dark';
         }
       } catch {}
     })();
@@ -71,7 +75,7 @@ implementation("${TORPH_GROUP}:torph-plugins:${TORPH_VERSION}")`;
             />
           </svg>
         </a>
-        <button id="landing-theme" class="icon-btn" type="button" aria-label="Toggle theme">
+        <button id="landing-theme" class="icon-btn" type="button" aria-label="Toggle theme" aria-pressed="false">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <circle cx="12" cy="12" r="9" />
             <path fill="currentColor" d="M12 3a9 9 0 0 0 0 18Z" />
@@ -125,7 +129,7 @@ implementation("${TORPH_GROUP}:torph-plugins:${TORPH_VERSION}")`;
           <span class="status-pill" data-torph-status>Static preview</span>
         </div>
 
-        <button class="embed-preview hero-preview" type="button" aria-label="Advance hero demo">
+        <button class="embed-preview hero-preview" type="button" aria-label="Advance hero demo" disabled>
           <span class="fallback">{initialHeroTile.fallback}</span>
         </button>
 
@@ -159,7 +163,7 @@ implementation("${TORPH_GROUP}:torph-plugins:${TORPH_VERSION}")`;
               <h3>{tileDisplayTitle(tile)}</h3>
               <span class="duration" data-torph-duration></span>
             </div>
-            <button class="embed-preview card-preview" type="button" aria-label={`Advance ${tileDisplayTitle(tile)}`}>
+            <button class="embed-preview card-preview" type="button" aria-label={`Advance ${tileDisplayTitle(tile)}`} disabled>
               <span class="fallback">{tile.fallback}</span>
             </button>
             <p class="card-blurb">{tile.blurb}</p>
@@ -247,9 +251,25 @@ implementation("${TORPH_GROUP}:torph-plugins:${TORPH_VERSION}")`;
     import '../scripts/torph-embed.js';
 
     const themeBtn = document.getElementById('landing-theme');
+    const syncThemePressed = () => {
+      themeBtn?.setAttribute('aria-pressed', String(document.documentElement.dataset.theme === 'light'));
+    };
+    syncThemePressed();
+
+    const systemLight = matchMedia('(prefers-color-scheme: light)');
+    systemLight.addEventListener('change', (event) => {
+      try {
+        const stored = localStorage.getItem('starlight-theme');
+        if (stored === 'light' || stored === 'dark') return;
+      } catch {}
+      document.documentElement.dataset.theme = event.matches ? 'light' : 'dark';
+      syncThemePressed();
+    });
+
     themeBtn?.addEventListener('click', () => {
       const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
       document.documentElement.dataset.theme = next;
+      syncThemePressed();
       try {
         localStorage.setItem('starlight-theme', next);
       } catch {}

@@ -49,7 +49,7 @@ import des.c5inco.torph.plugins.*
 import kotlin.time.Duration.Companion.milliseconds
 
 // Rolling odometer digits (:torph-compose)
-TextMorph(text = price, duration = 700.milliseconds, plugins = listOf(odometer()))
+TextMorph(value = price, decimals = 2, duration = 700.milliseconds, plugins = listOf(odometer()))
 
 // Stack left to right: odometer() claims figures, wave() animates words
 TextMorph(text = summary, plugins = listOf(odometer(), wave()))
