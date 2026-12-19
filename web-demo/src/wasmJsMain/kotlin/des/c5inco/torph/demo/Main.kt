@@ -80,6 +80,7 @@ private class ComposerSample(
     val play: Boolean,
     val rewind: Boolean,
     val ready: () -> Unit,
+    val onComplete: () -> Unit,
 )
 
 private data class StyleKey(
@@ -107,7 +108,7 @@ private fun pluginById(id: String): MorphPlugin? = when (id) {
     "flap" -> flap()
     "typewriter" -> typewriter()
     "scramble" -> scramble()
-    "lookalike" -> lookalike()
+    "lookalike" -> lookalike(rate = 80.milliseconds)
     "wave" -> wave()
     "inflate" -> inflate()
     "squash" -> squash()
@@ -131,6 +132,7 @@ private fun pluginById(id: String): MorphPlugin? = when (id) {
 
 private fun pluginExpression(id: String): String = when (id) {
     "rows" -> "rows { it.substringBefore(' ') }"
+    "lookalike" -> "lookalike(rate = 80.milliseconds)"
     else -> "$id()"
 }
 
@@ -388,12 +390,13 @@ private fun ComposerPreview(sample: ComposerSample, redrawTick: () -> Int) = wit
             plugins = plugins,
             maxLines = maxLines,
             autoSize = sizing,
+            onAnimationComplete = if (play && !rewinding) onComplete else null,
         )
     }
 }
 
 private typealias Render = (String, String, String, Int, Boolean, Boolean, Boolean, Boolean, () -> Unit) -> Unit
-private typealias ComposerRender = (String, String, String, Int, String, String, String, String, Boolean, Boolean, Boolean, Boolean, () -> Unit) -> Unit
+private typealias ComposerRender = (String, String, String, Int, String, String, String, String, Boolean, Boolean, Boolean, Boolean, () -> Unit, () -> Unit) -> Unit
 
 // ComposeViewport has no close handle. The host reuses a bounded pool and keeps
 // the composition alive across slot transfers so TextMorphState caches stay warm.
@@ -417,7 +420,7 @@ private fun mountComposer(host: Element): ComposerRender {
     ComposeViewport(host, configure = { isA11YEnabled = false }) {
         sample?.let { ComposerPreview(it) { redrawTick } }
     }
-    return { from, to, pluginIdsCsv, durationMs, easeSpec, sizingSpec, fontKey, localeTag, slow, light, play, rewind, ready ->
+    return { from, to, pluginIdsCsv, durationMs, easeSpec, sizingSpec, fontKey, localeTag, slow, light, play, rewind, ready, onComplete ->
         redrawTick++
         // Use durationMs <= 0 as the explicit suspend sentinel so empty user text ("", "") still renders.
         sample = if (durationMs <= 0) {
@@ -437,6 +440,7 @@ private fun mountComposer(host: Element): ComposerRender {
                 play = play,
                 rewind = rewind,
                 ready = ready,
+                onComplete = onComplete,
             )
         }
     }

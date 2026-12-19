@@ -121,7 +121,9 @@ let failed = false;
 let bootTimer = null;
 let frameTimer = null;
 let loopTimer = null;
+let renderGen = 0;
 let editDebounce = null;
+let activePresetId = null;
 let activePresetValues = null;
 let activePresetIndex = 1;
 
@@ -155,6 +157,8 @@ function activePair() {
 function setupFallbackFit() {
   if (!dom.preview || !dom.fallback) return () => {};
   const measure = dom.fallback.cloneNode();
+  measure.removeAttribute('id');
+  measure.setAttribute('aria-hidden', 'true');
   measure.classList.add('measure');
   dom.preview.append(measure);
 
@@ -180,13 +184,35 @@ function setupFallbackFit() {
 
 const fitFallback = setupFallbackFit();
 
+function kotlinLiteral(value) {
+  let out = '"';
+  for (const ch of String(value)) {
+    const code = ch.codePointAt(0);
+    if (ch === '"' || ch === '\\' || ch === '$') {
+      out += `\\${ch}`;
+    } else if (ch === '\n') {
+      out += '\\n';
+    } else if (ch === '\r') {
+      out += '\\r';
+    } else if (ch === '\t') {
+      out += '\\t';
+    } else if (
+      code < 0x20 ||
+      (code >= 0x7f && code <= 0x9f) ||
+      (code >= 0x2028 && code <= 0x202e) ||
+      (code >= 0x2066 && code <= 0x2069)
+    ) {
+      out += `\\u${code.toString(16).padStart(4, '0')}`;
+    } else {
+      out += ch;
+    }
+  }
+  return `${out}"`;
+}
+
 function fallbackKotlinSnippet() {
-  const quote = (s) =>
-    `"${String(s)
-      .replace(/\\/g, '\\\\')
-      .replace(/"/g, '\\"')
-      .replace(/\$/g, '\\$')
-      .replace(/\n/g, '\\n')}"`;
+  const quote = kotlinLiteral;
+  const singleLine = !state.from.includes('\n') && !state.to.includes('\n');
   const lines = [
     `val start = ${quote(state.from)}`,
     `val end = ${quote(state.to)}`,
@@ -199,9 +225,9 @@ function fallbackKotlinSnippet() {
     '    text = text,',
   ];
   if (state.sizing === 'step') {
+    lines.push('    modifier = Modifier.widthIn(max = 240.dp),');
+    if (singleLine) lines.push('    maxLines = 1,');
     lines.push(
-      '    modifier = Modifier.widthIn(max = 240.dp),',
-      '    maxLines = 1,',
       '    autoSize = MorphAutoSize.StepBased(',
       '        minFontSize = 10.sp,',
       '        maxFontSize = 72.sp,',
@@ -209,16 +235,13 @@ function fallbackKotlinSnippet() {
       '    ),',
     );
   } else if (state.sizing === 'presets') {
-    lines.push(
-      '    modifier = Modifier.widthIn(max = 240.dp),',
-      '    maxLines = 1,',
-      '    autoSize = MorphAutoSize.Presets(listOf(14.sp, 20.sp, 28.sp, 40.sp, 56.sp)),',
-    );
+    lines.push('    modifier = Modifier.widthIn(max = 240.dp),');
+    if (singleLine) lines.push('    maxLines = 1,');
+    lines.push('    autoSize = MorphAutoSize.Presets(listOf(14.sp, 20.sp, 28.sp, 40.sp, 56.sp)),');
   } else if (STYLE_LADDER_SNIPPETS[state.sizing]) {
-    const lineCount =
-      !state.from.includes('\n') && !state.to.includes('\n')
-        ? 1
-        : Math.max(state.from.split('\n').length, state.to.split('\n').length);
+    const lineCount = singleLine
+      ? 1
+      : Math.max(state.from.split('\n').length, state.to.split('\n').length);
     lines.push(
       '    modifier = Modifier.widthIn(max = 240.dp).heightIn(max = 88.dp),',
       `    maxLines = ${lineCount},`,
@@ -252,7 +275,13 @@ function fallbackKotlinSnippet() {
   } else {
     lines.push('    plugins = listOf(');
     for (const id of state.plugins) {
-      lines.push(`        ${id === 'rows' ? "rows { it.substringBefore(' ') }" : `${id}()`},`);
+      const expr =
+        id === 'rows'
+          ? "rows { it.substringBefore(' ') }"
+          : id === 'lookalike'
+            ? 'lookalike(rate = 80.milliseconds)'
+            : `${id}()`;
+      lines.push(`        ${expr},`);
     }
     lines.push('    ),');
   }
@@ -446,14 +475,19 @@ function renderStage(play = true, rewind = play, announce = false) {
     dom.announce.textContent = `Preview showing ${pair.to}`;
   }
   updateCodeAndGuidance();
+  stopLoop();
 
   if (!composerDraw || failed || reduced.matches) return;
 
+  const gen = ++renderGen;
   const light = isLightTheme();
-  if (frameTimer) clearTimeout(frameTimer);
+  if (frameTimer) {
+    clearTimeout(frameTimer);
+    frameTimer = null;
+  }
   if (!dom.preview?.classList.contains('ready')) {
     frameTimer = setTimeout(() => {
-      if (dom.preview?.classList.contains('ready')) return;
+      if (dom.preview?.classList.contains('ready') || reduced.matches) return;
       markUnavailable();
     }, 15000);
   }
@@ -472,6 +506,7 @@ function renderStage(play = true, rewind = play, announce = false) {
     play && !reduced.matches,
     rewind,
     () => {
+      if (gen !== renderGen || reduced.matches || failed) return;
       if (frameTimer) {
         clearTimeout(frameTimer);
         frameTimer = null;
@@ -484,6 +519,14 @@ function renderStage(play = true, rewind = play, announce = false) {
       setStatus('Live Wasm · 1 WebGL canvas');
       setStageControlsEnabled(true);
     },
+    () => {
+      if (gen !== renderGen || !state.loop || reduced.matches || failed || document.hidden) return;
+      stopLoop();
+      loopTimer = setTimeout(() => {
+        if (gen !== renderGen || !state.loop || reduced.matches || failed || document.hidden) return;
+        triggerSwap(false);
+      }, 750);
+    },
   );
 }
 
@@ -495,7 +538,7 @@ function syncControlsAndRender(play = true, rewind = play, focusTarget = null) {
 
 function stopLoop() {
   if (loopTimer) {
-    clearInterval(loopTimer);
+    clearTimeout(loopTimer);
     loopTimer = null;
   }
 }
@@ -503,11 +546,11 @@ function stopLoop() {
 function startLoopIfNeeded() {
   stopLoop();
   if (!state.loop || reduced.matches || failed || !composerDraw) return;
-  const intervalMs = Math.max(1200, state.durationMs * (state.slow ? 2 : 1) + 750);
-  loopTimer = setInterval(() => {
-    if (document.hidden || reduced.matches || failed) return;
+  const gen = renderGen;
+  loopTimer = setTimeout(() => {
+    if (gen !== renderGen || !state.loop || reduced.matches || failed || document.hidden) return;
     triggerSwap(false);
-  }, intervalMs);
+  }, 750);
 }
 
 function triggerSwap(announce = true) {
@@ -530,6 +573,7 @@ function triggerSwap(announce = true) {
 function loadDemoPreset(id, play = true) {
   const demo = demosById.get(id);
   if (!demo) return;
+  activePresetId = id;
   activePresetValues = demo.values;
   activePresetIndex = demo.values.length > 1 ? 1 : 0;
   state.from = demo.values[0] ?? '';
@@ -547,7 +591,6 @@ function loadDemoPreset(id, play = true) {
   if (dom.fromInput) dom.fromInput.value = state.from;
   if (dom.toInput) dom.toInput.value = state.to;
   syncControlsAndRender(play, true);
-  startLoopIfNeeded();
 }
 
 function applyUrlParams() {
@@ -559,14 +602,25 @@ function applyUrlParams() {
     loadDemoPreset('odometer', false);
   }
 
-  let customOverride = false;
+  let customTextOverride = false;
+  let customPluginOverride = false;
   if (params.has('from')) {
     state.from = params.get('from') ?? state.from;
-    customOverride = true;
+    customTextOverride = true;
   }
   if (params.has('to')) {
     state.to = params.get('to') ?? state.to;
-    customOverride = true;
+    customTextOverride = true;
+  }
+  if (!customTextOverride && activePresetValues && params.has('step')) {
+    const step = Number.parseInt(params.get('step') || '', 10);
+    if (Number.isFinite(step) && step >= 0 && step < activePresetValues.length) {
+      activePresetIndex = step;
+      const prevIdx = (step - 1 + activePresetValues.length) % activePresetValues.length;
+      state.from = activePresetValues[prevIdx];
+      state.to = activePresetValues[step];
+      state.showingEnd = true;
+    }
   }
   if (params.has('plugins')) {
     const raw = (params.get('plugins') || '')
@@ -574,7 +628,7 @@ function applyUrlParams() {
       .map((s) => s.trim())
       .filter((s) => pluginsById.has(s));
     state.plugins = [...new Set(raw)];
-    customOverride = true;
+    customPluginOverride = true;
   }
   if (params.has('duration')) {
     const d = Number.parseInt(params.get('duration') || '', 10);
@@ -601,10 +655,11 @@ function applyUrlParams() {
   if (params.has('locale')) {
     const rawLocale = (params.get('locale') || '').trim();
     state.locale = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(rawLocale) ? rawLocale : '';
-  } else if (customOverride && !demoId) {
+  } else if ((customTextOverride || customPluginOverride) && !demoId) {
     state.locale = '';
   }
-  if (customOverride) {
+  if (customTextOverride || (!demoId && customPluginOverride)) {
+    activePresetId = null;
     activePresetValues = null;
     if (dom.presetSelect) dom.presetSelect.value = '';
   }
@@ -618,8 +673,13 @@ function applyUrlParams() {
 function buildShareUrl() {
   const url = new URL(location.href);
   url.search = '';
-  url.searchParams.set('from', state.from);
-  url.searchParams.set('to', state.to);
+  if (activePresetId && activePresetValues) {
+    url.searchParams.set('demo', activePresetId);
+    url.searchParams.set('step', String(activePresetIndex));
+  } else {
+    url.searchParams.set('from', state.from);
+    url.searchParams.set('to', state.to);
+  }
   url.searchParams.set('plugins', state.plugins.join(','));
   url.searchParams.set('duration', String(state.durationMs));
   url.searchParams.set('ease', easeSpec());
@@ -649,8 +709,11 @@ function onReducedMotionChange() {
   if (failed) return;
   if (reduced.matches) {
     stopLoop();
+    clearTimeout(frameTimer);
+    frameTimer = null;
+    renderGen++;
     if (composerDraw) {
-      composerDraw('', '', '', 0, 'Default', 'none', 'geist', '', false, false, false, false, () => {});
+      composerDraw('', '', '', 0, 'Default', 'none', 'geist', '', false, false, false, false, () => {}, () => {});
     }
     dom.preview?.classList.remove('ready');
     setStageControlsEnabled(false);
@@ -661,7 +724,6 @@ function onReducedMotionChange() {
     bootRuntime();
   } else if (composerDraw) {
     renderStage(true, true, false);
-    startLoopIfNeeded();
   }
 }
 
@@ -697,7 +759,6 @@ function bootRuntime() {
         return;
       }
       renderStage(true, true, false);
-      startLoopIfNeeded();
     },
     unavailable: markUnavailable,
   };
@@ -721,6 +782,7 @@ dom.presetSelect?.addEventListener('change', () => {
 });
 
 const onTextEdit = () => {
+  activePresetId = null;
   activePresetValues = null;
   if (dom.presetSelect) dom.presetSelect.value = '';
   state.from = dom.fromInput?.value ?? '';
@@ -741,7 +803,6 @@ dom.slowBtn?.addEventListener('click', () => {
   state.slow = !state.slow;
   syncVisualStageChrome();
   renderStage(true, true, false);
-  startLoopIfNeeded();
 });
 
 dom.loopBtn?.addEventListener('click', () => {
@@ -749,7 +810,6 @@ dom.loopBtn?.addEventListener('click', () => {
   syncVisualStageChrome();
   if (state.loop) {
     triggerSwap(false);
-    startLoopIfNeeded();
   } else {
     stopLoop();
   }
@@ -784,7 +844,6 @@ dom.durationInput?.addEventListener('input', () => {
 });
 dom.durationInput?.addEventListener('change', () => {
   renderStage(true, true, false);
-  startLoopIfNeeded();
 });
 
 dom.stiffnessInput?.addEventListener('input', () => {
@@ -826,19 +885,17 @@ for (const btn of dom.fontBtns) {
 }
 
 async function copyTextWithFeedback(btn, text, successLabel) {
-  const original = btn.textContent;
+  const original = (btn.dataset.originalLabel ??= btn.textContent);
+  clearTimeout(btn._copyTimer);
   try {
     await navigator.clipboard.writeText(text);
     btn.textContent = successLabel;
-    setTimeout(() => {
-      btn.textContent = original;
-    }, 1500);
   } catch {
     btn.textContent = 'Copy failed';
-    setTimeout(() => {
-      btn.textContent = original;
-    }, 1500);
   }
+  btn._copyTimer = setTimeout(() => {
+    btn.textContent = original;
+  }, 1500);
 }
 
 dom.copyCodeBtn?.addEventListener('click', () => {
@@ -866,12 +923,18 @@ dom.themeBtn?.addEventListener('click', () => {
   } catch {}
   syncThemeBtn();
   renderStage(false, false, false);
+  startLoopIfNeeded();
 });
 
 reduced.addEventListener('change', onReducedMotionChange);
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && composerDraw && !failed && !reduced.matches) {
+  if (document.hidden) {
+    stopLoop();
+    return;
+  }
+  if (composerDraw && !failed && !reduced.matches) {
     renderStage(false, false, false);
+    startLoopIfNeeded();
   }
 });
 

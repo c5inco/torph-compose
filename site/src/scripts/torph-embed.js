@@ -406,6 +406,8 @@ for (const el of document.querySelectorAll('[data-torph-demo]')) {
   if (!preview || !fallback) continue;
 
   const measure = fallback.cloneNode();
+  measure.removeAttribute('id');
+  measure.setAttribute('aria-hidden', 'true');
   measure.classList.add('measure');
   measure.textContent = el.dataset.fit || '';
   preview.append(measure);
