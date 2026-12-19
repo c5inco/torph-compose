@@ -40,8 +40,18 @@ class PluginStackTest {
         // numbers at index 0 does not block groups from protecting a later blur addition.
         val blur = place("numbers", "groups", "wave", add = "blur")
         assertEquals(listOf("numbers", "groups", "blur", "wave"), blur.names)
-        assertEquals("Placed blur below groups so groups keeps grouping replaced runs.", blur.note)
+        assertEquals("Placed blur below numbers and groups so they keep priority.", blur.note)
         assertTrue(stackGuidance(plugins(*blur.names.toTypedArray()), false).none { "groups" in it })
+
+        // numbers -> +wave -> +flap keeps numbers first so flap does not shadow digits.
+        val numbersWave = place("numbers", add = "wave")
+        assertEquals(listOf("numbers", "wave"), numbersWave.names)
+        assertEquals(emptyList<String>(), stackGuidance(plugins(*numbersWave.names.toTypedArray()), false))
+
+        val numbersFlapWave = place("numbers", "wave", add = "flap")
+        assertEquals(listOf("numbers", "flap", "wave"), numbersFlapWave.names)
+        assertEquals("Placed flap below numbers so numbers keeps matching digits first.", numbersFlapWave.note)
+        assertTrue(stackGuidance(plugins(*numbersFlapWave.names.toTypedArray()), false).none { "numbers" in it })
     }
 
     @Test fun odometerAndNumbersAndTokensProtectAgainstClaimers() {
@@ -98,6 +108,31 @@ class PluginStackTest {
         val inflateScale = place("inflate", add = "scale")
         assertEquals(listOf("inflate", "scale"), inflateScale.names)
         assertTrue(inflateScale.note.orEmpty().contains("inflate's scale keyframes"))
+
+        val smokeScale = place("smoke", add = "scale")
+        assertEquals(listOf("smoke", "scale"), smokeScale.names)
+        assertTrue(smokeScale.note.orEmpty().contains("smoke's scale keyframes"))
+
+        val stampScale = place("stamp", add = "scale")
+        assertEquals(listOf("stamp", "scale"), stampScale.names)
+        assertTrue(stampScale.note.orEmpty().contains("stamp's enter scale keyframes"))
+
+        // When blur wins over inflate, scale is not blocked by inflate's keyframes.
+        val shadowedInflateScale = place("blur", "inflate", add = "scale")
+        assertEquals("Placed scale at the bottom. Decorations run alongside the motion above them.", shadowedInflateScale.note)
+    }
+
+    @Test fun multilineRedlineDoesNotPromiseDigitOrTokenPrecedence() {
+        for (existing in listOf("odometer", "numbers", "tokens")) {
+            val result = place(existing, add = "redline", multiline = true)
+            assertEquals(listOf("redline", existing), result.names)
+            assertNull(result.note)
+        }
+
+        val overGroups = place("groups", add = "redline", multiline = true)
+        assertEquals(listOf("groups", "redline"), overGroups.names)
+        assertEquals("Placed redline below groups so groups keeps grouping replaced runs.", overGroups.note)
+        assertEquals(emptyList<String>(), stackGuidance(plugins(*overGroups.names.toTypedArray()), true))
     }
 
     @Test fun leadingSpringIgnoresPersistOnlyAndNonTextPlugins() {
@@ -106,11 +141,14 @@ class PluginStackTest {
 
         assertEquals(waveSpring, leadingSpring(plugins("wave")))
         assertEquals(waveSpring, leadingSpring(plugins("odometer", "wave")))
+        assertEquals(waveSpring, leadingSpring(plugins("numbers", "wave")))
         assertEquals(waveSpring, leadingSpring(plugins("caseless", "wave")))
         assertEquals(waveSpring, leadingSpring(plugins("reveal", "wave")))
         assertEquals(blurSpring, leadingSpring(plugins("odometer", "blur", "wave")))
         assertNull(leadingSpring(plugins("inflate", "wave")))
         assertNull(leadingSpring(plugins("roll", "wave")))
+        assertNull(leadingSpring(plugins("wave", "roll")))
+        assertNull(leadingSpring(plugins("wave", "rows")))
         assertNull(leadingSpring(plugins("odometer", "trend")))
     }
 }

@@ -344,8 +344,16 @@ class GalleryTest {
         code.assertTextContains("stiffness = 265.0f", substring = true)
         code.assertTextContains("damping = 32.6f", substring = true)
 
-        // Moving blur down restores wave's spring; moving inflate above both switches back to Curve.
-        rule.onNodeWithContentDescription("Move blur down").performClick()
+        // Clicking the already-selected Timing pill is a no-op and keeps automatic Timing sync active.
+        rule.mainClock.autoAdvance = true
+        rule.onNodeWithText("Spring").performScrollTo().performClick()
+        rule.mainClock.autoAdvance = false
+        rule.mainClock.advanceTimeBy(64)
+
+        // Moving blur down restores wave's spring; adding inflate switches back to Curve.
+        rule.mainClock.autoAdvance = true
+        rule.onNodeWithContentDescription("Move blur down").performScrollTo().performClick()
+        rule.mainClock.autoAdvance = false
         rule.mainClock.advanceTimeBy(64)
         code.assertTextContains("stiffness = 320.0f", substring = true)
         code.assertTextContains("damping = 14.0f", substring = true)
@@ -359,18 +367,30 @@ class GalleryTest {
         rule.onNodeWithText("Spring").assertIsSelected()
         code.assertTextContains("stiffness = 320.0f", substring = true)
 
-        // Manual Timing choice stays intact even when a later stack edit changes the leading spring.
+        // Editing an endpoint to toggle multiline clears a stale single-line placement note.
+        addPlugin("redline")
+        val redlineNote = rule.onNodeWithText("Placed redline below odometer", substring = true)
+        redlineNote.assertExists()
         rule.mainClock.autoAdvance = true
-        rule.onNodeWithText("Curve").performScrollTo().performClick()
+        rule.onNodeWithTag("composer-end").performScrollTo().performTextReplacement("$1,300\nnext")
         rule.mainClock.autoAdvance = false
         rule.mainClock.advanceTimeBy(64)
-        rule.onNodeWithText("Curve").assertIsSelected()
+        redlineNote.assertDoesNotExist()
+        rule.onNodeWithContentDescription("Remove redline").performClick()
+        rule.mainClock.advanceTimeBy(64)
+
+        // Adjusting a Timing slider locks customTiming so later stack edits preserve the custom values.
+        rule.mainClock.autoAdvance = true
+        rule.onNodeWithContentDescription("Stiffness").performScrollTo()
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(450f) }
+        rule.mainClock.autoAdvance = false
+        rule.mainClock.advanceTimeBy(64)
+        code.assertTextContains("stiffness = 450.0f", substring = true)
         rule.mainClock.autoAdvance = true
         rule.onNodeWithContentDescription("Move blur up").performScrollTo().performClick()
         rule.mainClock.autoAdvance = false
         rule.mainClock.advanceTimeBy(64)
-        rule.onNodeWithText("Curve").assertIsSelected()
-        code.assertTextContains("MorphEase.Curve(", substring = true)
+        code.assertTextContains("stiffness = 450.0f", substring = true)
     }
 
     @Test fun returningFromComposerKeepsScrollAndSelection() {

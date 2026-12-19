@@ -46,21 +46,23 @@ private fun MorphPlugin.hasTextEnterOrExit(): Boolean =
     animate[MorphKinds.TEXT]?.let { it.enter != null || it.exit != null } == true
 
 internal fun leadingSpring(plugins: List<MorphPlugin>): MorphEase.Spring? {
+    if (plugins.any { it.name in WholeText }) return null
     for (plugin in plugins) {
         if (plugin.ease != null) return plugin.ease as? MorphEase.Spring
-        if (plugin.name in WholeText || plugin.hasTextEnterOrExit()) return null
+        if (plugin.hasTextEnterOrExit()) return null
     }
     return null
 }
 
-private fun MorphPlugin.mustFollow(earlier: MorphPlugin): Boolean {
+private fun MorphPlugin.mustFollow(earlier: MorphPlugin, multiline: Boolean): Boolean {
     if (name in WholeText || name == "odometer") return false
+    if (multiline && name == "redline") return earlier.name == "groups"
     val keepsNonClaimMatcher = name !in ClaimsAll &&
         name !in setOf("numbers", "groups", "words", "tokens")
     return when (earlier.name) {
         "odometer" -> name != "groups"
         "groups" -> disablesGrouping()
-        "numbers" -> name in ClaimsAll || name == "tokens"
+        "numbers" -> name != "groups"
         "tokens" -> name in ClaimsAll || keepsNonClaimMatcher
         "words" -> keepsNonClaimMatcher
         else -> false
@@ -87,12 +89,15 @@ internal fun insertPlugin(
     val blockedByWhole = existing.any { it.handlesWhole(multiline) }
 
     if (added.name == "scale" || added.name == "trend") {
+        val textWinner = existing.firstOrNull { it.hasTextEnterOrExit() }?.name
         val note = when {
             added.name == "trend" && existing.any { it.name == "odometer" } ->
                 "Placed trend at the bottom so it decorates without claiming numbers ahead of odometer."
             added.name == "scale" && blockedByWholeText -> null
-            added.name == "scale" && existing.any { it.name == "inflate" } ->
-                "Placed scale at the bottom. Decorations run alongside earlier motion, though inflate's scale keyframes take precedence on text."
+            added.name == "scale" && (textWinner == "inflate" || textWinner == "smoke") ->
+                "Placed scale at the bottom. Decorations run alongside earlier motion, though $textWinner's scale keyframes take precedence on text."
+            added.name == "scale" && textWinner == "stamp" ->
+                "Placed scale at the bottom. Decorations run alongside earlier motion, though stamp's enter scale keyframes take precedence."
             else -> "Placed ${added.name} at the bottom. Decorations run alongside the motion above them."
         }
         return StackPlacement(names + added.name, note)
@@ -114,7 +119,7 @@ internal fun insertPlugin(
             (added.name in ClaimsAll && p.name in ClaimsAll)
     }
     val searchEnd = if (blocker >= 0) blocker else existing.size
-    val barriers = existing.take(searchEnd).withIndex().filter { (_, p) -> added.mustFollow(p) }
+    val barriers = existing.take(searchEnd).withIndex().filter { (_, p) -> added.mustFollow(p, multiline) }
     val index = if (barriers.isEmpty()) 0 else barriers.last().index + 1
     val keptAbove = barriers.map { it.value.name }.distinct()
 
@@ -135,7 +140,7 @@ internal fun insertPlugin(
         }
         added.name == "numbers" -> {
             existing.firstOrNull { it.name in ClaimsAll }?.let {
-                "Placed numbers at the top so it handles digits before ${it.name} claims whole words."
+                "Placed numbers at the top so it handles digits before ${it.name} claims every word."
             }
         }
         added.name == "groups" -> {
@@ -145,7 +150,7 @@ internal fun insertPlugin(
         }
         added.name == "tokens" -> {
             existing.firstOrNull { it.name in ClaimsAll }?.let {
-                "Placed tokens at the top so it splits paths before ${it.name} claims whole words."
+                "Placed tokens at the top so it splits paths before ${it.name} claims every word."
             } ?: "Placed tokens at the top so it splits text before ${existing.first().name} animates it."
         }
         added.name == "words" -> {
@@ -229,6 +234,14 @@ internal fun PluginStack(
     var adding by remember { mutableStateOf(false) }
     var expanded by rememberSaveable { mutableStateOf(layers.firstOrNull { it.dials.isNotEmpty() }?.plugins?.single()?.name) }
     var placementNote by rememberSaveable { mutableStateOf<String?>(null) }
+    var noteMultiline by rememberSaveable { mutableStateOf(multiline) }
+    LaunchedEffect(multiline) {
+        if (noteMultiline != multiline) {
+            placementNote = null
+            noteMultiline = multiline
+        }
+    }
+    val activePlacementNote = placementNote?.takeIf { noteMultiline == multiline }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Plugin stack", Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
@@ -241,6 +254,7 @@ internal fun PluginStack(
                             adding = false
                             expanded = plugin.name
                             placementNote = placement.note
+                            noteMultiline = multiline
                             onChange(placement.names)
                         }) {
                             Text(plugin.name, Modifier.weight(1f), fontFamily = DemoType.geistMono)
@@ -253,7 +267,7 @@ internal fun PluginStack(
         }
         Text(if (names.isEmpty()) "No plugins. Add one to change the base motion."
             else "First matching motion wins. Decorations run alongside it.", color = muted, fontSize = 13.sp)
-        placementNote?.let { note ->
+        activePlacementNote?.let { note ->
             Row(
                 Modifier
                     .fillMaxWidth()

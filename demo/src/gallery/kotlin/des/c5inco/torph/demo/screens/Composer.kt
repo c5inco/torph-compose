@@ -220,12 +220,16 @@ internal fun Composer(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Timing", Modifier.weight(1f), fontWeight = FontWeight.Medium)
                         Pill("Curve", !useSpring, Modifier.semantics { this.selected = !useSpring }) {
-                            customTiming = true
-                            useSpring = false
+                            if (useSpring) {
+                                customTiming = true
+                                useSpring = false
+                            }
                         }
                         Pill("Spring", useSpring, Modifier.semantics { this.selected = useSpring }) {
-                            customTiming = true
-                            useSpring = true
+                            if (!useSpring) {
+                                customTiming = true
+                                useSpring = true
+                            }
                         }
                     }
                     if (useSpring) {
@@ -234,8 +238,11 @@ internal fun Composer(
                         DialSlider(mass, "${mass.value / 10f}") { customTiming = true }
                     } else {
                         Picker("Easing", curve.name, Curve.entries.map { it.name }) {
-                            customTiming = true
-                            curve = Curve.valueOf(it)
+                            val chosen = Curve.valueOf(it)
+                            if (chosen != curve) {
+                                customTiming = true
+                                curve = chosen
+                            }
                         }
                         DialSlider(duration) { customTiming = true }
                     }
@@ -431,8 +438,11 @@ private fun Picker(label: String, current: String, items: List<String>, choose: 
 @Composable
 internal fun DialSlider(dial: Dial, display: String = "${dial.value}${dial.unit}", onUserChange: () -> Unit = {}) {
     DialSlider(dial.label, display, dial.value.toFloat(), dial.range.first.toFloat()..dial.range.last.toFloat()) {
-        dial.state.intValue = it.roundToInt()
-        onUserChange()
+        val next = it.roundToInt()
+        if (next != dial.state.intValue) {
+            dial.state.intValue = next
+            onUserChange()
+        }
     }
 }
 
