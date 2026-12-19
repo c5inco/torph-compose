@@ -88,7 +88,9 @@ function writeDocFile(relOutPath, { title, description, body, editPath }) {
     '<!-- Generated from repository source by site/scripts/sync-docs.mjs. Do not edit directly. -->',
     '',
   ].join('\n');
-  fs.writeFileSync(outPath, `${frontmatter}${body.trim()}\n`);
+  const content = `${frontmatter}${body.trim()}\n`;
+  if (fs.existsSync(outPath) && fs.readFileSync(outPath, 'utf8') === content) return;
+  fs.writeFileSync(outPath, content);
 }
 
 // 1. Ingest canonical repo Markdown docs directly (single source of truth).
@@ -171,7 +173,7 @@ const skillBody = rewriteMarkdownLinks(
     .replaceAll('`reference/custom-plugins.md`', '[Custom Plugins](/guides/custom-plugins/)'),
 );
 const skillInstallHeader = [
-  'Install this skill into Amp or any agent supporting `.agents/skills/` for up-to-date `0.5.0` API rules and plugin usage:',
+  `Install this skill into Amp or any agent supporting \`.agents/skills/\` for up-to-date \`${VERSION}\` API rules and plugin usage:`,
   '',
   '```bash',
   'amp skill add c5inco/torph-compose/.agents/skills/using-torph-compose',
@@ -264,11 +266,12 @@ fs.writeFileSync(
   `${JSON.stringify({ version: VERSION, plugins, caveatsMarkdown }, null, 2)}\n`,
 );
 
-// Clean stale generated plugin .md pages (preserving handwritten index.mdx).
+// Remove only stale generated plugin .md pages (preserving handwritten index.mdx and unchanged files).
 const pluginsDocsDir = path.join(docsOutDir, 'plugins');
 fs.mkdirSync(pluginsDocsDir, { recursive: true });
+const expectedPluginFiles = new Set(plugins.map((p) => `${p.id}.md`));
 for (const entry of fs.readdirSync(pluginsDocsDir)) {
-  if (entry.endsWith('.md')) {
+  if (entry.endsWith('.md') && !expectedPluginFiles.has(entry)) {
     fs.rmSync(path.join(pluginsDocsDir, entry), { force: true });
   }
 }
@@ -294,7 +297,6 @@ for (const plugin of plugins) {
     '',
     `- **Module:** \`${plugin.module}\` (\`des.c5inco.torph.plugins.${plugin.id}\`)`,
     `- **Category:** ${plugin.category}`,
-    ...(plugin.demo ? [`- **Default duration:** \`${plugin.demo.durationMs} ms\``] : []),
     ...(plugin.requiresApi31
       ? [
           '- **Android API 31+:** Annotated `@RequiresApi(31)`. Hardware canvases on API 31+ render blur via `RenderEffect`; older Android versions and software canvases run the motion without blur.',
@@ -328,6 +330,8 @@ for (const plugin of plugins) {
       '## Interactive gallery sample',
       '',
       `${plugin.demo.blurb}`,
+      '',
+      `- **Gallery \`TextMorph\` duration argument:** \`${plugin.demo.durationMs} ms\``,
       '',
       'Sample values cycled in the gallery:',
       '',

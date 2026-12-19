@@ -70,7 +70,7 @@ function splitInlineCode(text: string): Array<{ code: boolean; text: string }> {
         data-search={`${plugin.id} ${plugin.signature} ${plugin.category} ${plugin.module} ${plugin.summary}`.toLowerCase()}
       >
         <div class="plugin-card-head">
-          <a href={`/plugins/${plugin.id}/`} class="plugin-name">{plugin.name}</a>
+          <h3 class="plugin-name">{plugin.name}</h3>
           <span class={`module-badge ${plugin.module === ':torph-compose' ? 'builtin' : 'catalogue'}`}>
             {plugin.module}
           </span>
@@ -85,9 +85,13 @@ function splitInlineCode(text: string): Array<{ code: boolean; text: string }> {
           )}
         </p>
         <div class="plugin-card-foot">
-          <a href={`/plugins/${plugin.id}/`}>Details &amp; signature →</a>
+          <a href={`/plugins/${plugin.id}/`} aria-label={`Details and signature for ${plugin.name}`}>
+            Details &amp; signature →
+          </a>
           {plugin.hasGalleryDemo && (
-            <a href={`/gallery/#${plugin.id}`} class="gallery-link">Live demo</a>
+            <a href={`/gallery/#${plugin.id}`} class="gallery-link" aria-label={`Live demo: ${plugin.name}`}>
+              Live demo
+            </a>
           )}
         </div>
       </article>
@@ -230,15 +234,11 @@ function splitInlineCode(text: string): Array<{ code: boolean; text: string }> {
   }
 
   .plugin-name {
+    margin: 0;
     font-family: var(--sl-font-mono);
     font-size: 0.95rem;
     font-weight: 600;
     color: var(--sl-color-white);
-    text-decoration: none;
-  }
-
-  .plugin-name:hover {
-    text-decoration: underline;
   }
 
   .module-badge {

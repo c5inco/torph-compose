@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 const siteDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = path.join(siteDir, 'dist');
 const dataDir = path.join(siteDir, 'src/data');
+const SITE_ORIGIN = 'https://torph-compose.c5inco.dev';
 
 function walkHtmlFiles(dir, out = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -17,6 +18,13 @@ function walkHtmlFiles(dir, out = []) {
     }
   }
   return out;
+}
+
+function pageUrlPath(filePath) {
+  const rel = path.relative(distDir, filePath).replaceAll(path.sep, '/');
+  if (rel === 'index.html') return '/';
+  if (rel.endsWith('/index.html')) return `/${rel.slice(0, -'index.html'.length)}`;
+  return `/${rel}`;
 }
 
 function resolveDistTarget(urlPath) {
@@ -35,6 +43,7 @@ function resolveDistTarget(urlPath) {
 const errors = [];
 const htmlFiles = walkHtmlFiles(distDir);
 const idCache = new Map();
+const scriptWasmCache = new Map();
 
 function getIdsInHtml(filePath) {
   if (idCache.has(filePath)) return idCache.get(filePath);
@@ -47,24 +56,65 @@ function getIdsInHtml(filePath) {
   return ids;
 }
 
-// 1. Verify all internal <a href="/..."> links resolve (and fragment IDs exist when targeting HTML).
+function scriptReferencesWasm(scriptPath) {
+  if (scriptWasmCache.has(scriptPath)) return scriptWasmCache.get(scriptPath);
+  const full = resolveDistTarget(scriptPath);
+  if (!full) {
+    scriptWasmCache.set(scriptPath, false);
+    return false;
+  }
+  const code = fs.readFileSync(full, 'utf8');
+  const hasWasm = /\/wasm\/gallery\.js|__torphWasmBase/.test(code);
+  scriptWasmCache.set(scriptPath, hasWasm);
+  return hasWasm;
+}
+
+// 1. Verify ALL internal/relative links and fragment IDs (including same-page anchors).
 for (const file of htmlFiles) {
   const relSource = path.relative(distDir, file);
+  const baseUrl = new URL(pageUrlPath(file), SITE_ORIGIN);
   const html = fs.readFileSync(file, 'utf8');
-  for (const match of html.matchAll(/<a\b[^>]*\bhref="(\/[^"]*)"/g)) {
-    const rawHref = match[1];
-    if (rawHref.startsWith('//')) continue;
-    const [pathAndQuery, hash] = rawHref.split('#');
-    const [pathname] = pathAndQuery.split('?');
-    const targetFile = resolveDistTarget(pathname);
-    if (!targetFile) {
-      errors.push(`${relSource}: broken internal link "${rawHref}"`);
+
+  for (const match of html.matchAll(/<a\b[^>]*\bhref="([^"]+)"/g)) {
+    const rawHref = match[1].trim();
+    if (
+      !rawHref ||
+      rawHref.startsWith('http://') ||
+      rawHref.startsWith('https://') ||
+      rawHref.startsWith('mailto:') ||
+      rawHref.startsWith('tel:') ||
+      rawHref.startsWith('javascript:') ||
+      rawHref.startsWith('data:') ||
+      rawHref.startsWith('//')
+    ) {
       continue;
     }
-    if (hash && targetFile.endsWith('.html')) {
+
+    let resolved;
+    try {
+      resolved = new URL(rawHref, baseUrl);
+    } catch {
+      errors.push(`${relSource}: invalid href "${rawHref}"`);
+      continue;
+    }
+    if (resolved.origin !== SITE_ORIGIN) continue;
+
+    const targetFile = resolveDistTarget(decodeURIComponent(resolved.pathname));
+    if (!targetFile) {
+      errors.push(`${relSource}: broken internal link "${rawHref}" (resolved ${resolved.pathname})`);
+      continue;
+    }
+
+    if (resolved.hash && targetFile.endsWith('.html')) {
+      let decodedHash = resolved.hash.slice(1);
+      try {
+        decodedHash = decodeURIComponent(decodedHash);
+      } catch {
+        // Keep raw hash if malformed percent-encoding.
+      }
       const ids = getIdsInHtml(targetFile);
-      if (!ids.has(hash)) {
-        errors.push(`${relSource}: broken fragment "#${hash}" in "${rawHref}"`);
+      if (decodedHash && !ids.has(decodedHash)) {
+        errors.push(`${relSource}: broken fragment "#${decodedHash}" in "${rawHref}"`);
       }
     }
   }
@@ -88,25 +138,21 @@ for (const demo of demosData.demos) {
   }
 }
 
-// 3. Verify prose-only pages never embed gallery.js or .wasm scripts.
-const proseOnlyPages = [
-  'getting-started/install/index.html',
-  'getting-started/quick-start/index.html',
-  'changelog/index.html',
-  'migration/index.html',
-  'internals/rendering/index.html',
-  'internals/benchmarks/index.html',
-  'ai-skill/index.html',
-];
-for (const rel of proseOnlyPages) {
-  const full = path.join(distDir, rel);
-  if (!fs.existsSync(full)) {
-    errors.push(`Expected prose page missing: ${rel}`);
-    continue;
+// 3. Verify every prose page (everything except allowed interactive Wasm routes) loads zero Wasm scripts.
+const wasmAllowedPages = new Set(['index.html', 'gallery/index.html']);
+let proseChecked = 0;
+for (const file of htmlFiles) {
+  const rel = path.relative(distDir, file).replaceAll(path.sep, '/');
+  if (wasmAllowedPages.has(rel)) continue;
+  proseChecked++;
+  const html = fs.readFileSync(file, 'utf8');
+  if (/<script\b[^>]*\bsrc="[^"]*(?:gallery\.js|\/wasm\/)/i.test(html)) {
+    errors.push(`Prose page ${rel} directly loads a Wasm script`);
   }
-  const html = fs.readFileSync(full, 'utf8');
-  if (html.includes('gallery.js') || html.includes('.wasm')) {
-    errors.push(`Prose-only page ${rel} unexpectedly references Wasm/gallery.js`);
+  for (const m of html.matchAll(/<script\b[^>]*\bsrc="(\/_astro\/[^"]+)"/g)) {
+    if (scriptReferencesWasm(m[1])) {
+      errors.push(`Prose page ${rel} indirectly loads Wasm via ${m[1]}`);
+    }
   }
 }
 
@@ -123,5 +169,5 @@ if (errors.length > 0) {
 }
 
 console.log(
-  `[check-links] Verified ${htmlFiles.length} HTML pages, ${pluginsData.plugins.length} plugin pages, ${demosData.demos.length} gallery tiles, and zero-Wasm prose pages.`,
+  `[check-links] Verified ${htmlFiles.length} HTML pages (${proseChecked} prose-only zero-Wasm), ${pluginsData.plugins.length} plugin pages, and ${demosData.demos.length} gallery tiles.`,
 );

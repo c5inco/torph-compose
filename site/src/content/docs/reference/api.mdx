@@ -69,7 +69,7 @@ fun Modifier.textMorph(
     state: TextMorphState,
     text: String,
     style: TextStyle = TextStyle.Default,
-    options: MorphOptions = MorphOptions.Default,
+    options: MorphOptions = MorphOptions(),
     color: ColorProducer? = null,
     onTextLayout: ((TextLayoutResult) -> Unit)? = null,
     onAnimationStart: (() -> Unit)? = null,

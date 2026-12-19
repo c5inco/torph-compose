@@ -40,24 +40,24 @@ TextMorph(
 
 When `TextMorph(ease = null)` is passed (the default):
 
-1. Torph checks `plugins` from left to right and adopts the first non-null plugin `ease` (for example `wave()` and `blur()` declare underdamped springs).
+1. Torph checks `plugins` from left to right and adopts the first non-null plugin `ease` (for example `wave()` sets an underdamped spring, while `blur()` sets a slightly overdamped spring).
 2. If no plugin specifies an `ease`, Torph falls back to `MorphEase.Curve(MorphEasings.Default)`.
 
 Passing an explicit `ease` on `TextMorph` always overrides plugin-level defaults.
 
 ## Clipping rolling and sliding digits (`MorphClip`)
 
-Rolling (`odometer()`) and sliding (`numbers()`, `SlotInk.Figures`) digits draw through a vertical clip band around the line box with soft faded edges, expressed as fractions of the line height:
+Rolling (`odometer()`) and sliding (`numbers()`, `SlotInk.Figures`) digits draw through a vertical clip band with soft faded edges:
 
-- `overflow` extends the visible band past the line box.
-- `inset` controls where the alpha fade finishes inside the line box (keep `inset > -overflow`).
+- Under `MorphClip.Default`, `SlotInk.Figures` clips against measured glyph ink with a `0.15em` fade, while rolling wheel clips use a band extending 25% past the line box with a 10% fade inset.
+- Non-default `MorphClip(overflow, inset)` values apply line-height fractions directly (`overflow` extends past the line box; `inset` sets where the fade finishes inside it; keep `inset > -overflow`).
 
 ```kotlin
 import des.c5inco.torph.compose.MorphClip
 import des.c5inco.torph.compose.TextMorph
 
-TextMorph(value = count, clip = MorphClip.Default)   // 25% past the line box, 10% fade inset
-TextMorph(value = count, clip = MorphClip.lineBox()) // clipped directly at the line box (matches web torph)
+TextMorph(value = count, clip = MorphClip.Default)   // default rolling clip & measured glyph fade
+TextMorph(value = count, clip = MorphClip.lineBox()) // clipped at the line box (close to web torph)
 TextMorph(value = count, clip = MorphClip.window())  // 6% inset inside the line box
 ```
 

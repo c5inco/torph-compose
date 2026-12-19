@@ -66,9 +66,15 @@ private fun PluginDemo.exportedCode(): String = when (this) {
 }
 
 private fun fitLineFor(values: List<String>, fallback: String): String? {
-    val fallbackMaxLine = fallback.lines().maxOfOrNull { it.length } ?: 0
-    val widestLine = values.flatMap { it.lines() }.maxByOrNull { it.length } ?: return null
-    return widestLine.takeIf { it.length > fallbackMaxLine }
+    val fallbackLines = fallback.lines()
+    val fallbackMaxLine = fallbackLines.maxOfOrNull { it.length } ?: 0
+    val fallbackMaxUpper = fallbackLines.filter { it.length == fallbackMaxLine }.maxOfOrNull { line -> line.count { it.isUpperCase() } } ?: 0
+    val widestLine = values
+        .flatMap { it.lines() }
+        .maxWithOrNull(compareBy<String>({ it.length }, { line -> line.count { it.isUpperCase() } }))
+        ?: return null
+    val widestUpper = widestLine.count { it.isUpperCase() }
+    return widestLine.takeIf { it.length > fallbackMaxLine || (it.length == fallbackMaxLine && widestUpper > fallbackMaxUpper) }
 }
 
 private fun jsonString(value: String): String = buildString(value.length + 2) {
@@ -86,12 +92,11 @@ private fun jsonString(value: String): String = buildString(value.length + 2) {
     append('"')
 }
 
-fun main(args: Array<String>) {
-    val outputPath = args.firstOrNull() ?: "site/src/data/demos.json"
+internal fun buildDemoManifestJson(): String {
     val allDemos = (pluginDemos() + blurDemos() + autoSizeDemo + typeScaleDemo)
         .sortedBy { featuredOrder.indexOf(it.name).takeIf { i -> i >= 0 } ?: featuredOrder.size }
 
-    val json = buildString {
+    return buildString {
         appendLine("{")
         appendLine("  \"demos\": [")
         allDemos.forEachIndexed { index, demo ->
@@ -118,9 +123,13 @@ fun main(args: Array<String>) {
         appendLine("  ]")
         appendLine("}")
     }
+}
 
+fun main(args: Array<String>) {
+    val outputPath = args.firstOrNull() ?: "site/src/data/demos.json"
+    val json = buildDemoManifestJson()
     val outFile = File(outputPath)
     outFile.parentFile?.mkdirs()
     outFile.writeText(json)
-    println("Exported ${allDemos.size} demos to ${outFile.absolutePath}")
+    println("Exported demos manifest to ${outFile.absolutePath}")
 }
