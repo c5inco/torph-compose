@@ -49,7 +49,19 @@ body {
   font: 15px/1.55 Geist, system-ui, -apple-system, sans-serif;
   background: var(--paper);
   color: var(--ink);
+  caret-color: var(--ink);
+  scrollbar-color: var(--line) var(--paper);
   min-height: 100vh;
+}
+
+::selection {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+a {
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
 }
 
 :focus-visible {
@@ -104,11 +116,12 @@ body {
 }
 
 .pg-version {
-  font: 500 0.72rem/1 Mono, monospace;
+  font: 500 0.75rem/1 Mono, monospace;
+  font-variant-numeric: tabular-nums;
   color: var(--muted);
   border: 1px solid var(--line);
   border-radius: 999px;
-  padding: 3px 7px;
+  padding: 3px 8px;
 }
 
 .pg-nav {
@@ -310,9 +323,10 @@ body {
 .pg-bounds-guide::after {
   content: attr(data-label);
   position: absolute;
-  top: -19px;
+  top: -21px;
   right: 0;
-  font: 500 0.68rem/1 Mono, monospace;
+  font: 500 0.75rem/1 Mono, monospace;
+  font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
 
@@ -341,11 +355,9 @@ body {
 }
 
 .pg-field label {
-  font-size: 0.76rem;
-  font-weight: 600;
+  font-size: 0.8rem;
+  font-weight: 500;
   color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 
 .pg-textarea {
@@ -459,6 +471,7 @@ body {
 
 .pg-stack-idx {
   font: 500 0.75rem/1 Mono, monospace;
+  font-variant-numeric: tabular-nums;
   color: var(--muted);
   width: 16px;
 }
@@ -560,6 +573,7 @@ body {
 
 .pg-slider-val {
   font-family: Mono, monospace;
+  font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
 
@@ -572,6 +586,17 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.pg-chip-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.pg-chip-grid .pg-chip {
+  text-align: center;
+  padding-inline: 8px;
 }
 
 .pg-chip {

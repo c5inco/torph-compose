@@ -55,6 +55,8 @@ for (const article of document.querySelectorAll('article')) {
     // Match previewStyle's 48px measurement and 72px cap before Wasm loads.
     // The widest preset line can be much longer than the visible one (e.g. Pop!).
     const measure = fallback.cloneNode();
+    measure.removeAttribute('id');
+    measure.setAttribute('aria-hidden', 'true');
     measure.classList.add('measure');
     measure.textContent = article.dataset.fit || '';
     preview.append(measure);
@@ -334,9 +336,21 @@ window.torph = {
     },
     unavailable,
 };
+function hasWebGL() {
+    try {
+        const canvas = document.createElement('canvas');
+        const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+        if (!gl) return false;
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 if (window.__torphGalleryTimedOut) {
     unavailable();
-} else if (window.WebAssembly && window.Intl?.Segmenter) {
+} else if (window.WebAssembly && window.Intl?.Segmenter && hasWebGL()) {
     const script = document.createElement('script');
     script.src = '/wasm/gallery.js';
     script.onerror = unavailable;

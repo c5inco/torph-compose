@@ -292,9 +292,21 @@ function onReducedMotionChange() {
   }
 }
 
+function hasWebGL() {
+  try {
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+    if (!gl) return false;
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function bootRuntime() {
   if (booting || mount || failed || reduced.matches) return;
-  if (!window.WebAssembly || !window.Intl?.Segmenter) {
+  if (!window.WebAssembly || !window.Intl?.Segmenter || !hasWebGL()) {
     markUnavailable();
     return;
   }

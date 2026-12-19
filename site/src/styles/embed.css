@@ -126,7 +126,7 @@
 
 .morph-demo-status {
   font-family: var(--sl-font-mono, 'Geist Mono', monospace);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   color: var(--sl-color-gray-3, #9a9a9a);
   padding: 0.16rem 0.5rem;
   border-radius: 999px;
