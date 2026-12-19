@@ -129,9 +129,10 @@ implementation("${TORPH_GROUP}:torph-plugins:${TORPH_VERSION}")`;
           <span class="status-pill" data-torph-status>Static preview</span>
         </div>
 
-        <button class="embed-preview hero-preview" type="button" aria-label="Advance hero demo" disabled>
+        <button class="embed-preview hero-preview" type="button" aria-label={`Advance hero demo: ${initialHeroTile.fallback}`} disabled>
           <span class="fallback">{initialHeroTile.fallback}</span>
         </button>
+        <span class="sr-only" aria-live="polite" data-torph-announce></span>
 
         <div class="stage-footer">
           <code class="stage-code" data-torph-code>{initialHero.code}</code>
@@ -146,7 +147,7 @@ implementation("${TORPH_GROUP}:torph-plugins:${TORPH_VERSION}")`;
     <section class="section" aria-labelledby="featured-heading">
       <div class="section-head">
         <div>
-          <h2 id="featured-heading">Live previews from the 0.5.0 catalogue</h2>
+          <h2 id="featured-heading">Live previews from the {TORPH_VERSION} catalogue</h2>
           <p>Rendered by Compose Wasm with the same shared plugin engine as Android and Desktop.</p>
         </div>
         <a class="text-link" href="/gallery/">View all 32 demos →</a>
@@ -163,9 +164,10 @@ implementation("${TORPH_GROUP}:torph-plugins:${TORPH_VERSION}")`;
               <h3>{tileDisplayTitle(tile)}</h3>
               <span class="duration" data-torph-duration></span>
             </div>
-            <button class="embed-preview card-preview" type="button" aria-label={`Advance ${tileDisplayTitle(tile)}`} disabled>
+            <button class="embed-preview card-preview" type="button" aria-label={`Advance ${tileDisplayTitle(tile)}: ${tile.fallback}`} disabled>
               <span class="fallback">{tile.fallback}</span>
             </button>
+            <span class="sr-only" aria-live="polite" data-torph-announce></span>
             <p class="card-blurb">{tile.blurb}</p>
             <div class="card-row card-actions">
               <div class="stage-controls">

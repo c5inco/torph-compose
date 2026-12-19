@@ -1,12 +1,6 @@
-window.__torphGalleryStarted = true;
-if (window.__torphGalleryBootstrapTimer) {
-    clearTimeout(window.__torphGalleryBootstrapTimer);
-}
-
 const byId = id => document.getElementById(id);
 const root = document.documentElement;
 const gallery = document.querySelector('main');
-gallery.inert = true;
 const samples = new Map();
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const systemLight = matchMedia('(prefers-color-scheme: light)');
@@ -32,6 +26,13 @@ const applyTheme = nextLight => {
 const storedTheme = readStoredTheme();
 let light = storedTheme === 'light' || (!storedTheme && systemLight.matches);
 applyTheme(light);
+
+if (window.__torphGalleryTimedOut) {
+    root.classList.remove('loading');
+    gallery.inert = false;
+} else {
+    gallery.inert = true;
+}
 
 systemLight.addEventListener('change', event => {
     const currentStored = readStoredTheme();
@@ -262,6 +263,11 @@ byId('all').onclick = () => {
 
 let mount;
 const timeout = setTimeout(unavailable, 30000);
+// Disarm the inline bootstrap watchdog only after setup completes and the runtime timeout is armed.
+window.__torphGalleryReady = true;
+if (window.__torphGalleryBootstrapTimer) {
+    clearTimeout(window.__torphGalleryBootstrapTimer);
+}
 function redrawVisible() {
     if (!root.classList.contains('live') || document.hidden) return;
     for (const { owner } of pool) if (owner && isOnScreen(owner)) render(owner);
@@ -318,7 +324,9 @@ window.torph = {
     },
     unavailable,
 };
-if (window.WebAssembly && window.Intl?.Segmenter) {
+if (window.__torphGalleryTimedOut) {
+    unavailable();
+} else if (window.WebAssembly && window.Intl?.Segmenter) {
     const script = document.createElement('script');
     script.src = '/wasm/gallery.js';
     script.onerror = unavailable;

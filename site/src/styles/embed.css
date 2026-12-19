@@ -55,6 +55,14 @@
   pointer-events: none;
 }
 
+.embed-preview:not(.ready)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: var(--paper);
+}
+
 .embed-preview.ready .fallback {
   visibility: hidden;
 }

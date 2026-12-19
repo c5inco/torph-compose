@@ -21,6 +21,20 @@ let flushScheduled = false;
 
 const isLightTheme = () => document.documentElement.dataset.theme === 'light';
 
+function isOnScreen(widget) {
+  const rect = widget.root.getBoundingClientRect();
+  return rect.bottom > 0 && rect.top < innerHeight;
+}
+
+function updateAccessibleValue(widget, announce = false) {
+  const value = widget.to ?? widget.fallback.textContent ?? '';
+  const baseLabel = widget.baseAriaLabel || 'Advance preview';
+  widget.preview.setAttribute('aria-label', `${baseLabel}: ${value}`);
+  if (announce && widget.announceEl) {
+    widget.announceEl.textContent = `${widget.demoId}: ${value}`;
+  }
+}
+
 function setupFallbackFit(widget) {
   const { preview, fallback, measure } = widget;
   const fit = () => {
@@ -59,18 +73,26 @@ function detach(widget) {
   widget.slot = null;
 }
 
-function acquire(widget) {
+function acquire(widget, force = false) {
   widget.lastSeen = ++clock;
   if (widget.slot) return widget.slot;
   let slot = pool.find((item) => !item.owner);
   if (!slot && pool.length === limit) {
+    const incomingOnScreen = isOnScreen(widget);
     slot = pool.reduce((best, item) => {
       if (!best) return item;
+      const bestOnScreen = Boolean(best.owner && isOnScreen(best.owner));
+      const itemOnScreen = Boolean(item.owner && isOnScreen(item.owner));
+      if (bestOnScreen !== itemOnScreen) return itemOnScreen ? best : item;
       const bestVis = Boolean(best.owner?.visible);
       const itemVis = Boolean(item.owner?.visible);
       if (bestVis !== itemVis) return itemVis ? best : item;
       return (item.owner?.lastSeen ?? 0) < (best.owner?.lastSeen ?? 0) ? item : best;
     }, null);
+    // Never let a prewarmed off-screen widget evict a widget currently on screen.
+    if (!force && !incomingOnScreen && slot?.owner && isOnScreen(slot.owner)) {
+      return null;
+    }
     const previous = slot.owner;
     if (previous) {
       previous.preview.classList.remove('ready');
@@ -93,7 +115,7 @@ function acquire(widget) {
   return slot;
 }
 
-function render(widget, play = false, rewind = play) {
+function render(widget, play = false, rewind = play, announce = false, force = false) {
   const preset = registry.get(widget.demoId);
   if (!preset) return;
 
@@ -106,11 +128,13 @@ function render(widget, play = false, rewind = play) {
   }
 
   widget.fallback.textContent = widget.to;
+  updateAccessibleValue(widget, announce);
   if (widget.durationEl) widget.durationEl.textContent = `${widget.duration} ms`;
   if (!mount || failed || reduced.matches) return;
   if (!widget.slot && !widget.visible && !play) return;
 
-  const slot = acquire(widget);
+  const slot = acquire(widget, force);
+  if (!slot) return;
   const light = isLightTheme();
   slot.light = light;
   slot.draw(
@@ -142,7 +166,7 @@ function advance(widget) {
   widget.from = widget.to;
   widget.index = (widget.index + 1) % preset.values.length;
   widget.to = preset.values[widget.index];
-  render(widget, true, !wasReady);
+  render(widget, true, !wasReady, true, true);
 }
 
 function switchDemo(widget, nextDemoId, nextVariant, nextFallback, nextFit, nextCode) {
@@ -164,8 +188,20 @@ function switchDemo(widget, nextDemoId, nextVariant, nextFallback, nextFit, next
     widget.index = preset.values.length > 1 ? 1 : 0;
     widget.duration = preset.duration;
     widget.initialized = true;
-    render(widget, true, true);
+    render(widget, true, true, true, true);
   }
+}
+
+function requeueVisibleUnslotted() {
+  if (!mount || failed || reduced.matches) return;
+  let queued = false;
+  for (const widget of widgets) {
+    if (widget.visible && !widget.slot && isOnScreen(widget)) {
+      pending.add(widget);
+      queued = true;
+    }
+  }
+  if (queued) scheduleFlush();
 }
 
 function scheduleFlush() {
@@ -177,11 +213,12 @@ function scheduleFlush() {
       pending.clear();
       return;
     }
+    // Mount actually on-screen widgets before prewarmed off-screen widgets.
+    const ordered = [...pending].sort((a, b) => Number(isOnScreen(b)) - Number(isOnScreen(a)));
     let mounted = 0;
-    for (const widget of pending) {
+    for (const widget of ordered) {
       pending.delete(widget);
       if (!widget.visible || widget.slot) continue;
-      acquire(widget);
       render(widget, true, true);
       if (++mounted >= 2) break;
     }
@@ -296,6 +333,7 @@ const observer = new IntersectionObserver(
       widget.visible = entry.isIntersecting;
       if (!entry.isIntersecting) {
         pending.delete(widget);
+        if (widget.slot) requeueVisibleUnslotted();
         continue;
       }
       widget.lastSeen = ++clock;
@@ -327,6 +365,8 @@ for (const el of document.querySelectorAll('[data-torph-demo]')) {
   preview.append(measure);
 
   const controls = [...el.querySelectorAll('[data-torph-action]')];
+  const initialAria = preview.getAttribute('aria-label') || 'Advance preview';
+  const baseAriaLabel = initialAria.split(':')[0].trim();
   const widget = {
     root: el,
     demoId: el.dataset.torphDemo,
@@ -334,9 +374,11 @@ for (const el of document.querySelectorAll('[data-torph-demo]')) {
     fallback,
     measure,
     controls,
+    baseAriaLabel,
     statusEl: el.querySelector('[data-torph-status]'),
     durationEl: el.querySelector('[data-torph-duration]'),
     codeEl: el.querySelector('[data-torph-code]'),
+    announceEl: el.querySelector('[data-torph-announce]'),
     visible: false,
     initialized: false,
     slot: null,
@@ -354,7 +396,7 @@ for (const el of document.querySelectorAll('[data-torph-demo]')) {
   for (const btn of controls) {
     const action = btn.dataset.torphAction;
     if (action === 'replay') {
-      btn.addEventListener('click', () => render(widget, true, true));
+      btn.addEventListener('click', () => render(widget, true, true, true, true));
     } else if (action === 'next') {
       btn.addEventListener('click', () => advance(widget));
     }

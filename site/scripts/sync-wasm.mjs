@@ -16,8 +16,30 @@ const isRuntimeAsset = (name) =>
   name === 'LICENSE' ||
   name === 'NOTICE';
 
+function listRegularFiles(dir) {
+  if (!fs.existsSync(dir)) {
+    throw new Error(
+      `Directory does not exist: ${dir}\n` +
+        'Run `./gradlew :web-demo:workerAssets -PexperimentalWasm=true` (or `build-brief :web-demo:workerAssets -PexperimentalWasm=true`) from the repository root first.',
+    );
+  }
+  const files = new Set();
+  for (const name of fs.readdirSync(dir)) {
+    if (!isRuntimeAsset(name)) continue;
+    try {
+      if (fs.statSync(path.join(dir, name)).isFile()) {
+        files.add(name);
+      }
+    } catch {
+      // Ignore broken symlinks or unreadable entries.
+    }
+  }
+  return files;
+}
+
 function validateBundleDir(dir, label) {
-  const missing = requiredFiles.filter((file) => !fs.existsSync(path.join(dir, file)));
+  const available = listRegularFiles(dir);
+  const missing = requiredFiles.filter((file) => !available.has(file));
   if (missing.length > 0) {
     throw new Error(
       `Missing Wasm runtime assets in ${label} (${dir}): ${missing.join(', ')}\n` +
@@ -30,20 +52,24 @@ function validateBundleDir(dir, label) {
   if (referencedWasms.length === 0) {
     throw new Error(`No content-hashed .wasm references found in ${path.join(dir, 'gallery.js')}.`);
   }
-  const missingWasms = referencedWasms.filter((wasm) => !fs.existsSync(path.join(dir, wasm)));
+  const missingWasms = referencedWasms.filter((wasm) => !available.has(wasm));
   if (missingWasms.length > 0) {
     throw new Error(
       `Referenced .wasm binary missing in ${label} (${dir}): ${missingWasms.join(', ')}`,
     );
   }
 
-  const files = fs
-    .readdirSync(dir, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && isRuntimeAsset(entry.name))
-    .map((entry) => entry.name)
-    .filter((name) => !name.endsWith('.wasm') || referencedWasms.includes(name));
+  const filesToCopy = [...available].filter(
+    (name) => !name.endsWith('.wasm') || referencedWasms.includes(name),
+  );
+  const copySet = new Set(filesToCopy);
+  for (const required of [...requiredFiles, ...referencedWasms]) {
+    if (!copySet.has(required)) {
+      throw new Error(`Validation mismatch: ${required} is missing from the copy list.`);
+    }
+  }
 
-  return { files, referencedWasms };
+  return { files: filesToCopy, referencedWasms };
 }
 
 try {
@@ -55,7 +81,7 @@ try {
     process.exit(0);
   }
 
-  // Validate source bundle completely before touching targetDir so a partial build never wipes a working bundle.
+  // Validate the exact copy list before touching targetDir so a partial build never wipes a working bundle.
   const { files } = validateBundleDir(sourceDir, 'web-demo/build/worker');
 
   fs.mkdirSync(targetDir, { recursive: true });
