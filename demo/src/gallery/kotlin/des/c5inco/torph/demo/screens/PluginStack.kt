@@ -10,7 +10,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -40,12 +42,36 @@ private fun MorphPlugin.disablesGrouping(): Boolean =
 private fun MorphPlugin.handlesWhole(multiline: Boolean): Boolean =
     name in WholeText || (multiline && name == "redline")
 
+private fun MorphPlugin.hasTextEnterOrExit(): Boolean =
+    animate[MorphKinds.TEXT]?.let { it.enter != null || it.exit != null } == true
+
 internal fun leadingSpring(plugins: List<MorphPlugin>): MorphEase.Spring? {
     for (plugin in plugins) {
         if (plugin.ease != null) return plugin.ease as? MorphEase.Spring
-        if (plugin.name in WholeText || MorphKinds.TEXT in plugin.animate) return null
+        if (plugin.name in WholeText || plugin.hasTextEnterOrExit()) return null
     }
     return null
+}
+
+private fun MorphPlugin.mustFollow(earlier: MorphPlugin): Boolean {
+    if (name in WholeText || name == "odometer") return false
+    val keepsNonClaimMatcher = name !in ClaimsAll &&
+        name !in setOf("numbers", "groups", "words", "tokens")
+    return when (earlier.name) {
+        "odometer" -> name != "groups"
+        "groups" -> disablesGrouping()
+        "numbers" -> name in ClaimsAll || name == "tokens"
+        "tokens" -> name in ClaimsAll || keepsNonClaimMatcher
+        "words" -> keepsNonClaimMatcher
+        else -> false
+    }
+}
+
+private fun formatNames(names: List<String>): String = when (names.size) {
+    0 -> ""
+    1 -> names[0]
+    2 -> "${names[0]} and ${names[1]}"
+    else -> "${names.dropLast(1).joinToString(", ")}, and ${names.last()}"
 }
 
 internal data class StackPlacement(val names: List<String>, val note: String?)
@@ -57,13 +83,16 @@ internal fun insertPlugin(
 ): StackPlacement {
     if (existing.isEmpty()) return StackPlacement(listOf(added.name), null)
     val names = existing.map { it.name }
+    val blockedByWholeText = existing.any { it.name in WholeText }
     val blockedByWhole = existing.any { it.handlesWhole(multiline) }
 
     if (added.name == "scale" || added.name == "trend") {
         val note = when {
             added.name == "trend" && existing.any { it.name == "odometer" } ->
                 "Placed trend at the bottom so it decorates without claiming numbers ahead of odometer."
-            added.name == "scale" && blockedByWhole -> null
+            added.name == "scale" && blockedByWholeText -> null
+            added.name == "scale" && existing.any { it.name == "inflate" } ->
+                "Placed scale at the bottom. Decorations run alongside earlier motion, though inflate's scale keyframes take precedence on text."
             else -> "Placed ${added.name} at the bottom. Decorations run alongside the motion above them."
         }
         return StackPlacement(names + added.name, note)
@@ -71,7 +100,7 @@ internal fun insertPlugin(
 
     if (added.name == "countup") {
         val note = when {
-            blockedByWhole -> null
+            blockedByWholeText -> null
             existing.any { it.name == "odometer" } ->
                 "Placed countup at the bottom so counting runs without claiming numbers ahead of odometer."
             else ->
@@ -80,33 +109,24 @@ internal fun insertPlugin(
         return StackPlacement(names + added.name, note)
     }
 
-    val yieldsToOdometer = added.name !in setOf("odometer", "numbers", "groups", "rows", "roll")
-    val yieldsToGroups = added.disablesGrouping()
-    val yieldsToWords = added.name !in ClaimsAll &&
-        added.name !in setOf("odometer", "numbers", "groups", "rows", "roll", "tokens")
-    val yieldsToTokens = added.name == "words" || yieldsToWords
-
-    var index = 0
-    val keptAbove = mutableListOf<String>()
-    while (index < existing.size) {
-        val name = existing[index].name
-        val keep = (yieldsToOdometer && name == "odometer") ||
-            (yieldsToGroups && name == "groups") ||
-            (yieldsToWords && name == "words") ||
-            (yieldsToTokens && name == "tokens")
-        if (!keep) break
-        keptAbove += name
-        index++
+    val blocker = existing.indexOfFirst { p ->
+        (added.hasTextEnterOrExit() && p.hasTextEnterOrExit()) ||
+            (added.name in ClaimsAll && p.name in ClaimsAll)
     }
+    val searchEnd = if (blocker >= 0) blocker else existing.size
+    val barriers = existing.take(searchEnd).withIndex().filter { (_, p) -> added.mustFollow(p) }
+    val index = if (barriers.isEmpty()) 0 else barriers.last().index + 1
+    val keptAbove = barriers.map { it.value.name }.distinct()
 
     val placed = names.toMutableList().apply { add(index, added.name) }
     val note = when {
         blockedByWhole -> null
         keptAbove.isNotEmpty() -> when (keptAbove.singleOrNull()) {
             "odometer" -> "Placed ${added.name} below odometer so odometer keeps rolling numbers first."
+            "numbers" -> "Placed ${added.name} below numbers so numbers keeps matching digits first."
             "groups" -> "Placed ${added.name} below groups so groups keeps grouping replaced runs."
             "words", "tokens" -> "Placed ${added.name} below ${keptAbove.single()} so ${keptAbove.single()} keeps splitting text first."
-            else -> "Placed ${added.name} below ${keptAbove.joinToString(" and ")} so they keep matching first."
+            else -> "Placed ${added.name} below ${formatNames(keptAbove)} so they keep priority."
         }
         added.name == "odometer" -> {
             existing.firstOrNull { it.name in ClaimsAll || it.groupedDigits }?.let {
@@ -243,7 +263,7 @@ internal fun PluginStack(
             ) {
                 Text(
                     note,
-                    Modifier.weight(1f).padding(vertical = 4.dp),
+                    Modifier.weight(1f).padding(vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
                     color = ink.copy(alpha = .85f),
                     fontSize = 13.sp,
                     lineHeight = 18.sp,

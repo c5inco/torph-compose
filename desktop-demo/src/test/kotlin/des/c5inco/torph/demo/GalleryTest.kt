@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
@@ -311,7 +313,9 @@ class GalleryTest {
 
         addPlugin("wave")
         rule.onNodeWithText("Move odometer above", substring = true).assertDoesNotExist()
-        rule.onNodeWithText("Placed wave below odometer", substring = true).assertExists()
+        rule.onNodeWithText("Placed wave below odometer", substring = true)
+            .assertExists()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
         code.assertTextContains("odometer(),\n        wave(", substring = true)
         rule.onNodeWithText("Spring").assertIsSelected()
         code.assertTextContains("stiffness = 320.0f", substring = true)
@@ -346,18 +350,27 @@ class GalleryTest {
         code.assertTextContains("stiffness = 320.0f", substring = true)
         code.assertTextContains("damping = 14.0f", substring = true)
 
+        // Removing the leading curve plugin restores wave's spring while Timing is automatic.
         addPlugin("inflate")
         rule.onNodeWithText("Curve").assertIsSelected()
         code.assertTextContains("MorphEase.Curve(", substring = true)
-
-        // Manual Timing choice stays intact when an addition does not change the leading spring.
-        rule.mainClock.autoAdvance = true
-        rule.onNodeWithText("Spring").performScrollTo().performClick()
-        rule.mainClock.autoAdvance = false
+        rule.onNodeWithContentDescription("Remove inflate").performClick()
         rule.mainClock.advanceTimeBy(64)
         rule.onNodeWithText("Spring").assertIsSelected()
-        addPlugin("scale")
-        rule.onNodeWithText("Spring").assertIsSelected()
+        code.assertTextContains("stiffness = 320.0f", substring = true)
+
+        // Manual Timing choice stays intact even when a later stack edit changes the leading spring.
+        rule.mainClock.autoAdvance = true
+        rule.onNodeWithText("Curve").performScrollTo().performClick()
+        rule.mainClock.autoAdvance = false
+        rule.mainClock.advanceTimeBy(64)
+        rule.onNodeWithText("Curve").assertIsSelected()
+        rule.mainClock.autoAdvance = true
+        rule.onNodeWithContentDescription("Move blur up").performScrollTo().performClick()
+        rule.mainClock.autoAdvance = false
+        rule.mainClock.advanceTimeBy(64)
+        rule.onNodeWithText("Curve").assertIsSelected()
+        code.assertTextContains("MorphEase.Curve(", substring = true)
     }
 
     @Test fun returningFromComposerKeepsScrollAndSelection() {
