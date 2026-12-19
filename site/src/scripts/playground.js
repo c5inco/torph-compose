@@ -133,12 +133,17 @@ function setStatus(text) {
   if (dom.status) dom.status.textContent = text;
 }
 
+function canLoop() {
+  if (activePresetValues && activePresetValues.length > 2) return true;
+  return state.from !== state.to;
+}
+
 function setStageControlsEnabled(enabled) {
   if (dom.preview) dom.preview.disabled = !enabled;
   if (dom.morphBtn) dom.morphBtn.disabled = !enabled;
   if (dom.replayBtn) dom.replayBtn.disabled = !enabled;
   if (dom.slowBtn) dom.slowBtn.disabled = !enabled;
-  if (dom.loopBtn) dom.loopBtn.disabled = !enabled;
+  if (dom.loopBtn) dom.loopBtn.disabled = !enabled || !canLoop();
 }
 
 function easeSpec() {
@@ -461,7 +466,16 @@ function syncVisualStageChrome() {
   if (dom.dampingInput) dom.dampingInput.value = String(state.damping);
   if (dom.dampingVal) dom.dampingVal.textContent = String(state.damping);
   if (dom.slowBtn) dom.slowBtn.setAttribute('aria-pressed', String(state.slow));
-  if (dom.loopBtn) dom.loopBtn.setAttribute('aria-pressed', String(state.loop));
+  if (!canLoop() && state.loop) {
+    state.loop = false;
+    stopLoop();
+  }
+  if (dom.loopBtn) {
+    dom.loopBtn.setAttribute('aria-pressed', String(state.loop));
+    if (composerDraw && !failed && !reduced.matches) {
+      dom.loopBtn.disabled = !canLoop();
+    }
+  }
 }
 
 function renderStage(play = true, rewind = play, announce = false) {
@@ -615,11 +629,18 @@ function applyUrlParams() {
   if (!customTextOverride && activePresetValues && params.has('step')) {
     const step = Number.parseInt(params.get('step') || '', 10);
     if (Number.isFinite(step) && step >= 0 && step < activePresetValues.length) {
-      activePresetIndex = step;
-      const prevIdx = (step - 1 + activePresetValues.length) % activePresetValues.length;
-      state.from = activePresetValues[prevIdx];
-      state.to = activePresetValues[step];
-      state.showingEnd = true;
+      if (activePresetValues.length === 2) {
+        activePresetIndex = 1;
+        state.from = activePresetValues[0];
+        state.to = activePresetValues[1];
+        state.showingEnd = step === 1;
+      } else {
+        activePresetIndex = step;
+        const prevIdx = (step - 1 + activePresetValues.length) % activePresetValues.length;
+        state.from = activePresetValues[prevIdx];
+        state.to = activePresetValues[step];
+        state.showingEnd = true;
+      }
     }
   }
   if (params.has('plugins')) {
@@ -675,7 +696,8 @@ function buildShareUrl() {
   url.search = '';
   if (activePresetId && activePresetValues) {
     url.searchParams.set('demo', activePresetId);
-    url.searchParams.set('step', String(activePresetIndex));
+    const step = activePresetValues.length === 2 ? (state.showingEnd ? 1 : 0) : activePresetIndex;
+    url.searchParams.set('step', String(step));
   } else {
     url.searchParams.set('from', state.from);
     url.searchParams.set('to', state.to);
@@ -683,7 +705,7 @@ function buildShareUrl() {
   url.searchParams.set('plugins', state.plugins.join(','));
   url.searchParams.set('duration', String(state.durationMs));
   url.searchParams.set('ease', easeSpec());
-  if (state.sizing !== 'none') url.searchParams.set('sizing', state.sizing);
+  url.searchParams.set('sizing', state.sizing);
   url.searchParams.set('font', state.font);
   if (state.locale) url.searchParams.set('locale', state.locale);
   return url.toString();
@@ -778,7 +800,13 @@ function bootRuntime() {
 
 // Wire controls
 dom.presetSelect?.addEventListener('change', () => {
-  if (dom.presetSelect.value) loadDemoPreset(dom.presetSelect.value, true);
+  if (dom.presetSelect.value) {
+    loadDemoPreset(dom.presetSelect.value, true);
+  } else {
+    activePresetId = null;
+    activePresetValues = null;
+    syncVisualStageChrome();
+  }
 });
 
 const onTextEdit = () => {
@@ -788,6 +816,7 @@ const onTextEdit = () => {
   state.from = dom.fromInput?.value ?? '';
   state.to = dom.toInput?.value ?? '';
   state.showingEnd = true;
+  syncVisualStageChrome();
   updateCodeAndGuidance();
   clearTimeout(editDebounce);
   editDebounce = setTimeout(() => renderStage(true, true, false), 180);
@@ -886,14 +915,18 @@ for (const btn of dom.fontBtns) {
 
 async function copyTextWithFeedback(btn, text, successLabel) {
   const original = (btn.dataset.originalLabel ??= btn.textContent);
+  const token = (btn._copyToken = (btn._copyToken || 0) + 1);
   clearTimeout(btn._copyTimer);
   try {
     await navigator.clipboard.writeText(text);
+    if (btn._copyToken !== token) return;
     btn.textContent = successLabel;
   } catch {
+    if (btn._copyToken !== token) return;
     btn.textContent = 'Copy failed';
   }
   btn._copyTimer = setTimeout(() => {
+    if (btn._copyToken !== token) return;
     btn.textContent = original;
   }, 1500);
 }
