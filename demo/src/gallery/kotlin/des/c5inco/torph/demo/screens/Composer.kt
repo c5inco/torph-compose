@@ -86,14 +86,15 @@ internal fun Composer(
     val factor = if (slow) 2 else 1
     val layers = stack.map { name -> key(name) { effectSettings(catalogue.getValue(name), factor) } }
     val effect = Effect(layers.joinToString(",\n") { it.expression }, layers.flatMap { it.plugins })
-    val defaultSpring = effect.plugins.firstNotNullOfOrNull { it.ease } as? MorphEase.Spring
+    val multiline = '\n' in start || '\n' in end
+    val defaultSpring = leadingSpring(effect.plugins)
     var useSpring by rememberSaveable { mutableStateOf(defaultSpring != null) }
     var curve by rememberSaveable { mutableStateOf(Curve.Default) }
     val duration = rememberDial("Duration", demo.duration.inWholeMilliseconds.toInt(), 100..3000, " ms")
     val spring = defaultSpring ?: MorphEase.Spring()
     val stiffness = rememberDial("Stiffness", spring.stiffness.roundToInt(), 20..600)
     val damping = rememberDial("Damping", (spring.damping * 10).roundToInt(), 20..600)
-    val mass = rememberDial("Mass", 10, 1..40)
+    val mass = rememberDial("Mass", (spring.mass * 10).roundToInt(), 1..40)
     val timing = Timing(duration.value * factor, curve, if (useSpring) MorphEase.Spring(
         stiffness.value.toFloat(), damping.value / 10f, mass.value / 10f,
     ).slowed(factor) else null)
@@ -199,7 +200,19 @@ internal fun Composer(
                         }
                     }
                     Divider(color = rule)
-                    PluginStack(catalogue, layers, multiline = '\n' in start || '\n' in end) { stack = it }
+                    PluginStack(catalogue, layers, multiline = multiline) { next ->
+                        val prevSpring = leadingSpring(effect.plugins)
+                        val nextSpring = leadingSpring(next.map(catalogue::getValue))
+                        if (nextSpring != prevSpring) {
+                            useSpring = nextSpring != null
+                            if (nextSpring != null) {
+                                stiffness.state.intValue = nextSpring.stiffness.roundToInt().coerceIn(stiffness.range)
+                                damping.state.intValue = (nextSpring.damping * 10).roundToInt().coerceIn(damping.range)
+                                mass.state.intValue = (nextSpring.mass * 10).roundToInt().coerceIn(mass.range)
+                            }
+                        }
+                        stack = next
+                    }
                     Divider(color = rule)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Timing", Modifier.weight(1f), fontWeight = FontWeight.Medium)

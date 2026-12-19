@@ -1,6 +1,7 @@
 package des.c5inco.torph.demo.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,6 +16,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import des.c5inco.torph.compose.MorphEase
 import des.c5inco.torph.compose.MorphKinds
 import des.c5inco.torph.compose.MorphPlugin
 import des.c5inco.torph.demo.DemoType
@@ -29,39 +31,145 @@ private fun MorphPlugin.role() = when (name) {
     else -> "Motion"
 }
 
+private val ClaimsAll = setOf("words", "flap", "reveal", "lookalike", "redline")
+private val WholeText = setOf("rows", "roll")
+
+private fun MorphPlugin.disablesGrouping(): Boolean =
+    runs?.let { it.enter == null && it.exit == null } == true
+
+private fun MorphPlugin.handlesWhole(multiline: Boolean): Boolean =
+    name in WholeText || (multiline && name == "redline")
+
+internal fun leadingSpring(plugins: List<MorphPlugin>): MorphEase.Spring? {
+    for (plugin in plugins) {
+        if (plugin.ease != null) return plugin.ease as? MorphEase.Spring
+        if (plugin.name in WholeText || MorphKinds.TEXT in plugin.animate) return null
+    }
+    return null
+}
+
+internal data class StackPlacement(val names: List<String>, val note: String?)
+
+internal fun insertPlugin(
+    existing: List<MorphPlugin>,
+    added: MorphPlugin,
+    multiline: Boolean,
+): StackPlacement {
+    if (existing.isEmpty()) return StackPlacement(listOf(added.name), null)
+    val names = existing.map { it.name }
+    val blockedByWhole = existing.any { it.handlesWhole(multiline) }
+
+    if (added.name == "scale" || added.name == "trend") {
+        val note = when {
+            added.name == "trend" && existing.any { it.name == "odometer" } ->
+                "Placed trend at the bottom so it decorates without claiming numbers ahead of odometer."
+            added.name == "scale" && blockedByWhole -> null
+            else -> "Placed ${added.name} at the bottom. Decorations run alongside the motion above them."
+        }
+        return StackPlacement(names + added.name, note)
+    }
+
+    if (added.name == "countup") {
+        val note = when {
+            blockedByWhole -> null
+            existing.any { it.name == "odometer" } ->
+                "Placed countup at the bottom so counting runs without claiming numbers ahead of odometer."
+            else ->
+                "Placed countup at the bottom. Counting steps run from any slot without overriding earlier motion."
+        }
+        return StackPlacement(names + added.name, note)
+    }
+
+    val yieldsToOdometer = added.name !in setOf("odometer", "numbers", "groups", "rows", "roll")
+    val yieldsToGroups = added.disablesGrouping()
+    val yieldsToWords = added.name !in ClaimsAll &&
+        added.name !in setOf("odometer", "numbers", "groups", "rows", "roll", "tokens")
+    val yieldsToTokens = added.name == "words" || yieldsToWords
+
+    var index = 0
+    val keptAbove = mutableListOf<String>()
+    while (index < existing.size) {
+        val name = existing[index].name
+        val keep = (yieldsToOdometer && name == "odometer") ||
+            (yieldsToGroups && name == "groups") ||
+            (yieldsToWords && name == "words") ||
+            (yieldsToTokens && name == "tokens")
+        if (!keep) break
+        keptAbove += name
+        index++
+    }
+
+    val placed = names.toMutableList().apply { add(index, added.name) }
+    val note = when {
+        blockedByWhole -> null
+        keptAbove.isNotEmpty() -> when (keptAbove.singleOrNull()) {
+            "odometer" -> "Placed ${added.name} below odometer so odometer keeps rolling numbers first."
+            "groups" -> "Placed ${added.name} below groups so groups keeps grouping replaced runs."
+            "words", "tokens" -> "Placed ${added.name} below ${keptAbove.single()} so ${keptAbove.single()} keeps splitting text first."
+            else -> "Placed ${added.name} below ${keptAbove.joinToString(" and ")} so they keep matching first."
+        }
+        added.name == "odometer" -> {
+            existing.firstOrNull { it.name in ClaimsAll || it.groupedDigits }?.let {
+                "Placed odometer at the top so it rolls numbers before ${it.name} claims them."
+            }
+        }
+        added.name == "numbers" -> {
+            existing.firstOrNull { it.name in ClaimsAll }?.let {
+                "Placed numbers at the top so it handles digits before ${it.name} claims whole words."
+            }
+        }
+        added.name == "groups" -> {
+            existing.firstOrNull { it.disablesGrouping() }?.let {
+                "Placed groups at the top so replaced runs group together before ${it.name} splits them."
+            }
+        }
+        added.name == "tokens" -> {
+            existing.firstOrNull { it.name in ClaimsAll }?.let {
+                "Placed tokens at the top so it splits paths before ${it.name} claims whole words."
+            } ?: "Placed tokens at the top so it splits text before ${existing.first().name} animates it."
+        }
+        added.name == "words" -> {
+            if (existing.none { it.name in ClaimsAll }) {
+                "Placed words at the top so it splits text before ${existing.first().name} animates it."
+            } else null
+        }
+        else -> null
+    }
+    return StackPlacement(placed, note)
+}
+
 // Show precedence, not a prediction of which segments a particular edit will produce.
 internal fun stackGuidance(plugins: List<MorphPlugin>, multiline: Boolean): List<String> = buildList {
-    val whole = plugins.firstOrNull { it.name == "rows" || it.name == "roll" || (multiline && it.name == "redline") }
+    val whole = plugins.firstOrNull { it.handlesWhole(multiline) }
     if (whole != null && whole.name != "redline") {
         if (plugins.any { it != whole && it.name != "trend" }) {
             add("${whole.name} handles the whole value. Remove it to use individual word or digit effects.")
         }
         return@buildList
     }
-    val claimsAll = setOf("words", "flap", "reveal", "lookalike", "redline")
     if (whole?.name == "redline") {
-        plugins.firstOrNull { it.name == "rows" || it.name == "roll" }?.let {
+        plugins.firstOrNull { it.name in WholeText }?.let {
             add("Move ${it.name} above redline to handle multiline text first.")
         }
-        plugins.firstOrNull { it != whole && (it.name in claimsAll || it.name == "tokens" || it.name == "numbers") }?.let {
+        plugins.firstOrNull { it != whole && (it.name in ClaimsAll || it.name == "tokens" || it.name == "numbers") }?.let {
             add("Remove redline to let ${it.name} match words in multiline text.")
         }
     }
     val groups = plugins.indexOfFirst { it.name == "groups" }
     if (groups > 0) {
-        plugins.take(groups).firstOrNull { plugin -> plugin.runs?.let { it.enter == null && it.exit == null } == true }?.let {
+        plugins.take(groups).firstOrNull { it.disablesGrouping() }?.let {
             add("${it.name} animates segments individually. Move groups above ${it.name} to group replacements.")
         }
     }
-    val cutter = whole ?: plugins.firstOrNull { it.name in claimsAll || it.groupedDigits }
+    val cutter = whole ?: plugins.firstOrNull { it.name in ClaimsAll || it.groupedDigits }
     if (cutter != null && cutter.name != "odometer" && plugins.any { it.name == "odometer" }) {
         if (whole != null) add("Remove redline to roll digits in multiline text.")
         else add("${cutter.name} can claim numbers first. Move odometer above it to roll digits.")
     }
-    val first = plugins.indexOfFirst { it.name in claimsAll }
+    val first = plugins.indexOfFirst { it.name in ClaimsAll }
     if (whole == null && first >= 0) {
         val blocked = plugins.drop(first + 1).firstOrNull {
-            it.name in claimsAll || it.name == "tokens" || it.name == "numbers"
+            it.name in ClaimsAll || it.name == "tokens" || it.name == "numbers"
         }
         if (blocked != null) add("${plugins[first].name} claims every word. Move ${blocked.name} above it to match first.")
     }
@@ -100,6 +208,7 @@ internal fun PluginStack(
     val muted = ink.copy(alpha = .68f)
     var adding by remember { mutableStateOf(false) }
     var expanded by rememberSaveable { mutableStateOf(layers.firstOrNull { it.dials.isNotEmpty() }?.plugins?.single()?.name) }
+    var placementNote by rememberSaveable { mutableStateOf<String?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Plugin stack", Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
@@ -108,9 +217,11 @@ internal fun PluginStack(
                 DropdownMenu(adding, { adding = false }, Modifier.heightIn(max = 360.dp).background(MaterialTheme.colors.background)) {
                     catalogue.values.filter { it.name !in names }.sortedBy { it.name }.forEach { plugin ->
                         DropdownMenuItem(onClick = {
+                            val placement = insertPlugin(plugins, plugin, multiline)
                             adding = false
                             expanded = plugin.name
-                            onChange(names + plugin.name)
+                            placementNote = placement.note
+                            onChange(placement.names)
                         }) {
                             Text(plugin.name, Modifier.weight(1f), fontFamily = DemoType.geistMono)
                             Spacer(Modifier.width(16.dp))
@@ -122,6 +233,29 @@ internal fun PluginStack(
         }
         Text(if (names.isEmpty()) "No plugins. Add one to change the base motion."
             else "First matching motion wins. Decorations run alongside it.", color = muted, fontSize = 13.sp)
+        placementNote?.let { note ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, ink.copy(alpha = .2f), RoundedCornerShape(10.dp))
+                    .padding(start = 12.dp, top = 6.dp, end = 4.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    note,
+                    Modifier.weight(1f).padding(vertical = 4.dp),
+                    color = ink.copy(alpha = .85f),
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                )
+                IconButton(
+                    { placementNote = null },
+                    Modifier.semantics { contentDescription = "Dismiss placement note" },
+                ) {
+                    SymbolIcon(Symbol.Close, 18.dp, muted)
+                }
+            }
+        }
         for (note in stackGuidance(plugins, multiline)) {
             Text(note, Modifier.background(ink.copy(alpha = .1f), RoundedCornerShape(10.dp)).padding(12.dp),
                 fontSize = 14.sp, lineHeight = 19.sp)
@@ -129,7 +263,10 @@ internal fun PluginStack(
         layers.forEachIndexed { index, layer -> key(names[index]) {
             val name = names[index]
             val open = expanded == name && layer.dials.isNotEmpty()
-            fun move(to: Int) = onChange(names.toMutableList().apply { add(to, removeAt(index)) })
+            fun move(to: Int) {
+                placementNote = null
+                onChange(names.toMutableList().apply { add(to, removeAt(index)) })
+            }
             Column {
                 Divider(color = ink.copy(alpha = .15f))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -148,7 +285,10 @@ internal fun PluginStack(
                         StackButton(Symbol.ArrowUp, "Move $name up", index > 0) { move(index - 1) }
                         StackButton(Symbol.ArrowDown, "Move $name down", index < names.lastIndex) { move(index + 1) }
                     }
-                    StackButton(Symbol.Close, "Remove $name") { onChange(names - name) }
+                    StackButton(Symbol.Close, "Remove $name") {
+                        placementNote = null
+                        onChange(names - name)
+                    }
                 }
                 if (open) layer.dials.forEach { DialSlider(it) }
             }
