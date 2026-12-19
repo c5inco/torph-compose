@@ -1,0 +1,17 @@
+/wasm/*.wasm
+  Cache-Control: public, max-age=31536000, immutable
+
+/wasm/*.ttf
+  Cache-Control: public, max-age=31536000, immutable
+
+/_astro/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/wasm/gallery.js
+  Cache-Control: public, max-age=0, must-revalidate
+
+/*.html
+  Cache-Control: public, max-age=0, must-revalidate
+
+/
+  Cache-Control: public, max-age=0, must-revalidate

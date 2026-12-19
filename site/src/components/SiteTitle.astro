@@ -1,0 +1,47 @@
+---
+import { TORPH_SVG_PATH, TORPH_VERSION } from '../lib/torph';
+---
+
+<a href="/" class="site-title sl-flex">
+  <svg viewBox="0 0 24 24" aria-hidden="true" class="brand-mark">
+    <path d={TORPH_SVG_PATH} />
+  </svg>
+  <span class="brand-name">Torph</span>
+  <span class="version-pill">{TORPH_VERSION}</span>
+</a>
+
+<style>
+  .site-title {
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 1.2rem;
+    font-weight: 600;
+    letter-spacing: -0.04em;
+    color: var(--sl-color-white);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .brand-mark {
+    width: 24px;
+    height: 24px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex-shrink: 0;
+  }
+
+  .version-pill {
+    font-family: var(--sl-font-mono);
+    font-size: 0.72rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    color: var(--sl-color-gray-2);
+    border: 1px solid var(--sl-color-hairline);
+    border-radius: 999px;
+    padding: 0.1rem 0.5rem;
+    line-height: 1.4;
+  }
+</style>

@@ -1,0 +1,12 @@
+{
+    "name": "torph-compose",
+    "compatibility_date": "2026-12-16",
+    "assets": {
+        "directory": "./dist",
+        "not_found_handling": "404-page"
+    },
+    "workers_dev": true,
+    "routes": [
+        { "pattern": "torph-compose.c5inco.dev", "custom_domain": true }
+    ]
+}

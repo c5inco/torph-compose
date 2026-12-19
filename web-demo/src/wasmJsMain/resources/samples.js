@@ -269,6 +269,7 @@ window.torph = {
     },
     register(name, values, duration, blurb, code) {
         const sample = samples.get(name);
+        if (!sample) return;
         Object.assign(sample, { values, index: 1, from: values[0], to: values[1], duration,
             defaultDuration: duration, blurb, code });
         render(sample);

@@ -1,0 +1,106 @@
+---
+title: Install
+description: Add Torph for Jetpack Compose to your Android or Compose for Desktop project.
+---
+
+import { Code } from '@astrojs/starlight/components';
+import { TORPH_GROUP, TORPH_MAVEN_URL, TORPH_VERSION } from '../../../lib/torph';
+
+export const settingsSnippet = `// settings.gradle.kts
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven { url = uri("${TORPH_MAVEN_URL}") }
+    }
+}`;
+
+export const depsSnippet = `// app/build.gradle.kts
+dependencies {
+    implementation("${TORPH_GROUP}:torph-compose:${TORPH_VERSION}") // includes :torph-core + 6 built-in plugins
+    implementation("${TORPH_GROUP}:torph-plugins:${TORPH_VERSION}") // optional 26-plugin catalogue
+}`;
+
+export const mavenLocalSnippet = `// settings.gradle.kts
+dependencyResolutionManagement {
+    repositories {
+        mavenLocal()
+        google()
+        mavenCentral()
+    }
+}
+
+// gradle.properties in the consuming project:
+// torphVersion=${TORPH_VERSION}
+
+// app/build.gradle.kts
+val torphVersion = providers.gradleProperty("torphVersion").get()
+dependencies {
+    implementation("${TORPH_GROUP}:torph-compose:$torphVersion")
+    implementation("${TORPH_GROUP}:torph-plugins:$torphVersion")
+}`;
+
+export const compositeSnippet = `// settings.gradle.kts
+includeBuild("libs/torph-compose")
+
+// app/build.gradle.kts
+dependencies {
+    implementation("${TORPH_GROUP}:torph-compose")
+    implementation("${TORPH_GROUP}:torph-plugins") // optional catalogue
+}`;
+
+Torph for Jetpack Compose is not on Maven Central yet. Prebuilt <strong><code>{TORPH_VERSION}</code></strong> artifacts are published to a GitHub Pages Maven repository, or you can build from source via <code>mavenLocal()</code> or a Gradle composite build.
+
+## Option 1: GitHub Pages Maven
+
+Add the GitHub Pages Maven repository in `settings.gradle.kts`:
+
+<Code code={settingsSnippet} lang="kotlin" />
+
+Then add the library dependencies in your module build script:
+
+<Code code={depsSnippet} lang="kotlin" />
+
+Use <code>{`${TORPH_GROUP}:torph-core:${TORPH_VERSION}`}</code> directly only if you need the pure Kotlin/JVM `segmentMorph` and `diffMorph` engine without Compose.
+
+## Option 2: `mavenLocal()` (from source)
+
+Building from source requires a Java 17 toolchain and Android SDK platform `37.1` (`ANDROID_HOME` or `local.properties`), even when targeting Compose for Desktop. Use the same checkout for all modules.
+
+```bash
+# From the torph-compose checkout:
+./gradlew publishLocal torphCoordinates
+```
+
+<Code code={mavenLocalSnippet} lang="kotlin" />
+
+## Option 3: Composite build (from source)
+
+Point `includeBuild` at the checkout root. Gradle substitutes local projects by group and artifact name, so omit version numbers and match the Android Gradle Plugin version in `gradle/libs.versions.toml`.
+
+<Code code={compositeSnippet} lang="kotlin" />
+
+## Requirements
+
+- **Targets:** Android (`minSdk` 24+, `compileSdk` 37+) and Compose for Desktop (JVM 17+).
+- **Toolchain:** Built with AGP `9.4.1`, Kotlin `2.4.20`, and Compose Multiplatform `1.12.2` with no Material dependency.
+- **Packaging:** Published as Kotlin Multiplatform modules (`-android` AAR and `-desktop` JAR resolved via Gradle module metadata). Desktop pulls in ICU4J (~13 MB); Android uses `android.icu`.
+- **Web / Wasm:** The browser [Gallery](/gallery/) runs an experimental Compose Wasm build; Android and Desktop remain the supported library targets.
+
+## Modules
+
+| Module | What it provides | Depends on |
+| --- | --- | --- |
+| `:torph-core` | Pure Kotlin/JVM segmentation, place-value number matching, diffing, and spring math | None |
+| `:torph-compose` | KMP (Android + Desktop): `TextMorph`, `Modifier.textMorph`, easing, `MorphAutoSize`, `morphPlugin`, and 6 built-in plugins | `:torph-core`, Compose foundation/animation/ui-text |
+| `:torph-plugins` | KMP (Android + Desktop): 26 optional plugins for numbers, matching, masks, motion, glyph cycling, and ink effects | `:torph-compose` |
+
+## Agent skill
+
+Copy `.agents/skills/using-torph-compose` into your project or install it directly for `0.5.0` API and plugin guidance:
+
+```bash
+amp skill add c5inco/torph-compose/.agents/skills/using-torph-compose
+```
+
+Next: build your first animated label in [Quick Start](/getting-started/quick-start/) or preview all 32 demos in the [Interactive Gallery](/gallery/).
