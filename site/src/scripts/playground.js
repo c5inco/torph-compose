@@ -9,9 +9,31 @@ const bootstrap = dataNode ? JSON.parse(dataNode.textContent || '{}') : { demos:
 const demosById = new Map((bootstrap.demos || []).map((d) => [d.id, d]));
 const pluginsById = new Map((bootstrap.plugins || []).map((p) => [p.id, p]));
 
-const PRESET_DEFAULTS = {
-  'auto-size': { plugins: ['fade'], sizing: 'step' },
-  'type-scale': { plugins: ['fade'], sizing: 'material-display' },
+const PRESET_SIZING = {
+  'auto-size': 'step',
+  'type-scale': 'material-display',
+};
+
+const STYLE_LADDER_SNIPPETS = {
+  'material-display': [
+    'TextStyle(fontSize = 45.sp, lineHeight = 52.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.25).sp),',
+    'TextStyle(fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold),',
+    'TextStyle(fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold),',
+    'TextStyle(fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.15.sp),',
+    'TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.25.sp),',
+  ],
+  'material-card': [
+    'TextStyle(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold),',
+    'TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold),',
+    'TextStyle(fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.15.sp),',
+    'TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.25.sp),',
+  ],
+  editorial: [
+    'TextStyle(fontSize = 36.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),',
+    'TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.25).sp),',
+    'TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium),',
+    'TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal),',
+  ],
 };
 
 const VALID_CURVES = new Set([
@@ -83,6 +105,7 @@ const state = {
   damping: 20,
   sizing: 'none',
   font: 'mono',
+  locale: 'en-US',
   slow: false,
   loop: false,
   showingEnd: true,
@@ -179,7 +202,11 @@ function fallbackKotlinSnippet() {
     lines.push(
       '    modifier = Modifier.widthIn(max = 240.dp),',
       '    maxLines = 1,',
-      '    autoSize = MorphAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 72.sp, stepSize = 1.sp),',
+      '    autoSize = MorphAutoSize.StepBased(',
+      '        minFontSize = 10.sp,',
+      '        maxFontSize = 72.sp,',
+      '        stepSize = 1.sp,',
+      '    ),',
     );
   } else if (state.sizing === 'presets') {
     lines.push(
@@ -187,11 +214,23 @@ function fallbackKotlinSnippet() {
       '    maxLines = 1,',
       '    autoSize = MorphAutoSize.Presets(listOf(14.sp, 20.sp, 28.sp, 40.sp, 56.sp)),',
     );
-  } else if (state.sizing !== 'none') {
+  } else if (STYLE_LADDER_SNIPPETS[state.sizing]) {
+    const lineCount =
+      !state.from.includes('\n') && !state.to.includes('\n')
+        ? 1
+        : Math.max(state.from.split('\n').length, state.to.split('\n').length);
     lines.push(
       '    modifier = Modifier.widthIn(max = 240.dp).heightIn(max = 88.dp),',
-      '    autoSize = MorphAutoSize.Styles(/* ... */),',
+      `    maxLines = ${lineCount},`,
+      '    autoSize = MorphAutoSize.Styles(',
+      '        listOf(',
+      ...STYLE_LADDER_SNIPPETS[state.sizing].map((rung) => `            ${rung}`),
+      '        ),',
+      '    ),',
     );
+  }
+  if (state.locale) {
+    lines.push(`    locale = androidx.compose.ui.text.intl.Locale(${quote(state.locale)}),`);
   }
   if (state.easeMode === 'spring') {
     lines.push(
@@ -202,10 +241,11 @@ function fallbackKotlinSnippet() {
       '    ),',
     );
   } else {
-    lines.push(
-      `    duration = ${state.durationMs}.milliseconds,`,
-      `    ease = MorphEase.Curve(MorphEasings.${state.curve}),`,
-    );
+    lines.push(`    duration = ${state.durationMs}.milliseconds,`);
+    const hasPluginEase = state.plugins.includes('wave') || state.plugins.includes('blur');
+    if (!(state.curve === 'Default' && hasPluginEase)) {
+      lines.push(`    ease = MorphEase.Curve(MorphEasings.${state.curve}),`);
+    }
   }
   if (state.plugins.length === 0) {
     lines.push('    plugins = emptyList(),');
@@ -224,7 +264,16 @@ function updateCodeAndGuidance() {
   const csv = state.plugins.join(',');
   if (dom.codeOutput) {
     dom.codeOutput.textContent = kotlinSnippet
-      ? kotlinSnippet(state.from, state.to, csv, state.durationMs, easeSpec(), state.sizing, state.font)
+      ? kotlinSnippet(
+          state.from,
+          state.to,
+          csv,
+          state.durationMs,
+          easeSpec(),
+          state.sizing,
+          state.font,
+          state.locale || '',
+        )
       : fallbackKotlinSnippet();
   }
   if (dom.guidance) {
@@ -242,7 +291,7 @@ function updateCodeAndGuidance() {
   }
 }
 
-function renderPluginStack() {
+function renderPluginStack(focusTarget = null) {
   if (!dom.stackList) return;
   dom.stackList.textContent = '';
   if (state.plugins.length === 0) {
@@ -255,6 +304,7 @@ function renderPluginStack() {
       const meta = pluginsById.get(id);
       const row = document.createElement('div');
       row.className = 'pg-stack-item';
+      row.dataset.pluginRow = id;
 
       const nameWrap = document.createElement('div');
       nameWrap.className = 'pg-stack-name';
@@ -275,6 +325,7 @@ function renderPluginStack() {
         const up = document.createElement('button');
         up.type = 'button';
         up.className = 'pg-mini-btn';
+        up.dataset.stackAction = 'up';
         up.textContent = '↑';
         up.disabled = index === 0;
         up.setAttribute('aria-label', `Move ${id} up`);
@@ -282,12 +333,13 @@ function renderPluginStack() {
           const next = [...state.plugins];
           [next[index - 1], next[index]] = [next[index], next[index - 1]];
           state.plugins = next;
-          syncControlsAndRender(true);
+          syncControlsAndRender(true, true, { pluginId: id, action: 'up' });
         });
 
         const down = document.createElement('button');
         down.type = 'button';
         down.className = 'pg-mini-btn';
+        down.dataset.stackAction = 'down';
         down.textContent = '↓';
         down.disabled = index === state.plugins.length - 1;
         down.setAttribute('aria-label', `Move ${id} down`);
@@ -295,7 +347,7 @@ function renderPluginStack() {
           const next = [...state.plugins];
           [next[index], next[index + 1]] = [next[index + 1], next[index]];
           state.plugins = next;
-          syncControlsAndRender(true);
+          syncControlsAndRender(true, true, { pluginId: id, action: 'down' });
         });
         btns.append(up, down);
       }
@@ -303,11 +355,14 @@ function renderPluginStack() {
       const remove = document.createElement('button');
       remove.type = 'button';
       remove.className = 'pg-mini-btn';
+      remove.dataset.stackAction = 'remove';
       remove.textContent = '×';
       remove.setAttribute('aria-label', `Remove ${id}`);
       remove.addEventListener('click', () => {
-        state.plugins = state.plugins.filter((p) => p !== id);
-        syncControlsAndRender(true);
+        const remaining = state.plugins.filter((p) => p !== id);
+        const nextId = remaining[Math.min(index, remaining.length - 1)] || null;
+        state.plugins = remaining;
+        syncControlsAndRender(true, true, nextId ? { pluginId: nextId, action: 'remove' } : { fallbackAdd: true });
       });
       btns.append(remove);
 
@@ -328,6 +383,17 @@ function renderPluginStack() {
       dom.pluginSelect.value = firstAvailable;
     }
     if (dom.addPluginBtn) dom.addPluginBtn.disabled = !firstAvailable;
+  }
+
+  // Restore keyboard focus cleanly after reordering or removing a plugin row.
+  if (focusTarget?.pluginId) {
+    const row = dom.stackList.querySelector(`[data-plugin-row="${CSS.escape(focusTarget.pluginId)}"]`);
+    const preferred =
+      row?.querySelector(`button[data-stack-action="${focusTarget.action}"]:not(:disabled)`) ||
+      row?.querySelector('button:not(:disabled)');
+    preferred?.focus();
+  } else if (focusTarget?.fallbackAdd) {
+    dom.pluginSelect?.focus();
   }
 }
 
@@ -400,6 +466,7 @@ function renderStage(play = true, rewind = play, announce = false) {
     easeSpec(),
     state.sizing,
     state.font,
+    state.locale || '',
     state.slow,
     light,
     play && !reduced.matches,
@@ -420,9 +487,9 @@ function renderStage(play = true, rewind = play, announce = false) {
   );
 }
 
-function syncControlsAndRender(play = true, rewind = play) {
+function syncControlsAndRender(play = true, rewind = play, focusTarget = null) {
   syncVisualStageChrome();
-  renderPluginStack();
+  renderPluginStack(focusTarget);
   renderStage(play, rewind, false);
 }
 
@@ -463,18 +530,18 @@ function triggerSwap(announce = true) {
 function loadDemoPreset(id, play = true) {
   const demo = demosById.get(id);
   if (!demo) return;
-  const custom = PRESET_DEFAULTS[id];
   activePresetValues = demo.values;
   activePresetIndex = demo.values.length > 1 ? 1 : 0;
   state.from = demo.values[0] ?? '';
   state.to = demo.values[1] ?? demo.values[0] ?? '';
   state.showingEnd = true;
-  state.plugins = custom ? [...custom.plugins] : [id];
-  state.sizing = custom ? custom.sizing : 'none';
+  state.plugins = Array.isArray(demo.plugins) && demo.plugins.length > 0 ? [...demo.plugins] : [id];
+  state.sizing = PRESET_SIZING[id] || 'none';
   state.durationMs = demo.durationMs;
   state.easeMode = 'curve';
   state.curve = 'Default';
   state.font = demo.variant === 'mono' ? 'mono' : demo.variant === 'digits' ? 'digits' : 'geist';
+  state.locale = demo.locale || '';
 
   if (dom.presetSelect) dom.presetSelect.value = id;
   if (dom.fromInput) dom.fromInput.value = state.from;
@@ -531,6 +598,12 @@ function applyUrlParams() {
   if (params.has('font') && VALID_FONTS.has(params.get('font') || '')) {
     state.font = params.get('font');
   }
+  if (params.has('locale')) {
+    const rawLocale = (params.get('locale') || '').trim();
+    state.locale = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(rawLocale) ? rawLocale : '';
+  } else if (customOverride && !demoId) {
+    state.locale = '';
+  }
   if (customOverride) {
     activePresetValues = null;
     if (dom.presetSelect) dom.presetSelect.value = '';
@@ -539,7 +612,7 @@ function applyUrlParams() {
   if (dom.toInput) dom.toInput.value = state.to;
   syncVisualStageChrome();
   renderPluginStack();
-  updateCodeAndGuidance();
+  renderStage(false, false, false);
 }
 
 function buildShareUrl() {
@@ -551,7 +624,8 @@ function buildShareUrl() {
   url.searchParams.set('duration', String(state.durationMs));
   url.searchParams.set('ease', easeSpec());
   if (state.sizing !== 'none') url.searchParams.set('sizing', state.sizing);
-  if (state.font !== 'geist') url.searchParams.set('font', state.font);
+  url.searchParams.set('font', state.font);
+  if (state.locale) url.searchParams.set('locale', state.locale);
   return url.toString();
 }
 
@@ -576,7 +650,7 @@ function onReducedMotionChange() {
   if (reduced.matches) {
     stopLoop();
     if (composerDraw) {
-      composerDraw('', '', '', 0, 'Default', 'none', 'geist', false, false, false, false, () => {});
+      composerDraw('', '', '', 0, 'Default', 'none', 'geist', '', false, false, false, false, () => {});
     }
     dom.preview?.classList.remove('ready');
     setStageControlsEnabled(false);

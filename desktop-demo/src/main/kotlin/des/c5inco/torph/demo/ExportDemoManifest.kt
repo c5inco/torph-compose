@@ -115,6 +115,9 @@ internal fun buildDemoManifestJson(): String {
             appendLine("      \"fit\": ${fit?.let(::jsonString) ?: "null"},")
             appendLine("      \"durationMs\": ${demo.duration.inWholeMilliseconds},")
             appendLine("      \"variant\": ${jsonString(demo.fontVariant())},")
+            append("      \"plugins\": [")
+            append(demo.plugins().joinToString(", ") { jsonString(it.name) })
+            appendLine("],")
             appendLine("      \"locale\": ${demo.locale?.toLanguageTag()?.let(::jsonString) ?: "null"},")
             appendLine("      \"code\": ${jsonString(demo.exportedCode())}")
             val comma = if (index < allDemos.lastIndex) "," else ""

@@ -194,15 +194,25 @@ for (const demo of demosData.demos) {
   }
 }
 
-// 3. Verify /playground/ exists and renders all 32 preset options.
+// 3. Verify /playground/ exists and renders all 32 preset options inside <select id="pg-preset">.
 const playgroundHtmlPath = path.join(distDir, 'playground/index.html');
 if (!fs.existsSync(playgroundHtmlPath)) {
   errors.push('Missing /playground/index.html');
 } else {
   const playgroundHtml = fs.readFileSync(playgroundHtmlPath, 'utf8');
-  for (const demo of demosData.demos) {
-    if (!playgroundHtml.includes(`value="${demo.id}"`)) {
-      errors.push(`Playground preset picker missing demo option value="${demo.id}"`);
+  const presetSelectMatch = playgroundHtml.match(/<select\b[^>]*\bid=["']pg-preset["'][^>]*>([\s\S]*?)<\/select>/i);
+  if (!presetSelectMatch) {
+    errors.push('Playground page missing <select id="pg-preset">');
+  } else {
+    const presetValues = new Set();
+    for (const optMatch of presetSelectMatch[1].matchAll(/<option\b([^>]*)>/gi)) {
+      const val = parseTagAttributes(optMatch[1]).get('value');
+      if (val) presetValues.add(val);
+    }
+    for (const demo of demosData.demos) {
+      if (!presetValues.has(demo.id)) {
+        errors.push(`Playground <select id="pg-preset"> missing demo option value="${demo.id}"`);
+      }
     }
   }
 }

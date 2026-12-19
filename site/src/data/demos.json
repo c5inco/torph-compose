@@ -10,6 +10,7 @@
       "fit": "Hi there",
       "durationMs": 400,
       "variant": "sans",
+      "plugins": ["wave"],
       "locale": null,
       "code": "TextMorph(text, plugins = listOf(wave()))"
     },
@@ -23,6 +24,7 @@
       "fit": null,
       "durationMs": 700,
       "variant": "digits",
+      "plugins": ["odometer"],
       "locale": "en-US",
       "code": "TextMorph(text, locale = androidx.compose.ui.text.intl.Locale(\"en-US\"), duration = 700.milliseconds, plugins = listOf(odometer()))"
     },
@@ -36,6 +38,7 @@
       "fit": null,
       "durationMs": 900,
       "variant": "sans",
+      "plugins": ["fade"],
       "locale": null,
       "code": "val start = \"\\$1,250\"\nval end = \"\\$1,250,000\"\nvar text by remember { mutableStateOf(start) }\nLaunchedEffect(Unit) {\n    withFrameNanos { }\n    text = end\n}\nTextMorph(\n    text = text,\n    modifier = Modifier.widthIn(max = 240.dp),\n    maxLines = 1,\n    autoSize = MorphAutoSize.StepBased(\n        minFontSize = 10.sp,\n        maxFontSize = 72.sp,\n        stepSize = 1.sp,\n    ),\n    duration = 900.milliseconds,\n    ease = MorphEase.Curve(MorphEasings.Default),\n    plugins = listOf(\n        fade()\n    ),\n)"
     },
@@ -49,6 +52,7 @@
       "fit": "DEPARTING",
       "durationMs": 900,
       "variant": "mono",
+      "plugins": ["flap"],
       "locale": null,
       "code": "TextMorph(text, duration = 900.milliseconds, plugins = listOf(flap()))"
     },
@@ -62,6 +66,7 @@
       "fit": "Party time",
       "durationMs": 400,
       "variant": "sans",
+      "plugins": ["inflate"],
       "locale": null,
       "code": "TextMorph(text, plugins = listOf(inflate()))"
     },
@@ -75,6 +80,7 @@
       "fit": "Status: Online",
       "durationMs": 400,
       "variant": "sans",
+      "plugins": ["slot", "words"],
       "locale": null,
       "code": "TextMorph(text, plugins = listOf(slot(), words()))"
     },
@@ -88,6 +94,7 @@
       "fit": null,
       "durationMs": 900,
       "variant": "sans",
+      "plugins": ["fade"],
       "locale": null,
       "code": "val start = \"Revenue\\n\\$1,250\"\nval end = \"Monthly revenue\\n\\$1,248,920\"\nvar text by remember { mutableStateOf(start) }\nLaunchedEffect(Unit) {\n    withFrameNanos { }\n    text = end\n}\nTextMorph(\n    text = text,\n    modifier = Modifier.widthIn(max = 240.dp).heightIn(max = 88.dp),\n    maxLines = 2,\n    // Preview uses Geist; pass your app's style/FontFamily to match rung breakpoints.\n    autoSize = MorphAutoSize.Styles(\n        listOf(\n            TextStyle(fontSize = 45.sp, lineHeight = 52.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.25).sp),\n            TextStyle(fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold),\n            TextStyle(fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold),\n            TextStyle(fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.15.sp),\n            TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.25.sp),\n        ),\n    ),\n    duration = 900.milliseconds,\n    ease = MorphEase.Curve(MorphEasings.Default),\n    plugins = listOf(\n        fade()\n    ),\n)"
     },
@@ -101,6 +108,7 @@
       "fit": "Signal lost",
       "durationMs": 700,
       "variant": "mono",
+      "plugins": ["scramble"],
       "locale": null,
       "code": "TextMorph(text, duration = 700.milliseconds, plugins = listOf(scramble()))"
     },
@@ -114,6 +122,7 @@
       "fit": null,
       "durationMs": 700,
       "variant": "digits",
+      "plugins": ["numbers"],
       "locale": "en-US",
       "code": "TextMorph(text, locale = androidx.compose.ui.text.intl.Locale(\"en-US\"), duration = 700.milliseconds, plugins = listOf(numbers()))"
     },
@@ -127,6 +136,7 @@
       "fit": "100 views",
       "durationMs": 400,
       "variant": "sans",
+      "plugins": ["standard"],
       "locale": null,
       "code": "TextMorph(text, plugins = listOf(standard()))"
     },
@@ -140,6 +150,7 @@
       "fit": null,
       "durationMs": 600,
       "variant": "sans",
+      "plugins": ["groups", "fade"],
       "locale": null,
       "code": "TextMorph(text, duration = 600.milliseconds, plugins = listOf(groups(), fade()))"
     },
@@ -153,6 +164,7 @@
       "fit": "Ship it Thursday",
       "durationMs": 400,
       "variant": "sans",
+      "plugins": ["words", "fade"],
       "locale": null,
       "code": "TextMorph(text, plugins = listOf(words(), fade()))"
     },
@@ -166,6 +178,7 @@
       "fit": "HELLO WORLD",
       "durationMs": 400,
       "variant": "sans",
+      "plugins": ["caseless"],
       "locale": null,
       "code": "TextMorph(text, plugins = listOf(caseless()))"
     },
@@ -179,6 +192,7 @@
       "fit": "your whole family",
       "durationMs": 700,
       "variant": "sans",
+      "plugins": ["mask"],
       "locale": null,
       "code": "TextMorph(text, duration = 700.milliseconds, plugins = listOf(mask()))"
     },
@@ -192,6 +206,7 @@
       "fit": "Goodbye world",
       "durationMs": 400,
       "variant": "sans",
+      "plugins": ["typewriter"],
       "locale": null,
       "code": "TextMorph(text, plugins = listOf(typewriter()))"
     },
@@ -205,6 +220,7 @@
       "fit": null,
       "durationMs": 700,
       "variant": "sans",
+      "plugins": ["squash"],
       "locale": null,
       "code": "TextMorph(text, duration = 700.milliseconds, plugins = listOf(squash()))"
     },
@@ -218,6 +234,7 @@
       "fit": "$12,950",
       "durationMs": 400,
       "variant": "digits",
+      "plugins": ["countup"],
       "locale": "en-US",
       "code": "TextMorph(text, locale = androidx.compose.ui.text.intl.Locale(\"en-US\"), plugins = listOf(countup()))"
     },
@@ -231,6 +248,7 @@
       "fit": null,
       "durationMs": 400,
       "variant": "digits",
+      "plugins": ["trend"],
       "locale": "en-US",
       "code": "TextMorph(text, locale = androidx.compose.ui.text.intl.Locale(\"en-US\"), plugins = listOf(trend()))"
     },
@@ -244,6 +262,7 @@
       "fit": null,
       "durationMs": 400,
       "variant": "digits",
+      "plugins": ["reveal"],
       "locale": null,
       "code": "TextMorph(text, plugins = listOf(reveal()))"
     },
@@ -257,6 +276,7 @@
       "fit": "HACKER",
       "durationMs": 600,
       "variant": "mono",
+      "plugins": ["lookalike"],
       "locale": null,
       "code": "TextMorph(text, duration = 600.milliseconds, plugins = listOf(lookalike(rate = 80.milliseconds)))"
     },
@@ -270,6 +290,7 @@
       "fit": null,
       "durationMs": 400,
       "variant": "sans",
+      "plugins": ["dissolve"],
       "locale": null,
       "code": "TextMorph(text, plugins = listOf(dissolve()))"
     },
@@ -283,6 +304,7 @@
       "fit": "Repaired",
       "durationMs": 400,
       "variant": "sans",
+      "plugins": ["shatter"],
       "locale": null,
       "code": "TextMorph(text, plugins = listOf(shatter()))"
     },
@@ -296,6 +318,7 @@
       "fit": "SYSTEM ONLINE",
       "durationMs": 400,
       "variant": "sans",
+      "plugins": ["glitch"],
       "locale": null,
       "code": "TextMorph(text, plugins = listOf(glitch()))"
     },
@@ -309,6 +332,7 @@
       "fit": "OPEN LATE",
       "durationMs": 400,
       "variant": "sans",
+      "plugins": ["neon"],
       "locale": null,
       "code": "TextMorph(text, plugins = listOf(neon()))"
     },
@@ -322,6 +346,7 @@
       "fit": "src/plugins/blur.ts",
       "durationMs": 400,
       "variant": "mono",
+      "plugins": ["tokens", "standard"],
       "locale": null,
       "code": "TextMorph(text, plugins = listOf(tokens(), standard()))"
     },
@@ -335,6 +360,7 @@
       "fit": null,
       "durationMs": 400,
       "variant": "mono",
+      "plugins": ["rows"],
       "locale": null,
       "code": "TextMorph(text, plugins = listOf(rows { it.substringBefore(' ') }))"
     },
@@ -348,6 +374,7 @@
       "fit": "function greet(name, greeting = \"Hi\") {",
       "durationMs": 400,
       "variant": "mono",
+      "plugins": ["redline"],
       "locale": null,
       "code": "TextMorph(text, plugins = listOf(redline()))"
     },
@@ -361,6 +388,7 @@
       "fit": "Wednesday",
       "durationMs": 400,
       "variant": "sans",
+      "plugins": ["roll"],
       "locale": null,
       "code": "TextMorph(text, plugins = listOf(roll()))"
     },
@@ -374,6 +402,7 @@
       "fit": "well hello there",
       "durationMs": 400,
       "variant": "sans",
+      "plugins": ["ripple"],
       "locale": null,
       "code": "TextMorph(text, plugins = listOf(ripple()))"
     },
@@ -387,6 +416,7 @@
       "fit": "Draft Reviewed Approved",
       "durationMs": 400,
       "variant": "sans",
+      "plugins": ["stamp", "words"],
       "locale": null,
       "code": "TextMorph(text, plugins = listOf(stamp(), words()))"
     },
@@ -400,6 +430,7 @@
       "fit": "Processing Transaction",
       "durationMs": 400,
       "variant": "sans",
+      "plugins": ["blur"],
       "locale": null,
       "code": "TextMorph(text, plugins = listOf(blur()))"
     },
@@ -413,6 +444,7 @@
       "fit": "Extinguished",
       "durationMs": 400,
       "variant": "sans",
+      "plugins": ["smoke"],
       "locale": null,
       "code": "TextMorph(text, plugins = listOf(smoke()))"
     }

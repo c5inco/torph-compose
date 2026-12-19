@@ -74,6 +74,7 @@ private class ComposerSample(
     val easeSpec: String,
     val sizingSpec: String,
     val font: PreviewFont,
+    val localeTag: String,
     val slow: Boolean,
     val light: Boolean,
     val play: Boolean,
@@ -219,6 +220,9 @@ private fun composerGuidance(plugins: List<MorphPlugin>, multiline: Boolean): Li
     }
 }
 
+private fun parseLocale(tag: String): Locale? =
+    tag.trim().takeIf { it.isNotEmpty() }?.let { runCatching { Locale(it) }.getOrNull() }
+
 private fun composerSnippet(
     from: String,
     to: String,
@@ -227,6 +231,7 @@ private fun composerSnippet(
     easeSpec: String,
     sizingSpec: String,
     fontKey: String,
+    localeTag: String,
 ): String {
     val ids = parsePluginIds(pluginIdsCsv)
     val plugins = ids.mapNotNull { pluginById(it) }
@@ -234,16 +239,24 @@ private fun composerSnippet(
     val timing = parseTiming(durationMs, easeSpec)
     val (sizing, maxHeightDp) = parseSizing(sizingSpec)
     val font = parseFont(fontKey)
-    return snippet(
+    val localeArg = parseLocale(localeTag)?.let { "locale = androidx.compose.ui.text.intl.Locale(\"${it.toLanguageTag()}\")," }
+    val generated = snippet(
         start = from,
         end = to,
         effect = Effect(expr, plugins),
         timing = timing,
-        localeArgument = null,
+        localeArgument = localeArg,
         sizing = sizing,
         maxHeightDp = maxHeightDp,
         fontLabel = if (sizing is MorphAutoSize.Styles) font.label else null,
     )
+    // Match ComposerPreview: when Curve.Default is selected and a plugin supplies its own ease
+    // (such as wave() or blur() springs), omit the explicit Curve.Default override so the plugin ease wins.
+    return if (timing.spring == null && timing.curve == Curve.Default && plugins.any { it.ease != null }) {
+        generated.replace("    ease = MorphEase.Curve(MorphEasings.Default),\n", "")
+    } else {
+        generated
+    }
 }
 
 @Composable
@@ -317,12 +330,20 @@ private fun Preview(sample: Sample, redrawTick: () -> Int) = with(sample) {
 private fun ComposerPreview(sample: ComposerSample, redrawTick: () -> Int) = with(sample) {
     val basePlugins = remember(pluginIds) { pluginIds.mapNotNull { pluginById(it) } }
     val plugins = remember(basePlugins, slow) { if (slow) basePlugins.map { it.halfSpeedPreset() } else basePlugins }
+    val pluginSpring = remember(plugins) { plugins.firstNotNullOfOrNull { it.ease } as? MorphEase.Spring }
     val timing = remember(durationMs, easeSpec) { parseTiming(durationMs, easeSpec) }
-    val effectiveEase = remember(timing, slow) {
+    val effectiveEase = remember(timing, pluginSpring, slow) {
         val spring = timing.spring
-        if (spring != null && slow) spring.slowed(2) else timing.ease
+        when {
+            spring != null && slow -> spring.slowed(2)
+            spring != null -> spring
+            // Let plugin-owned eases (e.g. wave(), blur() springs) stay active under Curve.Default.
+            timing.curve == Curve.Default -> if (slow) pluginSpring?.slowed(2) else null
+            else -> timing.ease
+        }
     }
     val (sizing, maxHeightDp) = remember(sizingSpec) { parseSizing(sizingSpec) }
+    val parsedLocale = remember(localeTag) { parseLocale(localeTag) }
     val background = if (light) Color.White else Color.Black
 
     BoxWithConstraints(
@@ -360,6 +381,7 @@ private fun ComposerPreview(sample: ComposerSample, redrawTick: () -> Int) = wit
             modifier = previewModifier,
             style = style,
             color = if (light) Color.Black else Color.White,
+            locale = parsedLocale ?: Locale.current,
             ease = effectiveEase,
             duration = timing.durationMs.milliseconds * if (slow) 2 else 1,
             disabled = !play || rewinding,
@@ -371,7 +393,7 @@ private fun ComposerPreview(sample: ComposerSample, redrawTick: () -> Int) = wit
 }
 
 private typealias Render = (String, String, String, Int, Boolean, Boolean, Boolean, Boolean, () -> Unit) -> Unit
-private typealias ComposerRender = (String, String, String, Int, String, String, String, Boolean, Boolean, Boolean, Boolean, () -> Unit) -> Unit
+private typealias ComposerRender = (String, String, String, Int, String, String, String, String, Boolean, Boolean, Boolean, Boolean, () -> Unit) -> Unit
 
 // ComposeViewport has no close handle. The host reuses a bounded pool and keeps
 // the composition alive across slot transfers so TextMorphState caches stay warm.
@@ -395,9 +417,10 @@ private fun mountComposer(host: Element): ComposerRender {
     ComposeViewport(host, configure = { isA11YEnabled = false }) {
         sample?.let { ComposerPreview(it) { redrawTick } }
     }
-    return { from, to, pluginIdsCsv, durationMs, easeSpec, sizingSpec, fontKey, slow, light, play, rewind, ready ->
+    return { from, to, pluginIdsCsv, durationMs, easeSpec, sizingSpec, fontKey, localeTag, slow, light, play, rewind, ready ->
         redrawTick++
-        sample = if (from.isEmpty() && to.isEmpty()) {
+        // Use durationMs <= 0 as the explicit suspend sentinel so empty user text ("", "") still renders.
+        sample = if (durationMs <= 0) {
             null
         } else {
             ComposerSample(
@@ -408,6 +431,7 @@ private fun mountComposer(host: Element): ComposerRender {
                 easeSpec = easeSpec,
                 sizingSpec = sizingSpec,
                 font = parseFont(fontKey),
+                localeTag = localeTag,
                 slow = slow,
                 light = light,
                 play = play,
@@ -426,7 +450,7 @@ private fun connect(factory: (Element) -> Render): Unit =
 
 private fun connectComposer(
     factory: (Element) -> ComposerRender,
-    snippetFn: (String, String, String, Int, String, String, String) -> String,
+    snippetFn: (String, String, String, Int, String, String, String, String) -> String,
     guidanceFn: (String, Boolean) -> String,
 ): Unit = js(
     "window.torph && window.torph.connectComposer && window.torph.connectComposer(factory, snippetFn, guidanceFn)",
@@ -480,8 +504,8 @@ suspend fun main() {
     connect { mount(it, demos) }
     connectComposer(
         factory = { mountComposer(it) },
-        snippetFn = { from, to, pluginIdsCsv, durationMs, easeSpec, sizingSpec, fontKey ->
-            composerSnippet(from, to, pluginIdsCsv, durationMs, easeSpec, sizingSpec, fontKey)
+        snippetFn = { from, to, pluginIdsCsv, durationMs, easeSpec, sizingSpec, fontKey, localeTag ->
+            composerSnippet(from, to, pluginIdsCsv, durationMs, easeSpec, sizingSpec, fontKey, localeTag)
         },
         guidanceFn = { pluginIdsCsv, multiline ->
             val plugins = parsePluginIds(pluginIdsCsv).mapNotNull { pluginById(it) }

@@ -52,6 +52,7 @@ export interface GalleryTile {
   fit: string | null;
   durationMs: number;
   variant: TileFontVariant;
+  plugins: string[];
   locale: string | null;
   code: string;
 }
