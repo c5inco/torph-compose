@@ -6,6 +6,7 @@ const siteDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const distDir = path.join(siteDir, 'dist');
 const dataDir = path.join(siteDir, 'src/data');
 const SITE_ORIGIN = 'https://torph-compose.c5inco.dev';
+const WASM_LOADER_RE = /\/wasm\/gallery\.js|__torphWasmBase/;
 
 function walkHtmlFiles(dir, out = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -56,20 +57,49 @@ function getIdsInHtml(filePath) {
   return ids;
 }
 
-function scriptReferencesWasm(scriptPath) {
-  if (scriptWasmCache.has(scriptPath)) return scriptWasmCache.get(scriptPath);
-  const full = resolveDistTarget(scriptPath);
+function extractLocalModuleImports(code) {
+  const specs = new Set();
+  for (const m of code.matchAll(/\b(?:import|export)\b[^'"]*?\bfrom\s*["']([^"']+)["']/g)) {
+    specs.add(m[1]);
+  }
+  for (const m of code.matchAll(/\bimport\s*\(\s*["']([^"']+)["']\s*\)/g)) {
+    specs.add(m[1]);
+  }
+  return [...specs];
+}
+
+function scriptReferencesWasm(scriptUrlPath, visiting = new Set()) {
+  if (scriptWasmCache.has(scriptUrlPath)) return scriptWasmCache.get(scriptUrlPath);
+  if (visiting.has(scriptUrlPath)) return false;
+  visiting.add(scriptUrlPath);
+
+  const full = resolveDistTarget(scriptUrlPath);
   if (!full) {
-    scriptWasmCache.set(scriptPath, false);
+    scriptWasmCache.set(scriptUrlPath, false);
     return false;
   }
   const code = fs.readFileSync(full, 'utf8');
-  const hasWasm = /\/wasm\/gallery\.js|__torphWasmBase/.test(code);
-  scriptWasmCache.set(scriptPath, hasWasm);
-  return hasWasm;
+  if (WASM_LOADER_RE.test(code)) {
+    scriptWasmCache.set(scriptUrlPath, true);
+    return true;
+  }
+
+  const baseUrl = new URL(scriptUrlPath, SITE_ORIGIN);
+  for (const spec of extractLocalModuleImports(code)) {
+    if (!spec.startsWith('./') && !spec.startsWith('../') && !spec.startsWith('/')) continue;
+    const resolved = new URL(spec, baseUrl);
+    if (resolved.origin !== SITE_ORIGIN) continue;
+    if (WASM_LOADER_RE.test(resolved.pathname) || scriptReferencesWasm(resolved.pathname, visiting)) {
+      scriptWasmCache.set(scriptUrlPath, true);
+      return true;
+    }
+  }
+
+  scriptWasmCache.set(scriptUrlPath, false);
+  return false;
 }
 
-// 1. Verify ALL internal/relative links and fragment IDs (including same-page anchors).
+// 1. Verify ALL internal, relative, and same-origin absolute links and fragment IDs.
 for (const file of htmlFiles) {
   const relSource = path.relative(distDir, file);
   const baseUrl = new URL(pageUrlPath(file), SITE_ORIGIN);
@@ -79,13 +109,10 @@ for (const file of htmlFiles) {
     const rawHref = match[1].trim();
     if (
       !rawHref ||
-      rawHref.startsWith('http://') ||
-      rawHref.startsWith('https://') ||
       rawHref.startsWith('mailto:') ||
       rawHref.startsWith('tel:') ||
       rawHref.startsWith('javascript:') ||
-      rawHref.startsWith('data:') ||
-      rawHref.startsWith('//')
+      rawHref.startsWith('data:')
     ) {
       continue;
     }
@@ -138,20 +165,43 @@ for (const demo of demosData.demos) {
   }
 }
 
-// 3. Verify every prose page (everything except allowed interactive Wasm routes) loads zero Wasm scripts.
+// 3. Verify every prose page (everything except allowed interactive Wasm routes) loads zero Wasm scripts,
+// including inline script bodies and transitive _astro module imports.
 const wasmAllowedPages = new Set(['index.html', 'gallery/index.html']);
 let proseChecked = 0;
 for (const file of htmlFiles) {
   const rel = path.relative(distDir, file).replaceAll(path.sep, '/');
   if (wasmAllowedPages.has(rel)) continue;
   proseChecked++;
+  const baseUrl = new URL(pageUrlPath(file), SITE_ORIGIN);
   const html = fs.readFileSync(file, 'utf8');
-  if (/<script\b[^>]*\bsrc="[^"]*(?:gallery\.js|\/wasm\/)/i.test(html)) {
-    errors.push(`Prose page ${rel} directly loads a Wasm script`);
-  }
-  for (const m of html.matchAll(/<script\b[^>]*\bsrc="(\/_astro\/[^"]+)"/g)) {
-    if (scriptReferencesWasm(m[1])) {
-      errors.push(`Prose page ${rel} indirectly loads Wasm via ${m[1]}`);
+
+  for (const scriptMatch of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+    const attrs = scriptMatch[1] || '';
+    const body = scriptMatch[2] || '';
+    const srcMatch = attrs.match(/\bsrc="([^"]+)"/i);
+    if (srcMatch) {
+      const src = srcMatch[1];
+      if (WASM_LOADER_RE.test(src)) {
+        errors.push(`Prose page ${rel} directly loads a Wasm script (${src})`);
+      } else if (src.startsWith('/')) {
+        if (scriptReferencesWasm(src)) {
+          errors.push(`Prose page ${rel} transitively loads Wasm via ${src}`);
+        }
+      }
+    }
+    if (body) {
+      if (WASM_LOADER_RE.test(body)) {
+        errors.push(`Prose page ${rel} contains inline Wasm loader reference`);
+      }
+      for (const spec of extractLocalModuleImports(body)) {
+        if (!spec.startsWith('./') && !spec.startsWith('../') && !spec.startsWith('/')) continue;
+        const resolved = new URL(spec, baseUrl);
+        if (resolved.origin !== SITE_ORIGIN) continue;
+        if (WASM_LOADER_RE.test(resolved.pathname) || scriptReferencesWasm(resolved.pathname)) {
+          errors.push(`Prose page ${rel} inline-imports Wasm module via ${spec}`);
+        }
+      }
     }
   }
 }

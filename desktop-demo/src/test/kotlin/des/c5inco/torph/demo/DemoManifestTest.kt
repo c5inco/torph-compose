@@ -15,8 +15,8 @@ class DemoManifestTest {
         )
         assertEquals(
             "site/src/data/demos.json is stale; re-run :desktop-demo:exportDemoManifest",
-            buildDemoManifestJson(),
-            manifestFile.readText(),
+            buildDemoManifestJson().replace("\r\n", "\n"),
+            manifestFile.readText().replace("\r\n", "\n"),
         )
     }
 }

@@ -61,10 +61,11 @@ function rewriteMarkdownLinks(markdown) {
 }
 
 function stripFrontmatter(markdown) {
-  if (!markdown.startsWith('---\n')) return markdown;
-  const end = markdown.indexOf('\n---\n', 4);
-  if (end === -1) return markdown;
-  return markdown.slice(end + 5);
+  const normalized = markdown.replace(/\r\n/g, '\n');
+  if (!normalized.startsWith('---\n')) return normalized;
+  const end = normalized.indexOf('\n---\n', 4);
+  if (end === -1) return normalized;
+  return normalized.slice(end + 5);
 }
 
 function stripLeadingH1(markdown) {
@@ -266,13 +267,16 @@ fs.writeFileSync(
   `${JSON.stringify({ version: VERSION, plugins, caveatsMarkdown }, null, 2)}\n`,
 );
 
-// Remove only stale generated plugin .md pages (preserving handwritten index.mdx and unchanged files).
+// Remove only stale generated plugin .md pages (preserving handwritten files).
+const GENERATED_MARKER = '<!-- Generated from repository source by site/scripts/sync-docs.mjs.';
 const pluginsDocsDir = path.join(docsOutDir, 'plugins');
 fs.mkdirSync(pluginsDocsDir, { recursive: true });
 const expectedPluginFiles = new Set(plugins.map((p) => `${p.id}.md`));
 for (const entry of fs.readdirSync(pluginsDocsDir)) {
-  if (entry.endsWith('.md') && !expectedPluginFiles.has(entry)) {
-    fs.rmSync(path.join(pluginsDocsDir, entry), { force: true });
+  if (!entry.endsWith('.md') || expectedPluginFiles.has(entry)) continue;
+  const candidate = path.join(pluginsDocsDir, entry);
+  if (fs.readFileSync(candidate, 'utf8').includes(GENERATED_MARKER)) {
+    fs.rmSync(candidate, { force: true });
   }
 }
 

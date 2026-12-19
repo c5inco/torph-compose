@@ -61,6 +61,6 @@ TextMorph(value = count, clip = MorphClip.lineBox()) // clipped at the line box 
 TextMorph(value = count, clip = MorphClip.window())  // 6% inset inside the line box
 ```
 
-`slot()` uses `SlotInk.Hard` to clip sharply at the cell boundary without soft fade edges.
+`slot()` uses `SlotInk.Hard` for prose text (clipping sharply at the cell boundary without soft fade edges) while inheriting standard figure motion with soft clipping.
 
 See [Custom Plugins](/guides/custom-plugins/) for per-phase (`trackEase`) and per-track easing overrides inside `morphPlugin`.

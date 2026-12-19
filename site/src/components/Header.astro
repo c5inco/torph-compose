@@ -9,19 +9,31 @@ import ThemeSelect from 'virtual:starlight/components/ThemeSelect';
 const shouldRenderSearch =
   config.pagefind || config.components.Search !== '@astrojs/starlight/components/Search.astro';
 const pathname = Astro.url.pathname;
-const isPlugins = pathname.startsWith('/plugins');
-const isChangelog = pathname.startsWith('/changelog') || pathname.startsWith('/migration');
-const isDocs = !isPlugins && !isChangelog && !pathname.startsWith('/gallery');
+const isPluginsSection = pathname.startsWith('/plugins');
+const isChangelogSection = pathname.startsWith('/changelog') || pathname.startsWith('/migration');
+const isDocsSection = !isPluginsSection && !isChangelogSection && !pathname.startsWith('/gallery');
 ---
 
 <div class="header">
   <div class="title-wrapper sl-flex">
     <SiteTitle />
     <nav class="top-nav sl-hidden md:sl-flex" aria-label="Primary">
-      <a href="/getting-started/install/" aria-current={isDocs ? 'page' : undefined}>Docs</a>
-      <a href="/plugins/" aria-current={isPlugins ? 'page' : undefined}>Plugins</a>
+      <a
+        href="/getting-started/install/"
+        class:list={[{ active: isDocsSection }]}
+        aria-current={pathname === '/getting-started/install/' ? 'page' : undefined}
+      >Docs</a>
+      <a
+        href="/plugins/"
+        class:list={[{ active: isPluginsSection }]}
+        aria-current={pathname === '/plugins/' ? 'page' : undefined}
+      >Plugins</a>
       <a href="/gallery/">Gallery</a>
-      <a href="/changelog/" aria-current={isChangelog ? 'page' : undefined}>Changelog</a>
+      <a
+        href="/changelog/"
+        class:list={[{ active: isChangelogSection }]}
+        aria-current={pathname === '/changelog/' ? 'page' : undefined}
+      >Changelog</a>
     </nav>
   </div>
   <div class="sl-flex print:hidden">
@@ -71,6 +83,7 @@ const isDocs = !isPlugins && !isChangelog && !pathname.startsWith('/gallery');
     }
 
     .top-nav a:hover,
+    .top-nav a.active,
     .top-nav a[aria-current='page'] {
       color: var(--sl-color-white);
       background: var(--sl-color-gray-6);
