@@ -66,6 +66,10 @@ function setControlsEnabled(widget, enabled) {
 function detach(widget) {
   const slot = widget.slot;
   if (!slot) return;
+  if (slot.frameTimer) {
+    clearTimeout(slot.frameTimer);
+    slot.frameTimer = null;
+  }
   widget.preview.classList.remove('ready');
   slot.host.remove();
   slot.draw('', '', '', 0, false, false, false, false, () => {});
@@ -137,6 +141,15 @@ function render(widget, play = false, rewind = play, announce = false, force = f
   if (!slot) return;
   const light = isLightTheme();
   slot.light = light;
+  if (slot.frameTimer) clearTimeout(slot.frameTimer);
+  if (!widget.preview.classList.contains('ready')) {
+    slot.frameTimer = setTimeout(() => {
+      if (slot.owner !== widget || widget.preview.classList.contains('ready')) return;
+      detach(widget);
+      setControlsEnabled(widget, false);
+      setWidgetStatus(widget, 'Static preview');
+    }, 15000);
+  }
   slot.draw(
     widget.demoId,
     widget.from,
@@ -148,6 +161,10 @@ function render(widget, play = false, rewind = play, announce = false, force = f
     rewind,
     () => {
       if (slot.owner !== widget) return;
+      if (slot.frameTimer) {
+        clearTimeout(slot.frameTimer);
+        slot.frameTimer = null;
+      }
       if (!slot.canvas) {
         slot.canvas = slot.host.querySelector('div > div')?.shadowRoot?.querySelector('canvas');
         slot.canvas?.addEventListener('webglcontextlost', markUnavailable);
@@ -189,6 +206,9 @@ function switchDemo(widget, nextDemoId, nextVariant, nextFallback, nextFit, next
     widget.duration = preset.duration;
     widget.initialized = true;
     render(widget, true, true, true, true);
+  } else {
+    widget.to = nextFallback;
+    updateAccessibleValue(widget, true);
   }
 }
 
@@ -232,6 +252,7 @@ function markUnavailable() {
   clearTimeout(timeoutId);
   pending.clear();
   observer?.disconnect();
+  viewportObserver?.disconnect();
   themeObserver?.disconnect();
   reduced.removeEventListener('change', onReducedMotionChange);
   mount = null;
@@ -354,6 +375,27 @@ const observer = new IntersectionObserver(
   { rootMargin: '200px 0px' },
 );
 
+// Zero-margin viewport observer ensures deferred prewarmed widgets retry as soon as they
+// cross the real viewport boundary or a slotted widget actually leaves the screen.
+const viewportObserver = new IntersectionObserver(
+  (entries) => {
+    if (!mount || failed || reduced.matches) return;
+    let shouldRequeue = false;
+    for (const entry of entries) {
+      const widget = entry.target.__torphWidget;
+      if (!widget) continue;
+      if (entry.isIntersecting && !widget.slot) {
+        pending.add(widget);
+        shouldRequeue = true;
+      } else if (!entry.isIntersecting && widget.slot) {
+        shouldRequeue = true;
+      }
+    }
+    if (shouldRequeue) requeueVisibleUnslotted();
+  },
+  { rootMargin: '0px' },
+);
+
 for (const el of document.querySelectorAll('[data-torph-demo]')) {
   const preview = el.querySelector('.embed-preview');
   const fallback = el.querySelector('.fallback');
@@ -424,6 +466,7 @@ for (const el of document.querySelectorAll('[data-torph-demo]')) {
   }
 
   observer.observe(el);
+  viewportObserver.observe(el);
 }
 
 // Re-render visible slots whenever the site theme toggles between dark and light.

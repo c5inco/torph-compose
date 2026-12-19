@@ -99,18 +99,26 @@ function detach(sample) {
     slot.owner = sample.slot = null;
 }
 
-function acquire(sample) {
+function acquire(sample, force = false) {
     sample.lastSeen = ++clock;
-    if (sample.slot) return;
+    if (sample.slot) return sample.slot;
     let slot = pool.find(item => !item.owner);
     if (!slot && pool.length === limit) {
+        const incomingOnScreen = isOnScreen(sample);
         slot = pool.reduce((best, item) => {
             if (!best) return item;
+            const bestOnScreen = Boolean(best.owner && isOnScreen(best.owner));
+            const itemOnScreen = Boolean(item.owner && isOnScreen(item.owner));
+            if (bestOnScreen !== itemOnScreen) return itemOnScreen ? best : item;
             const bestVis = Boolean(best.owner?.visible);
             const itemVis = Boolean(item.owner?.visible);
             if (bestVis !== itemVis) return itemVis ? best : item;
             return (item.owner?.lastSeen ?? 0) < (best.owner?.lastSeen ?? 0) ? item : best;
         }, null);
+        // Defer prewarming a near-fold tile if it would evict an actually on-screen tile.
+        if (!force && !incomingOnScreen && slot?.owner && isOnScreen(slot.owner)) {
+            return null;
+        }
         const previous = slot.owner;
         if (previous) {
             previous.preview.classList.remove('ready');
@@ -129,16 +137,17 @@ function acquire(sample) {
     }
     slot.owner = sample;
     sample.slot = slot;
+    return slot;
 }
 
-function render(sample, play = false, rewind = play) {
+function render(sample, play = false, rewind = play, force = play) {
     const { name, from, to, duration, preview, fallback, article } = sample;
     fallback.textContent = to;
     preview.setAttribute('aria-label', `Edit ${name}: ${to}`);
     article.querySelector('.duration').textContent = `${duration} ms`;
-    if (!sample.slot && !play) return;
-    acquire(sample);
-    const slot = sample.slot;
+    if (!sample.slot && !play && !force) return;
+    const slot = acquire(sample, force);
+    if (!slot) return;
     slot.light = light;
     slot.draw(name, from, to, duration, slow, light, play && !reduced.matches, rewind, () => {
         if (slot.owner !== sample) return;
@@ -171,11 +180,12 @@ function scheduleFlush() {
     requestAnimationFrame(() => {
         flushScheduled = false;
         if (!mount) return;
+        const ordered = [...pending].sort((a, b) => Number(isOnScreen(b)) - Number(isOnScreen(a)));
         let mounted = 0;
-        for (const sample of pending) {
+        for (const sample of ordered) {
             pending.delete(sample);
             if (!sample.visible || sample.slot) continue;
-            acquire(sample);
+            if (!acquire(sample, false)) continue;
             render(sample);
             if (++mounted >= 2) break;
         }
