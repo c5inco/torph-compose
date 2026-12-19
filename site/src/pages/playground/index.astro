@@ -1,0 +1,272 @@
+---
+import pluginsManifest from '../../data/plugins.json';
+import { GALLERY_TILES, TORPH_REPO_URL, TORPH_SVG_PATH, TORPH_VERSION } from '../../lib/torph';
+import '../../styles/embed.css';
+import '../../styles/playground.css';
+
+const bootstrapData = JSON.stringify({
+  demos: GALLERY_TILES.map((d) => ({
+    id: d.id,
+    title: d.title,
+    values: d.values,
+    durationMs: d.durationMs,
+    variant: d.variant,
+    isSizingDemo: d.isSizingDemo,
+  })),
+  plugins: pluginsManifest.plugins.map((p) => ({
+    id: p.id,
+    name: p.name,
+    category: p.category,
+    module: p.module,
+  })),
+}).replace(/</g, '\\u003c');
+
+const sortedPlugins = [...pluginsManifest.plugins].sort((a, b) => a.id.localeCompare(b.id));
+---
+
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Torph · Interactive Playground</title>
+  <meta
+    name="description"
+    content="Compose custom Torph text transitions, stack plugins, tune curves or live springs, test MorphAutoSize ladders, and copy generated Kotlin."
+  />
+  <link rel="icon" href="data:," />
+  <script is:inline>
+    (() => {
+      try {
+        const stored = localStorage.getItem('starlight-theme');
+        if (stored === 'light' || stored === 'dark') {
+          document.documentElement.dataset.theme = stored;
+        } else {
+          document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: light)').matches
+            ? 'light'
+            : 'dark';
+        }
+      } catch {}
+    })();
+  </script>
+</head>
+<body>
+  <header class="pg-header">
+    <div class="pg-header-inner">
+      <div class="pg-header-left">
+        <a href="/" class="pg-brand">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={TORPH_SVG_PATH} /></svg>
+          <span>Torph</span>
+          <span class="pg-version">{TORPH_VERSION}</span>
+        </a>
+        <nav class="pg-nav" aria-label="Primary">
+          <a href="/getting-started/install/">Docs</a>
+          <a href="/plugins/">Plugins</a>
+          <a href="/gallery/">Gallery</a>
+          <a href="/playground/" aria-current="page">Playground</a>
+          <a class="pg-hide-narrow" href="/changelog/">Changelog</a>
+        </nav>
+      </div>
+      <div class="pg-header-right">
+        <a
+          class="pg-icon-btn pg-hide-narrow"
+          href={TORPH_REPO_URL}
+          aria-label="GitHub repository"
+          rel="noopener noreferrer"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              fill="currentColor"
+              stroke="none"
+              d="M12 2C6.48 2 2 6.58 2 12.26c0 4.54 2.87 8.39 6.84 9.75.5.09.68-.22.68-.49 0-.24-.01-.88-.01-1.73-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.5-1.11-1.5-.91-.64.07-.63.07-.63 1 .07 1.53 1.06 1.53 1.06.89 1.56 2.34 1.11 2.91.85.09-.66.35-1.11.63-1.37-2.22-.26-4.55-1.14-4.55-5.08 0-1.12.39-2.04 1.03-2.76-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05A9.36 9.36 0 0 1 12 6.84c.85 0 1.71.12 2.51.35 1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.64 1.03 2.76 0 3.95-2.34 4.82-4.57 5.07.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.82 0 .27.18.59.69.49A10.26 10.26 0 0 0 22 12.26C22 6.58 17.52 2 12 2Z"
+            />
+          </svg>
+        </a>
+        <button id="pg-theme" class="pg-icon-btn" type="button" aria-label="Toggle theme" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path fill="currentColor" d="M12 3a9 9 0 0 0 0 18Z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="pg-main">
+    <section class="pg-stage-col" aria-label="Live morph preview and generated Kotlin">
+      <div id="playground-card" class="pg-stage-card embed-card mono">
+        <div class="pg-stage-topbar">
+          <div class="pg-preset-wrap">
+            <label for="pg-preset">Preset</label>
+            <select id="pg-preset" class="pg-select">
+              <option value="">Custom</option>
+              {GALLERY_TILES.map((tile) => (
+                <option value={tile.id}>{tile.title}</option>
+              ))}
+            </select>
+            <span class="pg-status-pill" id="playground-status" role="status">
+              Loading Wasm…
+            </span>
+          </div>
+
+          <div class="pg-stage-actions">
+            <button id="pg-morph" type="button" class="pg-btn primary" disabled>
+              Morph / Swap
+            </button>
+            <button id="pg-replay" type="button" class="pg-btn" disabled>
+              Replay
+            </button>
+            <button id="pg-slow" type="button" class="pg-btn" aria-pressed="false" disabled>
+              0.5×
+            </button>
+            <button id="pg-loop" type="button" class="pg-btn" aria-pressed="false" disabled>
+              Loop
+            </button>
+          </div>
+        </div>
+
+        <div class="pg-stage-wrap">
+          <button
+            id="playground-preview"
+            type="button"
+            class="embed-preview"
+            disabled
+            aria-label="Morph preview"
+          >
+            <span id="playground-fallback" class="fallback">$4,892.50</span>
+          </button>
+          <div id="playground-bounds" class="pg-bounds-guide" aria-hidden="true"></div>
+        </div>
+
+        <div class="pg-text-row">
+          <div class="pg-field">
+            <label for="pg-from">Start text</label>
+            <textarea id="pg-from" class="pg-textarea" rows="2">$1,250.00</textarea>
+          </div>
+          <div class="pg-field">
+            <label for="pg-to">End text</label>
+            <textarea id="pg-to" class="pg-textarea" rows="2">$4,892.50</textarea>
+          </div>
+        </div>
+      </div>
+
+      <div class="pg-code-card">
+        <div class="pg-code-header">
+          <span class="pg-code-title">Generated Kotlin ({TORPH_VERSION})</span>
+          <div class="pg-stage-actions">
+            <button id="pg-copy-link" type="button" class="pg-btn">Copy link</button>
+            <button id="pg-copy-code" type="button" class="pg-btn primary">Copy Kotlin</button>
+          </div>
+        </div>
+        <pre class="pg-code-pre"><code id="pg-code"></code></pre>
+      </div>
+    </section>
+
+    <aside class="pg-controls" aria-label="Morph configuration controls">
+      <section class="pg-panel">
+        <div class="pg-panel-head">
+          <h2>Plugin stack</h2>
+          <a href="/plugins/" class="pg-help">32 plugins →</a>
+        </div>
+        <p class="pg-help">First matching motion wins. Decorations run alongside it.</p>
+        <div class="pg-add-row">
+          <select id="pg-add-plugin" class="pg-select" aria-label="Select plugin to add">
+            {sortedPlugins.map((plugin) => (
+              <option value={plugin.id}>
+                {plugin.name} — {plugin.category}
+              </option>
+            ))}
+          </select>
+          <button id="pg-add-plugin-btn" type="button" class="pg-btn primary">Add</button>
+        </div>
+        <div id="pg-stack-list" class="pg-stack-list"></div>
+        <div id="pg-guidance" class="pg-guidance" role="status" aria-live="polite"></div>
+      </section>
+
+      <section class="pg-panel">
+        <div class="pg-panel-head">
+          <h2>Timing &amp; Easing</h2>
+          <div class="pg-segmented" role="group" aria-label="Ease mode">
+            <button id="pg-mode-curve" type="button" aria-pressed="true">Curve</button>
+            <button id="pg-mode-spring" type="button" aria-pressed="false">Spring</button>
+          </div>
+        </div>
+
+        <div id="pg-curve-controls">
+          <div class="pg-field" style="margin-bottom: 10px;">
+            <label for="pg-curve">MorphEasings curve</label>
+            <select id="pg-curve" class="pg-select">
+              <option value="Default">Default</option>
+              <option value="EaseOutQuint">EaseOutQuint</option>
+              <option value="EaseInOutCubic">EaseInOutCubic</option>
+              <option value="EaseOutBack">EaseOutBack</option>
+              <option value="Material">Material</option>
+              <option value="Linear">Linear</option>
+            </select>
+          </div>
+          <div class="pg-slider-row">
+            <div class="pg-slider-head">
+              <label for="pg-duration">Duration</label>
+              <span id="pg-duration-val" class="pg-slider-val">700 ms</span>
+            </div>
+            <input id="pg-duration" type="range" min="150" max="2500" step="50" value="700" />
+          </div>
+        </div>
+
+        <div id="pg-spring-controls" class="pg-hidden">
+          <div class="pg-chip-row" style="margin-bottom: 10px;">
+            <button type="button" class="pg-chip" data-spring-preset="160:18">Gentle</button>
+            <button type="button" class="pg-chip" data-spring-preset="300:20">Default</button>
+            <button type="button" class="pg-chip" data-spring-preset="450:28">Snappy</button>
+            <button type="button" class="pg-chip" data-spring-preset="240:12">Bouncy</button>
+          </div>
+          <div class="pg-slider-row" style="margin-bottom: 8px;">
+            <div class="pg-slider-head">
+              <label for="pg-stiffness">Stiffness</label>
+              <span id="pg-stiffness-val" class="pg-slider-val">300</span>
+            </div>
+            <input id="pg-stiffness" type="range" min="80" max="900" step="10" value="300" />
+          </div>
+          <div class="pg-slider-row">
+            <div class="pg-slider-head">
+              <label for="pg-damping">Damping</label>
+              <span id="pg-damping-val" class="pg-slider-val">20</span>
+            </div>
+            <input id="pg-damping" type="range" min="8" max="60" step="1" value="20" />
+          </div>
+        </div>
+      </section>
+
+      <section class="pg-panel">
+        <div class="pg-panel-head">
+          <h2>MorphAutoSize</h2>
+          <a href="/guides/auto-sizing/" class="pg-help">Guide →</a>
+        </div>
+        <div class="pg-chip-row" role="group" aria-label="Auto-size mode">
+          <button type="button" class="pg-chip" data-sizing="none" aria-pressed="true">Off</button>
+          <button type="button" class="pg-chip" data-sizing="step" aria-pressed="false">StepBased</button>
+          <button type="button" class="pg-chip" data-sizing="presets" aria-pressed="false">Presets</button>
+          <button type="button" class="pg-chip" data-sizing="material-display" aria-pressed="false">M3 Display</button>
+          <button type="button" class="pg-chip" data-sizing="material-card" aria-pressed="false">M3 Card</button>
+          <button type="button" class="pg-chip" data-sizing="editorial" aria-pressed="false">Editorial</button>
+        </div>
+      </section>
+
+      <section class="pg-panel">
+        <h2>Typography</h2>
+        <div class="pg-chip-row" role="group" aria-label="Preview font">
+          <button type="button" class="pg-chip" data-font="geist" aria-pressed="false">Geist</button>
+          <button type="button" class="pg-chip" data-font="mono" aria-pressed="true">Geist Mono</button>
+          <button type="button" class="pg-chip" data-font="digits" aria-pressed="false">Bitcount</button>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <span id="playground-announce" class="pg-sr" role="status" aria-live="polite"></span>
+  <script id="playground-data" type="application/json" set:html={bootstrapData}></script>
+  <script>
+    import '../../scripts/playground.js';
+  </script>
+</body>
+</html>

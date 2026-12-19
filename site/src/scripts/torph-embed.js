@@ -133,7 +133,11 @@ function render(widget, play = false, rewind = play, announce = false, force = f
 
   widget.fallback.textContent = widget.to;
   updateAccessibleValue(widget, announce);
-  if (widget.durationEl) widget.durationEl.textContent = `${widget.duration} ms`;
+  if (widget.durationEl) widget.durationEl.textContent = `${widget.duration * (widget.slow ? 2 : 1)} ms`;
+  if (widget.valuesEl) {
+    const compact = (v) => String(v ?? '').replace(/\n/g, ' ↵ ');
+    widget.valuesEl.textContent = `${compact(widget.from)} → ${compact(widget.to)}`;
+  }
   if (!mount || failed || reduced.matches) return;
   if (!widget.slot && !widget.visible && !play) return;
 
@@ -155,7 +159,7 @@ function render(widget, play = false, rewind = play, announce = false, force = f
     widget.from,
     widget.to,
     widget.duration,
-    false,
+    Boolean(widget.slow),
     light,
     play && !reduced.matches,
     rewind,
@@ -419,10 +423,12 @@ for (const el of document.querySelectorAll('[data-torph-demo]')) {
     baseAriaLabel,
     statusEl: el.querySelector('[data-torph-status]'),
     durationEl: el.querySelector('[data-torph-duration]'),
+    valuesEl: el.querySelector('[data-torph-values]'),
     codeEl: el.querySelector('[data-torph-code]'),
     announceEl: el.querySelector('[data-torph-announce]'),
     visible: false,
     initialized: false,
+    slow: false,
     slot: null,
     lastSeen: 0,
   };
@@ -441,6 +447,12 @@ for (const el of document.querySelectorAll('[data-torph-demo]')) {
       btn.addEventListener('click', () => render(widget, true, true, true, true));
     } else if (action === 'next') {
       btn.addEventListener('click', () => advance(widget));
+    } else if (action === 'slow') {
+      btn.addEventListener('click', () => {
+        widget.slow = !widget.slow;
+        btn.setAttribute('aria-pressed', String(widget.slow));
+        render(widget, true, true, true, true);
+      });
     }
   }
 

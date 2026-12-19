@@ -94,3 +94,11 @@ export const FEATURED_DEMO_IDS = ['odometer', 'auto-size', 'type-scale'] as cons
 export function tileDisplayTitle(tile: GalleryTile): string {
   return tile.title;
 }
+
+export function getDemo(id: string): GalleryTile & { label: string } {
+  const tile = TILES_BY_ID.get(id);
+  if (!tile) {
+    throw new Error(`Unknown Torph demo id "${id}". Expected one of: ${GALLERY_TILES.map((t) => t.id).join(', ')}`);
+  }
+  return { ...tile, label: tile.title };
+}

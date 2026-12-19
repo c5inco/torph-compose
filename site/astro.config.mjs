@@ -43,6 +43,7 @@ export default defineConfig({
             { label: 'Plugin Catalogue (32)', slug: 'plugins' },
             { label: 'API Reference', slug: 'reference/api' },
             { label: 'Interactive Gallery', link: '/gallery/' },
+            { label: 'Interactive Playground', link: '/playground/' },
           ],
         },
         {

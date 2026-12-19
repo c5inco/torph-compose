@@ -22,6 +22,8 @@ site/src/content/docs/changelog.md
 site/src/content/docs/migration.md
 site/src/content/docs/ai-skill.md
 site/src/content/docs/plugins/*.md
+site/src/content/docs/plugins/*.mdx
+!site/src/content/docs/plugins/index.mdx
 
 # Android build and profiling output
 captures/
