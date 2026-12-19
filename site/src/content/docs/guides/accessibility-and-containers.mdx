@@ -1,0 +1,78 @@
+---
+title: Accessibility & Custom Containers
+description: Semantics parity, live reduced-motion handling, draw-phase ColorProducer, read-only TextMorphState, and Modifier.textMorph.
+---
+
+`TextMorph` and `Modifier.textMorph` match `BasicText` semantics and alignment contracts while keeping animation state out of composition.
+
+## Semantics and UI testing
+
+Both `TextMorph` and `Modifier.textMorph` expose `SemanticsProperties.Text` and `SemanticsActions.GetTextLayoutResult` for the final laid-out string (after `whole` transforms, holding the previous label while multi-step tweens like `countup()` are in flight).
+
+- In Compose UI tests, query with `onNodeWithText(...)` and `assertTextEquals(...)`.
+- Do not wrap `Modifier.textMorph` in a redundant `Modifier.semantics { contentDescription = ... }` unless you intentionally want to override spoken text via `Modifier.clearAndSetSemantics`.
+- Both APIs emit `FirstBaseline` and `LastBaseline` alignment lines so `Modifier.alignByBaseline()` aligns morphing labels with neighboring text.
+
+## Live reduced motion
+
+By default (`respectReducedMotion = true`), `TextMorph` observes reduced-motion settings live:
+
+- **Android:** Tracks system `ANIMATOR_DURATION_SCALE == 0f`.
+- **Desktop:** Observes Linux/X11 toolkit animation settings; macOS and Windows currently report `false`.
+- **Web (experimental Wasm):** Observes `prefers-reduced-motion: reduce`.
+
+Pass `disabled = true` to snap unconditionally, or `respectReducedMotion = false` to ignore system reduced-motion settings.
+
+## Draw-phase `ColorProducer` and gradients
+
+Both `String` and `Number` overloads of `TextMorph` offer a `color: ColorProducer` variant that evaluates animated colors directly inside `MorphDrawNode`, skipping recomposition and relayout on every frame:
+
+```kotlin
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.Color
+import des.c5inco.torph.compose.TextMorph
+
+@Composable
+fun StatusBadge(online: Boolean, label: String) {
+    val tint by animateColorAsState(if (online) Color(0xFF4ADE80) else Color(0xFFFF6B6B))
+    TextMorph(
+        text = label,
+        color = { tint },
+    )
+}
+```
+
+Returning `Color.Unspecified` from a `ColorProducer` falls back to the resolved style's color or brush (including a merged `MorphAutoSize.Styles` rung). `TextStyle.brush` gradients span the full paragraph continuously at rest and during multi-line morphs when active segments share the same brush and alpha and no `shadow`, `background`, or custom segment painter is active.
+
+## Read-only `TextMorphState` and `Modifier.textMorph`
+
+`rememberTextMorphState()` returns a read-only state handle (`isAnimating` is Compose-observable; `segments`, `layoutResult`, and `liveCount` are snapshots). Attach each `TextMorphState` to only one mounted node at a time.
+
+```kotlin
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
+import des.c5inco.torph.compose.MorphOptions
+import des.c5inco.torph.compose.rememberReducedMotion
+import des.c5inco.torph.compose.rememberTextMorphState
+import des.c5inco.torph.compose.textMorph
+
+@Composable
+fun CustomMorphLabel(title: String, style: TextStyle) {
+    val state = rememberTextMorphState()
+    val options = MorphOptions(snap = rememberReducedMotion())
+    Spacer(
+        Modifier.textMorph(
+            state = state,
+            text = title,
+            style = style,
+            options = options,
+        ),
+    )
+}
+```
+
+Note the locale type difference: `TextMorph` takes `androidx.compose.ui.text.intl.Locale` (`Locale.current`), while `MorphOptions` (and `:torph-core`) take `java.util.Locale` (`Locale.getDefault()`). On `Modifier.textMorph`, pass lifecycle callbacks (`onAnimationStart`, `onAnimationComplete`, `onAnimationCancel`) by name.

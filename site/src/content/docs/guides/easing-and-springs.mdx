@@ -1,0 +1,66 @@
+---
+title: Easing, Springs & Clipping
+description: Configure duration curves, CSS cubic-beziers, live velocity-preserving springs, and rolling digit clip bands.
+---
+
+Control how morphing segments accelerate, settle, interrupt, and clip past line boxes using `MorphEase` and `MorphClip`.
+
+## Duration curves vs live springs
+
+Pass `MorphEase.Curve(...)` for duration-based easing or `MorphEase.Spring(...)` for a live physical spring that preserves velocity when text changes mid-flight.
+
+```kotlin
+import des.c5inco.torph.compose.MorphEase
+import des.c5inco.torph.compose.MorphEasings
+import des.c5inco.torph.compose.TextMorph
+import des.c5inco.torph.compose.cssCubicBezier
+import kotlin.time.Duration.Companion.milliseconds
+
+// Built-in easing curve
+TextMorph(
+    text = title,
+    ease = MorphEase.Curve(MorphEasings.EaseOutBack),
+    duration = 600.milliseconds,
+)
+
+// CSS cubic-bezier string helper
+TextMorph(
+    text = title,
+    ease = MorphEase.Curve(cssCubicBezier("cubic-bezier(0.19, 1, 0.22, 1)")),
+)
+
+// Live physical spring (ignores duration, preserves velocity on interruption)
+TextMorph(
+    text = title,
+    ease = MorphEase.Spring(stiffness = 100f, damping = 10f, mass = 1f),
+)
+```
+
+### Ease resolution precedence
+
+When `TextMorph(ease = null)` is passed (the default):
+
+1. Torph checks `plugins` from left to right and adopts the first non-null plugin `ease` (for example `wave()` sets an underdamped spring, while `blur()` sets a slightly overdamped spring).
+2. If no plugin specifies an `ease`, Torph falls back to `MorphEase.Curve(MorphEasings.Default)`.
+
+Passing an explicit `ease` on `TextMorph` always overrides plugin-level defaults.
+
+## Clipping rolling and sliding digits (`MorphClip`)
+
+Rolling (`odometer()`) and sliding (`numbers()`, `SlotInk.Figures`) digits draw through a vertical clip band with soft faded edges:
+
+- Under `MorphClip.Default`, `SlotInk.Figures` clips against measured glyph ink with a `0.15em` fade, while rolling wheel clips use a band extending 25% past the line box with a 10% fade inset.
+- Non-default `MorphClip(overflow, inset)` values apply line-height fractions directly (`overflow` extends past the line box; `inset` sets where the fade finishes inside it; keep `inset > -overflow`).
+
+```kotlin
+import des.c5inco.torph.compose.MorphClip
+import des.c5inco.torph.compose.TextMorph
+
+TextMorph(value = count, clip = MorphClip.Default)   // default rolling clip & measured glyph fade
+TextMorph(value = count, clip = MorphClip.lineBox()) // clipped at the line box (close to web torph)
+TextMorph(value = count, clip = MorphClip.window())  // 6% inset inside the line box
+```
+
+`slot()` uses `SlotInk.Hard` for prose text (clipping sharply at the cell boundary without soft fade edges) while inheriting standard figure motion with soft clipping.
+
+See [Custom Plugins](/guides/custom-plugins/) for per-phase (`trackEase`) and per-track easing overrides inside `morphPlugin`.

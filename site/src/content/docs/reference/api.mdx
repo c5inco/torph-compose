@@ -1,0 +1,99 @@
+---
+title: API Reference
+description: Signatures and contracts for TextMorph, Modifier.textMorph, MorphOptions, MorphAutoSize, MorphClip, and :torph-core.
+---
+
+import { TORPH_VERSION } from '../../../lib/torph';
+
+Public API overview for Torph for Jetpack Compose <code>{TORPH_VERSION}</code>. All public signatures in `:torph-core`, `:torph-compose`, and `:torph-plugins` are tracked under Kotlin `explicitApi()` and ABI validation (`./gradlew checkKotlinAbi`).
+
+## `TextMorph` (`des.c5inco.torph.compose`)
+
+### String overload
+
+```kotlin
+@Composable
+fun TextMorph(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = TextStyle.Default,
+    color: Color = Color.Unspecified,
+    ease: MorphEase? = null,                         // explicit -> first non-null plugin ease -> MorphEase.Curve()
+    duration: Duration = 400.milliseconds,           // ignored for MorphEase.Spring
+    locale: Locale = Locale.current,                 // grapheme/word boundaries and number symbols
+    cursorIndex: Int? = null,                        // caret matching for editable fields
+    segmentation: Segmentation = Segmentation.AUTO,  // GRAPHEME | WORD | AUTO
+    sizeMode: MorphSizeMode = MorphSizeMode.Animate, // or Snap for fixed slots
+    clip: MorphClip = MorphClip.Default,             // vertical digit roll clip band
+    disabled: Boolean = false,
+    respectReducedMotion: Boolean = true,
+    debug: Boolean = false,                          // draw segment rects, ids, enter/exit colors
+    onAnimationStart: (() -> Unit)? = null,
+    onAnimationComplete: (() -> Unit)? = null,
+    onAnimationCancel: (() -> Unit)? = null,
+    state: TextMorphState = rememberTextMorphState(),
+    plugins: List<MorphPlugin> = listOf(numbers(), groups(), fade()),
+    softWrap: Boolean = true,
+    maxLines: Int = Int.MAX_VALUE,
+    minLines: Int = 1,
+    overflow: TextOverflow = TextOverflow.Clip,
+    autoSize: MorphAutoSize? = null,
+    onTextLayout: ((TextLayoutResult) -> Unit)? = null,
+)
+```
+
+### Numeric overload
+
+Formats any `Number` with locale grouping and half-up rounding, accepting the same parameters (except `cursorIndex`):
+
+```kotlin
+@Composable
+fun TextMorph(
+    value: Number,
+    modifier: Modifier = Modifier,
+    decimals: Int? = null, // fixed precision, or up to 3 fraction digits when null
+    // ...same style, color, ease, duration, locale, segmentation, sizeMode, clip,
+    //    disabled, respectReducedMotion, debug, callbacks, state, plugins,
+    //    softWrap, maxLines, minLines, overflow, autoSize, and onTextLayout
+)
+```
+
+### Draw-phase `ColorProducer` overloads
+
+Both `text: String` and `value: Number` overloads also provide `color: ColorProducer` variants that evaluate color inside the draw phase without recomposition or relayout.
+
+## `Modifier.textMorph` and `MorphOptions`
+
+Attach morph rendering directly to any `Modifier` (such as a `Spacer` or custom container) using a single-owner `TextMorphState`:
+
+```kotlin
+fun Modifier.textMorph(
+    state: TextMorphState,
+    text: String,
+    style: TextStyle = TextStyle.Default,
+    options: MorphOptions = MorphOptions(),
+    color: ColorProducer? = null,
+    onTextLayout: ((TextLayoutResult) -> Unit)? = null,
+    onAnimationStart: (() -> Unit)? = null,
+    onAnimationComplete: (() -> Unit)? = null,
+    onAnimationCancel: (() -> Unit)? = null,
+): Modifier
+```
+
+`MorphOptions` mirrors `TextMorph`'s layout and motion settings, using `java.util.Locale` (`Locale.getDefault()`), `snap: Boolean` (pass `rememberReducedMotion()`), `minLines` (`1 <= minLines <= maxLines`), `softWrap`, `overflow`, `autoSize`, `clip`, `sizeMode`, `ease`, `duration`, `segmentation`, `cursorIndex`, `debug`, and `plugins`.
+
+## Key types
+
+| Type | Package | Purpose |
+| --- | --- | --- |
+| `MorphAutoSize` | `des.c5inco.torph.compose` | Sealed hierarchy: `StepBased(minFontSize, maxFontSize, stepSize)`, `Presets(sizes)`, `Styles(styles)` |
+| `MorphEase` | `des.c5inco.torph.compose` | `Curve(easing)` (plus `MorphEasings.*` and `cssCubicBezier(...)`) or `Spring(stiffness, damping, mass)` |
+| `MorphClip` | `des.c5inco.torph.compose` | `MorphClip.Default`, `MorphClip.lineBox()`, `MorphClip.window()`, or custom `overflow`/`inset` |
+| `MorphSizeMode` | `des.c5inco.torph.compose` | `Animate` (default) or `Snap` (skips per-frame bounds relayout) |
+| `TextMorphState` | `des.c5inco.torph.compose` | Read-only state: `isAnimating`, `segments`, `layoutResult`, `liveCount` |
+| `MorphPlugin` / `morphPlugin(...)` | `des.c5inco.torph.compose` | Declarative plugin builder DSL (see [Custom Plugins](/guides/custom-plugins/)) |
+| `Segmentation`, `MorphSegment`, `TweenFrame`, `TweenContext` | `des.c5inco.torph.core` | Pure Kotlin/JVM segmentation (`segmentMorph`) and diffing (`diffMorph`) types |
+
+## Plugins package (`des.c5inco.torph.plugins`)
+
+Both the 6 built-in plugins (`:torph-compose`) and 26 optional catalogue plugins (`:torph-plugins`) share `des.c5inco.torph.plugins`. Browse all 32 in the [Plugin Catalogue](/plugins/).

@@ -1,0 +1,319 @@
+---
+import pluginsManifest from '../data/plugins.json';
+
+interface PluginEntry {
+  id: string;
+  name: string;
+  signature: string;
+  module: string;
+  category: string;
+  summary: string;
+  requiresApi31: boolean;
+  hasGalleryDemo: boolean;
+}
+
+const plugins = pluginsManifest.plugins as PluginEntry[];
+const categories = ['All', ...new Set(plugins.map((p) => p.category))];
+
+function splitInlineCode(text: string): Array<{ code: boolean; text: string }> {
+  const parts: Array<{ code: boolean; text: string }> = [];
+  let last = 0;
+  for (const match of text.matchAll(/`([^`]+)`/g)) {
+    const idx = match.index ?? 0;
+    if (idx > last) parts.push({ code: false, text: text.slice(last, idx) });
+    parts.push({ code: true, text: match[1] });
+    last = idx + match[0].length;
+  }
+  if (last < text.length) parts.push({ code: false, text: text.slice(last) });
+  return parts;
+}
+---
+
+<div class="catalogue-wrap not-content">
+  <div class="catalogue-toolbar">
+    <div class="filter-chips" role="group" aria-label="Filter plugins by category">
+      {categories.map((cat, idx) => (
+        <button
+          type="button"
+          class="filter-chip"
+          data-filter-category={cat}
+          aria-pressed={idx === 0 ? 'true' : 'false'}
+        >
+          {cat}
+          <span class="chip-count">
+            {cat === 'All' ? plugins.length : plugins.filter((p) => p.category === cat).length}
+          </span>
+        </button>
+      ))}
+    </div>
+    <label class="search-wrap">
+      <span class="sr-only">Filter plugins by name or description</span>
+      <input
+        type="search"
+        id="plugin-search"
+        placeholder="Filter 32 plugins…"
+        autocomplete="off"
+      />
+    </label>
+  </div>
+
+  <p class="catalogue-count" id="catalogue-count" aria-live="polite">
+    Showing {plugins.length} of {plugins.length} plugins
+  </p>
+
+  <div class="plugin-grid" id="plugin-grid">
+    {plugins.map((plugin) => (
+      <article
+        class="plugin-card"
+        data-category={plugin.category}
+        data-module={plugin.module}
+        data-search={`${plugin.id} ${plugin.signature} ${plugin.category} ${plugin.module} ${plugin.summary}`.toLowerCase()}
+      >
+        <div class="plugin-card-head">
+          <h3 class="plugin-name">{plugin.name}</h3>
+          <span class={`module-badge ${plugin.module === ':torph-compose' ? 'builtin' : 'catalogue'}`}>
+            {plugin.module}
+          </span>
+        </div>
+        <p class="plugin-cat">
+          {plugin.category}
+          {plugin.requiresApi31 && <span class="api-badge">API 31+ blur</span>}
+        </p>
+        <p class="plugin-summary">
+          {splitInlineCode(plugin.summary).map((part) =>
+            part.code ? <code class="inline-code">{part.text}</code> : part.text,
+          )}
+        </p>
+        <div class="plugin-card-foot">
+          <a href={`/plugins/${plugin.id}/`} aria-label={`Details and signature for ${plugin.name}`}>
+            Details &amp; signature →
+          </a>
+          {plugin.hasGalleryDemo && (
+            <a href={`/gallery/#${plugin.id}`} class="gallery-link" aria-label={`Live demo: ${plugin.name}`}>
+              Live demo
+            </a>
+          )}
+        </div>
+      </article>
+    ))}
+  </div>
+</div>
+
+<script>
+  const chips = [...document.querySelectorAll('[data-filter-category]')];
+  const cards = [...document.querySelectorAll('#plugin-grid .plugin-card')];
+  const searchInput = document.getElementById('plugin-search') as HTMLInputElement | null;
+  const countEl = document.getElementById('catalogue-count');
+  let activeCategory = 'All';
+
+  function applyFilters() {
+    const query = (searchInput?.value || '').trim().toLowerCase();
+    let visible = 0;
+    for (const card of cards) {
+      const el = card as HTMLElement;
+      const catMatch = activeCategory === 'All' || el.dataset.category === activeCategory;
+      const queryMatch = !query || (el.dataset.search || '').includes(query);
+      const show = catMatch && queryMatch;
+      el.hidden = !show;
+      if (show) visible++;
+    }
+    if (countEl) {
+      countEl.textContent = `Showing ${visible} of ${cards.length} plugins`;
+    }
+  }
+
+  for (const chip of chips) {
+    chip.addEventListener('click', () => {
+      activeCategory = (chip as HTMLElement).dataset.filterCategory || 'All';
+      for (const other of chips) {
+        other.setAttribute('aria-pressed', String(other === chip));
+      }
+      applyFilters();
+    });
+  }
+
+  searchInput?.addEventListener('input', applyFilters);
+</script>
+
+<style>
+  .catalogue-wrap {
+    margin-top: 1.25rem;
+  }
+
+  .catalogue-toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+
+  .filter-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .filter-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.35rem 0.75rem;
+    border-radius: 999px;
+    border: 1px solid var(--sl-color-hairline);
+    background: transparent;
+    color: var(--sl-color-gray-2);
+    font-family: var(--sl-font);
+    font-size: 0.8rem;
+    font-weight: 500;
+    cursor: pointer;
+    line-height: 1.2;
+  }
+
+  .filter-chip:hover {
+    color: var(--sl-color-white);
+    background: var(--sl-color-gray-6);
+  }
+
+  .filter-chip[aria-pressed='true'] {
+    background: var(--sl-color-white);
+    color: var(--sl-color-black);
+    border-color: var(--sl-color-white);
+  }
+
+  .chip-count {
+    font-family: var(--sl-font-mono);
+    font-size: 0.72rem;
+    opacity: 0.72;
+  }
+
+  .search-wrap input {
+    width: 100%;
+    max-width: 340px;
+    padding: 0.5rem 0.75rem;
+    border-radius: 8px;
+    border: 1px solid var(--sl-color-hairline);
+    background: var(--sl-color-gray-6);
+    color: var(--sl-color-white);
+    font-family: var(--sl-font);
+    font-size: 0.875rem;
+  }
+
+  .catalogue-count {
+    font-family: var(--sl-font-mono);
+    font-size: 0.78rem;
+    color: var(--sl-color-gray-3);
+    margin: 0 0 0.9rem;
+  }
+
+  .plugin-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 0.85rem;
+  }
+
+  .plugin-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.95rem 1rem;
+    border: 1px solid var(--sl-color-hairline);
+    border-radius: 12px;
+    background: var(--sl-color-bg);
+    margin: 0 !important;
+  }
+
+  .plugin-card[hidden] {
+    display: none;
+  }
+
+  .plugin-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .plugin-name {
+    margin: 0;
+    font-family: var(--sl-font-mono);
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--sl-color-white);
+  }
+
+  .module-badge {
+    font-family: var(--sl-font-mono);
+    font-size: 0.68rem;
+    padding: 0.14rem 0.45rem;
+    border-radius: 999px;
+    border: 1px solid var(--sl-color-hairline);
+    color: var(--sl-color-gray-2);
+    white-space: nowrap;
+  }
+
+  .module-badge.builtin {
+    background: var(--sl-color-gray-6);
+    color: var(--sl-color-white);
+  }
+
+  .plugin-cat {
+    margin: 0 !important;
+    font-size: 0.75rem;
+    color: var(--sl-color-gray-3);
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .api-badge {
+    font-family: var(--sl-font-mono);
+    font-size: 0.68rem;
+    border: 1px solid var(--sl-color-hairline);
+    border-radius: 4px;
+    padding: 0.05rem 0.35rem;
+  }
+
+  .plugin-summary {
+    margin: 0;
+    font-size: 0.83rem;
+    line-height: 1.5;
+    color: var(--sl-color-gray-2);
+    flex: 1;
+  }
+
+  .inline-code {
+    font-family: var(--sl-font-mono);
+    font-size: 0.78rem;
+    background: var(--sl-color-gray-6);
+    border: 1px solid var(--sl-color-hairline);
+    border-radius: 4px;
+    padding: 0.04rem 0.3rem;
+    color: var(--sl-color-white);
+  }
+
+  .plugin-card-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-top: 0.55rem;
+    margin-top: 0.25rem;
+    border-top: 1px solid var(--sl-color-hairline-light);
+    font-size: 0.78rem;
+  }
+
+  .plugin-card-foot a {
+    color: var(--sl-color-white);
+    text-decoration: none;
+  }
+
+  .plugin-card-foot a:hover {
+    text-decoration: underline;
+  }
+
+  .plugin-card-foot .gallery-link {
+    color: var(--sl-color-gray-3);
+    font-family: var(--sl-font-mono);
+    font-size: 0.73rem;
+  }
+</style>

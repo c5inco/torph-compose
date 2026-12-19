@@ -1,0 +1,73 @@
+---
+title: Smooth Auto-Sizing
+description: Fit morphing text into bounded containers using MorphAutoSize.StepBased, Presets, or Styles ladders.
+---
+
+Give a `TextMorph` label bounded width or height and let Torph choose the best fit while smoothly scaling persistent segments around their baselines during transitions.
+
+## Three sizing strategies
+
+`MorphAutoSize` provides three sealed strategies in `des.c5inco.torph.compose`:
+
+```kotlin
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import des.c5inco.torph.compose.MorphAutoSize
+import des.c5inco.torph.compose.TextMorph
+
+// 1. Continuous sp range (defaults: 12.sp..112.sp in 0.25.sp steps)
+TextMorph(
+    text = balance,
+    modifier = Modifier.width(220.dp),
+    maxLines = 1,
+    autoSize = MorphAutoSize.StepBased(16.sp, 64.sp, 1.sp),
+)
+
+// 2. Discrete sp presets (normalized to ascending unique order)
+TextMorph(
+    text = price,
+    modifier = Modifier.width(220.dp),
+    maxLines = 1,
+    autoSize = MorphAutoSize.Presets(listOf(14.sp, 18.sp, 24.sp, 32.sp, 48.sp)),
+)
+
+// 3. Priority-ordered TextStyle ladder (preferred first, fallback last)
+TextMorph(
+    text = headline,
+    modifier = Modifier.width(240.dp).heightIn(max = 88.dp),
+    maxLines = 2,
+    autoSize = MorphAutoSize.Styles(
+        listOf(
+            MaterialTheme.typography.displayMedium,
+            MaterialTheme.typography.headlineLarge,
+            MaterialTheme.typography.headlineSmall,
+            MaterialTheme.typography.titleMedium,
+        ),
+    ),
+)
+```
+
+## How each strategy resolves size
+
+| Strategy | Resolution algorithm | Constraints |
+| --- | --- | --- |
+| `MorphAutoSize.StepBased(minFontSize, maxFontSize, stepSize)` | Binary-searches finite positive `sp` steps and overrides `style.fontSize` | `0 < minFontSize <= maxFontSize`, `stepSize >= 0.0001.sp` |
+| `MorphAutoSize.Presets(sizes)` | Normalizes `sizes` to ascending unique `sp` values and binary-searches | Non-empty list of finite positive `sp` values |
+| `MorphAutoSize.Styles(styles)` | Linearly scans candidates in priority order (preferred first, fallback last), merging each over the caller's base `TextStyle` (`base.merge(step)`) | Non-empty list; each candidate's `fontSize` must be unspecified or finite positive `sp` (not `em`) |
+
+`MorphAutoSize.Styles` lets paired typography attributes (`fontSize`, `lineHeight`, `letterSpacing`, `fontWeight`) step down together across Material or custom type scales. Explicit `TextMorph(color = ...)` and `ColorProducer` lambdas keep precedence over step colors or brushes.
+
+## Motion, layout, and `BasicText` parity
+
+- **Baseline scaling:** When text changes, matching segments scale smoothly around their baselines while gliding to their new positions. Exiting segments keep their previous size; arriving segments enter at the target size.
+- **Container bounds:** `sizeMode = MorphSizeMode.Snap` snaps container bounds immediately without disabling auto-size segment scaling. A change to layout constraints alone refits immediately.
+- **After plugin transforms:** All three strategies fit the rendered text after `whole` plugin transformations.
+- **`minLines` and `overflow`:** Like `BasicText`, `minLines` reserves height up to the parent's limit without shrinking text to fit empty lines. If the smallest size or last style still overflows, `overflow` applies (`Clip`, `Ellipsis`, or `Visible`).
+- **`onTextLayout`:** Reports only the selected final paragraph, never search probes or intermediate animation scales.
+- **`Modifier.textMorph`:** Accepts the same configuration via `MorphOptions(autoSize = ...)`.
+
+Try both `Auto-size` (`StepBased`) and `Type scale` (`Styles`) live in the [Interactive Gallery](/gallery/#auto-size).
