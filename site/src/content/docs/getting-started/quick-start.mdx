@@ -1,0 +1,113 @@
+---
+title: Quick Start
+description: Animate strings, numbers, plugin stacks, and smooth auto-sizing with TextMorph.
+---
+
+Update the string or number you pass to `TextMorph` and it animates the transition automatically. Shared characters glide to their new positions, new characters fade in, removed ones fade out, and digits slide vertically by place value.
+
+## Basic usage
+
+```kotlin
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
+import des.c5inco.torph.compose.TextMorph
+import des.c5inco.torph.plugins.odometer
+
+@Composable
+fun PriceDisplay(price: Double, status: String) {
+    // Change the string: shared characters glide, digits slide by place value
+    TextMorph(
+        text = status,
+        style = TextStyle(fontSize = 20.sp),
+    )
+
+    // Or pass a Number for automatic locale grouping and half-up rounding
+    TextMorph(
+        value = price,
+        decimals = 2,
+        style = TextStyle(fontSize = 32.sp),
+        plugins = listOf(odometer()),
+    )
+}
+```
+
+Both `text: String` and `value: Number` overloads also provide draw-phase `ColorProducer` variants (`color: ColorProducer`) that redraw animated colors without recomposition or relayout.
+
+## Choosing and stacking plugins
+
+Every `TextMorph` call runs through one word-first renderer:
+
+- **Defaults:** Omitting `plugins` runs `listOf(numbers(), groups(), fade())`.
+- **Replacement:** Passing an explicit `plugins` list replaces the defaults rather than appending to them. Pass `emptyList()` for word-first matching with no motion hooks.
+- **Imports:** All **6 built-in plugins** (`:torph-compose`) and **26 catalogue plugins** (`:torph-plugins`) live in `des.c5inco.torph.plugins`, so `import des.c5inco.torph.plugins.*` covers everything.
+- **Left-to-right order:** Put figure plugins such as `odometer()` ahead of text effects such as `wave()` so the digit wheels claim numbers while the text effect animates prose words.
+
+```kotlin
+import des.c5inco.torph.compose.TextMorph
+import des.c5inco.torph.plugins.*
+import kotlin.time.Duration.Companion.milliseconds
+
+// Rolling odometer digits (:torph-compose)
+TextMorph(value = price, decimals = 2, duration = 700.milliseconds, plugins = listOf(odometer()))
+
+// Stack left to right: odometer() claims figures, wave() animates words
+TextMorph(text = summary, plugins = listOf(odometer(), wave()))
+
+// Swap whole words through a hard slot window (:torph-plugins)
+TextMorph(text = status, plugins = listOf(slot(), words()))
+
+// Directional mask that drops from above when the first figure decreases
+TextMorph(
+    text = headline,
+    duration = 700.milliseconds,
+    plugins = listOf(mask(from = MaskSide.Auto, bounce = true)),
+)
+
+// Add a subtle scale to defaults, or treat digits as plain text
+TextMorph(text = title, plugins = listOf(standard(), scale(from = 0.95f)))
+TextMorph(text = title, plugins = listOf(groups(), fade()))
+```
+
+## Smooth auto-sizing (`0.5.0`)
+
+Give a bounded container and let Torph pick the best fit while smoothly scaling matching characters around their baselines during transitions:
+
+```kotlin
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import des.c5inco.torph.compose.MorphAutoSize
+import des.c5inco.torph.compose.TextMorph
+
+// Continuous sp range
+TextMorph(
+    text = balance,
+    modifier = Modifier.width(220.dp),
+    maxLines = 1,
+    autoSize = MorphAutoSize.StepBased(16.sp, 64.sp, 1.sp),
+)
+
+// Priority-ordered TextStyle ladder (font size, line height, weight step down together)
+TextMorph(
+    text = headline,
+    modifier = Modifier.width(240.dp).heightIn(max = 88.dp),
+    maxLines = 2,
+    autoSize = MorphAutoSize.Styles(
+        listOf(
+            MaterialTheme.typography.displayMedium,
+            MaterialTheme.typography.headlineLarge,
+            MaterialTheme.typography.headlineSmall,
+            MaterialTheme.typography.titleMedium,
+        ),
+    ),
+)
+```
+
+`MorphAutoSize.Presets(listOf(14.sp, 18.sp, 24.sp, 32.sp, 48.sp))` is also available when you want a discrete list of font sizes.
+
+## Try it live
+
+Open the [Interactive Gallery](/gallery/) to test all 30 plugins plus the `Auto-size` and `Type scale` demos in your browser, edit custom start/end text, and copy Kotlin snippets. You can also run `./gradlew :desktop-demo:run` locally to open the Desktop Gallery and Composer.

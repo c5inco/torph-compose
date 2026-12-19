@@ -1,0 +1,781 @@
+---
+import {
+  FEATURED_DEMO_IDS,
+  HERO_PRESETS,
+  TILES_BY_ID,
+  TORPH_GROUP,
+  TORPH_MAVEN_URL,
+  TORPH_REPO_URL,
+  TORPH_SVG_PATH,
+  TORPH_VERSION,
+  tileDisplayTitle,
+} from '../lib/torph';
+import '../styles/embed.css';
+
+const initialHero = HERO_PRESETS[0];
+const initialHeroTile = TILES_BY_ID.get(initialHero.id)!;
+const featuredTiles = FEATURED_DEMO_IDS.map((id) => TILES_BY_ID.get(id)!);
+
+const installSnippet = `// settings.gradle.kts
+maven { url = uri("${TORPH_MAVEN_URL}") }
+
+// app/build.gradle.kts
+implementation("${TORPH_GROUP}:torph-compose:${TORPH_VERSION}")
+// Optional 26-plugin catalogue
+implementation("${TORPH_GROUP}:torph-plugins:${TORPH_VERSION}")`;
+---
+
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Torph for Jetpack Compose · Morphing Text Animations</title>
+  <meta
+    name="description"
+    content="Fluid morphing text animations for Jetpack Compose and Compose Multiplatform. 32 plugins, smooth auto-sizing, and zero per-frame recomposition."
+  />
+  <link rel="icon" href="data:," />
+  <script is:inline>
+    (() => {
+      try {
+        const stored = localStorage.getItem('starlight-theme');
+        if (stored === 'light' || stored === 'dark') {
+          document.documentElement.dataset.theme = stored;
+        } else {
+          document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: light)').matches
+            ? 'light'
+            : 'dark';
+        }
+      } catch {}
+    })();
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="header-left">
+        <a href="/" class="brand">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={TORPH_SVG_PATH} /></svg>
+          <span>Torph</span>
+          <span class="version-pill">{TORPH_VERSION}</span>
+        </a>
+        <nav class="primary-nav" aria-label="Primary">
+          <a href="/getting-started/install/">Docs</a>
+          <a href="/gallery/">Gallery</a>
+        </nav>
+      </div>
+      <div class="header-right">
+        <a class="icon-btn" href={TORPH_REPO_URL} aria-label="GitHub repository" rel="noopener noreferrer">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              fill="currentColor"
+              stroke="none"
+              d="M12 2C6.48 2 2 6.58 2 12.26c0 4.54 2.87 8.39 6.84 9.75.5.09.68-.22.68-.49 0-.24-.01-.88-.01-1.73-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.5-1.11-1.5-.91-.64.07-.63.07-.63 1 .07 1.53 1.06 1.53 1.06.89 1.56 2.34 1.11 2.91.85.09-.66.35-1.11.63-1.37-2.22-.26-4.55-1.14-4.55-5.08 0-1.12.39-2.04 1.03-2.76-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05A9.36 9.36 0 0 1 12 6.84c.85 0 1.71.12 2.51.35 1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.64 1.03 2.76 0 3.95-2.34 4.82-4.57 5.07.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.82 0 .27.18.59.69.49A10.26 10.26 0 0 0 22 12.26C22 6.58 17.52 2 12 2Z"
+            />
+          </svg>
+        </a>
+        <button id="landing-theme" class="icon-btn" type="button" aria-label="Toggle theme" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path fill="currentColor" d="M12 3a9 9 0 0 0 0 18Z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">Jetpack Compose &amp; Compose for Desktop · {TORPH_VERSION}</p>
+        <h1>Text that morphs between values.</h1>
+        <p class="lead">
+          Shared characters glide to their new positions, digits roll by place value, and bounded
+          labels scale smoothly around their baselines on one word-first Compose renderer with zero
+          per-frame recomposition.
+        </p>
+        <div class="hero-actions">
+          <a href="/getting-started/install/" class="btn primary">Get started</a>
+          <a href="/gallery/" class="btn secondary">Explore 32-demo gallery →</a>
+        </div>
+      </div>
+
+      <div
+        class={`hero-stage embed-card${initialHeroTile.variant === 'mono' || initialHeroTile.variant === 'digits' ? ` ${initialHeroTile.variant}` : ''}`}
+        data-torph-demo={initialHero.id}
+        data-fit={initialHeroTile.fit ?? ''}
+      >
+        <div class="stage-bar">
+          <div class="preset-tabs" role="group" aria-label="Hero animation presets">
+            {HERO_PRESETS.map((preset, idx) => {
+              const tile = TILES_BY_ID.get(preset.id)!;
+              return (
+                <button
+                  type="button"
+                  class="preset-tab"
+                  aria-pressed={idx === 0 ? 'true' : 'false'}
+                  data-torph-preset={preset.id}
+                  data-variant={tile.variant ?? 'sans'}
+                  data-fallback={tile.fallback}
+                  data-fit={tile.fit ?? ''}
+                  data-code={preset.code}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+          <span class="status-pill" data-torph-status>Static preview</span>
+        </div>
+
+        <button class="embed-preview hero-preview" type="button" aria-label={`Advance hero demo: ${initialHeroTile.fallback}`} disabled>
+          <span class="fallback">{initialHeroTile.fallback}</span>
+        </button>
+        <span class="sr-only" aria-live="polite" data-torph-announce></span>
+
+        <div class="stage-footer">
+          <code class="stage-code" data-torph-code>{initialHero.code}</code>
+          <div class="stage-controls">
+            <button type="button" class="mini-btn" data-torph-action="replay" disabled>Replay</button>
+            <button type="button" class="mini-btn" data-torph-action="next" disabled>Next →</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="featured-heading">
+      <div class="section-head">
+        <div>
+          <h2 id="featured-heading">Live previews from the {TORPH_VERSION} catalogue</h2>
+          <p>Rendered by Compose Wasm with the same shared plugin engine as Android and Desktop.</p>
+        </div>
+        <a class="text-link" href="/gallery/">View all 32 demos →</a>
+      </div>
+
+      <div class="featured-grid">
+        {featuredTiles.map((tile) => (
+          <article
+            class={`demo-card embed-card${tile.variant === 'mono' || tile.variant === 'digits' ? ` ${tile.variant}` : ''}`}
+            data-torph-demo={tile.id}
+            data-fit={tile.fit ?? ''}
+          >
+            <div class="card-row">
+              <h3>{tileDisplayTitle(tile)}</h3>
+              <span class="duration" data-torph-duration></span>
+            </div>
+            <button class="embed-preview card-preview" type="button" aria-label={`Advance ${tileDisplayTitle(tile)}: ${tile.fallback}`} disabled>
+              <span class="fallback">{tile.fallback}</span>
+            </button>
+            <span class="sr-only" aria-live="polite" data-torph-announce></span>
+            <p class="card-blurb">{tile.blurb}</p>
+            <div class="card-row card-actions">
+              <div class="stage-controls">
+                <button type="button" class="mini-btn" data-torph-action="replay" disabled>Replay</button>
+                <button type="button" class="mini-btn" data-torph-action="next" disabled>Next →</button>
+              </div>
+              <a class="text-link small" href={`/gallery/#${tile.id}`}>Open in gallery</a>
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+
+    <section class="section install-band" aria-labelledby="install-heading">
+      <div class="install-copy">
+        <h2 id="install-heading">Add to your Gradle build</h2>
+        <p>
+          Prebuilt <strong>{TORPH_VERSION}</strong> KMP artifacts (Android <code>minSdk 24+</code>{' '}
+          and Desktop JVM 17+) ship via GitHub Pages Maven with zero Material dependency.
+        </p>
+        <div class="inline-links">
+          <a class="text-link" href="/getting-started/install/">All install options →</a>
+          <a class="text-link" href="/getting-started/quick-start/">Quick Start guide →</a>
+        </div>
+      </div>
+      <div class="code-box">
+        <pre><code id="install-code">{installSnippet}</code></pre>
+        <button id="copy-install" class="mini-btn copy-btn" type="button">Copy</button>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="highlights-heading">
+      <h2 id="highlights-heading" class="sr-only">Key capabilities</h2>
+      <div class="highlights-grid">
+        <div class="highlight">
+          <h3>One word-first pipeline</h3>
+          <p>
+            Animation channels live in plain floats read during layout and draw. No per-frame
+            recomposition, isolated graphics layer redraws, and draw-phase <code>ColorProducer</code>.
+          </p>
+        </div>
+        <div class="highlight">
+          <h3>32 composable plugins</h3>
+          <p>
+            6 built-in plugins in <code>:torph-compose</code>, 26 optional effects in{' '}
+            <code>:torph-plugins</code>, and the <code>morphPlugin</code> DSL to extend{' '}
+            <code>standard()</code>.
+          </p>
+        </div>
+        <div class="highlight">
+          <h3>Smooth auto-sizing</h3>
+          <p>
+            <code>MorphAutoSize.StepBased</code>, <code>Presets</code>, and priority-ordered{' '}
+            <code>Styles</code> ladders scale matching segments around their baselines while moving.
+          </p>
+        </div>
+        <div class="highlight">
+          <h3>Android &amp; Desktop parity</h3>
+          <p>
+            <code>BasicText</code> semantics, baseline alignment lines, live reduced-motion
+            handling, bidi selection geometry, and an included Android Baseline Profile.
+          </p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>
+      MIT licensed · Independent Kotlin port of <a href="https://torph.lochie.me">torph</a> by
+      Lochie Axon · Personal project by <a href="https://github.com/c5inco">Chris Sinco</a>, not
+      affiliated with Google.
+    </p>
+    <div class="footer-links">
+      <a href="/getting-started/install/">Install</a>
+      <a href="/getting-started/quick-start/">Quick Start</a>
+      <a href="/gallery/">Gallery</a>
+      <a href={TORPH_REPO_URL}>GitHub</a>
+    </div>
+  </footer>
+
+  <script>
+    import '../scripts/torph-embed.js';
+
+    const themeBtn = document.getElementById('landing-theme');
+    const syncThemePressed = () => {
+      themeBtn?.setAttribute('aria-pressed', String(document.documentElement.dataset.theme === 'light'));
+    };
+    syncThemePressed();
+
+    const systemLight = matchMedia('(prefers-color-scheme: light)');
+    systemLight.addEventListener('change', (event) => {
+      try {
+        const stored = localStorage.getItem('starlight-theme');
+        if (stored === 'light' || stored === 'dark') return;
+      } catch {}
+      document.documentElement.dataset.theme = event.matches ? 'light' : 'dark';
+      syncThemePressed();
+    });
+
+    themeBtn?.addEventListener('click', () => {
+      const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+      document.documentElement.dataset.theme = next;
+      syncThemePressed();
+      try {
+        localStorage.setItem('starlight-theme', next);
+      } catch {}
+    });
+
+    const copyBtn = document.getElementById('copy-install');
+    const codeEl = document.getElementById('install-code');
+    copyBtn?.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(codeEl?.textContent || '');
+        copyBtn.textContent = 'Copied';
+        setTimeout(() => (copyBtn.textContent = 'Copy'), 1800);
+      } catch {
+        copyBtn.textContent = 'Copy failed';
+      }
+    });
+  </script>
+
+  <style>
+    @font-face { font-family: Geist; src: url(/wasm/geist.ttf); font-display: swap; }
+    @font-face { font-family: Mono; src: url(/wasm/geist_mono.ttf); font-display: swap; }
+    @font-face { font-family: Bitcount; src: url(/wasm/bitcount_single.ttf); font-display: swap; }
+
+    * { box-sizing: border-box; }
+
+    :root {
+      --paper: #000000;
+      --surface: #0a0a0a;
+      --ink: #ffffff;
+      --line: #2a2a2a;
+      --muted: #a0a0a0;
+      --hover: #171717;
+      --accent: #799dff;
+      --accent-soft: #bfceff;
+      color-scheme: dark;
+    }
+
+    :root[data-theme='light'] {
+      --paper: #ffffff;
+      --surface: #fafafa;
+      --ink: #000000;
+      --line: #dddddd;
+      --muted: #5a5a5a;
+      --hover: #f0f0f0;
+      --accent: #2c5be8;
+      --accent-soft: #173694;
+      color-scheme: light;
+    }
+
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font: 15px/1.6 Geist, system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: inherit; }
+    code { font-family: Mono, ui-monospace, monospace; font-size: 0.88em; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      border: 0;
+    }
+
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--paper);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .header-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      height: 64px;
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .header-left, .header-right, .primary-nav, .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand {
+      text-decoration: none;
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -0.04em;
+      gap: 8px;
+    }
+
+    .brand svg {
+      width: 24px;
+      height: 24px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.7;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .version-pill {
+      font: 500 11px/1.4 Mono, monospace;
+      letter-spacing: 0;
+      color: var(--muted);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 2px 8px;
+    }
+
+    .primary-nav {
+      margin-left: 12px;
+      gap: 4px;
+    }
+
+    .primary-nav a {
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--muted);
+      padding: 6px 12px;
+      border-radius: 999px;
+    }
+
+    .primary-nav a:hover {
+      color: var(--ink);
+      background: var(--hover);
+    }
+
+    .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 38px;
+      height: 38px;
+      border: none;
+      border-radius: 999px;
+      background: none;
+      color: var(--ink);
+      cursor: pointer;
+    }
+
+    .icon-btn:hover { background: var(--hover); }
+    .icon-btn svg {
+      width: 18px;
+      height: 18px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.7;
+    }
+
+    main {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+      gap: 40px;
+      align-items: center;
+      padding: 64px 0 56px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .eyebrow {
+      margin: 0 0 14px;
+      font: 500 12px/1.4 Mono, monospace;
+      color: var(--muted);
+      letter-spacing: 0.02em;
+    }
+
+    h1 {
+      margin: 0 0 18px;
+      font-size: clamp(36px, 4.8vw, 56px);
+      line-height: 1.04;
+      letter-spacing: -0.04em;
+      font-weight: 600;
+    }
+
+    .lead {
+      margin: 0 0 28px;
+      color: var(--muted);
+      font-size: 16px;
+      line-height: 1.6;
+      max-width: 52ch;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 0 20px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 550;
+      text-decoration: none;
+      border: 1px solid transparent;
+      transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+    }
+
+    .btn.primary {
+      background: var(--ink);
+      color: var(--paper);
+    }
+
+    .btn.primary:hover {
+      background: var(--accent-soft);
+      color: var(--paper);
+    }
+
+    .btn.secondary {
+      border-color: var(--line);
+      color: var(--ink);
+    }
+
+    .btn.secondary:hover {
+      background: var(--hover);
+    }
+
+    .embed-card {
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--paper);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .stage-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--line);
+      flex-wrap: wrap;
+    }
+
+    .preset-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .preset-tab {
+      background: none;
+      border: 1px solid transparent;
+      color: var(--muted);
+      font: 500 12px/1 Mono, monospace;
+      padding: 7px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .preset-tab:hover { color: var(--ink); background: var(--hover); }
+    .preset-tab[aria-pressed='true'] {
+      color: var(--paper);
+      background: var(--ink);
+    }
+
+    .status-pill {
+      font: 500 11px/1 Mono, monospace;
+      color: var(--muted);
+      padding: 4px 8px;
+    }
+
+    .hero-preview { height: 220px; }
+    .card-preview { height: 168px; }
+
+    .stage-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      border-top: 1px solid var(--line);
+      background: var(--surface);
+    }
+
+    .stage-code {
+      font: 400 12px/1.4 Mono, monospace;
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+
+    .stage-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .mini-btn {
+      background: none;
+      border: 1px solid var(--line);
+      color: var(--ink);
+      font: 500 12px/1 Geist, sans-serif;
+      padding: 7px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .mini-btn:enabled:hover { background: var(--hover); }
+    .mini-btn:disabled { opacity: 0.45; cursor: default; }
+
+    .section {
+      padding: 52px 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .section-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+    }
+
+    .section-head h2, .install-copy h2 {
+      margin: 0 0 6px;
+      font-size: 24px;
+      letter-spacing: -0.03em;
+      font-weight: 600;
+    }
+
+    .section-head p, .install-copy p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .text-link {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--ink);
+      text-decoration: none;
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 2px;
+    }
+
+    .text-link:hover { border-color: var(--ink); }
+    .text-link.small { font-size: 12px; color: var(--muted); }
+    .text-link.small:hover { color: var(--ink); }
+
+    .featured-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .card-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 12px 14px;
+    }
+
+    .card-row h3 {
+      margin: 0;
+      font: 500 14px/1 Mono, monospace;
+    }
+
+    .duration {
+      font: 400 12px/1 Mono, monospace;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .card-blurb {
+      margin: 0;
+      padding: 0 14px 12px;
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--muted);
+      flex: 1;
+    }
+
+    .card-actions {
+      border-top: 1px solid var(--line);
+      padding: 10px 14px;
+    }
+
+    .install-band {
+      display: grid;
+      grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+      gap: 32px;
+      align-items: center;
+    }
+
+    .inline-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+      margin-top: 16px;
+    }
+
+    .code-box {
+      position: relative;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--surface);
+      padding: 18px 20px;
+      overflow-x: auto;
+    }
+
+    .code-box pre {
+      margin: 0;
+      font: 400 13px/1.65 Mono, monospace;
+      color: var(--ink);
+    }
+
+    .copy-btn {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      background: var(--paper);
+    }
+
+    .highlights-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 24px;
+    }
+
+    .highlight h3 {
+      margin: 0 0 8px;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+
+    .highlight p {
+      margin: 0;
+      font-size: 13.5px;
+      line-height: 1.6;
+      color: var(--muted);
+    }
+
+    .site-footer {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 28px 24px 40px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .site-footer p { margin: 0; }
+    .site-footer a { text-decoration: none; border-bottom: 1px solid var(--line); }
+    .site-footer a:hover { color: var(--ink); border-color: var(--ink); }
+    .footer-links { display: flex; gap: 16px; }
+
+    @media (max-width: 960px) {
+      .hero, .install-band { grid-template-columns: 1fr; }
+      .featured-grid { grid-template-columns: 1fr; }
+      .highlights-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 600px) {
+      .header-inner { padding: 0 14px; gap: 8px; }
+      .header-left { gap: 6px; }
+      .header-right { gap: 2px; }
+      .primary-nav { margin-left: 4px; gap: 2px; }
+      .primary-nav a { padding: 6px 8px; font-size: 13px; }
+      .version-pill { display: none; }
+      main { padding: 0 16px; }
+      .hero { padding: 36px 0 36px; gap: 28px; }
+      .highlights-grid { grid-template-columns: 1fr; }
+      .hero-preview { height: 184px; }
+      .stage-footer { flex-direction: column; align-items: stretch; }
+      .stage-controls { justify-content: flex-end; }
+    }
+  </style>
+</body>
+</html>

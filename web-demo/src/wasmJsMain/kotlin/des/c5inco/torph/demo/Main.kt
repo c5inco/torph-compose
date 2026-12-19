@@ -33,12 +33,15 @@ import org.khronos.webgl.get
 import org.w3c.dom.Element
 import kotlin.time.Duration.Companion.milliseconds
 
+private fun assetBase(): String = js("window.__torphWasmBase || ''")
+
 private suspend fun loadFonts() = coroutineScope {
+    val base = assetBase()
     val names = listOf("geist", "geist_mono", "bitcount_single")
     names
         .associateWith { name ->
             async {
-                val response = window.fetch("$name.ttf").await()
+                val response = window.fetch("$base$name.ttf").await()
                 check(response.ok) { "Cannot load $name" }
                 val bytes = Int8Array(response.arrayBuffer().await())
                 FontFamily(Font(name, ByteArray(bytes.length) { bytes[it] }))

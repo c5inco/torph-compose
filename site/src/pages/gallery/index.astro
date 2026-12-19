@@ -1,0 +1,123 @@
+---
+import { GALLERY_TILES, TORPH_SVG_PATH } from '../../lib/torph';
+import '../../styles/gallery.css';
+---
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Torph · Plugin Gallery</title>
+  <meta name="description" content="Interactive Compose Wasm gallery showcasing all 30 Torph plugins plus Auto-size and Type scale demos." />
+  <link rel="icon" href="data:," />
+  <script is:inline>
+    (() => {
+      document.documentElement.classList.add('loading');
+      try {
+        const stored = localStorage.getItem('starlight-theme');
+        const prefersLight = matchMedia('(prefers-color-scheme: light)').matches;
+        if (stored === 'light' || (!stored && prefersLight)) {
+          document.documentElement.classList.add('light');
+        }
+      } catch {}
+      window.__torphGalleryBootstrapTimer = setTimeout(() => {
+        if (!window.__torphGalleryReady) {
+          window.__torphGalleryTimedOut = true;
+          document.documentElement.classList.remove('loading');
+          const main = document.querySelector('main');
+          if (main) main.inert = false;
+          const status = document.getElementById('status');
+          if (status) status.textContent = 'Static previews · animations unavailable';
+        }
+      }, 8000);
+    })();
+  </script>
+</head>
+<body>
+  <header>
+    <h1>
+      <a class="brand" href="/">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={TORPH_SVG_PATH} /></svg>
+        Torph
+      </a>
+    </h1>
+    <nav class="header-nav" aria-label="Site navigation">
+      <a class="nav-link" href="/getting-started/install/">Docs</a>
+    </nav>
+    <span role="status" id="status"><span>Loading gallery…</span><noscript>Static previews</noscript></span>
+    <button id="speed" aria-label="Half speed" aria-pressed="false" disabled>1×</button>
+    <button id="theme" aria-label="Toggle theme" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" />
+        <path fill="currentColor" d="M12 3a9 9 0 0 0 0 18Z" />
+      </svg>
+    </button>
+    <button id="all" class="primary" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path id="replay" d="M12 2 8 6l4 4M8 6h5a8 8 0 1 1-8 8" />
+      </svg>
+      Replay all
+    </button>
+  </header>
+
+  <main aria-label="Plugin gallery">
+    {GALLERY_TILES.map((tile) => (
+      <article
+        id={tile.id}
+        class={tile.variant === 'mono' || tile.variant === 'digits' ? tile.variant : undefined}
+        data-fit={tile.fit}
+        data-title={tile.title}
+      >{tile.fallback}</article>
+    ))}
+  </main>
+
+  <template id="tile">
+    <div class="row">
+      <h2></h2>
+      <button class="again" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#replay" /></svg>
+      </button>
+    </div>
+    <button class="preview" disabled><span class="fallback"></span></button>
+    <div class="row">
+      <button class="edit" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 7h3m4 0h9M4 17h9m4 0h3" />
+          <circle cx="9" cy="7" r="2" />
+          <circle cx="15" cy="17" r="2" />
+        </svg>
+        Edit
+      </button>
+      <span class="duration"></span>
+      <button class="next" disabled>Next →</button>
+    </div>
+  </template>
+
+  <dialog aria-labelledby="title">
+    <div class="row">
+      <h2 id="title"></h2>
+      <button id="close" aria-label="Close">×</button>
+    </div>
+    <p></p>
+    <form>
+      <label>Start<textarea name="start" maxlength="240" required></textarea></label>
+      <label>End<textarea name="end" maxlength="240" required></textarea></label>
+      <div class="row">
+        <label>Duration (ms)<input name="duration" type="number" min="50" max="5000" required /></label>
+        <button type="button" id="reset">Reset</button>
+        <button class="primary">Apply</button>
+      </div>
+    </form>
+    <details>
+      <summary>Kotlin preset</summary>
+      <pre></pre>
+      <button id="copy">Copy Kotlin</button>
+    </details>
+  </dialog>
+
+  <script>
+    import '../../scripts/gallery.js';
+  </script>
+</body>
+</html>

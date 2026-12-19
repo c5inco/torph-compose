@@ -7,6 +7,12 @@ local.properties
 .DS_Store
 .wrangler/
 
+# Documentation site build outputs and synced Wasm assets
+site/node_modules/
+site/dist/
+site/.astro/
+site/public/wasm/
+
 # Android build and profiling output
 captures/
 .externalNativeBuild/

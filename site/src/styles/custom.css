@@ -1,0 +1,86 @@
+@font-face {
+  font-family: 'Geist';
+  src: url('/wasm/geist.ttf') format('truetype');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('/wasm/geist_mono.ttf') format('truetype');
+  font-display: swap;
+}
+
+:root {
+  --sl-font: 'Geist', system-ui, -apple-system, sans-serif;
+  --sl-font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Monochrome dark theme matching torph-compose.c5inco.dev */
+  --sl-color-white: #ffffff;
+  --sl-color-gray-1: #efefef;
+  --sl-color-gray-2: #c4c4c4;
+  --sl-color-gray-3: #9a9a9a;
+  --sl-color-gray-4: #666666;
+  --sl-color-gray-5: #2c2c2c;
+  --sl-color-gray-6: #141414;
+  --sl-color-black: #000000;
+
+  --sl-color-bg: #000000;
+  --sl-color-bg-nav: #000000;
+  --sl-color-bg-sidebar: #000000;
+  --sl-color-bg-inline-code: #161616;
+  --sl-color-hairline: #2a2a2a;
+  --sl-color-hairline-light: #242424;
+  --sl-color-hairline-shade: #2a2a2a;
+
+  --sl-color-accent-low: #172038;
+  --sl-color-accent: #799dff;
+  --sl-color-accent-high: #bfceff;
+}
+
+:root[data-theme='light'] {
+  --sl-color-white: #000000;
+  --sl-color-gray-1: #161616;
+  --sl-color-gray-2: #3a3a3a;
+  --sl-color-gray-3: #606060;
+  --sl-color-gray-4: #888888;
+  --sl-color-gray-5: #dddddd;
+  --sl-color-gray-6: #f4f4f4;
+  --sl-color-gray-7: #fafafa;
+  --sl-color-black: #ffffff;
+
+  --sl-color-bg: #ffffff;
+  --sl-color-bg-nav: #ffffff;
+  --sl-color-bg-sidebar: #ffffff;
+  --sl-color-bg-inline-code: #f0f0f0;
+  --sl-color-hairline: #dddddd;
+  --sl-color-hairline-light: #e6e6e6;
+  --sl-color-hairline-shade: #dddddd;
+
+  --sl-color-accent-low: #e6eeff;
+  --sl-color-accent: #2c5be8;
+  --sl-color-accent-high: #173694;
+}
+
+:focus-visible {
+  outline: 2px solid #799dff;
+  outline-offset: 2px;
+}
+
+.sl-markdown-content code:not(pre code) {
+  border: 1px solid var(--sl-color-hairline);
+  border-radius: 5px;
+  padding: 0.1em 0.38em;
+  font-size: 0.875em;
+}
+
+.sl-markdown-content table {
+  font-size: 0.92rem;
+}
+
+/* Monochrome active sidebar pill matching the landing page & gallery */
+.sidebar-content a[aria-current='page'] {
+  background-color: var(--sl-color-white);
+  color: var(--sl-color-black);
+  font-weight: 600;
+}
+

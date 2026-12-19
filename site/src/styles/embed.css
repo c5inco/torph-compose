@@ -1,0 +1,68 @@
+.embed-preview {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  width: 100%;
+  border: none;
+  background: var(--paper);
+  color: var(--ink);
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  container-type: size;
+}
+
+.embed-preview:disabled {
+  cursor: default;
+}
+
+.embed-preview .fallback {
+  position: relative;
+  z-index: 2;
+  font: 48px Geist, sans-serif;
+  letter-spacing: -1px;
+  white-space: pre;
+  text-align: left;
+  transform: scale(1);
+  flex: none;
+}
+
+.embed-card:not(.mono, .digits) .embed-preview .fallback {
+  -webkit-text-stroke: 0.035em;
+}
+
+.embed-card.mono .embed-preview .fallback {
+  font-family: Mono, monospace;
+  letter-spacing: normal;
+}
+
+.embed-card.digits .embed-preview .fallback {
+  font-family: Bitcount, monospace;
+  letter-spacing: normal;
+}
+
+.embed-preview .measure {
+  position: absolute;
+  visibility: hidden;
+}
+
+.embed-preview .surface {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.embed-preview:not(.ready)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: var(--paper);
+}
+
+.embed-preview.ready .fallback {
+  visibility: hidden;
+}
