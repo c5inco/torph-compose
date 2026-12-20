@@ -86,14 +86,16 @@ internal fun Composer(
     val factor = if (slow) 2 else 1
     val layers = stack.map { name -> key(name) { effectSettings(catalogue.getValue(name), factor) } }
     val effect = Effect(layers.joinToString(",\n") { it.expression }, layers.flatMap { it.plugins })
-    val defaultSpring = effect.plugins.firstNotNullOfOrNull { it.ease } as? MorphEase.Spring
+    val multiline = '\n' in start || '\n' in end
+    val defaultSpring = leadingSpring(effect.plugins, multiline)
     var useSpring by rememberSaveable { mutableStateOf(defaultSpring != null) }
+    var customTiming by rememberSaveable { mutableStateOf(false) }
     var curve by rememberSaveable { mutableStateOf(Curve.Default) }
     val duration = rememberDial("Duration", demo.duration.inWholeMilliseconds.toInt(), 100..3000, " ms")
     val spring = defaultSpring ?: MorphEase.Spring()
     val stiffness = rememberDial("Stiffness", spring.stiffness.roundToInt(), 20..600)
     val damping = rememberDial("Damping", (spring.damping * 10).roundToInt(), 20..600)
-    val mass = rememberDial("Mass", 10, 1..40)
+    val mass = rememberDial("Mass", (spring.mass * 10).roundToInt(), 1..40)
     val timing = Timing(duration.value * factor, curve, if (useSpring) MorphEase.Spring(
         stiffness.value.toFloat(), damping.value / 10f, mass.value / 10f,
     ).slowed(factor) else null)
@@ -199,20 +201,50 @@ internal fun Composer(
                         }
                     }
                     Divider(color = rule)
-                    PluginStack(catalogue, layers, multiline = '\n' in start || '\n' in end) { stack = it }
+                    PluginStack(catalogue, layers, multiline = multiline) { next ->
+                        if (!customTiming) {
+                            val prevSpring = leadingSpring(effect.plugins, multiline)
+                            val nextSpring = leadingSpring(next.map(catalogue::getValue), multiline)
+                            if (nextSpring != prevSpring) {
+                                useSpring = nextSpring != null
+                                if (nextSpring != null) {
+                                    stiffness.state.intValue = nextSpring.stiffness.roundToInt().coerceIn(stiffness.range)
+                                    damping.state.intValue = (nextSpring.damping * 10).roundToInt().coerceIn(damping.range)
+                                    mass.state.intValue = (nextSpring.mass * 10).roundToInt().coerceIn(mass.range)
+                                }
+                            }
+                        }
+                        stack = next
+                    }
                     Divider(color = rule)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Timing", Modifier.weight(1f), fontWeight = FontWeight.Medium)
-                        Pill("Curve", !useSpring, Modifier.semantics { this.selected = !useSpring }) { useSpring = false }
-                        Pill("Spring", useSpring, Modifier.semantics { this.selected = useSpring }) { useSpring = true }
+                        Pill("Curve", !useSpring, Modifier.semantics { this.selected = !useSpring }) {
+                            if (useSpring) {
+                                customTiming = true
+                                useSpring = false
+                            }
+                        }
+                        Pill("Spring", useSpring, Modifier.semantics { this.selected = useSpring }) {
+                            if (!useSpring) {
+                                customTiming = true
+                                useSpring = true
+                            }
+                        }
                     }
                     if (useSpring) {
-                        DialSlider(stiffness)
-                        DialSlider(damping, "${damping.value / 10f}")
-                        DialSlider(mass, "${mass.value / 10f}")
+                        DialSlider(stiffness) { customTiming = true }
+                        DialSlider(damping, "${damping.value / 10f}") { customTiming = true }
+                        DialSlider(mass, "${mass.value / 10f}") { customTiming = true }
                     } else {
-                        Picker("Easing", curve.name, Curve.entries.map { it.name }) { curve = Curve.valueOf(it) }
-                        DialSlider(duration)
+                        Picker("Easing", curve.name, Curve.entries.map { it.name }) {
+                            val chosen = Curve.valueOf(it)
+                            if (chosen != curve) {
+                                customTiming = true
+                                curve = chosen
+                            }
+                        }
+                        DialSlider(duration) { customTiming = true }
                     }
                     Divider(color = rule)
                     KotlinSample(snippet(start, end, effect, timing, demo.localeArgument, sizing, maxHeightDp, font.label))
@@ -404,9 +436,13 @@ private fun Picker(label: String, current: String, items: List<String>, choose: 
 }
 
 @Composable
-internal fun DialSlider(dial: Dial, display: String = "${dial.value}${dial.unit}") {
+internal fun DialSlider(dial: Dial, display: String = "${dial.value}${dial.unit}", onUserChange: () -> Unit = {}) {
     DialSlider(dial.label, display, dial.value.toFloat(), dial.range.first.toFloat()..dial.range.last.toFloat()) {
-        dial.state.intValue = it.roundToInt()
+        val next = it.roundToInt()
+        if (next != dial.state.intValue) {
+            dial.state.intValue = next
+            onUserChange()
+        }
     }
 }
 

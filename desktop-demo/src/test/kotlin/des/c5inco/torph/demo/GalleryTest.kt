@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
@@ -39,7 +41,9 @@ class GalleryTest {
     private fun settleNavigation() = rule.mainClock.advanceTimeBy(NavigationDurationMs + 64L)
 
     private fun addPlugin(name: String) {
-        rule.onNodeWithContentDescription("Add plugin").performClick()
+        rule.mainClock.autoAdvance = true
+        rule.onNodeWithContentDescription("Add plugin").performScrollTo().performClick()
+        rule.mainClock.autoAdvance = false
         rule.mainClock.advanceTimeBy(300)
         rule.mainClock.autoAdvance = true
         rule.onNodeWithText(name).performScrollTo().assertIsDisplayed().performClick()
@@ -170,6 +174,13 @@ class GalleryTest {
         settleNavigation()
         addPlugin("groups")
         val warning = rule.onNodeWithText("Move groups above wave", substring = true)
+        val placement = rule.onNodeWithText("Placed groups at the top", substring = true)
+        warning.assertDoesNotExist()
+        placement.assertExists()
+        rule.onNodeWithTag("composer-code").assertTextContains("groups(),\n        wave(", substring = true)
+        rule.onNodeWithContentDescription("Move groups down").performClick()
+        rule.mainClock.advanceTimeBy(64)
+        placement.assertDoesNotExist()
         warning.assertExists()
         rule.onNodeWithContentDescription("Move groups up").performClick()
         rule.mainClock.advanceTimeBy(64)
@@ -247,22 +258,23 @@ class GalleryTest {
         rule.onNodeWithText("wave()").performClick()
         settleNavigation()
         addPlugin("words")
+        rule.onNodeWithText("Placed words at the top", substring = true).assertExists()
+        rule.onNodeWithContentDescription("Move words up").assertIsNotEnabled()
         addPlugin("scale")
+        rule.onNodeWithText("Placed scale at the bottom", substring = true).assertExists()
         rule.onNodeWithContentDescription("Starting scale").performSemanticsAction(SemanticsActions.SetProgress) { it(35f) }
         rule.mainClock.advanceTimeBy(64)
-        rule.onNodeWithContentDescription("Move words up").performClick()
-        rule.mainClock.advanceTimeBy(64)
-        rule.onNodeWithContentDescription("Move words up").assertIsNotEnabled()
         rule.onNodeWithTag("composer-code").assertTextContains("words(),\n        wave(height = 0.6.em, stagger = 0.12f),\n        scale(0.35f)", substring = true)
         rule.onNodeWithText("takes priority", substring = true).assertDoesNotExist()
         addPlugin("blur")
-        rule.onNodeWithText("wave takes priority over blur", substring = true).assertExists()
-        rule.onNodeWithContentDescription("Move wave down").performClick()
-        rule.mainClock.advanceTimeBy(64)
-        rule.onNodeWithContentDescription("Move wave down").performClick()
-        rule.mainClock.advanceTimeBy(64)
+        rule.onNodeWithText("Placed blur below words", substring = true).assertExists()
         rule.onNodeWithText("blur takes priority over wave", substring = true).assertExists()
-        rule.onNodeWithTag("composer-code").assertTextContains("scale(0.35f),\n        blur(),\n        wave(", substring = true)
+        rule.onNodeWithTag("composer-code").assertTextContains("words(),\n        blur(),\n        wave(", substring = true)
+        rule.onNodeWithContentDescription("Move blur down").performClick()
+        rule.mainClock.advanceTimeBy(64)
+        rule.onNodeWithText("Placed blur below words", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("wave takes priority over blur", substring = true).assertExists()
+        rule.onNodeWithTag("composer-code").assertTextContains("wave(height = 0.6.em, stagger = 0.12f),\n        blur(),\n        scale(0.35f)", substring = true)
         rule.onNodeWithContentDescription("Remove blur").performClick()
         rule.mainClock.advanceTimeBy(64)
         rule.onNodeWithText("takes priority", substring = true).assertDoesNotExist()
@@ -281,11 +293,104 @@ class GalleryTest {
         code.assertTextContains("plugins = emptyList()", substring = true)
         addPlugin("standard")
         addPlugin("odometer")
+        rule.onNodeWithText("Move odometer above", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Placed odometer at the top", substring = true).assertExists()
+        code.assertTextContains("odometer(),\n        standard()", substring = true)
+        rule.onNodeWithContentDescription("Move odometer down").performClick()
+        rule.mainClock.advanceTimeBy(64)
         rule.onNodeWithText("Move odometer above", substring = true).assertExists()
         rule.onNodeWithContentDescription("Move odometer up").performClick()
         rule.mainClock.advanceTimeBy(64)
         rule.onNodeWithText("Move odometer above", substring = true).assertDoesNotExist()
         code.assertTextContains("odometer(),\n        standard()", substring = true)
+    }
+
+    @Test fun roleAwareInsertionHandlesOdometerTrendAndDismissal() {
+        launch()
+        rule.onNodeWithText("odometer()").performClick()
+        settleNavigation()
+        val code = rule.onNodeWithTag("composer-code")
+
+        addPlugin("wave")
+        rule.onNodeWithText("Move odometer above", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Placed wave below odometer", substring = true)
+            .assertExists()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        code.assertTextContains("odometer(),\n        wave(", substring = true)
+        rule.onNodeWithText("Spring").assertIsSelected()
+        code.assertTextContains("stiffness = 320.0f", substring = true)
+        code.assertTextContains("damping = 14.0f", substring = true)
+
+        addPlugin("trend")
+        rule.onNodeWithText("Move odometer above", substring = true).assertDoesNotExist()
+        val trendNote = rule.onNodeWithText("Placed trend at the bottom", substring = true)
+        trendNote.assertExists()
+        code.assertTextContains("odometer(),\n        wave(height = 0.6.em, stagger = 0.12f),\n        trend()", substring = true)
+
+        rule.onNodeWithContentDescription("Dismiss placement note").performClick()
+        rule.mainClock.advanceTimeBy(64)
+        trendNote.assertDoesNotExist()
+
+        addPlugin("countup")
+        rule.onNodeWithText("Move odometer above", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Placed countup at the bottom", substring = true).assertExists()
+        code.assertTextContains("trend(),\n        countup(", substring = true)
+
+        addPlugin("blur")
+        rule.onNodeWithText("Placed blur below odometer", substring = true).assertExists()
+        rule.onNodeWithText("blur takes priority over wave", substring = true).assertExists()
+        code.assertTextContains("odometer(),\n        blur(),\n        wave(", substring = true)
+        rule.onNodeWithText("Spring").assertIsSelected()
+        code.assertTextContains("stiffness = 265.0f", substring = true)
+        code.assertTextContains("damping = 32.6f", substring = true)
+
+        // Clicking the already-selected Timing pill is a no-op and keeps automatic Timing sync active.
+        rule.mainClock.autoAdvance = true
+        rule.onNodeWithText("Spring").performScrollTo().performClick()
+        rule.mainClock.autoAdvance = false
+        rule.mainClock.advanceTimeBy(64)
+
+        // Moving blur down restores wave's spring; adding inflate switches back to Curve.
+        rule.mainClock.autoAdvance = true
+        rule.onNodeWithContentDescription("Move blur down").performScrollTo().performClick()
+        rule.mainClock.autoAdvance = false
+        rule.mainClock.advanceTimeBy(64)
+        code.assertTextContains("stiffness = 320.0f", substring = true)
+        code.assertTextContains("damping = 14.0f", substring = true)
+
+        // Removing the leading curve plugin restores wave's spring while Timing is automatic.
+        addPlugin("inflate")
+        rule.onNodeWithText("Curve").assertIsSelected()
+        code.assertTextContains("MorphEase.Curve(", substring = true)
+        rule.onNodeWithContentDescription("Remove inflate").performClick()
+        rule.mainClock.advanceTimeBy(64)
+        rule.onNodeWithText("Spring").assertIsSelected()
+        code.assertTextContains("stiffness = 320.0f", substring = true)
+
+        // Editing an endpoint to toggle multiline clears a stale single-line placement note.
+        addPlugin("redline")
+        val redlineNote = rule.onNodeWithText("Placed redline below odometer", substring = true)
+        redlineNote.assertExists()
+        rule.mainClock.autoAdvance = true
+        rule.onNodeWithTag("composer-end").performScrollTo().performTextReplacement("$1,300\nnext")
+        rule.mainClock.autoAdvance = false
+        rule.mainClock.advanceTimeBy(64)
+        redlineNote.assertDoesNotExist()
+        rule.onNodeWithContentDescription("Remove redline").performClick()
+        rule.mainClock.advanceTimeBy(64)
+
+        // Adjusting a Timing slider locks customTiming so later stack edits preserve the custom values.
+        rule.mainClock.autoAdvance = true
+        rule.onNodeWithContentDescription("Stiffness").performScrollTo()
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(450f) }
+        rule.mainClock.autoAdvance = false
+        rule.mainClock.advanceTimeBy(64)
+        code.assertTextContains("stiffness = 450.0f", substring = true)
+        rule.mainClock.autoAdvance = true
+        rule.onNodeWithContentDescription("Move blur up").performScrollTo().performClick()
+        rule.mainClock.autoAdvance = false
+        rule.mainClock.advanceTimeBy(64)
+        code.assertTextContains("stiffness = 450.0f", substring = true)
     }
 
     @Test fun returningFromComposerKeepsScrollAndSelection() {
