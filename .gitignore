@@ -17,11 +17,10 @@ site/public/llms-full.txt
 site/src/data/plugins.json
 site/src/content/docs/guides/custom-plugins.md
 site/src/content/docs/guides/coming-from-torph.md
-site/src/content/docs/internals/
-site/src/content/docs/changelog.md
-site/src/content/docs/migration.md
-site/src/content/docs/ai-skill.md
+site/src/content/docs/getting-started/ai-skill.md
 site/src/content/docs/plugins/*.md
+site/src/content/docs/plugins/*.mdx
+!site/src/content/docs/plugins/index.mdx
 
 # Android build and profiling output
 captures/

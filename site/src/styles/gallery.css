@@ -5,8 +5,11 @@
 body {
     --paper: #000; --ink: #fff; --line: #303030; --muted: #aaa; --hover: #1a1a1a;
     background: var(--paper); color: var(--ink); margin: 0; font: 14px Geist, sans-serif;
+    caret-color: var(--ink); scrollbar-color: var(--line) var(--paper);
     color-scheme: dark;
 }
+::selection { background: var(--ink); color: var(--paper) }
+a { text-underline-offset: 0.2em; text-decoration-thickness: 1px }
 body.light, html.light body {
     --paper: #fff; --ink: #000; --line: #ddd; --muted: #606060; --hover: #eee;
     color-scheme: light;
@@ -48,7 +51,7 @@ button {
     padding: 0 11px; min-height: 42px; min-width: 42px; border: none; border-radius: 24px;
 }
 button:disabled { cursor: default }
-button:disabled:not(.preview) { visibility: hidden }
+button:disabled:not(.preview) { display: none }
 button:enabled:hover, button[aria-pressed=true] { background: var(--hover) }
 :focus-visible { outline: 2px solid #799dff; outline-offset: -2px }
 .primary { background: var(--ink); color: var(--paper); padding: 0 17px; font-weight: 550 }

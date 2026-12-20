@@ -194,9 +194,43 @@ for (const demo of demosData.demos) {
   }
 }
 
-// 3. Verify every prose page (everything except allowed interactive Wasm routes) loads zero Wasm scripts,
-// including inline script bodies, side-effect imports, and relative/same-origin <script src>.
-const wasmAllowedPages = new Set(['index.html', 'gallery/index.html']);
+// 3. Verify /playground/ exists and renders all 32 preset options inside <select id="pg-preset">.
+const playgroundHtmlPath = path.join(distDir, 'playground/index.html');
+if (!fs.existsSync(playgroundHtmlPath)) {
+  errors.push('Missing /playground/index.html');
+} else {
+  const playgroundHtml = fs.readFileSync(playgroundHtmlPath, 'utf8');
+  const presetSelectMatch = playgroundHtml.match(/<select\b[^>]*\bid=["']pg-preset["'][^>]*>([\s\S]*?)<\/select>/i);
+  if (!presetSelectMatch) {
+    errors.push('Playground page missing <select id="pg-preset">');
+  } else {
+    const presetValues = new Set();
+    for (const optMatch of presetSelectMatch[1].matchAll(/<option\b([^>]*)>/gi)) {
+      const val = parseTagAttributes(optMatch[1]).get('value');
+      if (val) presetValues.add(val);
+    }
+    for (const demo of demosData.demos) {
+      if (!presetValues.has(demo.id)) {
+        errors.push(`Playground <select id="pg-preset"> missing demo option value="${demo.id}"`);
+      }
+    }
+  }
+}
+
+// 4. Verify every prose-only page loads zero Wasm scripts, including inline script bodies,
+// side-effect imports, and relative/same-origin <script src>.
+// Only the landing page, gallery, playground, two interactive guides, and the 30 plugin
+// detail pages with gallery demos may reference the Wasm embed runtime.
+const wasmAllowedPages = new Set([
+  'index.html',
+  'gallery/index.html',
+  'playground/index.html',
+  'guides/auto-sizing/index.html',
+  'guides/easing-and-springs/index.html',
+  ...pluginsData.plugins
+    .filter((p) => p.hasGalleryDemo)
+    .map((p) => `plugins/${p.id}/index.html`),
+]);
 let proseChecked = 0;
 for (const file of htmlFiles) {
   const rel = path.relative(distDir, file).replaceAll(path.sep, '/');

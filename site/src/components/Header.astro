@@ -10,8 +10,7 @@ const shouldRenderSearch =
   config.pagefind || config.components.Search !== '@astrojs/starlight/components/Search.astro';
 const pathname = Astro.url.pathname;
 const isPluginsSection = pathname.startsWith('/plugins');
-const isChangelogSection = pathname.startsWith('/changelog') || pathname.startsWith('/migration');
-const isDocsSection = !isPluginsSection && !isChangelogSection && !pathname.startsWith('/gallery');
+const isDocsSection = !isPluginsSection && !pathname.startsWith('/gallery') && !pathname.startsWith('/playground');
 ---
 
 <div class="header">
@@ -29,11 +28,7 @@ const isDocsSection = !isPluginsSection && !isChangelogSection && !pathname.star
         aria-current={pathname === '/plugins/' ? 'page' : undefined}
       >Plugins</a>
       <a href="/gallery/">Gallery</a>
-      <a
-        href="/changelog/"
-        class:list={[{ active: isChangelogSection }]}
-        aria-current={pathname === '/changelog/' ? 'page' : undefined}
-      >Changelog</a>
+      <a href="/playground/">Playground</a>
     </nav>
   </div>
   <div class="sl-flex print:hidden">

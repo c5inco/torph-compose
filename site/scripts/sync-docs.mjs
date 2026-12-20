@@ -21,22 +21,22 @@ const REPO_URL = 'https://github.com/c5inco/torph-compose';
 const LINK_MAP = new Map([
   ['README.md', '/'],
   ['README.md#install', '/getting-started/install/'],
-  ['CHANGELOG.md', '/changelog/'],
-  ['BREAKING_CHANGES.md', '/migration/'],
+  ['CHANGELOG.md', `${REPO_URL}/blob/main/CHANGELOG.md`],
+  ['BREAKING_CHANGES.md', `${REPO_URL}/blob/main/BREAKING_CHANGES.md`],
   ['docs/PLUGINS.md', '/guides/custom-plugins/'],
   ['PLUGINS.md', '/guides/custom-plugins/'],
   ['docs/COMING_FROM_TORPH.md', '/guides/coming-from-torph/'],
   ['COMING_FROM_TORPH.md', '/guides/coming-from-torph/'],
-  ['docs/RENDERING.md', '/internals/rendering/'],
-  ['RENDERING.md', '/internals/rendering/'],
-  ['docs/BENCHMARKS.md', '/internals/benchmarks/'],
-  ['BENCHMARKS.md', '/internals/benchmarks/'],
-  ['docs/REGRESSION_TESTING.md', '/internals/regression-testing/'],
-  ['REGRESSION_TESTING.md', '/internals/regression-testing/'],
-  ['docs/TYPOGRAPHY_REFERENCE.md', '/internals/typography-reference/'],
-  ['TYPOGRAPHY_REFERENCE.md', '/internals/typography-reference/'],
-  ['docs/STATUS.md', '/internals/status/'],
-  ['STATUS.md', '/internals/status/'],
+  ['docs/RENDERING.md', `${REPO_URL}/blob/main/docs/RENDERING.md`],
+  ['RENDERING.md', `${REPO_URL}/blob/main/docs/RENDERING.md`],
+  ['docs/BENCHMARKS.md', `${REPO_URL}/blob/main/docs/BENCHMARKS.md`],
+  ['BENCHMARKS.md', `${REPO_URL}/blob/main/docs/BENCHMARKS.md`],
+  ['docs/REGRESSION_TESTING.md', `${REPO_URL}/blob/main/docs/REGRESSION_TESTING.md`],
+  ['REGRESSION_TESTING.md', `${REPO_URL}/blob/main/docs/REGRESSION_TESTING.md`],
+  ['docs/TYPOGRAPHY_REFERENCE.md', `${REPO_URL}/blob/main/docs/TYPOGRAPHY_REFERENCE.md`],
+  ['TYPOGRAPHY_REFERENCE.md', `${REPO_URL}/blob/main/docs/TYPOGRAPHY_REFERENCE.md`],
+  ['docs/STATUS.md', `${REPO_URL}/blob/main/docs/STATUS.md`],
+  ['STATUS.md', `${REPO_URL}/blob/main/docs/STATUS.md`],
   ['reference/catalogue.md', '/plugins/'],
   ['reference/custom-plugins.md', '/guides/custom-plugins/'],
   ['LICENSE', `${REPO_URL}/blob/main/LICENSE`],
@@ -79,6 +79,10 @@ function yamlEscape(value) {
 function writeDocFile(relOutPath, { title, description, body, editPath }) {
   const outPath = path.join(docsOutDir, relOutPath);
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
+  const isMdx = relOutPath.endsWith('.mdx');
+  const marker = isMdx
+    ? '{/* Generated from repository source by site/scripts/sync-docs.mjs. Do not edit directly. */}'
+    : '<!-- Generated from repository source by site/scripts/sync-docs.mjs. Do not edit directly. -->';
   const frontmatter = [
     '---',
     `title: ${yamlEscape(title)}`,
@@ -86,12 +90,35 @@ function writeDocFile(relOutPath, { title, description, body, editPath }) {
     ...(editPath ? [`editUrl: ${yamlEscape(`${REPO_URL}/edit/main/${editPath}`)}`] : []),
     '---',
     '',
-    '<!-- Generated from repository source by site/scripts/sync-docs.mjs. Do not edit directly. -->',
+    marker,
     '',
   ].join('\n');
   const content = `${frontmatter}${body.trim()}\n`;
   if (fs.existsSync(outPath) && fs.readFileSync(outPath, 'utf8') === content) return;
   fs.writeFileSync(outPath, content);
+}
+
+const GENERATED_MARKER = 'Generated from repository source by site/scripts/sync-docs.mjs.';
+
+// Clean up previously generated routes that were removed or moved (guarded by GENERATED_MARKER).
+for (const legacyRel of [
+  'internals/rendering.md',
+  'internals/benchmarks.md',
+  'internals/regression-testing.md',
+  'internals/typography-reference.md',
+  'internals/status.md',
+  'changelog.md',
+  'migration.md',
+  'ai-skill.md',
+]) {
+  const legacyPath = path.join(docsOutDir, legacyRel);
+  if (fs.existsSync(legacyPath) && fs.readFileSync(legacyPath, 'utf8').includes(GENERATED_MARKER)) {
+    fs.rmSync(legacyPath, { force: true });
+  }
+}
+const legacyInternalsDir = path.join(docsOutDir, 'internals');
+if (fs.existsSync(legacyInternalsDir) && fs.readdirSync(legacyInternalsDir).length === 0) {
+  fs.rmdirSync(legacyInternalsDir);
 }
 
 // 1. Ingest canonical repo Markdown docs directly (single source of truth).
@@ -108,48 +135,6 @@ const INGESTED_DOCS = [
     title: 'Coming from Web Torph',
     description: 'API comparison with upstream lochie/torph and effect-by-effect differences in Jetpack Compose.',
   },
-  {
-    src: 'docs/RENDERING.md',
-    out: 'internals/rendering.md',
-    title: 'Rendering Internals',
-    description: 'Single word-first pipeline, shared bounded layout cache, bidi geometry, deferred preparation, and tuning notes.',
-  },
-  {
-    src: 'docs/BENCHMARKS.md',
-    out: 'internals/benchmarks.md',
-    title: 'Benchmarks & Performance',
-    description: 'Draw allocation guard, Macrobenchmarks, Baseline Profile, and physical device profiling.',
-  },
-  {
-    src: 'docs/REGRESSION_TESTING.md',
-    out: 'internals/regression-testing.md',
-    title: 'Regression Testing',
-    description: 'Unit, Desktop, ABI, and Android differential parity test suites (MorphParityHarness).',
-  },
-  {
-    src: 'docs/TYPOGRAPHY_REFERENCE.md',
-    out: 'internals/typography-reference.md',
-    title: 'Typography Reference',
-    description: 'Independent BasicText pixel oracle verifying resting typography parity.',
-  },
-  {
-    src: 'docs/STATUS.md',
-    out: 'internals/status.md',
-    title: 'Implementation Status',
-    description: `Current ${VERSION} implementation status, pending items, and out-of-scope boundaries.`,
-  },
-  {
-    src: 'CHANGELOG.md',
-    out: 'changelog.md',
-    title: 'Changelog',
-    description: 'Release history for Torph for Jetpack Compose.',
-  },
-  {
-    src: 'BREAKING_CHANGES.md',
-    out: 'migration.md',
-    title: 'Migration & Breaking Changes',
-    description: 'Breaking changes and upgrade checklists across Torph releases.',
-  },
 ];
 
 for (const doc of INGESTED_DOCS) {
@@ -163,7 +148,7 @@ for (const doc of INGESTED_DOCS) {
   });
 }
 
-// Ingest Agent Skill page.
+// Ingest Agent Skill page under Getting Started.
 const skillRaw = fs.readFileSync(
   path.join(repoDir, '.agents/skills/using-torph-compose/SKILL.md'),
   'utf8',
@@ -184,7 +169,7 @@ const skillInstallHeader = [
   '',
 ].join('\n');
 
-writeDocFile('ai-skill.md', {
+writeDocFile('getting-started/ai-skill.md', {
   title: 'AI Agent Skill',
   description: `Install and use the official ${VERSION} agent skill for Torph for Jetpack Compose.`,
   body: `${skillInstallHeader}\n${skillBody}`,
@@ -267,13 +252,12 @@ fs.writeFileSync(
   `${JSON.stringify({ version: VERSION, plugins, caveatsMarkdown }, null, 2)}\n`,
 );
 
-// Remove only stale generated plugin .md pages (preserving handwritten files).
-const GENERATED_MARKER = '<!-- Generated from repository source by site/scripts/sync-docs.mjs.';
+// Remove only stale generated plugin .md/.mdx pages (preserving handwritten files like index.mdx).
 const pluginsDocsDir = path.join(docsOutDir, 'plugins');
 fs.mkdirSync(pluginsDocsDir, { recursive: true });
-const expectedPluginFiles = new Set(plugins.map((p) => `${p.id}.md`));
+const expectedPluginFiles = new Set(plugins.map((p) => `${p.id}.${p.demo ? 'mdx' : 'md'}`));
 for (const entry of fs.readdirSync(pluginsDocsDir)) {
-  if (!entry.endsWith('.md') || expectedPluginFiles.has(entry)) continue;
+  if ((!entry.endsWith('.md') && !entry.endsWith('.mdx')) || expectedPluginFiles.has(entry)) continue;
   const candidate = path.join(pluginsDocsDir, entry);
   if (fs.readFileSync(candidate, 'utf8').includes(GENERATED_MARKER)) {
     fs.rmSync(candidate, { force: true });
@@ -296,7 +280,9 @@ for (const plugin of plugins) {
     plugin.module === ':torph-compose'
       ? `implementation("des.c5inco.torph:torph-compose:${VERSION}")`
       : `implementation("des.c5inco.torph:torph-plugins:${VERSION}")`;
+  const hasDemo = Boolean(plugin.demo);
   const lines = [
+    ...(hasDemo ? ["import MorphDemo from '../../../components/MorphDemo.astro';", ''] : []),
     `\`${plugin.signature}\``,
     '',
     `- **Module:** \`${plugin.module}\` (\`des.c5inco.torph.plugins.${plugin.id}\`)`,
@@ -308,6 +294,7 @@ for (const plugin of plugins) {
       : []),
     '',
     plugin.summary,
+    ...(hasDemo ? ['', `<MorphDemo id=${JSON.stringify(plugin.id)} />`] : []),
     '',
     '## Usage',
     '',
@@ -341,9 +328,10 @@ for (const plugin of plugins) {
       '',
       ...plugin.demo.values.map((v) => `- \`${v.replace(/\n/g, ' ↵ ')}\``),
       '',
-      `[Open \`${plugin.name}\` in the interactive Gallery →](/gallery/#${plugin.id})`,
+      `[Open \`${plugin.name}\` in the Gallery →](/gallery/#${plugin.id}) · [Customize in Playground →](/playground/?demo=${plugin.id})`,
     );
   } else {
+    const playgroundQuery = plugin.id === 'scale' ? 'plugins=standard,scale' : `plugins=${plugin.id}`;
     lines.push(
       '',
       '## Stacking note',
@@ -351,12 +339,14 @@ for (const plugin of plugins) {
       plugin.id === 'fade'
         ? '`fade()` is included in the default plugin list (`listOf(numbers(), groups(), fade())`) and combined with `groups()` and `words()` across the [Interactive Gallery](/gallery/).'
         : '`scale()` is a decorator plugin designed to stack alongside `standard()` or other motion plugins such as `odometer()` and `fade()`.',
+      '',
+      `[Try \`${plugin.name}\` in the Playground →](/playground/?${playgroundQuery})`,
     );
   }
 
   lines.push('', '[← Back to all 32 plugins](/plugins/)');
 
-  writeDocFile(`plugins/${plugin.id}.md`, {
+  writeDocFile(`plugins/${plugin.id}.${hasDemo ? 'mdx' : 'md'}`, {
     title: plugin.name,
     description: `${plugin.name} (${plugin.module}, ${plugin.category}): ${plugin.summary}`,
     body: lines.join('\n'),
@@ -372,6 +362,7 @@ const llmsTxt = [
   '## Getting Started',
   '- [Install](https://torph-compose.c5inco.dev/getting-started/install/): GitHub Pages Maven, mavenLocal(), composite builds, requirements',
   '- [Quick Start](https://torph-compose.c5inco.dev/getting-started/quick-start/): Basic TextMorph, plugin stacking, smooth auto-sizing',
+  '- [AI Agent Skill](https://torph-compose.c5inco.dev/getting-started/ai-skill/): Install the official using-torph-compose agent skill',
   '',
   '## Guides',
   '- [Smooth Auto-Sizing](https://torph-compose.c5inco.dev/guides/auto-sizing/): MorphAutoSize.StepBased, Presets, and Styles ladders',
@@ -384,18 +375,10 @@ const llmsTxt = [
   '- [API Reference](https://torph-compose.c5inco.dev/reference/api/): TextMorph, Modifier.textMorph, MorphOptions, MorphAutoSize, :torph-core',
   '- [Plugin Catalogue (32 plugins)](https://torph-compose.c5inco.dev/plugins/): All 6 built-in and 26 catalogue plugins',
   '- [Interactive Gallery](https://torph-compose.c5inco.dev/gallery/): Live Compose Wasm gallery with 32 interactive tiles',
+  '- [Interactive Playground](https://torph-compose.c5inco.dev/playground/): Compose custom text, plugin stacks, timing curves, springs, and MorphAutoSize live with generated Kotlin code',
   '',
-  '## Internals & Releases',
-  '- [Rendering Internals](https://torph-compose.c5inco.dev/internals/rendering/)',
-  '- [Benchmarks & Performance](https://torph-compose.c5inco.dev/internals/benchmarks/)',
-  '- [Regression Testing](https://torph-compose.c5inco.dev/internals/regression-testing/)',
-  '- [Typography Reference](https://torph-compose.c5inco.dev/internals/typography-reference/)',
-  '- [Implementation Status](https://torph-compose.c5inco.dev/internals/status/)',
-  '- [Changelog](https://torph-compose.c5inco.dev/changelog/)',
-  '- [Migration & Breaking Changes](https://torph-compose.c5inco.dev/migration/)',
-  '- [AI Agent Skill](https://torph-compose.c5inco.dev/ai-skill/)',
-  '',
-  '## Full Documentation',
+  '## GitHub & Full Documentation',
+  `- [Releases & Changelog](${REPO_URL}/releases): Release notes and breaking changes on GitHub`,
   '- [llms-full.txt](https://torph-compose.c5inco.dev/llms-full.txt): Consolidated API, skill, plugin catalogue, and custom plugin reference',
   '',
 ].join('\n');

@@ -1,0 +1,78 @@
+---
+import '../styles/embed.css';
+import { getDemo } from '../lib/torph';
+
+interface Props {
+  id: string;
+  caption?: string;
+  showPlaygroundLink?: boolean;
+}
+
+const { id, caption, showPlaygroundLink = true } = Astro.props;
+const demo = getDemo(id);
+const variantClass = demo.variant === 'mono' ? 'mono' : demo.variant === 'digits' ? 'digits' : '';
+const compact = (v: string) => v.replace(/\n/g, ' ↵ ');
+const initialPair = `${compact(demo.values[0] ?? '')} → ${compact(demo.values[1] ?? demo.values[0] ?? '')}`;
+---
+
+<figure
+  class:list={['not-content', 'morph-demo', 'embed-card', variantClass]}
+  data-torph-demo={demo.id}
+  data-fit={demo.fit}
+>
+  <div class="morph-demo-header">
+    <div class="morph-demo-title-group">
+      <span class="morph-demo-name">{demo.label}</span>
+      <span class="morph-demo-values" data-torph-values>{initialPair}</span>
+    </div>
+    <div class="morph-demo-meta">
+      <span class="morph-demo-status" data-torph-status>Static preview</span>
+      {
+        showPlaygroundLink && (
+          <a class="morph-demo-playground" href={`/playground/?demo=${demo.id}`}>
+            Playground ↗
+          </a>
+        )
+      }
+    </div>
+  </div>
+
+  <button
+    type="button"
+    class="embed-preview"
+    disabled
+    aria-label={`Advance ${demo.label} preview: ${demo.fallback}`}
+  >
+    <span class="fallback">{demo.fallback}</span>
+  </button>
+
+  <figcaption class="morph-demo-footer">
+    <div class="morph-demo-actions">
+      <button type="button" class="morph-demo-btn" data-torph-action="next" disabled>
+        Next value
+      </button>
+      <button type="button" class="morph-demo-btn" data-torph-action="replay" disabled>
+        Replay
+      </button>
+      <button
+        type="button"
+        class="morph-demo-btn"
+        data-torph-action="slow"
+        aria-pressed="false"
+        disabled
+      >
+        0.5×
+      </button>
+    </div>
+    <div class="morph-demo-caption">
+      <span>{caption ?? demo.blurb}</span>
+      <span class="morph-demo-duration" data-torph-duration>{demo.durationMs} ms</span>
+    </div>
+  </figcaption>
+
+  <span class="morph-demo-sr" role="status" aria-live="polite" data-torph-announce></span>
+</figure>
+
+<script>
+  import '../scripts/torph-embed.js';
+</script>

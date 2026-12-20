@@ -70,7 +70,7 @@ function splitInlineCode(text: string): Array<{ code: boolean; text: string }> {
         data-search={`${plugin.id} ${plugin.signature} ${plugin.category} ${plugin.module} ${plugin.summary}`.toLowerCase()}
       >
         <div class="plugin-card-head">
-          <h3 class="plugin-name">{plugin.name}</h3>
+          <h2 class="plugin-name">{plugin.name}</h2>
           <span class={`module-badge ${plugin.module === ':torph-compose' ? 'builtin' : 'catalogue'}`}>
             {plugin.module}
           </span>
@@ -86,7 +86,7 @@ function splitInlineCode(text: string): Array<{ code: boolean; text: string }> {
         </p>
         <div class="plugin-card-foot">
           <a href={`/plugins/${plugin.id}/`} aria-label={`Details and signature for ${plugin.name}`}>
-            Details &amp; signature →
+            Details &amp; signature
           </a>
           {plugin.hasGalleryDemo && (
             <a href={`/gallery/#${plugin.id}`} class="gallery-link" aria-label={`Live demo: ${plugin.name}`}>
@@ -182,8 +182,9 @@ function splitInlineCode(text: string): Array<{ code: boolean; text: string }> {
 
   .chip-count {
     font-family: var(--sl-font-mono);
-    font-size: 0.72rem;
-    opacity: 0.72;
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.78;
   }
 
   .search-wrap input {
@@ -198,9 +199,15 @@ function splitInlineCode(text: string): Array<{ code: boolean; text: string }> {
     font-size: 0.875rem;
   }
 
+  .search-wrap input::placeholder {
+    color: var(--sl-color-gray-3);
+    opacity: 1;
+  }
+
   .catalogue-count {
     font-family: var(--sl-font-mono);
     font-size: 0.78rem;
+    font-variant-numeric: tabular-nums;
     color: var(--sl-color-gray-3);
     margin: 0 0 0.9rem;
   }
@@ -238,13 +245,14 @@ function splitInlineCode(text: string): Array<{ code: boolean; text: string }> {
     font-family: var(--sl-font-mono);
     font-size: 0.95rem;
     font-weight: 600;
+    line-height: 1.3;
     color: var(--sl-color-white);
   }
 
   .module-badge {
     font-family: var(--sl-font-mono);
-    font-size: 0.68rem;
-    padding: 0.14rem 0.45rem;
+    font-size: 0.75rem;
+    padding: 0.14rem 0.48rem;
     border-radius: 999px;
     border: 1px solid var(--sl-color-hairline);
     color: var(--sl-color-gray-2);
@@ -258,7 +266,7 @@ function splitInlineCode(text: string): Array<{ code: boolean; text: string }> {
 
   .plugin-cat {
     margin: 0 !important;
-    font-size: 0.75rem;
+    font-size: 0.78rem;
     color: var(--sl-color-gray-3);
     display: flex;
     align-items: center;
@@ -267,17 +275,18 @@ function splitInlineCode(text: string): Array<{ code: boolean; text: string }> {
 
   .api-badge {
     font-family: var(--sl-font-mono);
-    font-size: 0.68rem;
+    font-size: 0.75rem;
     border: 1px solid var(--sl-color-hairline);
     border-radius: 4px;
-    padding: 0.05rem 0.35rem;
+    padding: 0.06rem 0.38rem;
   }
 
   .plugin-summary {
     margin: 0;
-    font-size: 0.83rem;
+    font-size: 0.85rem;
     line-height: 1.5;
     color: var(--sl-color-gray-2);
+    text-wrap: pretty;
     flex: 1;
   }
 
