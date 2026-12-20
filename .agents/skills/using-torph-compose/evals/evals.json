@@ -1,0 +1,225 @@
+{
+  "skill_name": "using-torph-compose",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "In my Android Compose app I want a Torph price from a Double with two decimals, German grouping and rolling intermediate digits. Show the minimum Gradle setup and Kotlin with imports.",
+      "expectations": [
+        "Pages Maven and only torph-compose at the current release version",
+        "value and two decimals with Compose German locale",
+        "Built-in odometer from plugins"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "My Torph headline must fit two lines in 220 by 80 dp, trying Material 3 headlineLarge then titleMedium including their line heights. Ellipsize if neither fits. Tint comes from a State<Color> that changes every frame. How can I avoid recomposing on tint and let each style paint when the tint is unspecified? Show Kotlin with imports.",
+      "expectations": [
+        "Styles in priority order with both bounds",
+        "Two lines and ellipsis",
+        "ColorProducer reads state at draw time and allows Unspecified"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Migrating from torph-compose 0.2.0. Two Spacers share a TextMorphState and I write state.text. We want no digit slide or grouped scaling, just fades, reduced motion, completion callbacks and a Compose UI test finding each label. Show the replacement using Modifier.textMorph.",
+      "expectations": [
+        "One remembered state per host and direct text input",
+        "MorphOptions holds plugins = listOf(fade()) and snap using live reduced motion",
+        "Passes onAnimationComplete by name to Modifier.textMorph, not MorphOptions, and tests text semantics"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Write a Torph plugin for a changing label. Stagger each incoming letter from a configurable lift, even on completely replaced long words. Keep standard digit motion and exits. Spring the vertical motion with live velocity but fade in over exactly 120ms without overshoot. Include imports and a call site.",
+      "expectations": [
+        "Stable captured lift and inherited standard motion",
+        "Per-letter stagger bypasses grouped runs",
+        "Untimed offset spring and separate 120ms curve alpha"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "For torph-compose on Android minSdk 24, show two plugin stacks. First, roll figures through intermediate digits and drop prose in a wave. Second, rise into focus with blur in 500 ms where supported and use a simple fade otherwise. Include dependencies and imports.",
+      "expectations": [
+        "Both artifacts and plugins package",
+        "Odometer precedes wave",
+        "API 31 guard and fallback",
+        "Explicit curve and 500ms override blur spring"
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "In Compose Material 3, show a static account name with titleMedium typography on a single line, ellipsize long names and align it by baseline with a currency label in a Row. No animation or new dependencies.",
+      "expectations": [
+        "No Torph skill read or dependency",
+        "Static single-line ellipsis and both baselines"
+      ]
+    },
+    {
+      "id": 7,
+      "prompt": "Port our 0.2 Torph JVM indexer to the current release without Compose. We used segmentText, then diffSegments on two pre-cut lists, carried nextId and read persist pairs. Show Kotlin for USD 19 → USD 20 → USD 21 using US rules. Keep numeric cutting off throughout, log both sides of each persisted match and explain how to store IDs. Include imports.",
+      "expectations": [
+        "Uses core segmentMorph and diffMorph with java.util.Locale.US",
+        "Diffs against target strings and feeds the first result's segments to the second diff",
+        "Disables numeric cutting with empty plugins on initialization and both updates",
+        "Reads persist via old/new and treats IDs as opaque strings without nextId"
+      ]
+    },
+    {
+      "id": 8,
+      "prompt": "My Torph custom text enter hook throws when I keyframe moverY. I want the ink to rise from fully below the cell, overshoot by 3 px at 70%, then settle at 100%, without moving the box. Use a soft window measured from Åÿ. Show the corrected plugin with imports. What changes if I move the same motion into a decoration on unslotted text?",
+      "expectations": [
+        "Sets SlotInk.Glyphs with Åÿ on text rather than inside the phase",
+        "Uses moverY starting at positive lineClear, not offsetY or a fixed guessed distance",
+        "Keyframes at 0, 0.7 and 1 with -3 and zero as the last two values",
+        "Explains unslotted primary text throws while decoration ignores the mover and cannot set a slot"
+      ]
+    },
+    {
+      "id": 9,
+      "prompt": "In torph-compose my first plugin returns emptyList() for edits it doesn't handle, and the next plugin's countup never runs. For a change to 'Ready' show 'Almost' at 80ms and the target at 210ms. Otherwise let countup try. Show Kotlin with imports, plugin order, and explain what happens if the final frame is missing and what screen readers see mid-sequence.",
+      "expectations": [
+        "Uses morphPlugin tween with three arguments, returning null on non-Ready edits",
+        "Uses core TweenFrame and Kotlin durations at 80 and 210 ms ending at the target",
+        "Custom plugin precedes catalogue countup and a non-null invalid sequence blocks fallback to countup",
+        "Explains direct morph for invalid frames and previous label semantics until final layout"
+      ]
+    },
+    {
+      "id": 10,
+      "prompt": "In Torph my custom odometer lost the roll when I replaced wheel enter and persist to start scale at 0.7 and 1.2 respectively. Keep those primary hook overrides, not decorators. Write a reusable Kotlin factory with imports taking an OdometerTrend and handling both directions. It is rebuilt on recomposition. Explain why my DIGIT hook didn't help.",
+      "expectations": [
+        "Extends odometer configured with the requested trend and keys or remembers by trend",
+        "Targets both WHEEL_UP and WHEEL_DOWN rather than DIGIT",
+        "Delegates to each matching base enter and persist hook on the current scope before adding scale",
+        "Uses from scale 0.7 on enter and 1.2 on persist without internal strip access"
+      ]
+    },
+    {
+      "id": 11,
+      "prompt": "Our Torph command palette shows labels like 'Open userProfile/avatarFile'. Match reusable pieces inside paths and camelCase identifiers, but swap ordinary words whole. Slide replacements downward through their cells without fading. Return one standalone Kotlin factory for List<MorphPlugin> using catalogue plugins, with imports. It must run on Compose Desktop without the Android SDK. Don't create files.",
+      "expectations": [
+        "Uses tokens() before the catch-all words() cutter.",
+        "Places both matching plugins before slot(SlotDirection.Down).",
+        "Imports the catalogue factories and SlotDirection from des.c5inco.torph.plugins and MorphPlugin from des.c5inco.torph.compose."
+      ]
+    },
+    {
+      "id": 12,
+      "prompt": "For a Torph departures board, slide arrivals behind a mask from the right when the new board text starts with 'DELAYED', otherwise from the left. Cascade by explicit newline, bounce on arrival and give exits a 15% head start. Return one standalone Kotlin factory with imports using the catalogue, runnable on Compose Desktop without the Android SDK. Don't create files.",
+      "expectations": [
+        "Uses mask's from callback and checks the change's toText.",
+        "Returns MaskSide.Right for DELAYED and MaskSide.Left otherwise.",
+        "Sets cascade = MaskCascade.Line, bounce = true and clear = 0.15f."
+      ]
+    },
+    {
+      "id": 13,
+      "prompt": "My Torph queue displays newline-separated jobs like 'B17 | Uploading | 42%'. Jobs reorder and every field after the first pipe can change. Keep each line moving as the same job, ignoring padding around its ID. Return one standalone Kotlin factory with imports using the catalogue rather than a custom diff. It must run on Compose Desktop without the Android SDK. Don't create files.",
+      "expectations": [
+        "Uses des.c5inco.torph.plugins.rows with a custom key lambda.",
+        "Extracts the portion before the first pipe and trims whitespace.",
+        "Returns a MorphPlugin without replacing rows' built-in motion or segmenting fields separately."
+      ]
+    },
+    {
+      "id": 14,
+      "prompt": "Write one standalone Kotlin factory with imports for a custom Torph plugin to put before standard(). Only wholly replaced incoming runs of at least four segments should sweep in together from one combined run-width to the left. Leave shorter runs and all exits to standard(). Target Compose Desktop without the Android SDK. Don't create files.",
+      "expectations": [
+        "Uses morphPlugin with runs and a two-argument claim checking run.size >= 4 and MorphPhase.ENTER.",
+        "The run enter hook calls from(offsetX = -runBounds.width) for every member.",
+        "Leaves other runs unclaimed rather than claiming exits with a null hook or overriding individual motion."
+      ]
+    },
+    {
+      "id": 15,
+      "prompt": "For a Torph status label, write one standalone Kotlin factory with imports for an add-on that keeps the existing motion. Once per change, check whether the new label ends in '!'. Only then tint arriving plain text orange, blending back to its actual ink color as the effect settles. Use a custom painter, not a whole-label color change. Target Compose Desktop without the Android SDK. Don't create files.",
+      "expectations": [
+        "Uses prepare to compute the flag from toText and reads it through state in the hook.",
+        "Uses decorate(MorphKinds.TEXT) with enter and skips the effect when the flag is false.",
+        "Animates effect from 1f and calls ink.content with a blend from ink.color toward orange weighted by ink.amount."
+      ]
+    },
+    {
+      "id": 16,
+      "prompt": "Write one standalone Kotlin factory with imports for a custom Torph plugin placed before fade() on an ungrouped label. On plain-text exit, remove whitespace immediately, shrink a standalone slash to half size while fading it to zero, and let fade() handle everything else. Return the plugin stack. It must run on Compose Desktop without the Android SDK. Don't create files.",
+      "expectations": [
+        "Returns a list with the custom morphPlugin before fade() and uses a primary text exit hook.",
+        "Calls discard() for blank segment.text and pass() for other non-slash text.",
+        "Uses to(scale = 0.5f, alpha = 0f) or equivalent exit tracks only for segment.text == \"/\"."
+      ]
+    },
+    {
+      "id": 17,
+      "prompt": "My Torph slideshow caption on Compose Desktop should always reserve three lines, even for a single word. Limit it to three lines at 320 dp wide. Match by word, keep text animating but resize the container immediately. Report the chosen layout's line count to a callback. Write the composable without Material.",
+      "expectations": [
+        "Uses TextMorph with width 320.dp and minLines = maxLines = 3",
+        "Matches whole words (e.g. Segmentation.WORD or words() followed by fade()), keeps text motion and uses MorphSizeMode.Snap for container bounds",
+        "Passes the selected layout's lineCount to the caller via onTextLayout"
+      ]
+    },
+    {
+      "id": 18,
+      "prompt": "Our Compose Desktop sports ticker uses Torph. Write a composable that shows a Long score grouped for France with wheels forced to roll down. It must finish on a 730 ms curve defined by CSS cubic-bezier(0.1, 0.8, 0.3, 1). The caller supplies separate lambdas for superseded and completed updates. No optional catalogue dependency.",
+      "expectations": [
+        "Uses numeric TextMorph value with French Compose Locale and built-in odometer with OdometerTrend.Down",
+        "Sets duration 730 milliseconds and MorphEase.Curve with the four requested Bezier coordinates",
+        "Forwards distinct onAnimationCancel and onAnimationComplete callbacks"
+      ]
+    },
+    {
+      "id": 19,
+      "prompt": "For a Torph verification-code preview on Desktop return two alternative catalogue plugins as a Pair. First cycle through visually similar glyphs every 65 ms using only the families O0Q and I1L. Second scramble using only ABCDEF0123456789 every 25 ms with no stagger. Don't stack the alternatives or implement a timer.",
+      "expectations": [
+        "Returns a Pair of independent plugins in the requested order",
+        "Uses lookalike with families listOf(\"O0Q\", \"I1L\") and rate 65 milliseconds",
+        "Uses scramble with the exact hexadecimal alphabet, rate 25 milliseconds, stagger 0f"
+      ]
+    },
+    {
+      "id": 20,
+      "prompt": "Write a Compose Desktop Torph document comparison label. Use the catalogue's strike-through and underline effect with deletion and insertion colors supplied by the caller. Keep gaps open for twice the morph duration. Make the morph a fixed 350 ms ease-out curve. Include the composable and imports.",
+      "expectations": [
+        "Uses redline in TextMorph's plugins",
+        "Maps caller colors to removed and added respectively and sets lingerFraction = 2f",
+        "Uses 350 milliseconds with an explicit ease-out curve"
+      ]
+    },
+    {
+      "id": 21,
+      "prompt": "In Torph on Desktop, existing plain text boxes move too quickly when the label is reordered. Write a plugin factory for an ungrouped label that waits 45 ms then moves staying boxes to their new positions over 310 ms with a non-spring curve. Don't fake the movement with offsets. Use fade() as the fallback for arrivals and departures. Return the ordered plugin list.",
+      "expectations": [
+        "Returns a custom morphPlugin before fade(), leaving enter and exit untouched",
+        "Uses a plain text persist hook and slide rather than from/to offsets",
+        "Sets slide delay to 45 ms, duration 310 ms and explicit MorphEase.Curve"
+      ]
+    },
+    {
+      "id": 22,
+      "prompt": "My Torph label on Compose Desktop already segments punctuation individually. Return a plugin stack to make just the exclamation marks a new named kind. On arrival they hinge in from -80 degrees around the X axis, pivoting at the top center with camera distance 12 em. Fade those marks on exit and let the ordinary fade plugin handle everything else. Don't change how the label is split.",
+      "expectations": [
+        "Classifies only exact ! segments into a custom kind, returns null otherwise and places the plugin before fade()",
+        "Defines matching kind with enter from rotationX = -80f and a top-center TransformOrigin(0.5f, 0f)",
+        "Calls perspective with 12 times em in pixels and defines exit to alpha zero"
+      ]
+    },
+    {
+      "id": 23,
+      "prompt": "Build a Torph primary exit for plain text on Desktop. Drift each departing segment left by 24 px over 600 ms but fade it out in 90 ms. Use curves for both even when the label uses a spring. Free the box as soon as it becomes transparent instead of keeping it through the drift. Return one plugin.",
+      "expectations": [
+        "Uses primary text exit on a morphPlugin with removeOnFade = true, not discard or decorate",
+        "Uses a timed curve to offsetX = -24f in 600 milliseconds",
+        "Uses a separate timed curve to alpha = 0f in 90 milliseconds"
+      ]
+    },
+    {
+      "id": 24,
+      "prompt": "For a Compose Desktop Torph label, add a custom ink decoration to plain text on enter without replacing its primary motion. For the first half of a linear 200 ms effect show a premeasured question mark instead of the real glyph, then show the original content. Restart the effect when retargeted. Return just the decoration plugin and imports.",
+      "expectations": [
+        "Uses decorate(MorphKinds.TEXT) enter, not a replacement primary hook",
+        "Animates effect from 1f to rest using a linear curve over 200 milliseconds",
+        "Calls draw with glyphs list containing ? and restartEffect = true, using ink.glyph(0) for amount > 0.5 and ink.content() otherwise"
+      ]
+    }
+  ]
+}

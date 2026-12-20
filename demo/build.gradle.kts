@@ -43,6 +43,16 @@ android {
 
 kotlin { jvmToolchain(17) }
 
+androidComponents.onVariants(androidComponents.selector().withBuildType("debug")) { variant ->
+    val classpath = variant.compileClasspath + files(androidComponents.sdkComponents.bootClasspath)
+    tasks.register("prepareSkillClasspath") {
+        val output = layout.buildDirectory.file("skill-classpath.txt")
+        inputs.files(classpath)
+        outputs.file(output)
+        doLast { output.get().asFile.writeText(classpath.asPath) }
+    }
+}
+
 dependencies {
     implementation(project(":torph-compose"))
     implementation(project(":torph-plugins"))

@@ -69,3 +69,42 @@ be a decision rather than a side effect.
   that fits.
 - Rendering changes should come with a note on what you verified on a device,
   since not everything is covered by automated tests.
+
+## Agent skill release check
+
+After updating the README and skill for `VERSION_NAME`, compare README-only
+answers with answers that also have access to the skill. Run from the repo root
+with Python 3.9+, Pioneer and an authenticated Pi on macOS or Linux. Check
+`pioneer doctor` first. The full 24-case suite generates 48 answers and makes
+24 judge calls per model. Use `--cases 6 14` on `run.py` for a smoke test.
+
+```sh
+set -e
+evals=.agents/skills/using-torph-compose/evals
+for model in openai-codex/gpt-6.2-sol google/gemini-4-neon; do
+    out=build/skill-evals/$(date +%Y%m%d-%H%M%S)-${model##*/}
+    python3 "$evals/run.py" "$out" --model "$model"
+    python3 -B "$evals/grade.py" "$out" --judge google/gemini-4-neon
+done
+```
+
+Each pair gets the same prompt and README in separate Pioneer sandboxes with
+only the read tool. The judge sees unlabeled answers in alternating order and
+the rubric from [evals.json](.agents/skills/using-torph-compose/evals/evals.json).
+`scores.json` records each check (`null` means pass), successful reads and
+actor token usage including cache hits. Case 6 also fails if the actor loads
+the skill for static text. A case passes only if every check passes.
+
+Grading requires the matching checkout, JDK 17+ and the demo's Android SDK.
+Gradle prepares the compiler and demo dependencies. The grader compiles the
+first fenced Kotlin example with imports in a fresh directory per answer,
+using Android for cases 1–3, 5 and 6 and Desktop for the rest. It never runs
+generated code. Missing or invalid examples fail regardless of the judge's
+verdict. See `compiled` in `scores.json` and the per-answer `*.compiler.log`.
+Review separate Gradle, usage and test snippets manually.
+
+A nonzero exit indicates an incomplete run, not a low score. Keep raw logs private.
+If the provider interrupts grading, rerun `grade.py` with the same arguments.
+It reuses completed responses for the same judge, rubric and answers.
+Add new tasks before editing the skill to measure generalization separately
+from these regression cases.

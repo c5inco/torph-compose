@@ -24,3 +24,18 @@ dependencies {
 }
 
 tasks.test { systemProperty("java.awt.headless", "true") }
+
+// Give the eval grader the same Desktop API and compiler without adding generated
+// answers to any source set or putting the compiler on the demo's classpath.
+tasks.register<Sync>("prepareSkillCompiler") {
+    val version = libs.versions.kotlin.get()
+    fun compilerArtifact(name: String) = configurations.detachedConfiguration(
+        dependencies.create("org.jetbrains.kotlin:$name:$version"),
+    )
+    into(layout.buildDirectory.dir("skill-compiler"))
+    from(compilerArtifact("kotlin-compiler-embeddable")) { into("compiler") }
+    from(compilerArtifact("kotlin-compose-compiler-plugin-embeddable").apply { isTransitive = false }) {
+        into("plugin")
+    }
+    from(configurations.compileClasspath) { into("library") }
+}
