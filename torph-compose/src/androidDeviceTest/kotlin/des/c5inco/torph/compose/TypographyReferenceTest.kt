@@ -6,8 +6,6 @@ import android.os.ParcelFileDescriptor
 import android.graphics.Bitmap
 import android.os.Build
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.key
 import androidx.compose.runtime.Composable
@@ -44,7 +42,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -74,6 +71,9 @@ internal data class TypographyCase(
     val reason: String = "Require exact independent reference parity for this input",
 )
 
+private const val PaneWidth = 1024
+private const val PaneHeight = 640
+
 /** Reusable independent reference. No morph geometry or segment layout feeds BasicText. */
 internal class TypographyReferenceHarness(private val rule: androidx.compose.ui.test.junit4.ComposeContentTestRule, reportName: String = "corpus", private val freshInitial: Boolean = false, private val deferInitial: Boolean = false, private val subject: MorphSubject = sharedSubject, private val plugins: List<MorphPlugin> = defaultPlugins) {
     private var scene by mutableStateOf(TypographyCase("initial", "12345", policy = TypographyPolicy.Exact))
@@ -98,21 +98,32 @@ internal class TypographyReferenceHarness(private val rule: androidx.compose.ui.
                 view.keepScreenOn = true
                 onDispose { view.keepScreenOn = old }
             }
-            CompositionLocalProvider(LocalDensity provides Density(1f)) {
-                Column {
-                    Pane("typography-morph") {
-                        key(if (freshInitial) scene.id else "retained") {
+            Layout(content = {
+                Pane("typography-morph") {
+                    key(if (freshInitial) scene.id else "retained") {
                         state = subject.rememberState()
                         state.deferInitialPreparation = deferInitial
                         TextMorph(scene.text, state = state, style = scene.style, plugins = plugins,
                             segmentation = scene.mode, disabled = !animate, respectReducedMotion = false,
                             modifier = Modifier.onSizeChanged { morphSize = it })
-                        }
                     }
-                    Pane("typography-plain") {
-                        BasicText(scene.text, style = scene.style, softWrap = true, maxLines = Int.MAX_VALUE,
-                            onTextLayout = { plain = it }, modifier = Modifier.onSizeChanged { plainSize = it })
-                    }
+                }
+                Pane("typography-plain") {
+                    BasicText(scene.text, style = scene.style, softWrap = true, maxLines = Int.MAX_VALUE,
+                        onTextLayout = { plain = it }, modifier = Modifier.onSizeChanged { plainSize = it })
+                }
+            }) { panes, constraints ->
+                // PixelCopy stretches a clipped source rectangle to the requested bitmap size.
+                val stack = constraints.maxHeight >= 2 * PaneHeight
+                val width = if (stack) PaneWidth else 2 * PaneWidth
+                val height = if (stack) 2 * PaneHeight else PaneHeight
+                check(width <= constraints.maxWidth && height <= constraints.maxHeight) {
+                    "Two ${PaneWidth}x$PaneHeight typography panes do not fit in $constraints"
+                }
+                val (morph, plain) = panes.map { it.measure(Constraints.fixed(PaneWidth, PaneHeight)) }
+                layout(width, height) {
+                    morph.place(0, 0)
+                    plain.place(width - PaneWidth, height - PaneHeight)
                 }
             }
         }
@@ -121,11 +132,11 @@ internal class TypographyReferenceHarness(private val rule: androidx.compose.ui.
 
     @Composable private fun Pane(tag: String, content: @Composable () -> Unit) {
         // Absolute physical origins, including RTL. Padding is outside the measured text constraints.
-        Layout(modifier = Modifier.requiredSize(1024.dp, 640.dp).background(Color.White).testTag(tag), content = {
+        Layout(modifier = Modifier.background(Color.White).testTag(tag), content = {
             CompositionLocalProvider(LocalDensity provides scene.density, LocalLayoutDirection provides scene.direction) { content() }
         }) { children, _ ->
             val child = children.single().measure(Constraints(maxWidth = scene.width))
-            layout(1024, 640) { child.place(256, 256) }
+            layout(PaneWidth, PaneHeight) { child.place(256, 256) }
         }
     }
 
@@ -155,12 +166,12 @@ internal class TypographyReferenceHarness(private val rule: androidx.compose.ui.
             assertEquals(case.id, lineMetadata(plain).toString(), lineMetadata(morph).toString())
             assertEquals(case.id, plain.firstBaseline, morph.firstBaseline, 0f)
             assertEquals(case.id, plain.lastBaseline, morph.lastBaseline, 0f)
-            assertTrue("${case.id}: reference exceeds capture height", plain.size.height + 256 < 639)
+            assertTrue("${case.id}: reference exceeds capture height", plain.size.height + 256 < PaneHeight - 1)
             val diagnosticLive = if (freshInitial) emptyList() else state.live
             for (live in diagnosticLive.filter { it.segment.text.isNotBlank() }) {
                 assertTrue("${case.id}: segment exceeds capture area; enlarge the fixture",
-                    live.x.value + 256 > 0 && live.x.value + live.layout.size.width + 256 < 1023 &&
-                        live.y.value + 256 > 0 && live.y.value + live.layout.size.height + 256 < 639)
+                    live.x.value + 256 > 0 && live.x.value + live.layout.size.width + 256 < PaneWidth - 1 &&
+                        live.y.value + 256 > 0 && live.y.value + live.layout.size.height + 256 < PaneHeight - 1)
             }
             softwarePlain = raster { drawText(plain) }
             softwareMorph = raster { state.draw(this) }
@@ -317,8 +328,8 @@ internal class TypographyReferenceHarness(private val rule: androidx.compose.ui.
         rule.waitForIdle()
     }
     private fun raster(draw: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit): Bitmap {
-        val image = ImageBitmap(1024, 640)
-        CanvasDrawScope().draw(scene.density, scene.direction, Canvas(image), Size(1024f, 640f)) {
+        val image = ImageBitmap(PaneWidth, PaneHeight)
+        CanvasDrawScope().draw(scene.density, scene.direction, Canvas(image), Size(PaneWidth.toFloat(), PaneHeight.toFloat())) {
             drawRect(Color.White)
             translate(256f, 256f, draw)
         }
