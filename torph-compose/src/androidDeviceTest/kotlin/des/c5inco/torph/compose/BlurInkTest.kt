@@ -24,12 +24,15 @@ import androidx.compose.ui.unit.sp
 import androidx.test.filters.SdkSuppress
 import des.c5inco.torph.plugins.odometer
 import org.junit.Assert.*
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
 @SdkSuppress(minSdkVersion = 31)
 class BlurInkTest {
     @get:Rule val rule = createComposeRule()
+
+    @Before fun prepare() = prepareTypographyDevice(rule)
 
     @Test fun painted() = checkInk(false)
     @Test fun wheel() = checkInk(true)
