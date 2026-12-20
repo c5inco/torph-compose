@@ -25,6 +25,7 @@ export default defineConfig({
           items: [
             { label: 'Install', slug: 'getting-started/install' },
             { label: 'Quick Start', slug: 'getting-started/quick-start' },
+            { label: 'AI Agent Skill', slug: 'getting-started/ai-skill' },
           ],
         },
         {
@@ -44,25 +45,6 @@ export default defineConfig({
             { label: 'API Reference', slug: 'reference/api' },
             { label: 'Interactive Gallery', link: '/gallery/' },
             { label: 'Interactive Playground', link: '/playground/' },
-          ],
-        },
-        {
-          label: 'Internals',
-          collapsed: true,
-          items: [
-            { label: 'Rendering Internals', slug: 'internals/rendering' },
-            { label: 'Benchmarks & Performance', slug: 'internals/benchmarks' },
-            { label: 'Regression Testing', slug: 'internals/regression-testing' },
-            { label: 'Typography Reference', slug: 'internals/typography-reference' },
-            { label: 'Implementation Status', slug: 'internals/status' },
-          ],
-        },
-        {
-          label: 'Releases & AI',
-          items: [
-            { label: 'Changelog', slug: 'changelog' },
-            { label: 'Migration & Breaking Changes', slug: 'migration' },
-            { label: 'AI Agent Skill', slug: 'ai-skill' },
           ],
         },
       ],
