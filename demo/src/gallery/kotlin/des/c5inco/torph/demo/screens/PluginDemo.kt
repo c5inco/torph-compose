@@ -98,7 +98,7 @@ internal fun pluginDemos() = listOf(
     ),
     PluginDemo(
         name = "typewriter",
-        blurb = "Old text backspaces from the end, then the new text types in, caret and all.",
+        blurb = "Matches slide into place. The caret erases unmatched letters, then types new ones.",
         values = listOf("Hello", "Hello world", "Goodbye world"),
         plugins = { listOf(typewriter()) },
     ),

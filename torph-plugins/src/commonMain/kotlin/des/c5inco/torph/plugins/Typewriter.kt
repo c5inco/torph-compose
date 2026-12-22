@@ -6,9 +6,9 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
- * Old text backspaces from the end, then the new text types in, letter by letter with a caret
- * passing along. Each [keystroke] takes the same time whatever the morph's duration, so a long
- * change takes longer to type; text that stays slides over the morph's duration. A letter waits at
+ * Matched text slides into place, even after the first edit. A caret backspaces unmatched letters
+ * in reverse order, then types the arrivals. Each [keystroke] takes the same time regardless of
+ * the morph's duration, so a longer edit takes longer to type. A letter waits at
  * most 10 seconds, so past about 220 keystrokes at the default pace the rest type in together.
  */
 public fun typewriter(keystroke: Duration = 45.milliseconds): MorphPlugin =
@@ -40,7 +40,7 @@ private fun buildTypewriter(keystroke: Duration): MorphPlugin = morphPlugin("typ
                 at(1f, alpha = 0f, caret = 0f)
             }
         }
-        // Once the old text is gone, in reading order, the caret passing along.
+        // Type in reading order once all departures have finished.
         enter {
             keyframes(delay = keystroke * (leaving + index.coerceAtLeast(0)), duration = keystroke, ease = Linear) {
                 at(0f, alpha = 0f)
