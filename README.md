@@ -4,7 +4,7 @@ An unofficial port of [torph](https://github.com/lochie/torph) to Jetpack Compos
 
 > **Personal project:** Not affiliated with or endorsed by Google or the upstream [torph](https://github.com/lochie/torph) project. See [License and attribution](#license-and-attribution).
 
-**0.5.0.** See the [changelog](CHANGELOG.md) and [migration guide](BREAKING_CHANGES.md).
+**0.5.1.** See the [changelog](CHANGELOG.md) and [migration guide](BREAKING_CHANGES.md).
 
 ![Desktop Gallery cycling through wave, odometer, flap, inflate, scramble and slot animations](docs/media/gallery.gif)
 
@@ -185,7 +185,7 @@ Include captured parameters in `key` (or `remember` the plugin) so equal configu
 
 ## Install
 
-Not on Maven Central yet. Prebuilt `0.5.0` artifacts are published to a GitHub Pages Maven repository, or you can build from source via `mavenLocal()` or a composite build.
+Not on Maven Central yet. Prebuilt `0.5.1` artifacts are published to a GitHub Pages Maven repository, or you can build from source via `mavenLocal()` or a composite build.
 
 ### Option 1: GitHub Pages Maven
 
@@ -201,8 +201,8 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    implementation("des.c5inco.torph:torph-compose:0.5.0") // includes :torph-core + built-in plugins
-    implementation("des.c5inco.torph:torph-plugins:0.5.0") // optional 26-plugin catalogue
+    implementation("des.c5inco.torph:torph-compose:0.5.1") // includes :torph-core + built-in plugins
+    implementation("des.c5inco.torph:torph-plugins:0.5.1") // optional 26-plugin catalogue
 }
 ```
 
@@ -226,7 +226,7 @@ dependencyResolutionManagement {
 }
 
 // gradle.properties in the consuming project:
-// torphVersion=0.5.0
+// torphVersion=0.5.1
 
 // app/build.gradle.kts
 val torphVersion = providers.gradleProperty("torphVersion").get()
@@ -310,7 +310,7 @@ Both overloads also provide draw-phase `ColorProducer` variants (`color: ColorPr
 
 Both `TextMorph` and `Modifier.textMorph` emit `FirstBaseline` and `LastBaseline` alignment lines (`Modifier.alignByBaseline()`). Transitions with a truncated endpoint (`maxLines`, `TextOverflow.Ellipsis`, or non-`Visible` overflow) snap cleanly and resume morphing when text fits; `TextOverflow.Visible` continues morphing past bounds.
 
-On unreleased `main`, `TextStyle.textAlign` aligns each line inside the measured width. For example, use `Modifier.fillMaxWidth()` with `TextStyle(textAlign = TextAlign.Center)` to center a label across its parent. In 0.5.0, center a wrap-content label in its parent instead.
+Starting in 0.5.1, `TextStyle.textAlign` aligns each line inside the measured width. For example, use `Modifier.fillMaxWidth()` with `TextStyle(textAlign = TextAlign.Center)` to center a label across its parent. Remove any [manual offsets](BREAKING_CHANGES.md#051) that compensated for the previous placement.
 
 Both overloads take `androidx.compose.ui.text.intl.Locale`. `value` formats with locale grouping and half-up rounding; `text` keeps your string verbatim, so match `locale` to its separators and digits (for example `1.234,50 €` with `de-DE` or `١٬٢٣٤٫٥٠` with `ar-EG`).
 
@@ -430,8 +430,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for development notes and [docs/BENCHMARK
 - [Rendering internals](docs/RENDERING.md): word-first pipeline, shared layout cache, bidi geometry, deferred preparation and performance tips.
 - [Benchmarks](docs/BENCHMARKS.md): Macrobenchmarks, Baseline Profile and draw-allocation guard.
 - [Regression testing](docs/REGRESSION_TESTING.md) and [Typography reference](docs/TYPOGRAPHY_REFERENCE.md): test suites, differential harness and `BasicText` pixel oracle.
-- [Status](docs/STATUS.md): `0.5.0` implementation status and out-of-scope items.
-- [Agent skill](.agents/skills/using-torph-compose/SKILL.md): copy `.agents/skills/using-torph-compose` into your project's `.agents/skills/` or `~/.config/agents/skills/` (or install with `amp skill add c5inco/torph-compose/.agents/skills/using-torph-compose`) for agent-ready `0.5.0` API and plugin guidance.
+- [Status](docs/STATUS.md): `0.5.1` implementation status and out-of-scope items.
+- [Agent skill](.agents/skills/using-torph-compose/SKILL.md): copy `.agents/skills/using-torph-compose` into your project's `.agents/skills/` or `~/.config/agents/skills/` (or install with `amp skill add c5inco/torph-compose/.agents/skills/using-torph-compose`) for agent-ready `0.5.1` API and plugin guidance.
 
 ## License and attribution
 

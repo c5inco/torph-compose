@@ -4,7 +4,7 @@ description: "Adds or migrates morphing text in Jetpack Compose and Compose Desk
 license: MIT
 ---
 
-# Torph for Compose 0.5.0
+# Torph for Compose 0.5.1
 
 Pass changing content directly to `TextMorph`. Use `text = label` for an already formatted string or `value = amount` for locale grouping and optional half-up rounding. Match the locale to the string's separators and digits. `TextMorph` uses `androidx.compose.ui.text.intl.Locale` (default `Locale.current`); `MorphOptions` and core APIs use `java.util.Locale`.
 
@@ -25,11 +25,11 @@ For Android (minSdk 24+, compileSdk 37+) or Desktop (JVM 17+), add the GitHub Pa
 maven { url = uri("https://c5inco.github.io/torph-compose/maven") }
 
 // Module dependencies
-implementation("des.c5inco.torph:torph-compose:0.5.0") // includes core and built-ins
-implementation("des.c5inco.torph:torph-plugins:0.5.0") // only for catalogue effects
+implementation("des.c5inco.torph:torph-compose:0.5.1") // includes core and built-ins
+implementation("des.c5inco.torph:torph-plugins:0.5.1") // only for catalogue effects
 ```
 
-Import UI and DSL types from `des.c5inco.torph.compose`, all plugins from `des.c5inco.torph.plugins`, and `Segmentation`, `MorphSegment`, `TweenFrame`, `segmentMorph` and `diffMorph` from `des.c5inco.torph.core`. For JVM use without Compose, depend on `des.c5inco.torph:torph-core:0.5.0` alone.
+Import UI and DSL types from `des.c5inco.torph.compose`, all plugins from `des.c5inco.torph.plugins`, and `Segmentation`, `MorphSegment`, `TweenFrame`, `segmentMorph` and `diffMorph` from `des.c5inco.torph.core`. For JVM use without Compose, depend on `des.c5inco.torph:torph-core:0.5.1` alone.
 
 ## Choose motion
 
