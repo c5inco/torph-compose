@@ -59,8 +59,7 @@ internal class Channel(initial: Float) {
      */
     fun rebase(delta: Float, now: Long) {
         if (isDelayed || isKeyframed) {
-            value += delta; from += delta; target += delta
-            kfValues?.let { for (i in it.indices) it[i] += delta }
+            offsetBy(delta)
         } else {
             snapTo(value + delta, velocityAt(now))
         }
@@ -115,10 +114,12 @@ internal class Channel(initial: Float) {
         }
     }
 
-    /** Shifts [value] and [target] on an idle channel while preserving any carried velocity. */
+    /** Translate the entire track without restarting its clock or changing velocity. */
     fun offsetBy(delta: Float) {
         value += delta
+        from += delta
         target += delta
+        kfValues?.let { for (i in it.indices) it[i] += delta }
     }
 
     /** Retarget to [t]. [now] is the last frame time, or [UNSET] when no frame loop is running. */

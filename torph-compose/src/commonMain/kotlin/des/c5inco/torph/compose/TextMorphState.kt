@@ -468,8 +468,38 @@ public class TextMorphState internal constructor(
         }
     }
 
-    internal var alignmentShift = 0f
-        private set
+    /** Move tracks in paragraph coordinates so interruptions start at the displayed positions. */
+    private fun realign(old: TextLayoutResult, fitted: TextLayoutResult) {
+        val resized = java.util.IdentityHashMap<TextLayoutResult, TextLayoutResult>()
+        resized[old] = fitted
+        fun resize(source: TextLayoutResult) = resized.getOrPut(source) {
+            val input = source.layoutInput
+            // A wrapped exit must keep its old line breaks even when the new label fits.
+            val next = textMeasurer.measure(input.text, input.style, input.overflow, input.softWrap, input.maxLines,
+                constraints = fitted.layoutInput.constraints, layoutDirection = input.layoutDirection)
+            if (source.canTranslateTo(next)) next else source
+        }
+        fun move(segment: LiveSegment) {
+            val source = segment.paragraph
+            val next = resize(source)
+            val line = source.getLineForOffset(segment.segment.index)
+            val dx = next.getLineLeft(line) - source.getLineLeft(line)
+            segment.paragraph = next
+            if (dx == 0f) return
+            segment.x.offsetBy(dx)
+            segment.cell = segment.cell.translate(dx, 0f)
+            segment.clip = segment.clip?.translate(dx, 0f)
+            hold?.shiftTarget(segment, dx)
+        }
+        for (segment in preparedLive) move(segment)
+        for (ink in splitInk) move(ink.parent)
+        handoffSource = handoffSource?.let(::resize)
+        refreshHandoffBounds(fitted)
+        layoutResult = fitted
+        if (deferredLayout != null) deferredLayout = fitted
+        if (sequence == null) updateAccessibleText(lastLaidOutText)
+        frameTick.intValue++
+    }
 
     /** Called from the layout modifier. Applies pending text changes and returns the size to occupy. */
     internal fun measure(constraints: Constraints, direction: LayoutDirection): IntSize {
@@ -488,7 +518,6 @@ public class TextMorphState internal constructor(
         val target = pending?.goal ?: prev
         val boundsOnly = target != null && prev != null && bounds != prev.bounds && key.copy(bounds = target.bounds) == target
         val minWidthChanged = prev != null && prev.bounds.minWidth != bounds.minWidth
-        alignmentShift = 0f
         // A larger box may admit a larger font even when the old paragraph still fits.
         val onlyUnchangedBounds = boundsOnly && !refreshFonts &&
             layoutResult?.let {
@@ -504,21 +533,16 @@ public class TextMorphState internal constructor(
                         ((!key.softWrap && key.overflow == TextOverflow.Visible) || ceil(activeHold.size.width).toInt() <= bounds.maxWidth)
                 } != false
                 if (!holdFits || !heightSame) false
-                else if (minWidthChanged && (!isAnimating || opts.snap)) false
+                else if (minWidthChanged && opts.snap && isAnimating) false
                 else if (key.autoSize == null && !minWidthChanged) widthSame
                 else {
-                    val fitted = measureParagraph(key, lastLaidOutText)
-                    // Translate the frozen tracks together until completion if no line reflows.
-                    val shift = if (minWidthChanged) fitted.getLineLeft(0) - it.getLineLeft(0) else 0f
-                    val unchanged = fitted.layoutInput.style == it.layoutInput.style && fitted.size.height == it.size.height &&
-                        (minWidthChanged || fitted.size.width == it.size.width) &&
-                        fitted.lineCount == it.lineCount && !isTruncated(it) && !isTruncated(fitted) &&
-                        (0 until fitted.lineCount).all { line -> sameLineGeometry(it, fitted, line, shift) }
-                    if (unchanged) alignmentShift = shift
+                    val fitted = measureParagraph(key, lastLaidOutText, trackRejected = minWidthChanged)
+                    val unchanged = (minWidthChanged || fitted.size.width == it.size.width) && it.canTranslateTo(fitted)
+                    if (unchanged && minWidthChanged) realign(it, fitted)
                     unchanged
                 }
             } == true
-        if (onlyUnchangedBounds && key.autoSize != null && !minWidthChanged && !(opts.snap && isAnimating)) {
+        if (onlyUnchangedBounds && (key.autoSize != null || minWidthChanged) && !(opts.snap && isAnimating)) {
             lastKey = prev.copy(bounds = bounds)
         }
         if (pending != null && key != pending.goal && !opts.snap &&
@@ -977,6 +1001,7 @@ public class TextMorphState internal constructor(
     private fun makeLiveSegment(segment: MorphSegment, layout: TextLayoutResult, cell: Rect, initial: Offset,
         alpha: Float = 1f, scale: Float = 1f): LiveSegment =
         LiveSegment(segment, layout, cell, initial, alpha, scale).also {
+            it.paragraph = checkNotNull(layoutResult)
             it.motionKind = motionPipeline.initialMotionKind(segment.kind)
             if (useParagraphFragments) it.paragraphSlice = fragmentSlice(segment, layoutResult!!)
         }
@@ -1217,6 +1242,7 @@ public class TextMorphState internal constructor(
                 val partX = partCell.left - if (slice != null) 0f else partLayout.getLineLeft(0)
                 val partY = baseline - (slice?.baseline ?: partLayout.firstBaseline)
                 val child = LiveSegment(part, partLayout, partCell, Offset(partX, partY), parent.alpha.value, parent.scale.value)
+                child.paragraph = parent.paragraph
                 if (slice != null) {
                     val clip = slice.clipRect
                     val left = if (bounds.left == slice.bounds.left) clip?.left ?: bounds.left else bounds.left
@@ -1304,6 +1330,7 @@ public class TextMorphState internal constructor(
                 ls.fontPixels = null
             }
             rebasePersisting(ls, new, full, now)
+            ls.paragraph = full
             ls.cell = cell
             if (faceWidth > 0f) ls.x.rebase((faceWidth - ls.width * ls.fontScale) / 2f, now)
             if (ls.strip == null) { ls.entering = false; ls.clip = null }
@@ -2504,6 +2531,13 @@ internal fun reusableBoxPrefix(old: TextLayoutResult, new: TextLayoutResult): In
     }
     return reusable
 }
+
+private fun TextLayoutResult.canTranslateTo(next: TextLayoutResult): Boolean =
+    layoutInput.style == next.layoutInput.style && size.height == next.size.height &&
+        lineCount == next.lineCount && !isTruncated(this) && !isTruncated(next) &&
+        (0 until lineCount).all { line ->
+            sameLineGeometry(this, next, line, next.getLineLeft(line) - getLineLeft(line))
+        }
 
 private fun sameLineGeometry(old: TextLayoutResult, new: TextLayoutResult, line: Int, shift: Float = 0f): Boolean {
     val start = new.getLineStart(line)

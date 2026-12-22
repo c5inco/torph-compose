@@ -153,7 +153,7 @@ private val prefixTypewriter = morphPlugin("prefix-typewriter", extends = typewr
 }
 ```
 
-Pass `plugins = listOf(prefixTypewriter)` to `TextMorph`.
+Pass `plugins = listOf(prefixTypewriter)` to `TextMorph`. `pluginCutRanges` uses the core segmenter. Compose validates the cuts with the platform's ICU implementation. If they disagree on a boundary, Torph falls back to normal matching, so test your input scripts on your target platforms.
 
 ### Write a custom plugin
 

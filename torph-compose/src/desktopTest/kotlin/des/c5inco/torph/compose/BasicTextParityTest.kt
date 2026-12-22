@@ -128,10 +128,43 @@ class BasicTextParityTest {
         rule.runOnIdle { width = 240.dp }
         rule.mainClock.advanceTimeByFrame()
         assertEquals(before + 40f, leftEdge().toFloat(), 1f)
-        rule.runOnIdle { assertTrue(state.isAnimating) }
+        rule.runOnIdle {
+            assertTrue(state.isAnimating)
+            text = "HL"
+        }
+        rule.mainClock.advanceTimeByFrame()
+        assertEquals(before + 40f, leftEdge().toFloat(), 2f)
         rule.mainClock.advanceTimeBy(1000)
         rule.runOnIdle { assertEquals(240, state.layoutResult!!.size.width) }
         assertEquals(state.layoutResult!!.getLineLeft(0) + bearing, leftEdge().toFloat(), 1f)
+    }
+
+    @Test
+    fun resizingOppositeParagraphDirectionsKeepsMotionAndUpdatesSemantics() {
+        var width by mutableStateOf(160.dp)
+        var text by mutableStateOf("Hello\nשלום")
+        lateinit var state: TextMorphState
+        lateinit var reference: TextLayoutResult
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            val box = Modifier.widthIn(min = width, max = 300.dp)
+            val style = TextStyle(textAlign = TextAlign.Start)
+            BasicText(text, box, style = style, onTextLayout = { reference = it })
+            TextMorph(text, box.testTag("mixed"), state = state, style = style,
+                duration = 800.milliseconds, respectReducedMotion = false)
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle { text = "Hi\nשלום" }
+        rule.mainClock.advanceTimeBy(240)
+        rule.runOnIdle { width = 240.dp }
+        rule.mainClock.advanceTimeByFrame()
+        val layouts = mutableListOf<TextLayoutResult>()
+        rule.onNodeWithTag("mixed").fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(layouts)
+        val resized = layouts.single()
+        assertTrue(state.isAnimating)
+        assertEquals(240, resized.size.width)
+        for (line in 0..1) assertEquals(reference.getLineLeft(line), resized.getLineLeft(line), 0.5f)
     }
 
     @Test

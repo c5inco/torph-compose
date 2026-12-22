@@ -94,6 +94,11 @@ internal class LingerLayout(
         return true
     }
 
+    fun shiftTarget(segment: LiveSegment, delta: Float) {
+        val target = targets[segment] ?: return
+        targets[segment] = target.copy(x = target.x + delta)
+    }
+
     fun interrupt(now: Long, cap: Long) {
         for (ls in held) {
             for (p in 0 until Prop.COUNT) ls.channelOrNull(p)?.capExit(now, cap)

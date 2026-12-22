@@ -65,6 +65,8 @@ internal class LiveSegment(
 ) {
     /** Stable across a persist: the diff hands the new segment the old id. */
     val id: String get() = segment.id
+    // Exits retain their own paragraph direction and alignment when the host resizes.
+    var paragraph = layout
     /** Effective kind at the last dispatch, which can differ from the cutter's tag. */
     var motionKind: String? = null
     val x = Channel(initial.x)

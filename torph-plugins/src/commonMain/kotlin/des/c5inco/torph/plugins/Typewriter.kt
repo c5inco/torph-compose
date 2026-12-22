@@ -7,7 +7,8 @@ import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Matched text slides into place, even after the first edit. A caret backspaces unmatched letters
- * in reverse order, then types the arrivals. Each [keystroke] takes the same time regardless of
+ * in reverse order, then types the arrivals. Letters that haven't appeared yet disappear without
+ * a keystroke on interruption. Each [keystroke] takes the same time regardless of
  * the morph's duration, so a longer edit takes longer to type. A letter waits at
  * most 10 seconds, so past about 220 keystrokes at the default pace the rest type in together.
  */
