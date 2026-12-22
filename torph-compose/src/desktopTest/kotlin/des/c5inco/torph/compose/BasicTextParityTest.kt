@@ -3,11 +3,13 @@ package des.c5inco.torph.compose
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.getValue
@@ -64,6 +66,73 @@ import kotlin.time.Duration.Companion.milliseconds
 class BasicTextParityTest {
 
     @get:Rule val rule = createComposeRule()
+
+    @Test
+    fun constrainedLinesAlignLikeBasicText() {
+        var width by mutableStateOf(240.dp)
+        val alignments = listOf(TextAlign.Center, TextAlign.Start, TextAlign.End, TextAlign.Left, TextAlign.Right)
+        val reference = mutableMapOf<TextAlign, TextLayoutResult>()
+        val actual = mutableMapOf<TextAlign, TextLayoutResult>()
+        rule.setContent {
+            Column {
+                for (align in alignments) {
+                    val style = TextStyle(fontSize = 22.sp, textAlign = align)
+                    val text = "Torph\nשלום"
+                    val box = Modifier.widthIn(min = width, max = 260.dp)
+                    Row {
+                        BasicText(text, box, style = style, onTextLayout = { reference[align] = it })
+                        TextMorph(text, box, style = style,
+                            onTextLayout = { actual[align] = it })
+                    }
+                }
+            }
+        }
+        for (w in listOf(240.dp, 180.dp)) {
+            width = w
+            rule.runOnIdle {
+                for (align in alignments) {
+                    val ref = reference.getValue(align)
+                    val result = actual.getValue(align)
+                    for (line in 0..1) {
+                        assertEquals("$align line $line", ref.getLineLeft(line), result.getLineLeft(line), 0.5f)
+                        assertEquals(ref.getLineRight(line), result.getLineRight(line), 0.5f)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun centeredInkFollowsAResizeWithoutInterruptingTheMorph() {
+        var width by mutableStateOf(160.dp)
+        var text by mutableStateOf("HH")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(text, Modifier.width(width).testTag("center").background(Color.White), state = state,
+                style = TextStyle(fontSize = 32.sp, textAlign = TextAlign.Center),
+                duration = 800.milliseconds, respectReducedMotion = false)
+        }
+        fun leftEdge(): Int {
+            val pixels = rule.onNodeWithTag("center").captureToImage().toPixelMap()
+            return (0 until pixels.width).first { x -> (0 until pixels.height).any { y -> pixels[x, y].red < 0.5f } }
+        }
+        rule.mainClock.advanceTimeByFrame()
+        val initial = leftEdge()
+        val bearing = initial - state.layoutResult!!.getLineLeft(0)
+        rule.runOnIdle { text = "HI" }
+        rule.mainClock.advanceTimeBy(320)
+        val before = leftEdge()
+        assertTrue(before > initial)
+        rule.runOnIdle { width = 240.dp }
+        rule.mainClock.advanceTimeByFrame()
+        assertEquals(before + 40f, leftEdge().toFloat(), 1f)
+        rule.runOnIdle { assertTrue(state.isAnimating) }
+        rule.mainClock.advanceTimeBy(1000)
+        rule.runOnIdle { assertEquals(240, state.layoutResult!!.size.width) }
+        assertEquals(state.layoutResult!!.getLineLeft(0) + bearing, leftEdge().toFloat(), 1f)
+    }
 
     @Test
     fun autoSizeMatchesBasicTextAndGrowsWhenTheBoxWidens() {

@@ -58,7 +58,7 @@ internal class LingerLayout(
             text = merged,
             style = input.style,
             softWrap = input.softWrap,
-            constraints = Constraints(maxWidth = input.constraints.maxWidth, minHeight = input.constraints.minHeight),
+            constraints = input.constraints.copy(maxHeight = Constraints.Infinity),
             layoutDirection = input.layoutDirection,
         )
         if (layout.lineCount > input.maxLines ||
@@ -67,7 +67,7 @@ internal class LingerLayout(
         ) {
             return false
         }
-        size = Size(layout.size.width.toFloat(), layout.size.height.toFloat())
+        size = layout.contentSize()
         this.layout = layout
         val ranges = BidiRangeBounds()
         for (ls in live) {

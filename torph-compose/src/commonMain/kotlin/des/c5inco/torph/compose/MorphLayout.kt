@@ -102,7 +102,7 @@ private data class MorphDrawElement(val state: TextMorphState) : ModifierNodeEle
 
 private class MorphDrawNode(var state: TextMorphState) : Modifier.Node(), DrawModifierNode {
     override fun ContentDrawScope.draw() {
-        translate(state.inkLeft.toFloat(), state.inkTop.toFloat()) { state.draw(this) }
+        translate(state.inkLeft + state.alignmentShift, state.inkTop.toFloat()) { state.draw(this) }
         drawContent()
     }
 }
