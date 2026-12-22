@@ -140,6 +140,29 @@ class BasicTextParityTest {
     }
 
     @Test
+    fun centeredOdometerInkFollowsItsSlotDuringResize() {
+        var width by mutableStateOf(160.dp)
+        var text by mutableStateOf("2")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(text, Modifier.width(width).testTag("roll").background(Color.White), state = state,
+                style = TextStyle(fontSize = 32.sp, textAlign = TextAlign.Center, color = Color.Black),
+                plugins = listOf(odometer()), duration = 800.milliseconds, respectReducedMotion = false)
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle { text = "9" }
+        rule.mainClock.advanceTimeBy(320)
+        rule.runOnIdle { width = 240.dp }
+        rule.mainClock.advanceTimeByFrame()
+        val pixels = rule.onNodeWithTag("roll").captureToImage().toPixelMap()
+        assertTrue(state.live.any { it.strip != null })
+        val ink = (0 until pixels.width).filter { x -> (0 until pixels.height).any { y -> pixels[x, y].red < 0.5f } }
+        assertTrue(ink.isNotEmpty() && ink.all { it in 104..136 })
+    }
+
+    @Test
     fun resizingOppositeParagraphDirectionsKeepsMotionAndUpdatesSemantics() {
         var width by mutableStateOf(160.dp)
         var text by mutableStateOf("Hello\nשלום")
@@ -1116,6 +1139,7 @@ class BasicTextParityTest {
     @Test
     fun lingerHoldWithVisibleOverflowExpandsInkRightForMergedLine() {
         var text by mutableStateOf("alpha")
+        var minWidth by mutableStateOf(55.dp)
         lateinit var state: TextMorphState
         rule.mainClock.autoAdvance = false
         rule.setContent {
@@ -1124,6 +1148,7 @@ class BasicTextParityTest {
                 Box(Modifier.width(70.dp)) {
                     TextMorph(
                         text = text,
+                        modifier = Modifier.widthIn(min = minWidth),
                         style = TextStyle(fontSize = 18.sp, color = Color.Black),
                         softWrap = false,
                         overflow = TextOverflow.Visible,
@@ -1138,6 +1163,7 @@ class BasicTextParityTest {
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle { text = "omega" }
         rule.mainClock.advanceTimeBy(160L)
+        rule.runOnIdle { minWidth = 70.dp }
         rule.mainClock.advanceTimeByFrame()
 
         // During linger hold, merged "alpha omega" overflows the 70dp box to the right;

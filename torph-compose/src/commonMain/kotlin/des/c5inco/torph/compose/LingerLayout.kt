@@ -58,6 +58,7 @@ internal class LingerLayout(
         val layout = measurer.measure(
             text = merged,
             style = input.style,
+            overflow = if (input.overflow == TextOverflow.Visible) TextOverflow.Visible else TextOverflow.Clip,
             softWrap = input.softWrap,
             constraints = input.constraints.copy(maxHeight = Constraints.Infinity),
             layoutDirection = input.layoutDirection,
