@@ -1,5 +1,4 @@
 #!/bin/sh
-# Run from the repository root after :demo:assembleRelease, with dexdump on PATH.
 set -eu
 out=demo/build/outputs
 refs=$(mktemp)

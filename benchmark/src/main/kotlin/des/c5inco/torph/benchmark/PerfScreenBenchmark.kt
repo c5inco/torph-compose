@@ -15,18 +15,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.rules.TestRule
 
-/** The demo's `benchmark` build type carries an applicationIdSuffix so it coexists with the debug install. */
 private const val PACKAGE = "des.c5inco.torph.demo.benchmark"
 
-/**
- * Frame timing while the Perf screen cycles 50 / 200 / 1000-character strings every 1.5 s.
- * Run with an emulator or device attached:
- *
- *     ./gradlew :benchmark:connectedBenchmarkAndroidTest
- *
- * Results land in benchmark/build/outputs/connected_android_test_additional_output (JSON per test);
- * frameDurationCpuMs P50/P90/P99 and frameOverrunMs are the numbers that matter.
- */
 @RunWith(AndroidJUnit4::class)
 class PerfScreenBenchmark {
     companion object {
@@ -49,22 +39,16 @@ class PerfScreenBenchmark {
         startActivityAndWait()
     }
 
-    // The default: AUTO, which morphs text with spaces (all of these) word by word, as torph does.
-
     @Test fun morph50() = morph(50)
 
     @GeometryWorkload
     @Test fun morph200() = morph(200)
 
-    /** Over the 300-segment cap, where every mode morphs by word, so this is also the worst case. */
     @GeometryWorkload
     @Test fun morph1000() = morph(1000)
 
-    /** One word of the same 1000-character paragraph changes per cycle, 40-80% of the way through. */
     @GeometryWorkload
     @Test fun morph1000Edit() = morph(1000, edit = true)
-
-    // The worst case: GRAPHEME, one segment per character.
 
     @Test fun morph50Grapheme() = morph(50, segmentation = "GRAPHEME")
 
@@ -101,7 +85,6 @@ class PerfScreenBenchmark {
             openPerf(chars, edit, segmentation)
         },
     ) {
-        // Three cycles of the 1.5 s rotation: ~4.5 s of continuous morphing.
         Thread.sleep(4_800)
     }
 
@@ -110,9 +93,7 @@ class PerfScreenBenchmark {
         device.wait(Until.hasObject(By.text("$chars chars")), 5_000)
         device.findObject(By.text("$chars chars")).click()
         device.findObject(By.text(if (edit) "Edit one word" else "Replace text")).click()
-        // Set explicitly: the screen remembers its last choice across launches.
         device.findObject(By.text(segmentation)).click()
-        // Let the first layout and cycle settle before measuring.
         Thread.sleep(1_600)
     }
 }

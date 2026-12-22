@@ -29,23 +29,13 @@ public sealed interface MorphEase {
         val damping: Float = 10f,
         val mass: Float = 1f,
     ) : MorphEase {
-        /** Damping ratio from torph's damping coefficient: c / (2√(km)). 1 = critically damped. */
         internal val dampingRatio: Float get() = damping / (2f * sqrt(stiffness * mass))
     }
 }
 
-/**
- * How long torph says this spring takes: until it stays within 0.001 of rest for 100 ms, as upstream's
- * `computeDuration` finds it. Hooks see it as the morph's duration. Cached per spring, as upstream
- * caches it, so the loop runs once for each set of parameters.
- */
 internal val MorphEase.Spring.settleDuration: Duration
     get() = timing().duration
 
-/**
- * This spring's position over its [settleDuration] as an [Easing] from 0 to 1, ending exactly at 1:
- * upstream's `linear()` curve, for a track that runs the spring over a duration of its own.
- */
 internal fun MorphEase.Spring.asTimedEasing(): Easing = timing()
 
 private class SpringTiming(val spring: MorphEase.Spring) : Easing {
@@ -58,7 +48,6 @@ private class SpringTiming(val spring: MorphEase.Spring) : Easing {
         if (fraction >= 1f) 1f else springPosition(fraction * seconds, omega0, zeta).toFloat()
 }
 
-// Most overrides in one morph use the same immutable spring. Keep that hit off the LRU lock.
 @Volatile private var lastTiming: SpringTiming? = null
 
 private fun MorphEase.Spring.timing(): SpringTiming {
@@ -77,7 +66,6 @@ private val settleCache = object : LinkedHashMap<MorphEase.Spring, SpringTiming>
         size > SETTLE_CACHE_MAX
 }
 
-/** Upstream torph's `computeDuration` at precision 0.001, step for step. */
 private fun springSettleMillis(omega0: Double, zeta: Double): Long {
     val step = 0.001
     var settledSince = 0.0
@@ -94,12 +82,6 @@ private fun springSettleMillis(omega0: Double, zeta: Double): Long {
     return 10_000L
 }
 
-/**
- * Where a unit spring is at [t] seconds, as upstream's `springPosition`, with one deliberate
- * difference: at a damping ratio of 1 upstream divides by zero, gets NaN, counts it as settled and
- * reports about 0 ms. Near 1 this uses the critically damped solution instead, which joins the
- * other two smoothly (`Spring(100f, 20f)` settles in 924 ms, as do ratios 1 ± 5e-6).
- */
 private fun springPosition(t: Double, omega0: Double, zeta: Double): Double {
     if (abs(zeta - 1) < 1e-6) return 1 - (1 + omega0 * t) * exp(-omega0 * t)
     if (zeta < 1) {

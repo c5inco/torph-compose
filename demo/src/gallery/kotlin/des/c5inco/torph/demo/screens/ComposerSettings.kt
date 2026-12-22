@@ -145,7 +145,6 @@ internal enum class Curve(val easing: MorphEase.Curve) {
     Linear(MorphEase.Curve(MorphEasings.Linear)),
 }
 
-// Scale frequency without changing the damping ratio.
 internal fun MorphEase.Spring.slowed(factor: Int) =
     copy(stiffness = stiffness / (factor * factor), damping = damping / factor)
 

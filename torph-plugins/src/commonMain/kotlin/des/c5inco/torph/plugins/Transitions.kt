@@ -11,7 +11,6 @@ import des.c5inco.torph.compose.morphPlugin
 import des.c5inco.torph.core.MorphSegment
 import kotlin.math.abs
 
-/** Let each box run its own animation even when an entire run changes. */
 internal fun MorphPluginBuilder.individual() {
     runs { claim { _, _ -> true }; enter(null); exit(null) }
 }

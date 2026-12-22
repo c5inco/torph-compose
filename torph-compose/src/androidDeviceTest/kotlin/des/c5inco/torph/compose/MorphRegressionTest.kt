@@ -97,7 +97,6 @@ class MorphRegressionTest {
                 h.check("seed-$seed-step-$step-applied")
                 h.advance(listOf(48L, 112L, 192L)[random.nextInt(3)])
                 h.check("seed-$seed-step-$step-mid")
-                // Some generations settle; others are deliberately superseded by the next step.
                 if (step % 3 == 2) {
                     h.advance(1000)
                     h.check("seed-$seed-step-$step-settled", settled = true)
@@ -160,7 +159,6 @@ class MorphRegressionTest {
                 measurer.measure(AnnotatedString("eviction $it مرحبا"), TextStyle(fontSize = (18 + it % 7).sp))
             }
         }
-        // Eviction must not invalidate live references or mutate their pixels.
         h.check("pressure-live", settled = true)
         h.show(false)
         h.show(true)
@@ -175,7 +173,6 @@ class MorphRegressionTest {
         h.advance(1000)
         h.check("pressure-settled", settled = true)
         val originalEnvironmentMeasurer = h.actual.textMeasurer
-        // Saturate the actual registry; weak-entry cleanup must not substitute for eviction.
         val retainedMeasurers = ArrayList<TextMeasurer>()
         retainedMeasurers += originalEnvironmentMeasurer
         repeat(17) { i ->

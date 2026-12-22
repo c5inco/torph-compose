@@ -52,7 +52,6 @@ class MorphFontAndMotionTest {
                 assertEquals(cancels, h.actualEvents.count { it == "cancel" })
             }
             h.check("font-$index-completed-mid-morph", hardware = true)
-            // A new target after loading must refresh persisting segments and cancel only once.
             h.update(h.scene.copy(text = if (index == 2) "567" else pair.second + "i"))
             h.check("font-$index-retargeted", hardware = true)
             h.advance(1000)

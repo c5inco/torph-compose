@@ -5,12 +5,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/**
- * Port of upstream torph 0.2.0's shared number corpus (`packages/test-cases/src/number-cases.ts`,
- * `number-verify.ts`, and `packages/torph/src/lib/text-morph/utils/__tests__/number-segment.test.ts`).
- *
- * Every expectation is derived from upstream's case definitions.
- */
 class UpstreamNumberCorpusTest {
     private data class Result(val pass: Boolean, val detail: String)
 
@@ -155,7 +149,6 @@ class UpstreamNumberCorpusTest {
         Result(results.all { it.pass }, results.joinToString("; ") { it.detail })
 
     private val numberCases: List<NumberCorpusCase> = listOf(
-        // ── Place matching ──
         NumberCorpusCase("Counter tick") { verifyAlignment("100", "101", listOf(0, 1, null)) },
         NumberCorpusCase("Integer grows left") { verifyAlignment("99", "199", listOf(null, 0, 1)) },
         NumberCorpusCase("Mismatched digit mid-number") {
@@ -165,7 +158,6 @@ class UpstreamNumberCorpusTest {
             verifyAlignment("1234", "5678", listOf(null, null, null, null))
         },
 
-        // ── Group separators ──
         NumberCorpusCase("Separator slides up a magnitude") {
             verifyAlignment("999,999", "1,000,000", listOf(null, null, null, null, null, 3, null, null, null))
         },
@@ -176,7 +168,6 @@ class UpstreamNumberCorpusTest {
             verifyNumberCycleStability("9,999", "10,000", 1)
         },
 
-        // ── Affixes: currency, units, signs ──
         NumberCorpusCase("Currency to millions") {
             verifyPlaces("$999.50", "$1,000,000.00", listOf(0 to 0, 10 to null, 6 to null))
         },
@@ -186,14 +177,12 @@ class UpstreamNumberCorpusTest {
         NumberCorpusCase("Percent sign held") { verifyAlignment("0%", "50%", listOf(null, 0, 1)) },
         NumberCorpusCase("Negative sign enters") { verifyAlignment("5", "-5", listOf(null, 0)) },
 
-        // ── Fractions and the decimal pivot ──
         NumberCorpusCase("Fraction grows right") { verifyAlignment("1.5", "1.55", listOf(0, 1, 2, null)) },
         NumberCorpusCase("Fixed decimals") { verifyPlaces("3.14", "2.72", listOf(1 to 1)) },
         NumberCorpusCase("Fixed-width clock") {
             verifyAlignment("09:59", "10:00", listOf(null, null, 2, null, null))
         },
 
-        // ── Locale ──
         NumberCorpusCase("German separators") {
             verifyAlignment(
                 "1.234,56",
@@ -214,7 +203,6 @@ class UpstreamNumberCorpusTest {
             )
         },
 
-        // ── Cursor matching ──
         NumberCorpusCase("Cursor insert") {
             verifyAlignment("1234", "12934", listOf(0, 1, null, 2, 3), AlignOptions(cursor = 3))
         },
@@ -231,7 +219,6 @@ class UpstreamNumberCorpusTest {
             verifyAlignment("1,111", "11,111", listOf(0, null, 1, 2, 3, 4), AlignOptions(cursor = 2))
         },
 
-        // ── Symbols and affixes that are not currency ──
         NumberCorpusCase("Currency symbol swaps") { verifyNoLateralShift("$99.00", "€99.00", 5) },
         NumberCorpusCase("Delta badge") {
             verifyAlignment("+2.4%", "\u22120.8%", listOf(null, null, 2, null, 4))
@@ -239,14 +226,12 @@ class UpstreamNumberCorpusTest {
         NumberCorpusCase("Compact suffix") { verifyAlignment("999K", "1.2K", listOf(null, null, null, 3)) },
         NumberCorpusCase("Scoreline") { verifyNoLateralShift("0 - 0", "1 - 0", 4) },
 
-        // ── Tabular figures ──
         NumberCorpusCase("Tabular digits hold their column") { verifyNoLateralShift("1,234", "9,876") },
         NumberCorpusCase("Tabular currency counter") { verifyNoLateralShift("$1,234.50", "$9,876.50", 4) },
         NumberCorpusCase("Tabular width change") {
             verifyPlaces("9,999", "10,000", listOf(2 to 1, 0 to null))
         },
 
-        // ── Edges ──
         NumberCorpusCase("Repeated digit shrinks") { verifyAlignment("1111", "111", listOf(1, 2, 3)) },
         NumberCorpusCase("Empty and back") {
             combineResults(
@@ -255,7 +240,6 @@ class UpstreamNumberCorpusTest {
             )
         },
 
-        // ── Invariants ──
         NumberCorpusCase("IDs stay unique") {
             verifyUniqueIds(listOf("1", "11", "111", "1,111", "11,111", "1,111", "111", "11", "1"))
         },

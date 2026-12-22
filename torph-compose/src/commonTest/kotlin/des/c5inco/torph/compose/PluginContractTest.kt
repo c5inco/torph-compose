@@ -19,7 +19,6 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
-/** The plugin contract's edges: scope lifetime, keyframe endpoints, keys, own state, springs and anchors. */
 class PluginContractTest {
     private val duration = 400.milliseconds
     private val linear = MorphEase.Curve(MorphEasings.Linear)
@@ -85,7 +84,6 @@ class PluginContractTest {
         val decorated = morphPlugin("decorated") { decorate { enter { keyframes { at(1f, scale = 2f) } } } }
         assertFailsWith<IllegalArgumentException> { resolve(listOf(standard(), decorated), MorphPhase.ENTER, text(1, "a")) }
 
-        // Ending at rest, or leaving the last frame out, is fine.
         val fine = morphPlugin("fine") {
             text {
                 enter {
@@ -163,7 +161,6 @@ class PluginContractTest {
     fun anchorsAddedOutOfOrderResolveToTheNearestNeighbour() {
         val anchors = AnchorDeltas()
         repeat(2) {
-            // Persisting segments arrive in diff order, which need not be reading order on either side.
             anchors.clear()
             anchors.add(oldTextIndex = 10, newTextIndex = 0, deltaX = -30f, deltaY = 2f)
             anchors.add(oldTextIndex = 0, newTextIndex = 12, deltaX = 15f, deltaY = 3f)
@@ -198,7 +195,6 @@ class PluginContractTest {
 
     @Test
     fun aSpringHoldsOnlyItsThreeParameters() {
-        // Anything more makes a public class unstable for Compose and costs every new instance.
         val fields = MorphEase.Spring::class.java.declaredFields.filter { !java.lang.reflect.Modifier.isStatic(it.modifiers) }
         assertEquals(listOf("damping", "mass", "stiffness"), fields.map { it.name }.sorted())
     }
@@ -253,7 +249,6 @@ class PluginContractTest {
             prepare { "middle" }
             text { enter { seen["middle enter"] = state; from(alpha = 0f) } }
         }
-        // State only in the middle: the child's own hooks read the middle's, as upstream's spread does.
         val child = morphPlugin("child", extends = middle) {
             text { exit { seen["child exit"] = state; to(alpha = 0f) } }
         }
@@ -261,7 +256,6 @@ class PluginContractTest {
         assertEquals("middle", seen["middle enter"])
         assertEquals("middle", seen["child exit"])
 
-        // State at both levels: each level's hooks read their own.
         seen.clear()
         val own = morphPlugin("own", extends = middle) {
             prepare { "own" }
@@ -271,7 +265,6 @@ class PluginContractTest {
         assertEquals("middle", seen["middle enter"])
         assertEquals("own", seen["own exit"])
 
-        // A grandchild on top of both, without state of its own.
         seen.clear()
         val grandchild = morphPlugin("grandchild", extends = own) {
             text { persist { seen["grandchild persist"] = state } }
@@ -282,7 +275,6 @@ class PluginContractTest {
         assertEquals("own", seen["grandchild persist"])
     }
 
-    /** Morphs "3 a" to "4 b" through [plugin]'s hooks; returns the glyphs odometer's digit roll declared. */
     private fun runChain(plugin: MorphPlugin): List<String>? {
         val old = MorphSegment("d0", "3", 0, MorphKinds.WHEEL_UP)
         val new = MorphSegment("d0", "4", 0, MorphKinds.WHEEL_UP)
@@ -313,7 +305,6 @@ class PluginContractTest {
 
     @Test
     fun aTrackDurationSqueezesASpringIntoThatTime() {
-        // As upstream turns a spring into a curve with a duration: wave's spring over 250 ms.
         val spring = MorphEase.Spring(stiffness = 320f, damping = 14f)
         val opts = MorphOptions(ease = spring, plugins = listOf(standard()))
         val default = spring.toFloatSpec(duration, 0.001f)
@@ -323,7 +314,6 @@ class PluginContractTest {
         assertEquals(1.16227f, spec.getValueFromNanos(62_500_000L, 0f, 1f, 0f), 0.0005f)
         assertEquals(0.99779f, spec.getValueFromNanos(125_000_000L, 0f, 1f, 0f), 0.0005f)
         assertEquals(1f, spec.getValueFromNanos(250_000_000L, 0f, 1f, 0f))
-        // An explicit spring with a duration is squeezed too; a track with no duration keeps the live spring.
         assertEquals(100_000_000L, resolveChannelSpec(spring, 100.milliseconds, default, opts, 995.milliseconds, 0.001f).getDurationNanos(0f, 1f, 0f))
         assertTrue(resolveChannelSpec(null, UNSET_DURATION, default, opts, 995.milliseconds, 0.001f) === default)
     }
@@ -334,7 +324,6 @@ class PluginContractTest {
         val fresh = object : MorphPlugin {
             override val name = "fresh"
             override fun prepare(context: MorphPrepareContext): Any = "base"
-            // New lambdas on every read, as `get() = mapOf(...)` gives.
             override val animate: Map<String, MotionHooks>
                 get() = mapOf(MorphKinds.TEXT to MotionHooks(enter = { seen += state; from(alpha = 0f) }))
         }
@@ -345,7 +334,6 @@ class PluginContractTest {
         resolve(listOf(child), MorphPhase.ENTER, text(1, "a"))
         assertEquals(listOf<Any?>("base"), seen)
 
-        // The same function registered explicitly is the child's own hook, and reads the child's state.
         seen.clear()
         val shared: MotionHook = { seen += state; from(alpha = 0f) }
         val base = morphPlugin("base") { prepare { "base" }; text { enter(shared) } }

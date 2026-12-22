@@ -510,7 +510,6 @@ class SlotEngineTest {
             assertEquals(0.75f, movement("b"), 0.001f)
         }
         rule.mainClock.advanceTimeBy(128)
-        // Half of 640 * .25 * 1.6, cubic-bezier(.4, 0, .7, .6).
         rule.runOnIdle {
             assertEquals(0.75f - 1.75f * 0.305046f, movement("b"), 0.005f)
             assertEquals(1f, movement("c"), 0.001f)
@@ -519,7 +518,6 @@ class SlotEngineTest {
 
     @Test fun slotRollsThroughOneFixedWindowEvenWhenInterrupted() {
         start("a", "b", slot())
-        // A crossfade of the previous paragraph would leave a stationary copy over the rolling word.
         rule.runOnIdle { assertNull(state.handoffSource) }
         rule.mainClock.advanceTimeBy(160)
         rule.runOnIdle {
@@ -595,7 +593,6 @@ class SlotEngineTest {
             }
             val pixels = bitmap.toPixelMap()
             val last = (0 until pixels.height).last { y -> (0 until pixels.width).any { x -> pixels[x, y].alpha > 0.1f } }
-            // Outer top = 1.25h, mover top = 1.75h. B extends beyond the fixed bottom at 2.25h.
             assertEquals(2.25f * h, last.toFloat(), 2f)
         }
     }

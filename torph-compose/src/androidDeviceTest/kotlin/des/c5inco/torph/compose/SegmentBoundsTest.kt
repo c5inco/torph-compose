@@ -26,7 +26,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Boundary shortcuts must preserve the old per-character union, including soft wraps. */
 @RunWith(AndroidJUnit4::class)
 class SegmentBoundsTest {
     @get:Rule val rule = createComposeRule()
@@ -124,8 +123,6 @@ class SegmentBoundsTest {
                     }
                     if ((style.textGeometricTransform?.scaleX ?: 1f) > 0f &&
                         Bidi.requiresBidi(text.toCharArray(), 0, text.length)) {
-                        // For bidi runs the independent selection geometry replaces ambiguous
-                        // character-box edges. ASCII and mirrored transforms retain their oracle.
                         val selection = layout.getPathForRange(segment.index, segment.end).getBounds()
                         left = selection.left
                         right = selection.right

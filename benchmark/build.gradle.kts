@@ -14,7 +14,6 @@ android {
         minSdk = 28
         targetSdk = 37
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // Emulators and debug-signed builds are fine for relative comparisons; real numbers need a device.
         testInstrumentationRunnerArguments["androidx.benchmark.suppressErrors"] = "EMULATOR,LOW-BATTERY,UNLOCKED,ACTIVITY-MISSING"
     }
     buildTypes {
@@ -39,8 +38,6 @@ dependencies {
     implementation(libs.androidx.benchmark.macro)
 }
 
-// The benchmark build type runs the macrobenchmarks; nonMinifiedRelease is the variant the
-// baselineprofile plugin generates the profile against (R8 renaming would make it useless).
 androidComponents {
     beforeVariants(selector().all()) { it.enable = it.buildType == "benchmark" || it.buildType == "nonMinifiedRelease" }
 }

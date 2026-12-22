@@ -17,7 +17,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Boxes kept for [reusableBoxPrefix]'s lines must equal a fresh fill of the new layout. */
 @RunWith(AndroidJUnit4::class)
 class ReusableBoxPrefixTest {
     @get:Rule
@@ -28,16 +27,15 @@ class ReusableBoxPrefixTest {
         "ullamco laboris nisi aliquip ex ea commodo consequat duis aute irure dolor in reprehenderit"
 
     private val pairs = listOf(
-        lorem to lorem.replace("reprehenderit", "voluptate"), // edit near the end
-        lorem to lorem.replace("magna", "extraordinarily"), // middle, longer word: later lines reflow
-        lorem to lorem.replace("lorem", "x"), // first word: nothing reusable
-        lorem to "$lorem velit esse", // append, as streaming text does
-        "$lorem velit esse" to lorem, // delete from the end
-        lorem to lorem, // unchanged
+        lorem to lorem.replace("reprehenderit", "voluptate"),
+        lorem to lorem.replace("magna", "extraordinarily"),
+        lorem to lorem.replace("lorem", "x"),
+        lorem to "$lorem velit esse",
+        "$lorem velit esse" to lorem,
+        lorem to lorem,
         "first paragraph here\nsecond one\nthird $lorem" to "first paragraph here\nsecond one\nthird $lorem!",
         "مرحبا بالعالم هذا نص طويل للاختبار مرحبا بالعالم هذا نص طويل" to "مرحبا بالعالم هذا نص طويل للاختبار مرحبا بالعالم هذا نص قصير",
         "shalom שלום עולם and then English words keep going" to "shalom שלום עולם and then English words stop here",
-        // No strong character before the edit: the appended Hebrew decides the paragraph direction.
         "123 456 789 012 345 678 901 234 567 890" to "123 456 789 012 345 678 901 234 567 890 שלום",
         "emoji 👩‍👩‍👧 and flags 🇯🇵🇫🇷 in a line that wraps around" to "emoji 👩‍👩‍👧 and flags 🇯🇵🇫🇷 in a line that wraps over",
     )

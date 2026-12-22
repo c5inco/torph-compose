@@ -16,12 +16,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.time.Duration.Companion.milliseconds
 
-/**
- * Steady-state per-frame allocation while ~200 segments animate. Measures process-wide
- * ART allocation across real frames, so the number includes Compose's own per-frame work;
- * the assertion is a generous ceiling meant to catch regressions like per-segment lambdas or
- * string building in the draw lambda, not to prove zero.
- */
 @RunWith(AndroidJUnit4::class)
 class DrawAllocationTest {
     @get:Rule
@@ -56,7 +50,6 @@ class DrawAllocationTest {
         rule.waitForIdle()
         text = b
         if (autoSize) size = 12.sp
-        // Warm-up: the diff frame plus a few animated frames (JIT, caches).
         repeat(10) { rule.mainClock.advanceTimeByFrame() }
         rule.waitForIdle() // Android measure/layout is outside the virtual frame clock.
         assertTrue("morph must start before allocation sampling", state.isAnimating)

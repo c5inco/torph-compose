@@ -27,10 +27,8 @@ import java.util.Locale
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
-/** One frame of the test clock, as advanceTimeByFrame moves it. */
 private const val FRAME_MS = 16L
 
-/** The plugin contract through the real engine: interruption, line breaks, digits, delta and springs. */
 @RunWith(AndroidJUnit4::class)
 class PluginEngineContractTest {
     @get:Rule
@@ -40,8 +38,6 @@ class PluginEngineContractTest {
 
     @Test
     fun aHopCarriesOnThroughAnInterruptionThatLeavesItsPlace() {
-        // Two morphs side by side on one clock: the same hop, one of them interrupted by an update that
-        // moves none of its letters. Single-line and short, so both draw paragraph fragments.
         var interrupted by mutableStateOf("Red Blue")
         var reference by mutableStateOf("Red Blue")
         lateinit var a: TextMorphState
@@ -166,7 +162,6 @@ class PluginEngineContractTest {
 
     @Test
     fun aPassOnOneWheelDigitLetsOdometerRollItWhileTheOtherDigitStaysCustom() {
-        // "12" to "34": the hook for "3" hands it to odometer(), which rolls it from "1"; "4" stays its own.
         data class Seen(val text: String, val index: Int, val arriving: Int, val leaving: Int)
         val primary = ArrayList<Seen>()
         val decorated = ArrayList<Seen>()
@@ -251,7 +246,6 @@ class PluginEngineContractTest {
         text = "abcd"
         repeat(4) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
-            // "b" arrives at once; "c" and "d" wait 120 and 240 ms.
             val alpha = state.live.associate { it.segment.text to it.alpha.value }
             assertTrue("b shows, c and d not yet: $alpha", alpha.getValue("b") > 0.001f && alpha.getValue("c") == 0f && alpha.getValue("d") == 0f)
         }
@@ -264,7 +258,6 @@ class PluginEngineContractTest {
 
     @Test
     fun squashMovesLettersOnUpstreamsFramesThroughTheEngine() {
-        // "ab" to "xab": a and b hop right (persist, index 0 and 1), x drops in (enter, index 0).
         var text by mutableStateOf("ab")
         lateinit var state: TextMorphState
         var em = 0f
@@ -282,7 +275,6 @@ class PluginEngineContractTest {
         rule.runOnIdle { for (ls in state.live) oldX[ls.segment.text] = ls.x.value }
         text = "xab"
         rule.mainClock.advanceTimeByFrame()
-        // Time zero on the test clock: the morph starts on the first frame after the change.
         val zero = rule.mainClock.currentTime + FRAME_MS
         val h = 0.6f * em
         val easeInOut = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
@@ -297,7 +289,6 @@ class PluginEngineContractTest {
                 val a = state.live.single { it.segment.text == "a" }
                 val x = state.live.single { it.segment.text == "x" }
                 for ((ls, index) in listOf(a to 0, state.live.single { it.segment.text == "b" } to 1)) {
-                    // Persist: 1.4 durations, delayed 0.03 of a duration per index, ease-in-out.
                     val local = elapsed - 21f * index
                     val dx = oldX.getValue(ls.segment.text) - ls.x.target
                     val p = if (local <= 0f) 0f else easeInOut.transform((local / 980f).coerceAtMost(1f))
@@ -306,7 +297,6 @@ class PluginEngineContractTest {
                     assertEquals("$name y", ls.y.target + frames(hop, floatArrayOf(0f, 0f, -.7f * h, -h, -.5f * h, 0f, 0f, 0f), p), ls.y.value, 0.05f)
                     assertEquals("$name scaleX", frames(hop, floatArrayOf(1f, 1.5f, .75f, 1f, .75f, 1.5f, .9f, 1f), p), ls.motion?.scaleX?.value ?: 1f, 0.002f)
                 }
-                // Enter: 1.5 durations, ease-out, from 1.2 em above, starting tall and thin.
                 val q = easeOut.transform((elapsed / 1050f).coerceAtMost(1f))
                 val dxEnter = oldX.getValue("a") - a.x.target
                 val name = "'x' at ${elapsed}ms (frame $frame)"
@@ -330,7 +320,6 @@ class PluginEngineContractTest {
             TextMorph(text = text, state = state, style = style, respectReducedMotion = false, plugins = listOf(typewriter()))
         }
         rule.mainClock.advanceTimeBy(1000)
-        // Typing: letter k of " there" waits k keystrokes of 45 ms, then shows with the caret for one.
         text = "Hi there"
         rule.mainClock.advanceTimeByFrame()
         sampleKeystrokes(state, zero = rule.mainClock.currentTime + FRAME_MS, frames = 25) { ls, local ->
@@ -339,7 +328,6 @@ class PluginEngineContractTest {
             alpha to caret
         }
         rule.mainClock.advanceTimeBy(1000)
-        // Backspacing: the last letter first, each holding the caret for its keystroke.
         text = "Hi"
         rule.mainClock.advanceTimeByFrame()
         sampleKeystrokes(state, zero = rule.mainClock.currentTime + FRAME_MS, frames = 25, leaving = true) { _, local ->
@@ -349,11 +337,6 @@ class PluginEngineContractTest {
         }
     }
 
-    /**
-     * Samples the letters of " there" (index k in reading order) each frame against [expected] alpha and
-     * caret at their own time, `elapsed - 45k` ms when typing, `elapsed - 45(5 - k)` when backspacing,
-     * with elapsed time measured on the test clock from [zero].
-     */
     private fun sampleKeystrokes(
         state: TextMorphState,
         zero: Long,
@@ -382,7 +365,6 @@ class PluginEngineContractTest {
         assertTrue("sampled $checked frames", checked >= 10)
     }
 
-    /** Piecewise-linear [values] at [offsets] for progress [p] in 0 to 1, as CSS keyframes. */
     private fun frames(offsets: FloatArray, values: FloatArray, p: Float): Float {
         if (p <= offsets[0]) return values[0]
         for (i in 1 until offsets.size) {
@@ -422,13 +404,11 @@ class PluginEngineContractTest {
         rule.mainClock.advanceTimeByFrame()
         val after = restingB()
         assertTrue("b moved right", after - before > 1f)
-        // Entering "a" has no staying neighbour before it, so it takes b's: old place minus new.
         assertEquals(before - after, deltas.getValue("a").x, 0.5f)
         assertEquals(0f, deltas.getValue("a").y, 0f)
 
         text = "b c"
         rule.mainClock.advanceTimeByFrame()
-        // Leaving "a" moves with b, the staying neighbour after it: new place minus old.
         assertEquals(before - after, deltas.getValue("a").x, 0.5f)
     }
 
@@ -445,7 +425,6 @@ class PluginEngineContractTest {
         rule.mainClock.advanceTimeByFrame()
         text = "Ho"
         rule.mainClock.advanceTimeByFrame()
-        // wave's spring (320, 14), as upstream's computeDuration finds it.
         rule.runOnIdle { assertEquals(995.milliseconds, seen) }
         ease = MorphEase.Curve()
         text = "Hey"
@@ -484,7 +463,6 @@ class PluginEngineContractTest {
         fun graphemes(s: String) = icu.graphemes(s, Locale.ROOT).map { s.substring(it) }
         fun words(s: String) = icu.words(s, Locale.ROOT).map { s.substring(it) }
 
-        // Combining marks / variation selectors must never merge into a preceding line break or ISO control.
         assertEquals(listOf("a", "\n", "\u0301", "b"), graphemes("a\n\u0301b"))
         assertEquals(listOf("a", "\r\n", "\u0301", "b"), graphemes("a\r\n\u0301b"))
         assertEquals(listOf("a", "\u2028", "\uFE0F", "b"), graphemes("a\u2028\uFE0Fb"))
@@ -495,7 +473,6 @@ class PluginEngineContractTest {
                 .any { it.text == "\n" && it.id.startsWith("newline-") },
         )
 
-        // Trailing ZWJ must never fuse across whitespace, NBSP, newlines, punctuation, or digits.
         assertEquals(listOf("ب\u200D", " ", "و"), graphemes("ب\u200D و"))
         assertEquals(listOf("ب\u200D", " ", "و"), words("ب\u200D و"))
         assertEquals(listOf("f", "o", "o\u200D", "\n", "b", "a", "r"), graphemes("foo\u200D\nbar"))

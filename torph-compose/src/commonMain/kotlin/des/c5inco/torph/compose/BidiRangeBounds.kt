@@ -5,7 +5,6 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import java.text.Bidi
 
-/** Single-line selection bounds from platform bidi levels and native caret coordinates. */
 internal class BidiRangeBounds {
     private var layout: TextLayoutResult? = null
     private var eligible = false
@@ -31,8 +30,6 @@ internal class BidiRangeBounds {
             val b = position(full, end, downstream = false)
             var left = minOf(a, b)
             var right = maxOf(a, b)
-            // Only visual-run boundaries contribute further selection rectangles. Interior
-            // glyph carets are not extrema of the native selection path.
             for (offset in start + 1 until end) if (levels[offset - 1] != levels[offset]) {
                 val up = position(full, offset, downstream = false)
                 val down = position(full, offset, downstream = true)
@@ -66,8 +63,6 @@ internal class BidiRangeBounds {
             trailing = FloatArray(text.length + 1)
             levels = IntArray(text.length)
         } else status.fill(0, 0, text.length + 1)
-        // Both APIs use the platform bidi engine; retain native geometry if their resolved
-        // directions disagree (for example after source-offset transformation).
         for (i in text.indices) {
             val level = resolved.getLevelAt(i)
             levels[i] = level

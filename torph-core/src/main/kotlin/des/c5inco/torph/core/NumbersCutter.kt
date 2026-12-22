@@ -25,7 +25,6 @@ private fun isAffix(cp: Int, set: String): Boolean =
 
 private fun hasDigit(value: String): Boolean = value.indices.any { Character.isDigit(value.codePointAt(it)) }
 
-/** What remains of [word] once its decimal digits and numeric separators are stripped. */
 private fun numericSkeleton(word: String): String {
     val out = StringBuilder(word.length)
     var i = 0
@@ -70,17 +69,9 @@ public fun isNumericWord(word: String): Boolean {
     return true
 }
 
-/** The locale's decimal separator — the pivot place matching aligns around. */
 internal fun decimalSeparator(locale: Locale): String =
     NumberSymbols.forLocale(locale).decimalSeparator.toString()
 
-/**
- * Segments a numeric string [value] into one [MorphSegment] per character, tagging digits with
- * [NumbersCutter.DIGIT] and other characters with [NumbersCutter.SYMBOL].
- *
- * When [previous] is given, characters are matched by caret position if [cursorIndex] is provided,
- * otherwise by place value around [decimalChar].
- */
 internal fun segmentNumber(
     value: String,
     previous: List<MorphSegment>? = null,
@@ -193,7 +184,6 @@ private fun cursorMatch(
         }
     }
 
-    // Paired from the units end so the thousands separator stays the thousands separator.
     val oldSeps = groupingIndices(oldChars, decimalChar)
     val newSeps = groupingIndices(newChars, decimalChar)
     val sepPairs = minOf(oldSeps.size, newSeps.size)
@@ -294,8 +284,6 @@ private fun placeMatch(
             return false
         }
 
-        // Guard against huge or many numeric strings: past the shared cell budget, fall back to
-        // linear units-aligned matching without allocating a DP table.
         val limit = if (budget != null) minOf(MAX_LCS_CELLS, budget.remaining.coerceAtLeast(0L)) else MAX_LCS_CELLS
         val cells = (oldIndices.size.toLong() + 1L) * (newIndices.size.toLong() + 1L)
         if (cells > limit) {
@@ -373,10 +361,8 @@ private fun findPivot(chars: List<String>, start: Int, end: Int, decimalChar: St
  * (or caret position when [SegmentContext.cursor] is provided).
  */
 public object NumbersCutter : MorphCutter {
-    /** Segment kind for digits inside a claimed number. */
     internal const val DIGIT: String = "digit"
 
-    /** Segment kind for symbols (currency, separators, signs, percent) inside a claimed number. */
     internal const val SYMBOL: String = "symbol"
 
     override val name: String = "numbers"

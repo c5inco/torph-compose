@@ -20,11 +20,6 @@ import org.junit.rules.TestRule
 
 private const val PACKAGE = "des.c5inco.torph.demo.benchmark"
 
-/**
- * Frame timing for the features [PerfScreenBenchmark] does not cover: place-value digit rolling,
- * retargeting under rapid updates, and draw-phase [androidx.compose.ui.graphics.ColorProducer]
- * updates with and without [des.c5inco.torph.plugins.blur].
- */
 @OptIn(androidx.benchmark.macro.ExperimentalMacrobenchmarkApi::class)
 @RunWith(AndroidJUnit4::class)
 class FeatureBenchmark {
@@ -48,7 +43,6 @@ class FeatureBenchmark {
     @get:Rule
     val rule = MacrobenchmarkRule()
 
-    /** Currency counter jumping to random values: many digits change at once, each rolling. */
     @Test
     fun numberRolling() = frameTiming("Numbers") {
         repeat(8) {
@@ -57,7 +51,6 @@ class FeatureBenchmark {
         }
     }
 
-    /** Single-digit steps, the common counter case: one or two digits roll per change. */
     @Test
     fun numberIncrement() = frameTiming("Numbers") {
         repeat(16) {
@@ -66,16 +59,11 @@ class FeatureBenchmark {
         }
     }
 
-    /**
-     * Ticking timer at 80 ms plus a live-typing simulation, so almost every morph is interrupted
-     * before it settles. Exercises velocity-preserving retargeting.
-     */
     @Test
     fun interruption() = frameTiming("Interruption") {
         Thread.sleep(4_800)
     }
 
-    /** Multi-line paragraph swapped repeatedly, so wrapped lines re-flow. */
     @Test
     fun multiLine() = frameTiming("MultiLine") {
         repeat(6) {
@@ -84,15 +72,12 @@ class FeatureBenchmark {
         }
     }
 
-    /** Animated [ColorProducer] on default plain morphing (draw-only baseline). */
     @Test
     fun colorProducerPlain() = colorBlurTiming("plain")
 
-    /** Static-color `blur()` morphing (control: RenderNode recorded once per segment). */
     @Test
     fun colorProducerBlurStatic() = colorBlurTiming("blurStatic")
 
-    /** Animated [ColorProducer] combined with `blur()` (re-records RenderNode per distinct color). */
     @Test
     fun colorProducerBlur() = colorBlurTiming("blur")
 
@@ -128,7 +113,6 @@ class FeatureBenchmark {
             device.executeShellCommand("wm dismiss-keyguard")
             pressHome()
             startActivityAndWait(demoIntent(screen))
-            // Let the first layout and any entry animation settle before measuring.
             Thread.sleep(1_200)
             val title = if (screen == "MultiLine") "Multi-line" else screen
             check(device.hasObject(By.text(title))) { "Expected benchmark screen: $title" }

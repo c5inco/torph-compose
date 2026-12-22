@@ -41,7 +41,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
 import java.io.File
 
-/** Inputs are data so a failed seeded sequence can print its complete replay history. */
 internal data class MorphScene(
     val text: String = "Hello world",
     val style: TextStyle = TextStyle(color = Color.Black, fontSize = 22.sp),
@@ -55,7 +54,6 @@ internal data class MorphEnvironment(
     val resolver: FontFamily.Resolver? = null,
 )
 
-/** Replace either factory to exercise future implementations against the same scenes and clock. */
 internal fun interface MorphSubject {
     @Composable fun rememberState(): TextMorphState
 }
@@ -66,11 +64,6 @@ internal val uncachedSubject = MorphSubject {
     rememberTextMorphState(measurer)
 }
 
-/**
- * Both real composables run on one frame clock. Software capture isolates text rendering;
- * node capture also exercises the hardware canvas, layers and masks. Neither is a typography
- * oracle: structural/callback invariants must be checked separately from differential parity.
- */
 internal class MorphParityHarness(
     val rule: ComposeContentTestRule,
     private val candidate: MorphSubject = sharedSubject,
@@ -104,7 +97,6 @@ internal class MorphParityHarness(
                 onDispose { view.keepScreenOn = previous }
             }
             hardwareAccelerated = view.isHardwareAccelerated
-            // Integer physical coordinates and equal pane dimensions avoid pixel phase differences.
             CompositionLocalProvider(LocalDensity provides Density(1f)) {
                 Column {
                     if (visible) {
@@ -219,7 +211,6 @@ internal class MorphParityHarness(
     }
 }
 
-/** PNGs and replay text are written only on failure, into Gradle's pulled test artifacts. */
 internal fun assertPixelsEqual(expected: Bitmap, actual: Bitmap, label: String, context: String) {
     val w = expected.width
     val h = expected.height

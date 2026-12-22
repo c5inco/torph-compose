@@ -31,7 +31,6 @@ internal actual fun fillCharacterBoundingBoxes(
     try {
         fillClusterBoxes(full, text, start, end, clusters, array, arrayStart)
     } finally {
-        // Don't keep the last paragraph's text reachable from this (often the UI) thread.
         clusters.setText("")
     }
 }
@@ -45,7 +44,6 @@ private fun fillClusterBoxes(
     array: FloatArray,
     arrayStart: Int,
 ) {
-    // Last cluster boundary at or before `start`, then walk boundaries alongside the offsets.
     var clusterStart = if (clusters.isBoundary(start)) start else clusters.preceding(start)
     var clusterEnd = clusters.following(clusterStart)
     var out = arrayStart
@@ -72,7 +70,6 @@ private fun fillClusterBoxes(
             val box = full.getBoundingBox(offset)
             val lineTop = full.getLineTop(line)
             val lineBottom = full.getLineBottom(line)
-            // A box whose vertical span belongs to another line was borrowed by the forward scan.
             if (box.bottom <= lineTop || box.top >= lineBottom) {
                 setEmpty(array, out)
             } else {
@@ -95,14 +92,13 @@ private fun setBox(array: FloatArray, out: Int, left: Float, top: Float, right: 
 
 private fun setEmpty(array: FloatArray, out: Int) = setBox(array, out, 0f, 0f, 0f, 0f)
 
-/** Cluster starts that can render with no ink of their own, where the forward scan would borrow. */
 private fun mayHaveNoInk(text: String, offset: Int): Boolean =
     when (Character.getType(Character.codePointAt(text, offset)).toByte()) {
         Character.NON_SPACING_MARK,
         Character.ENCLOSING_MARK,
         Character.FORMAT,
         Character.CONTROL,
-        Character.SURROGATE, // unpaired
+        Character.SURROGATE,
         Character.UNASSIGNED,
         -> true
         else -> false

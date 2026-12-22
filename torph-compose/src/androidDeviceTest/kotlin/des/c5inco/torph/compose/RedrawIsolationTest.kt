@@ -19,11 +19,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * A sibling redrawing must not re-record the morphing text. With no container layer around them
- * (the demo's clipped `Stage` would hide this), both used to draw into the same layer, so every
- * frame of a neighbour's animation redrew every segment.
- */
 @RunWith(AndroidJUnit4::class)
 class RedrawIsolationTest {
     @get:Rule
@@ -37,9 +32,7 @@ class RedrawIsolationTest {
         rule.setContent {
             val state = rememberTextMorphState()
             Column {
-                // Reads tick only in draw, so changing it invalidates this sibling's drawing alone.
                 Spacer(Modifier.size(10.dp).drawBehind { drawRect(if (tick % 2 == 0) Color.Red else Color.Blue) })
-                // Placed after textMorph's own modifiers, so it draws inside the text's layer when it has one.
                 Spacer(Modifier.textMorph(state, "Hello world", TextStyle(fontSize = 24.sp)).drawBehind { textDraws++ })
             }
         }

@@ -11,10 +11,6 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/**
- * Port of upstream torph 0.2.0's `diff.test.ts`, `unique-ids.test.ts`, and `lcs.test.ts`,
- * plus Kotlin/Android-specific tests for contextual shaping, offsets, size caps, and invariants.
- */
 class MorphDiffTest {
     private val en: Locale = Locale.ENGLISH
 
@@ -103,7 +99,6 @@ class MorphDiffTest {
         }
         assertEquals(newText.length, offset)
 
-        // Check splits expand their old segment contiguously.
         val oldById = old.associateBy { it.id }
         for ((oldId, parts) in result.splits) {
             val orig = oldById[oldId]
@@ -120,7 +115,6 @@ class MorphDiffTest {
         val effectiveOld = old.flatMap { result.splits[it.id] ?: listOf(it) }
         assertEquals(emptyList(), duplicateIds(effectiveOld), "unique effectiveOld IDs")
 
-        // Partition invariants.
         assertEquals(result.segments.size, result.persist.size + result.enter.size)
         assertEquals(effectiveOld.size, result.persist.size + result.exit.size)
         assertTrue(result.persist.all { it.old.id == it.new.id })
@@ -132,7 +126,6 @@ class MorphDiffTest {
         val rebuiltOld = (result.persist.map { it.old } + result.exit).sortedBy { it.index }
         assertEquals(effectiveOld, rebuiltOld)
 
-        // replaces / replacedBy bijection invariants.
         val enterById = result.enter.associateBy { it.id }
         val exitById = result.exit.associateBy { it.id }
         assertEquals(result.replaces.size, result.replacedBy.size)
@@ -147,8 +140,6 @@ class MorphDiffTest {
             assertEquals(exitId, result.replaces[arriving.id]?.id)
         }
     }
-
-    // ── diff.test.ts: exact word matches ──
 
     @Test
     fun `persists matching words with same IDs`() {
@@ -181,8 +172,6 @@ class MorphDiffTest {
         assertNull(r.segments.find { it.text == "Processing" })
         assertDiffInvariants(old, "Transaction Safe", r)
     }
-
-    // ── diff.test.ts: multi-cycle stability ──
 
     @Test
     fun `multi-cycle stability Transaction Safe and Processing Transaction across 4 cycles`() {
@@ -217,8 +206,6 @@ class MorphDiffTest {
         }
     }
 
-    // ── diff.test.ts: character morphing ──
-
     @Test
     fun `npm to pnpm splits word into chars and morphs`() {
         val old = seg("npm i torph")
@@ -245,7 +232,6 @@ class MorphDiffTest {
         val morphedChars = r.segments.filter { it.text.length == 1 && it.id.startsWith("pnpm:") }
         assertEquals(listOf("n", "p", "m"), texts(morphedChars))
         assertNotNull(r.segments.find { it.text == "i" && it.id == "i" })
-        // Only the leading 'p' exits from the split word, not the whole word "pnpm".
         assertEquals(listOf("p"), r.exit.filter { it.id.startsWith("pnpm:") }.map { it.text })
         assertDiffInvariants(old, "npm i torph", r)
     }
@@ -276,8 +262,6 @@ class MorphDiffTest {
         assertDiffInvariants(r1.segments, "npm i torph", r2)
     }
 
-    // ── diff.test.ts: granularity transitions ──
-
     @Test
     fun `persists chars when going from single word to multi word`() {
         val old = seg("hello")
@@ -297,12 +281,10 @@ class MorphDiffTest {
         assertNull(r.segments.find { it.text == "world" })
         assertDiffInvariants(old, "hello", r)
 
-        // Identical text stays an empty diff.
         val rSame = diff(r.segments, "hello")
         assertTrue(rSame.isEmpty)
         assertEquals(r.segments.single().id, rSame.segments.single().id)
 
-        // A fresh plain single word after that arrives as letters, matching segmentMorph and upstream.
         val rFresh = diff(r.segments, "Done")
         assertEquals(listOf("D", "o", "n", "e"), texts(rFresh.segments))
         assertDiffInvariants(r.segments, "Done", rFresh)
@@ -314,27 +296,21 @@ class MorphDiffTest {
             override val name: String = "letters-only"
             override val letters: Boolean = true
         }
-        // Each chain's persisted text, from upstream 0.2.0's diffSegments with its classic plugin
-        // and with a letters plugin (as dissolve() sets).
         fun persisted(plugins: List<MorphCutter>, vararg values: String): List<String> {
             var segments = seg(values[0], plugins)
             return values.drop(1).map { next ->
                 val r = diff(segments, next, plugins)
                 assertDiffInvariants(segments, next, r)
-                // A fresh box never takes an old ID unless it spells the same text.
                 val old = segments.associateBy { it.id }
                 for (s in r.segments) old[s.id]?.let { assertEquals(it.text, s.text) }
                 segments = r.segments
                 r.persist.joinToString("") { it.new.text }
             }
         }
-        // Minted letter IDs: nothing of "Reconnecting" slides into "Connected".
         assertEquals(listOf("", ""), persisted(listOf(letters), "Signal lost", "Reconnecting", "Connected"))
         assertEquals(listOf("", ""), persisted(listOf(NumbersCutter), "Signal lost", "Reconnecting", "Connected"))
-        // A whole word is not split to match the next one.
         assertEquals(listOf("hello", ""), persisted(listOf(NumbersCutter), "hello world", "hello", "help"))
         assertEquals(listOf("hello", "hel"), persisted(listOf(letters), "hello world", "hello", "help"))
-        // Text-derived IDs persist; minted ones beside them are held.
         assertEquals(listOf("car", "car"), persisted(listOf(letters), "cart now", "card", "cars"))
         assertEquals(listOf("a", "a"), persisted(listOf(NumbersCutter), "a b", "ab", "abc"))
     }
@@ -374,8 +350,6 @@ class MorphDiffTest {
         assertDiffInvariants(emptyList(), "hello world", r)
     }
 
-    // ── diff.test.ts: word reordering & repeated words ──
-
     @Test
     fun `persists both words when swapped and reports non-empty diff`() {
         val old = seg("hello world")
@@ -408,8 +382,6 @@ class MorphDiffTest {
         assertEquals(oldImport.id, idAt(r.segments, "TextMorph"))
         assertDiffInvariants(old, next, r)
     }
-
-    // ── diff.test.ts: separators at edges ──
 
     @Test
     fun `a plain separator keeps the id but not the previous cutter's kind`() {
@@ -476,14 +448,11 @@ class MorphDiffTest {
         }
     }
 
-    // ── diff.test.ts: large values & size caps ──
-
     private fun manyWords(n: Int, salt: String): String =
         (0 until n).joinToString(" ") { "${salt}${it}word" }
 
     @Test
     fun `large values handle MAX_MORPH_PAIRINGS skip, MAX_LCS_CELLS bail, and mostly-persisting text`() {
-        // Past MAX_MORPH_PAIRINGS (200 * 200 = 40,000 > 2,500).
         val old200 = seg(manyWords(200, "a"))
         val next200 = manyWords(200, "b")
         val r200 = diff(old200, next200)
@@ -491,7 +460,6 @@ class MorphDiffTest {
         assertEquals(emptyList(), duplicateIds(r200.segments))
         assertDiffInvariants(old200, next200, r200)
 
-        // Past MAX_LCS_CELLS (1,050 * 1,050 = 1,102,500 > 1,000,000).
         val old1050 = seg(manyWords(1050, "a"))
         val next1050 = manyWords(1050, "b")
         val r1050 = diff(old1050, next1050)
@@ -499,15 +467,12 @@ class MorphDiffTest {
         assertEquals(emptyList(), duplicateIds(r1050.segments))
         assertDiffInvariants(old1050, next1050, r1050)
 
-        // Large value that mostly persists keeps word matching.
         val base = manyWords(200, "a")
         val oldBase = seg(base)
         val rBase = diff(oldBase, "$base extra")
         val oldFirst = oldBase.find { it.text == "a0word" }!!
         assertEquals(oldFirst.id, idAt(rBase.segments, "a0word"))
     }
-
-    // ── unique-ids.test.ts ──
 
     private val vanilla = """
 import { TextMorph } from 'torph'
@@ -572,13 +537,11 @@ import { TextMorph } from 'torph/svelte'
             assertDiffInvariants(old, examples[to]!!, r)
         }
 
-        // Does not steal an ID inherited by a later segment.
         val oldImport = seg("import a\n\nb")
         val rImport = diff(oldImport, "import a\n\nimport b")
         assertEquals(emptyList(), duplicateIds(rImport.segments))
         assertEquals("import a\n\nimport b", render(rImport.segments))
 
-        // Chained without settling across 3 cycles.
         val order = listOf("react", "vanilla", "vue", "svelte")
         var current = seg(examples["react"]!!)
         repeat(3) {
@@ -591,7 +554,6 @@ import { TextMorph } from 'torph/svelte'
             }
         }
 
-        // Does not cut a word into letters an earlier cut of it left behind.
         val recutOrder = listOf("react", "vanilla", "svelte", "vanilla", "vue", "vanilla", "svelte", "vanilla", "svelte")
         var recut = seg(examples["react"]!!)
         for (name in recutOrder) {
@@ -601,8 +563,6 @@ import { TextMorph } from 'torph/svelte'
             recut = r.segments
         }
     }
-
-    // ── lcs.test.ts ──
 
     private fun longestLength(a: List<String>, b: List<String>): Int {
         var longest = 0
@@ -672,12 +632,8 @@ import { TextMorph } from 'torph/svelte'
         }
     }
 
-    // ── Contextual shaping (deliberate Android/Compose requirement beyond upstream) ──
-
     @Test
     fun `words in shaping-sensitive scripts stay whole on single words, under letters, and during morphs`() {
-        // Deliberate difference from upstream: upstream splits single words and letters=true text
-        // into graphemes for all scripts. Here contextual shaping scripts stay whole per word.
         assertEquals(listOf("مرحبا"), texts(seg("مرحبا")))
         assertEquals(listOf("שלום"), texts(seg("שלום")))
         assertEquals(listOf("नमस्ते"), texts(seg("नमस्ते")))
@@ -696,13 +652,11 @@ import { TextMorph } from 'torph/svelte'
             texts(seg("Hello مرحبا", plugins = listOf(lettersPlugin))),
         )
 
-        // Fresh Arabic word entering under letters=true also stays whole.
         val oldHello = seg("Hello", plugins = listOf(lettersPlugin))
         val addedArabic = diff(oldHello, "Hello مرحبا", plugins = listOf(lettersPlugin))
         assertEquals(listOf("H", "e", "l", "l", "o", " ", "مرحبا"), texts(addedArabic.segments))
         assertDiffInvariants(oldHello, "Hello مرحبا", addedArabic)
 
-        // Similar Arabic words in a sentence must NOT char-morph (no split into isolated letters).
         val oldArabic = seg("مرحبا بالعالم")
         val morphedArabic = diff(oldArabic, "مرحبان بالعالم")
         assertTrue(morphedArabic.splits.isEmpty(), "Arabic word must not be split for char morph")
@@ -713,8 +667,6 @@ import { TextMorph } from 'torph/svelte'
         )
         assertDiffInvariants(oldArabic, "مرحبان بالعالم", morphedArabic)
     }
-
-    // ── Property / fuzz invariants ──
 
     @Test
     fun `random strings preserve all diff invariants across plugin modes`() {
@@ -757,7 +709,6 @@ import { TextMorph } from 'torph/svelte'
 
     @Test
     fun `single-word fast path does not misfire on NBSP separators or multi-grapheme whole-word IDs`() {
-        // 1. NBSP-separated multi-word newText must not invoke claim on the combined string or bypass claiming.
         val claimedWords = mutableListOf<String>()
         val tagPlugin = object : MorphCutter {
             override val name: String = "tag"
@@ -775,21 +726,18 @@ import { TextMorph } from 'torph/svelte'
         assertTrue(toNbspTag.segments.any { it.text == "#tag" && it.kind == "tag" }, "tag plugin must claim #tag")
         assertDiffInvariants(oldHello, "hello\u00A0#tag", toNbspTag)
 
-        // 2. Whole word preserved across NBSP separator ("hello world" -> "hello" -> "hello\u00A0world").
         val w1 = seg("hello world")
         val w2 = diff(w1, "hello")
         val w3 = diff(w2.segments, "hello\u00A0world")
         assertEquals(w2.segments.single { it.text == "hello" }.id, w3.segments.first { it.text == "hello" }.id)
         assertDiffInvariants(w2.segments, "hello\u00A0world", w3)
 
-        // 3. Same-offset NBSP keeps its separator ID instead of churning ("a\u00A0" -> "b\u00A0").
         val aNbsp = seg("a\u00A0", emptyList())
         val bNbsp = diff(aNbsp, "b\u00A0", emptyList())
         assertEquals(aNbsp.last().id, bNbsp.segments.last().id)
         assertTrue(bNbsp.persist.any { it.new.text == "\u00A0" && it.old.id == it.new.id })
         assertDiffInvariants(aNbsp, "b\u00A0", bNbsp)
 
-        // 4. Multi-grapheme whole-word ID ("a-1") must never be persisted as a single letter ("a") without NumbersCutter.
         val wholeWordSegmenter = object : Segmenter by SimpleSegmenter {
             override fun words(text: String, locale: Locale): List<IntRange> =
                 if (text.isEmpty()) emptyList() else listOf(0 until text.length)

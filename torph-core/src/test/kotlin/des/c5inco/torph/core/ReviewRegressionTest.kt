@@ -10,10 +10,6 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/**
- * Targeted regression tests for every finding from the phase 4a review round 1.
- * Every test here is designed to fail on commit bf72792 before the fixes are applied.
- */
 class ReviewRegressionTest {
     private val en: Locale = Locale.ENGLISH
 
@@ -22,8 +18,6 @@ class ReviewRegressionTest {
         for (s in segments) counts[s.id] = (counts[s.id] ?: 0) + 1
         return counts.filterValues { it > 1 }.keys.toList()
     }
-
-    // ── Sol High #1 & Opus High #1: duplicate IDs and impersonated exiting IDs ──
 
     @Test
     fun `fresh word cannot steal an ID inherited by a later morphed single-char segment`() {
@@ -73,8 +67,6 @@ class ReviewRegressionTest {
         assertEquals("Ab a", r2.segments.joinToString("") { it.text })
     }
 
-    // ── Sol High #2 & Opus Medium #2: unbounded LCS overflow & shared cell budget ──
-
     @Test
     fun `very large numeric LCS does not overflow Int or throw`() {
         val a = "1".repeat(50_000)
@@ -101,8 +93,6 @@ class ReviewRegressionTest {
 
     @Test
     fun `many long unmatched words share one total LCS cell budget`() {
-        // 40 words of 800 chars each: 40*40 = 1600 pairs (<= 2500), each 800*800 = 640k cells (<= 1M).
-        // Without a shared cell budget, 1600 * 640k > 1 billion cells stalls for seconds.
         val oldWords = (0 until 40).joinToString(" ") { i -> "${'a' + (i % 13)}".repeat(400) + "${'n' + (i % 13)}".repeat(400) }
         val newWords = (0 until 40).joinToString(" ") { i -> "${'A' + (i % 13)}".repeat(400) + "${'N' + (i % 13)}".repeat(400) }
         val old = segmentMorph(oldWords, en, SimpleSegmenter)
@@ -114,8 +104,6 @@ class ReviewRegressionTest {
             "shared cell budget must cap total LCS cells at $MAX_LCS_CELLS, used ${metrics.lcsCellsUsed}",
         )
     }
-
-    // ── Sol High #3 & Opus Medium #3: quadratic ID generation & quadratic letter ID storage ──
 
     @Test
     fun `repeating a fresh word 20000 times stays linear in ID probes`() {
@@ -140,12 +128,9 @@ class ReviewRegressionTest {
         val longWord = "a".repeat(5_000)
         val r = diffMorph(old, "x $longWord", en, SimpleSegmenter, listOf(lettersPlugin))
         val totalIdChars = r.segments.sumOf { it.id.length }
-        // With "$newWord~$ci", 5,000 letters * 5,000 chars = 25,000,000 chars. Compact keys stay < 100k chars.
         assertTrue(totalIdChars < 200_000, "total ID length was $totalIdChars (quadratic in word length)")
         assertEquals(emptyList(), duplicateIds(r.segments))
     }
-
-    // ── Sol Medium #4 & Opus Medium #4: identical diff after split AND fresh single word as letters ──
 
     @Test
     fun `identical text after a word split produces an empty diff`() {
@@ -166,11 +151,9 @@ class ReviewRegressionTest {
 
     @Test
     fun `new API never splits keycap emoji or Devanagari words with spacing vowel marks even with SimpleSegmenter`() {
-        // Keycap sequence "1️⃣" = '1' + U+FE0F + U+20E3.
         assertEquals(listOf("1️⃣"), segmentMorph("1️⃣", en, SimpleSegmenter).map { it.text })
         assertEquals(listOf("Hi", " ", "1️⃣"), segmentMorph("Hi 1️⃣", en, SimpleSegmenter).map { it.text })
 
-        // Devanagari words with COMBINING_SPACING_MARK (U+093E 'ा').
         assertEquals(listOf("माला"), segmentMorph("माला", en, SimpleSegmenter).map { it.text })
         assertEquals(listOf("भारत"), segmentMorph("भारत", en, SimpleSegmenter).map { it.text })
         assertEquals(listOf("नमस्ते", " ", "भारत"), segmentMorph("नमस्ते भारत", en, SimpleSegmenter).map { it.text })
@@ -188,12 +171,8 @@ class ReviewRegressionTest {
         assertEquals(listOf("H", "i", " ", "भारत"), added.segments.map { it.text })
     }
 
-    // ── Sol Medium #7: cursor counts ALL claimed words in new text and checks bounds ──
-
     @Test
     fun `cursorIndex is ignored when new text has a second fresh claimed word`() {
-        // "1,111" -> "11,111 99" with cursorIndex=2 has TWO claimed numbers in the new text.
-        // Cursor matching must be disabled, so "11,111" uses place matching (leading '1' enters, comma enters).
         val old = segmentMorph("1,111", en, SimpleSegmenter)
         val r = diffMorph(old, "11,111 99", en, SimpleSegmenter, cursorIndex = 2)
         val oldPositions = old.withIndex().associate { (i, s) -> s.id to i }
@@ -215,12 +194,9 @@ class ReviewRegressionTest {
             override fun token(word: String): String = "#"
         }
         val old = segmentMorph("hello 123", en, SimpleSegmenter, listOf(spy))
-        // Cursor is at offset 2 (inside "hello"), outside "1234" which starts at offset 6.
         diffMorph(old, "hello 1234", en, SimpleSegmenter, listOf(spy), cursorIndex = 2)
         assertNull(seenCursor, "cursor outside claimed word must be null, got $seenCursor")
     }
-
-    // ── Sol Medium #8 & Opus Low #6: declined plugin cut defers to default diff without leaking splits ──
 
     @Test
     fun `plugin declining a cut via null preserves default reuse or morph and does not leak splits`() {
@@ -228,31 +204,25 @@ class ReviewRegressionTest {
             override val name: String = "decliner"
             override fun claim(word: String, context: ClaimContext): Boolean = word == "cat" || word == "cut"
             override fun segment(word: String, context: SegmentContext): List<MorphSegment>? {
-                // Deliberately calls split() before declining!
                 context.split()
                 return null
             }
         }
-        // Unchanged single word: keeps original letter IDs and stays empty.
         val oldSingle = segmentMorph("cat", en, SimpleSegmenter, listOf(decliner))
         val rUnchanged = diffMorph(oldSingle, "cat", en, SimpleSegmenter, listOf(decliner))
         assertTrue(rUnchanged.isEmpty, "declined unchanged word should reuse old segments")
         assertTrue(rUnchanged.splits.isEmpty())
 
-        // Unchanged multi-word: calling split() before declining must NOT leak splits!
         val oldMulti = segmentMorph("the cat", en, SimpleSegmenter, listOf(decliner))
         val rMultiSame = diffMorph(oldMulti, "the cat", en, SimpleSegmenter, listOf(decliner))
         assertTrue(rMultiSame.isEmpty, "declined unchanged multi-word should stay empty")
         assertTrue(rMultiSame.splits.isEmpty(), "splits leaked from declined plugin cut: ${rMultiSame.splits}")
 
-        // Paired changed word ("the cat" -> "the cut"): falls back to default char morph, keeping 'c' and 't'.
         val rMultiMorph = diffMorph(oldMulti, "the cut", en, SimpleSegmenter, listOf(decliner))
         assertEquals(listOf("the", " ", "c", "u", "t"), rMultiMorph.segments.map { it.text })
         assertTrue(rMultiMorph.persist.any { it.new.text == "c" })
         assertTrue(rMultiMorph.persist.any { it.new.text == "t" })
     }
-
-    // ── Opus Medium #5: plugin output validation ──
 
     @Test
     fun `invalid plugin segment output is treated as null and falls back cleanly`() {
@@ -302,8 +272,6 @@ class ReviewRegressionTest {
         assertEquals(listOf(5, 7), segs.map { it.end })
     }
 
-    // ── Sol Medium #9: literal NUL cannot collide with internal plugin tokens ──
-
     @Test
     fun `literal NUL string matching internal plugin token does not corrupt output`() {
         val old = segmentMorph("5", en, SimpleSegmenter)
@@ -312,8 +280,6 @@ class ReviewRegressionTest {
         assertEquals(tricky, r.segments.joinToString("") { it.text })
         assertTrue(r.persist.isEmpty())
     }
-
-    // ── Sol Medium #10: large-word fallback respects maxShift ──
 
     @Test
     fun `large-word LCS bailout respects maxShift and does not falsely persist shifted words`() {
@@ -329,8 +295,6 @@ class ReviewRegressionTest {
         assertTrue(r.persist.isEmpty(), "all words shifted by 1 > maxShift(0), none should persist")
         assertEquals(emptyList(), duplicateIds(r.segments))
     }
-
-    // ── Opus Low #9: involved does not call claim on full multi-word text ──
 
     @Test
     fun `multi-word diff does not pass the entire multi-word string to plugin claim`() {
@@ -356,8 +320,6 @@ class ReviewRegressionTest {
         assertEquals(listOf("भारत"), segmentMorph("भारत", en).map { it.text })
         assertEquals(listOf("माला"), segmentMorph("माला", en).map { it.text })
     }
-
-    // ── Orchestrator decision: long randomized chain test (300 steps per config) ──
 
     @Test
     fun `long randomized chains preserve unique IDs, text reconstruction, offsets, and partitions`() {

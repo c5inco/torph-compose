@@ -113,7 +113,6 @@ class GalleryTest {
         code.assertTextContains("heightIn(max = 88.dp)", substring = true)
         code.assertTextContains("maxLines = 2", substring = true)
 
-        // Switching to a tighter Max height shrinks the fitted card text.
         rule.mainClock.advanceTimeBy(1400)
         preview.assertTextEquals("Monthly revenue\n$1,248,920")
         val standardHeight = preview.fetchSemanticsNode().size.height
@@ -122,14 +121,12 @@ class GalleryTest {
         assertTrue(preview.fetchSemanticsNode().size.height < standardHeight)
         code.assertTextContains("heightIn(max = 56.dp)", substring = true)
 
-        // Switching the Type scale ladder updates the exported styles.
         rule.onNodeWithContentDescription("Type scale").performClick()
         rule.mainClock.advanceTimeBy(300)
         rule.onNodeWithText("Editorial").performClick()
         rule.mainClock.advanceTimeBy(300)
         code.assertTextContains("fontSize = 36.sp, lineHeight = 42.sp", substring = true)
 
-        // Switching to Presets exposes toggleable sp chips and disables the last active chip.
         rule.onNodeWithText("Presets").performClick()
         rule.mainClock.advanceTimeBy(64)
         rule.onNodeWithText("Presets").assertIsSelected()
@@ -344,13 +341,11 @@ class GalleryTest {
         code.assertTextContains("stiffness = 265.0f", substring = true)
         code.assertTextContains("damping = 32.6f", substring = true)
 
-        // Clicking the already-selected Timing pill is a no-op and keeps automatic Timing sync active.
         rule.mainClock.autoAdvance = true
         rule.onNodeWithText("Spring").performScrollTo().performClick()
         rule.mainClock.autoAdvance = false
         rule.mainClock.advanceTimeBy(64)
 
-        // Moving blur down restores wave's spring; adding inflate switches back to Curve.
         rule.mainClock.autoAdvance = true
         rule.onNodeWithContentDescription("Move blur down").performScrollTo().performClick()
         rule.mainClock.autoAdvance = false
@@ -358,7 +353,6 @@ class GalleryTest {
         code.assertTextContains("stiffness = 320.0f", substring = true)
         code.assertTextContains("damping = 14.0f", substring = true)
 
-        // Removing the leading curve plugin restores wave's spring while Timing is automatic.
         addPlugin("inflate")
         rule.onNodeWithText("Curve").assertIsSelected()
         code.assertTextContains("MorphEase.Curve(", substring = true)
@@ -367,7 +361,6 @@ class GalleryTest {
         rule.onNodeWithText("Spring").assertIsSelected()
         code.assertTextContains("stiffness = 320.0f", substring = true)
 
-        // Editing an endpoint to toggle multiline clears a stale single-line placement note.
         addPlugin("redline")
         val redlineNote = rule.onNodeWithText("Placed redline below odometer", substring = true)
         redlineNote.assertExists()
@@ -379,7 +372,6 @@ class GalleryTest {
         rule.onNodeWithContentDescription("Remove redline").performClick()
         rule.mainClock.advanceTimeBy(64)
 
-        // Adjusting a Timing slider locks customTiming so later stack edits preserve the custom values.
         rule.mainClock.autoAdvance = true
         rule.onNodeWithContentDescription("Stiffness").performScrollTo()
             .performSemanticsAction(SemanticsActions.SetProgress) { it(450f) }

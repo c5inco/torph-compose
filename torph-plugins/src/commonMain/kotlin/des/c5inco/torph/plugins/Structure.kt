@@ -74,7 +74,6 @@ public fun rows(key: (String) -> String = { it }): MorphPlugin = morphPlugin("ro
     }
 }
 
-// Unchanged lines anchor the gaps. Pair the edited lines within each gap by position.
 private fun partners(a: List<String>, b: List<String>): IntArray {
     val result = IntArray(b.size) { -1 }
     if (a.size.toLong() * b.size > 1_000_000) return IntArray(b.size) { if (it in a.indices) it else -1 }

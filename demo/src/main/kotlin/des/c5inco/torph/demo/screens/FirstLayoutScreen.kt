@@ -20,7 +20,6 @@ import des.c5inco.torph.compose.TextMorph
 import des.c5inco.torph.compose.TextMorphDiagnostics
 import des.c5inco.torph.core.Segmentation
 
-/** Fresh states on every launch, optionally followed by one immediate update; no warm text-change loop. */
 @Composable
 fun FirstLayoutScreen(mode: String, count: Int, repeated: Boolean, log: Boolean) {
     TextMorphDiagnostics.traceSections = true

@@ -15,11 +15,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
-/**
- * An exit fade in numbers() and fade() composes over a still-running arrival fade, as upstream's
- * single-keyframe exit does in the browser: opacity = arrival(t) × exit(t). An exit from rest is a
- * plain linear fade.
- */
 class ExitOverArrivalTest {
     @get:Rule val rule = createComposeRule()
 
@@ -38,7 +33,6 @@ class ExitOverArrivalTest {
 
     private fun alphaOf(id: String): Float? = rule.runOnIdle { state.live.firstOrNull { it.segment.id == id }?.alpha?.value }
 
-    /** Alpha of the segment [id] each frame from the frame it starts leaving, until it is gone. */
     private fun exitCurve(id: String, frames: Int): List<Float> {
         val out = ArrayList<Float>()
         repeat(frames) {
@@ -51,7 +45,6 @@ class ExitOverArrivalTest {
     @Test fun countupDigitLeavingMidArrivalBrightensBeforeFading() {
         show("\$12,950", listOf(countup()))
         rule.runOnIdle { text = "\$480" }
-        // First step: the digits that arrive at it, still fading in, leave at the next step.
         var arrived = emptyList<String>()
         repeat(4) {
             if (arrived.isEmpty()) {
@@ -87,7 +80,6 @@ class ExitOverArrivalTest {
         assertTrue("arrival at $atExit, not mid-way", atExit in 0.05f..0.8f)
         rule.runOnIdle { text = "ab" }
         val curve = exitCurve(id, 20)
-        // The exit begins at curve[0], where the linear arrival has climbed one more step.
         val arrivalStep = curve[0] - atExit
         assertTrue("arrival step $arrivalStep", arrivalStep > 0.02f)
         for (k in 1..3) {
@@ -103,7 +95,6 @@ class ExitOverArrivalTest {
         rule.mainClock.advanceTimeByFrame()
         val curve = exitCurve(id, 4)
         val step = curve[0] - curve[1]
-        // A plain linear fade from 1 over the duration the hook declares, as before.
         assertEquals("step, curve $curve", 16 / ms, step.toDouble(), 0.01)
         assertEquals("second step, curve $curve", step, curve[1] - curve[2], 0.005f)
         assertTrue(rule.runOnIdle { !state.live.first { it.segment.id == id }.alpha.isKeyframed })

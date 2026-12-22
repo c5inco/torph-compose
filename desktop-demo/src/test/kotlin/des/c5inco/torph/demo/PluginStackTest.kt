@@ -27,7 +27,6 @@ class PluginStackTest {
         insertPlugin(plugins(*existing), catalogue.getValue(add), multiline)
 
     @Test fun nonPrefixOdometerAndGroupsBarriersHoldAcrossMultiStepAdditions() {
-        // odometer -> +groups -> +words keeps words below odometer even with groups at index 0.
         val step1 = place("odometer", add = "groups")
         assertEquals(listOf("groups", "odometer"), step1.names)
         assertEquals(emptyList<String>(), stackGuidance(plugins(*step1.names.toTypedArray()), false))
@@ -37,13 +36,11 @@ class PluginStackTest {
         assertEquals("Placed words below odometer so odometer keeps rolling numbers first.", step2.note)
         assertEquals(emptyList<String>(), stackGuidance(plugins(*step2.names.toTypedArray()), false))
 
-        // numbers at index 0 does not block groups from protecting a later blur addition.
         val blur = place("numbers", "groups", "wave", add = "blur")
         assertEquals(listOf("numbers", "groups", "blur", "wave"), blur.names)
         assertEquals("Placed blur below numbers and groups so they keep priority.", blur.note)
         assertTrue(stackGuidance(plugins(*blur.names.toTypedArray()), false).none { "groups" in it })
 
-        // numbers -> +wave -> +flap keeps numbers first so flap does not shadow digits.
         val numbersWave = place("numbers", add = "wave")
         assertEquals(listOf("numbers", "wave"), numbersWave.names)
         assertEquals(emptyList<String>(), stackGuidance(plugins(*numbersWave.names.toTypedArray()), false))
@@ -117,7 +114,6 @@ class PluginStackTest {
         assertEquals(listOf("stamp", "scale"), stampScale.names)
         assertTrue(stampScale.note.orEmpty().contains("stamp's enter scale keyframes"))
 
-        // When blur wins over inflate, scale is not blocked by inflate's keyframes.
         val shadowedInflateScale = place("blur", "inflate", add = "scale")
         assertEquals("Placed scale at the bottom. Decorations run alongside the motion above them.", shadowedInflateScale.note)
     }

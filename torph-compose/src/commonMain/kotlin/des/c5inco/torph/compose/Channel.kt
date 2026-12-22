@@ -6,13 +6,6 @@ import androidx.compose.animation.core.FloatTweenSpec
 import androidx.compose.animation.core.LinearEasing
 import kotlin.time.Duration
 
-/**
- * One animated float with plain fields, driven by [TextMorphState]'s single frame loop.
- *
- * Unlike `Animatable`, reading or advancing it allocates nothing: values come straight from
- * [FloatAnimationSpec.getValueFromNanos]. Retargeting captures the current value and velocity, so
- * interrupted animations continue smoothly for both tweens and springs.
- */
 internal class Channel(initial: Float) {
     var value: Float = initial
         private set
@@ -23,28 +16,20 @@ internal class Channel(initial: Float) {
 
     private var from = initial
     private var v0 = 0f
-    /** Frame time the current animation started at, or [UNSET] until its first tick. */
     var start: Long = UNSET
         private set
     private var delay = 0L
     private var duration = 0L
     private var playbackRate = 1.0
     private var spec: FloatAnimationSpec? = null
-    /** Velocity handed over by [snapTo] for the next [animateTo] to start with. */
     private var carried = 0f
     private var inDelay = false
 
-    /**
-     * Keyframe mode, set by [animateKeyframes]: [spec] then runs progress from 0 to 1 and the value
-     * is read off these piecewise-linear frames. Owned by this channel; null for a plain retarget.
-     */
     private var kfOffsets: FloatArray? = null
     private var kfValues: FloatArray? = null
 
-    /** True while [animateKeyframes] runs, until it settles or another animation replaces it. */
     val isKeyframed: Boolean get() = kfOffsets != null
 
-    /** True while the channel is waiting out a positive delay before its animation begins. */
     val isDelayed: Boolean get() = active && inDelay
 
     fun snapTo(v: Float, velocity: Float = 0f) {
@@ -52,11 +37,6 @@ internal class Channel(initial: Float) {
         kfOffsets = null; kfValues = null
     }
 
-    /**
-     * Moves the channel by [delta] into new coordinates. A channel still waiting out its delay or
-     * running keyframes keeps its animation, shifted; any other stops and carries its velocity to
-     * the next [animateTo].
-     */
     fun rebase(delta: Float, now: Long) {
         if (isDelayed || isKeyframed) {
             offsetBy(delta)
@@ -89,7 +69,6 @@ internal class Channel(initial: Float) {
         if (!active) { value = target; kfOffsets = null; kfValues = null }
     }
 
-    /** Copies every field from [other], optionally shifting value/target/keyframes by [shift]. */
     fun copyFrom(other: Channel, shift: Float = 0f) {
         value = other.value + shift
         target = other.target + shift
@@ -114,7 +93,6 @@ internal class Channel(initial: Float) {
         }
     }
 
-    /** Translate the entire track without restarting its clock or changing velocity. */
     fun offsetBy(delta: Float) {
         value += delta
         from += delta
@@ -122,7 +100,6 @@ internal class Channel(initial: Float) {
         kfValues?.let { for (i in it.indices) it[i] += delta }
     }
 
-    /** Retarget to [t]. [now] is the last frame time, or [UNSET] when no frame loop is running. */
     fun animateTo(t: Float, s: FloatAnimationSpec, now: Long, delayNanos: Long = 0L) {
         val vel = if (active) velocityAt(now) else carried
         carried = 0f
@@ -130,7 +107,6 @@ internal class Channel(initial: Float) {
         kfValues = null
         from = value
         delay = delayNanos.coerceIn(0L, MAX_DELAY_NANOS)
-        // Holding still during a delay brings the channel to rest before the animation starts.
         v0 = if (delay > 0L) 0f else vel
         target = t
         spec = s
@@ -143,13 +119,6 @@ internal class Channel(initial: Float) {
         if (!active) value = target
     }
 
-    /**
-     * Fades to [t] over [s] on top of this channel's unfinished animation, when that animation is
-     * heading away from [t]: the value is where the running animation would be, moved toward [t] by
-     * [s]'s progress, as a single-keyframe web animation composes over a running one. The curve is
-     * sampled into keyframes once, here; returns false, changing nothing, when there is no such
-     * animation to compose over.
-     */
     fun composeTo(t: Float, s: FloatAnimationSpec, now: Long): Boolean {
         val running = spec
         if (!active || running == null || isKeyframed || playbackRate != 1.0 || start == UNSET || now == UNSET) return false
@@ -182,7 +151,6 @@ internal class Channel(initial: Float) {
         val offsets = kfOffsets
         val values = kfValues
         if (offsets != null && values != null) {
-            // Numeric derivative over a millisecond: the frames have no closed-form velocity.
             val t = elapsed.coerceIn(0L, duration)
             val t2 = minOf(t + 1_000_000L, duration)
             if (t2 <= t) return 0f
@@ -193,7 +161,6 @@ internal class Channel(initial: Float) {
         return s.getVelocityFromNanos(elapsed.coerceIn(0L, duration), from, target, v0)
     }
 
-    /** Re-anchor a detached exit at its current play time, including any remaining delay. */
     fun capExit(now: Long, cap: Long) {
         if (!active) return
         val played = if (start == UNSET) 0L else now - start
@@ -205,7 +172,6 @@ internal class Channel(initial: Float) {
         playbackRate = left.toDouble() / cap
     }
 
-    /** Advance to [now]; returns true while still moving. */
     fun tick(now: Long): Boolean {
         if (!active) return false
         val s = spec ?: run { snapTo(target); return false }
@@ -235,17 +201,11 @@ internal class Channel(initial: Float) {
 
     companion object {
         const val UNSET = Long.MIN_VALUE
-        /** Upper bound on per-channel delay (10 s) so absurd or infinite delays cannot hang the loop. */
         const val MAX_DELAY_NANOS: Long = 10_000_000_000L
-        /** Keyframes [composeTo] samples: under 16 ms apart for exits up to 190 ms. */
         private const val COMPOSE_FRAMES = 12
     }
 }
 
-/**
- * The value of piecewise-linear [values] at [offsets] for [progress], extrapolating the first or last
- * interval when an overshooting ease takes progress outside 0 to 1.
- */
 internal fun keyframeValue(offsets: FloatArray, values: FloatArray, progress: Float): Float {
     val last = offsets.size - 1
     var i = 0
@@ -259,7 +219,6 @@ internal fun keyframeValue(offsets: FloatArray, values: FloatArray, progress: Fl
     return values[i] + (values[i + 1] - values[i]) * ((progress - offsets[i]) / span)
 }
 
-/** Float spec for one channel: tween for curves, physical spring for springs. */
 internal fun MorphEase.toFloatSpec(duration: Duration, threshold: Float): FloatAnimationSpec = when (this) {
     is MorphEase.Curve -> FloatTweenSpec(duration.inWholeMilliseconds.toInt().coerceAtLeast(0), 0, easing)
     is MorphEase.Spring -> FloatSpringSpec(

@@ -25,8 +25,6 @@ dependencies {
 
 tasks.test { systemProperty("java.awt.headless", "true") }
 
-// Give the eval grader the same Desktop API and compiler without adding generated
-// answers to any source set or putting the compiler on the demo's classpath.
 tasks.register<Sync>("prepareSkillCompiler") {
     val version = libs.versions.kotlin.get()
     fun compilerArtifact(name: String) = configurations.detachedConfiguration(

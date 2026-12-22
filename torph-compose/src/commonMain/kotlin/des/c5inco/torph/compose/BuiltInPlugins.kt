@@ -8,7 +8,6 @@ import des.c5inco.torph.core.NumberSymbols
 import des.c5inco.torph.core.NumbersCutter
 import des.c5inco.torph.core.SegmentContext
 
-/** Every digit from [from] to [to] moving in [roll] direction (wrapping 9 -> 0), in [to]'s script. */
 internal fun digitSequence(from: String, to: String, roll: Int, fullTurn: Boolean = false): List<String> {
     val a = from.digitValue()
     val b = to.digitValue()
@@ -24,10 +23,6 @@ internal fun digitSequence(from: String, to: String, roll: Int, fullTurn: Boolea
 
 internal val LinearEase: MorphEase = MorphEase.Curve(MorphEasings.Linear)
 
-/**
- * Upstream torph's fade for an arriving segment: it slides with its neighbours ([MotionTrackScope.delta])
- * over the whole morph and fades in over its middle half, linearly.
- */
 internal fun MotionTrackScope.fadeIn() {
     val decl = this as TrackDeclaration
     if (decl.context.phase == MorphPhase.EXIT) return
@@ -38,7 +33,6 @@ internal fun MotionTrackScope.fadeIn() {
     decl.setDirect(Prop.ALPHA, 0f, dur * 0.25, LinearEase, dur * 0.5)
 }
 
-/** Upstream torph's fade for a leaving segment: it slides with its neighbours and fades out over the first quarter. */
 internal fun MotionTrackScope.fadeOut() {
     val decl = this as TrackDeclaration
     if (decl.context.phase != MorphPhase.EXIT) return
@@ -51,13 +45,11 @@ internal fun MotionTrackScope.fadeOut() {
 
 private val UpstreamFadeHooks = MotionHooks(enter = { fadeIn() }, exit = { fadeOut() })
 
-/** `fade()`: plain text fades in where it lands and out where it leaves, sliding with its neighbours. */
 internal data object FadeTextPlugin : MorphPlugin {
     override val name: String = "fade"
     override val animate: Map<String, MotionHooks> = mapOf(MorphKinds.TEXT to UpstreamFadeHooks)
 }
 
-/** Upstream `GROUP_MIN`: six or more contiguous replaced boxes collapse and arrive as one shape. */
 internal const val GROUP_MIN: Int = 6
 private const val GROUP_SCALE: Float = 0.8f
 private const val GROUP_ENTER_FADE: Double = 0.35
@@ -70,10 +62,6 @@ private fun RunTrackScope.runCenterOrigin(): TransformOrigin {
     return TransformOrigin(ox, oy)
 }
 
-/**
- * `groups()`: a wholly replaced run of six or more boxes scales towards its combined centre and
- * fades out, while the arriving run scales up from its combined centre and fades in.
- */
 internal data object GroupsPlugin : MorphPlugin {
     override val name: String = "groups"
 
@@ -93,7 +81,6 @@ internal data object GroupsPlugin : MorphPlugin {
     )
 }
 
-// Upstream odometer figure & part patterns.
 private val ODOMETER_FIGURE = Regex("""^[^\p{Nd}\s]{0,3}\p{Nd}[\p{Nd}.,:'’٫٬\u00A0\u202F]*[^\p{Nd}\s]{0,3}$""")
 private val ODOMETER_PARTS = Regex("""^([^\p{Nd}]*)(\p{Nd}(?:.*\p{Nd})?)([^\p{Nd}]*)$""")
 
@@ -165,12 +152,6 @@ private fun wheelDirectionFromKind(kind: String?): Int? = when (kind) {
     else -> null
 }
 
-/**
- * Upstream torph's `odometer()`: claims figures, aligns prefix left and core/suffix right to reuse
- * each place's id across updates, tags digits as `"wheel-up"` or `"wheel-down"`, leaves affixes as
- * plain text (`kind = null`), rolls persisting places through every intermediate digit, enters new
- * places from `"0"`, and sends lost places away in the figure's direction.
- */
 internal data class OdometerPlugin(val trend: Int) : MorphPlugin {
     override val name: String = "odometer"
 
@@ -219,12 +200,6 @@ internal data class OdometerPlugin(val trend: Int) : MorphPlugin {
         return out
     }
 
-    /**
-     * For [OdometerTrend.Auto], resolves one consistent exit direction per figure so:
-     * 1. A place lost from a shrinking figure (e.g. "$1,450" -> "$998") leaves in the figure's new
-     *    direction (`wheel-down`), not the old morph's direction.
-     * 2. All places of a disappearing figure (e.g. "12" -> "") leave in the same direction.
-     */
     override fun prepare(context: MorphPrepareContext): Any? {
         if (trend != 0) return null
         val diff = context.diff
@@ -237,7 +212,6 @@ internal data class OdometerPlugin(val trend: Int) : MorphPlugin {
         }
         if (!hasWheelExit) return null
 
-        // Reconstruct old non-separator contiguous word spans from diff.persist.old + diff.exit.
         val oldCount = diff.persist.size + diff.exit.size
         val oldSegs = ArrayList<MorphSegment>(oldCount)
         val persistedNewKind = HashMap<String, String?>(diff.persist.size * 2)
@@ -261,8 +235,6 @@ internal data class OdometerPlugin(val trend: Int) : MorphPlugin {
             while (end < oldSegs.size && !isWordBreak(oldSegs[end]) && oldSegs[end].index == oldSegs[end - 1].end) {
                 end++
             }
-            // Scan this contiguous word: find any persisting wheel's NEW direction first, else a
-            // unified direction from the word's own wheel segments.
             var newDir: Int? = null
             var fallbackDir: Int? = null
             var anyExitWheel = false
@@ -372,10 +344,6 @@ internal data class OdometerPlugin(val trend: Int) : MorphPlugin {
     private class OdometerExitDirs(val byId: Map<String, Int>)
 }
 
-/**
- * `numbers()`: upstream's built-in numeric plugin. Claims numeric words via [NumbersCutter] and
- * slides digits from above and symbols from below behind a masked slot.
- */
 internal data object NumbersOwnerPlugin : MorphPlugin, MorphCutter by NumbersCutter {
     override val name: String = "numbers"
 
@@ -412,10 +380,6 @@ internal data object NumbersOwnerPlugin : MorphPlugin, MorphCutter by NumbersCut
     )
 }
 
-/**
- * `standard()`: `numbers()` + `groups()` + `fade()`, with fade as plain text's own kind as upstream
- * builds it, so a plugin extending it keeps whichever text hooks it does not set.
- */
 internal data object StandardPlugin : MorphPlugin, MorphCutter by NumbersCutter {
     override val name: String = "standard"
 
@@ -424,7 +388,6 @@ internal data object StandardPlugin : MorphPlugin, MorphCutter by NumbersCutter 
     override val kinds: Map<String, MotionHooks> = NumbersOwnerPlugin.kinds + (MorphKinds.TEXT to UpstreamFadeHooks)
 }
 
-/** `scale(from)`: plain text grows from [from] as it arrives and shrinks to it as it leaves, alongside what moves it. */
 internal data class ScaleTextPlugin(val from: Float) : MorphPlugin {
     override val name: String = "scale"
 

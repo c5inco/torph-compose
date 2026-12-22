@@ -5,12 +5,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/**
- * Port of upstream torph 0.2.0's shared text corpus (`packages/test-cases/src/cases.ts`,
- * `verify.ts`, and `packages/torph/src/lib/text-morph/utils/__tests__/cases.test.ts`).
- *
- * Every expectation is derived from upstream's case definitions.
- */
 class UpstreamCorpusTest {
     private val en: Locale = Locale.ENGLISH
     private var activeSegmenter: Segmenter = MorphSegmenter
@@ -171,7 +165,6 @@ class UpstreamCorpusTest {
     }
 
     private val cases: List<CorpusCase> = listOf(
-        // ── Basics: word persistence, enter, exit, reorder ──
         CorpusCase(
             label = "Word reorder + exit",
             values = listOf("Transaction Safe", "Processing Transaction"),
@@ -265,7 +258,6 @@ class UpstreamCorpusTest {
             },
         ),
 
-        // ── Character morph ──
         CorpusCase(
             label = "Character morph (add prefix)",
             values = listOf("npm i torph", "pnpm i torph"),
@@ -481,7 +473,6 @@ class UpstreamCorpusTest {
             },
         ),
 
-        // ── Multiline ──
         CorpusCase(
             label = "Multiline basic",
             values = listOf("hello\nworld", "hello\nuniverse"),
@@ -571,7 +562,6 @@ class UpstreamCorpusTest {
             },
         ),
 
-        // ── Edge cases ──
         CorpusCase(
             label = "Empty to text",
             values = listOf("", "hello world", ""),
@@ -617,7 +607,6 @@ class UpstreamCorpusTest {
             },
         ),
 
-        // ── Unicode & i18n ──
         CorpusCase(
             label = "Emoji",
             values = listOf("Hello 👋", "Goodbye 👋"),
@@ -644,7 +633,6 @@ class UpstreamCorpusTest {
             verify = { verifyWordPersistence("שלום עולם", "שלום חברים", "שלום") },
         ),
 
-        // ── Stress & stability ──
         CorpusCase(
             label = "Long sentence overlap",
             values = listOf(

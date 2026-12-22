@@ -74,7 +74,6 @@ class WheelAllocationTest {
         }
     }
 
-    // Sample repeated draws on one canvas to isolate row painting from the frame scheduler.
     private fun measure(features: String?, wide: Boolean = false) {
         lateinit var state: TextMorphState
         rule.mainClock.autoAdvance = false

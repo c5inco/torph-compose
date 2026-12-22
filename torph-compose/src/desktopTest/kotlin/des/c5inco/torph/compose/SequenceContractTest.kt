@@ -59,7 +59,6 @@ class SequenceContractTest {
         rule.mainClock.advanceTimeBy(736)
         assertEquals("1000", state.layoutResult!!.layoutInput.text.text)
         assertEquals(1, state.layoutResult!!.lineCount)
-        // The final value is in place, but its motion is still settling.
         assertTrue(state.isAnimating)
         width = 10.dp
         rule.mainClock.advanceTimeBy(2000)

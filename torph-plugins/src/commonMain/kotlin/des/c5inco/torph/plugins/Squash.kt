@@ -14,15 +14,12 @@ import des.c5inco.torph.compose.morphPlugin
 public fun squash(stretch: Float = 0.5f, hop: TextUnit = 0.6.em): MorphPlugin =
     if (stretch == 0.5f && hop == 0.6.em) DefaultSquash else SquashPlugin(stretch, hop)
 
-// Built once: `listOf(squash())` inline would otherwise rebuild it on every recomposition.
 private val DefaultSquash: MorphPlugin by lazy { SquashPlugin(0.5f, 0.6.em) }
 
 private data class SquashPlugin(val stretch: Float, val hop: TextUnit) : MorphPlugin by buildSquash(stretch, hop)
 
-// Squashes pivot on the baseline, so letters land on the line rather than shrinking into the air.
 private val Baseline = TransformOrigin(0.5f, 1f)
 
-// Each letter's lean, by its place: a jumble, so they don't move as one.
 private val Tilt = floatArrayOf(-9f, 6f, -4f, 10f, -7f, 3f, 8f, -5f)
 
 private fun tilt(index: Int): Float = Tilt[Math.floorMod(index, Tilt.size)]
@@ -40,7 +37,6 @@ private fun buildSquash(stretch: Float, hop: TextUnit): MorphPlugin = morphPlugi
         exit(null)
     }
     text {
-        // A hop, not a slide: crouch, take off stretched, arc over, land squashed, wobble.
         persist {
             val x = delta.x
             val y = delta.y
@@ -59,7 +55,6 @@ private fun buildSquash(stretch: Float, hop: TextUnit): MorphPlugin = morphPlugi
                 at(1f, offsetX = 0f, offsetY = 0f, scaleX = 1f, scaleY = 1f, rotation = 0f)
             }
         }
-        // Dropped in tall, one after another: a splat, a bounce, a smaller bounce.
         enter {
             val x = delta.x
             val y = delta.y
@@ -76,7 +71,6 @@ private fun buildSquash(stretch: Float, hop: TextUnit): MorphPlugin = morphPlugi
                 at(1f, offsetX = 0f, offsetY = 0f, scaleX = 1f, scaleY = 1f, rotation = 0f)
             }
         }
-        // A crouch, then up and away with a spin.
         exit {
             val d = delta
             val t = tilt(index)

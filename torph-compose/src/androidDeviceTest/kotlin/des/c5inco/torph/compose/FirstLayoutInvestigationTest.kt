@@ -40,7 +40,7 @@ class FirstLayoutInvestigationTest {
         rule.runOnIdle {
             fun state(text: String, style: TextStyle = TextStyle(fontSize = 24.sp)) =
                 TextMorphState(measurer, scope, IcuSegmenter()).also {
-                    it.deferInitialPreparation = false // Explicit eager segment-layout probe.
+                    it.deferInitialPreparation = false
                     it.text = text; it.style = style
                     it.options = MorphOptions(segmentation = Segmentation.GRAPHEME)
                     it.measure(Constraints(maxWidth = 300), LayoutDirection.Ltr)

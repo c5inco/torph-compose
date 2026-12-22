@@ -56,7 +56,6 @@ internal enum class GalleryTheme {
     fun isDark(systemDark: Boolean) = this == Dark || (this == System && systemDark)
 }
 
-// Sizing is a layout option, so keep it out of the plugin reference and stack picker.
 internal val autoSizeDemo = PluginDemo(
     name = "Auto-size",
     blurb = "Matching digits shrink and grow to fit the available width.",
@@ -248,7 +247,6 @@ internal fun Gallery(
 
 internal const val NavigationDurationMs = 300
 
-/** Pushes the next screen in over the current one, or reverses on back; snaps when motion is reduced. */
 internal fun navigationTransform(forward: Boolean, reduced: Boolean): ContentTransform {
     if (reduced) return EnterTransition.None togetherWith ExitTransition.None
     val motion = tween<IntOffset>(NavigationDurationMs, easing = FastOutSlowInEasing)
@@ -331,7 +329,6 @@ private fun Tile(
     }
 }
 
-// Ordinary plugin previews share a size. Auto-size measures each endpoint inside TextMorph.
 @Composable
 internal fun BoxWithConstraintsScope.previewStyle(values: List<String>, font: PreviewFont, sizing: MorphAutoSize?): TextStyle {
     val mono = font != PreviewFont.Geist

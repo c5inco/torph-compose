@@ -8,7 +8,6 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import kotlinx.coroutines.CompletableDeferred
 
-/** Real resolver loading with a test-controlled completion; no stale-font flags are mocked. */
 internal fun deferredTestFont(loaded: CompletableDeferred<Typeface>): AndroidFont {
     val loader = object : AndroidFont.TypefaceLoader {
         override fun loadBlocking(context: Context, font: AndroidFont): Typeface? = error("Async only")

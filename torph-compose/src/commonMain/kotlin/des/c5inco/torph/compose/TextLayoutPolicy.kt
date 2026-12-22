@@ -20,10 +20,6 @@ import kotlin.math.roundToInt
 private val EmptyTextReplacement = "H".repeat(10)
 private val TwoLineTextReplacement = "$EmptyTextReplacement\n$EmptyTextReplacement"
 
-/**
- * Caches single- and two-line heights for [MorphOptions.minLines] so repeated layout passes avoid
- * re-measuring placeholder paragraphs unless style, direction, or resolved fonts change.
- */
 internal class MinLinesHeightCache {
     private var style: TextStyle? = null
     private var direction: LayoutDirection? = null
@@ -85,7 +81,6 @@ internal fun TextLayoutResult.contentSize(): Size {
     return Size(width.toFloat(), size.height.toFloat())
 }
 
-/** True when [result] was truncated by `maxLines`, ellipsis, or non-`Visible` visual overflow. */
 internal fun isTruncated(result: TextLayoutResult): Boolean {
     if (result.multiParagraph.didExceedMaxLines) return true
     if (result.layoutInput.overflow != TextOverflow.Visible && result.hasVisualOverflow) return true
@@ -95,10 +90,6 @@ internal fun isTruncated(result: TextLayoutResult): Boolean {
     return false
 }
 
-/**
- * Computes the union of paragraph and per-line bounds without allocating when [TextLayoutResult]
- * overflows its constrained box.
- */
 internal inline fun TextLayoutResult.measureVisualBounds(
     onBounds: (minLeft: Float, maxRight: Float, minTop: Float, maxBottom: Float) -> Unit,
 ) {
@@ -117,7 +108,6 @@ internal inline fun TextLayoutResult.measureVisualBounds(
     onBounds(minLeft, maxRight, minTop, maxBottom)
 }
 
-/** Returns a copy with [overrideColor] applied to `layoutInput.style`, or `this` when unchanged. */
 internal fun TextLayoutResult.withSemanticColor(overrideColor: Color): TextLayoutResult {
     if (!overrideColor.isSpecified || layoutInput.style.color == overrideColor) return this
     val input = layoutInput
@@ -137,10 +127,6 @@ internal fun TextLayoutResult.withSemanticColor(overrideColor: Color): TextLayou
     )
 }
 
-/**
- * Caches a paragraph-sized `BlendMode.SrcIn` [Paint] for [ShaderBrush] text so animating segments
- * sample one continuous paragraph gradient without per-frame shader allocations.
- */
 internal class ParagraphBrushCache {
     private val paint = Paint().apply { blendMode = BlendMode.SrcIn }
     private var brush: ShaderBrush? = null

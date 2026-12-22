@@ -53,7 +53,6 @@ class MotionBehaviorParityTest {
         }
         rule.mainClock.advanceTimeByFrame()
 
-        // Roll 1 -> 4 so segment "4" rolls up.
         text = "4"
         rule.mainClock.advanceTimeBy(600)
         rule.waitForIdle()
@@ -62,7 +61,6 @@ class MotionBehaviorParityTest {
             assertEquals(MorphKinds.WHEEL_UP, digit.kind)
         }
 
-        // Remove the odometer in the same update as changing text to "X".
         roll = false
         text = "X"
         repeat(6) { rule.mainClock.advanceTimeByFrame() }
@@ -98,7 +96,6 @@ class MotionBehaviorParityTest {
         }
         rule.mainClock.advanceTimeByFrame()
 
-        // Adding a trailing newline with Snap sizeMode should animate for the full duration.
         text = "a\nb\n"
         repeat(5) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
@@ -106,8 +103,6 @@ class MotionBehaviorParityTest {
             assertEquals(listOf("start"), events)
         }
 
-        // Interrupting midway by removing the newline must fire cancel (not complete) and keep the
-        // exiting newline in liveCount until settled.
         text = "a\nb"
         repeat(3) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
@@ -181,23 +176,21 @@ class MotionBehaviorParityTest {
                 text = text,
                 state = state,
                 style = TextStyle(fontSize = 32.sp),
-                // A spring, because a tween ignores the velocity it starts with.
                 ease = MorphEase.Spring(stiffness = 220f, damping = 22f),
                 respectReducedMotion = false,
             )
         }
         rule.mainClock.advanceTimeByFrame()
 
-        // Start a forward roll 1 -> 8 (7 steps) and shift x with a prefix.
         text = "a 8"
-        repeat(6) { rule.mainClock.advanceTimeByFrame() } // mid-roll
+        repeat(6) { rule.mainClock.advanceTimeByFrame() }
 
         var expectedGlyph = ""
         var expectedFraction = 0f
         var expectedX = 0f
         var expectedY = 0f
         rule.runOnIdle {
-            val now = rule.mainClock.currentTime * 1_000_000L // the last frame's time
+            val now = rule.mainClock.currentTime * 1_000_000L
             val rolling = state.live.single { it.strip != null }
             val expectedVelocity = rolling.stripProgress.velocityAt(now)
             assertTrue("strip must be moving: $expectedVelocity", expectedVelocity > 1f)
@@ -207,13 +200,10 @@ class MotionBehaviorParityTest {
             assertTrue("should be mid-roll: p=$p", p > 0.2f && p < strip.lastIndex - 0.2f)
             expectedGlyph = strip[k].layoutInput.text.text
             expectedFraction = p - k
-            // Wheels preserve the centre of the visible face even when digit widths differ.
             rolling.x.snapTo(0.1f)
             expectedX = rolling.x.value + rolling.width / 2
             expectedY = rolling.y.value
 
-            // Retarget in the same upward direction with a wide prefix so target.x >> previous.x
-            // (a large move where `target + (previous - target)` can lose float precision).
             val nextText = "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWW 19"
             text = nextText
             state.text = nextText
@@ -263,7 +253,6 @@ class MotionBehaviorParityTest {
             assertTrue("rolling strip must be active", rolling.stripProgress.active)
         }
         text = "19"
-        // Let the new target apply on the next frame, then inspect its starting strip and advance one more frame.
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
             val retargeted = state.live.single { it.segment.text == "9" && it.strip != null }
@@ -313,7 +302,6 @@ class MotionBehaviorParityTest {
         text = "19"
         var lastStripProgress = 0f
         var lastStripMax = 0f
-        // Step frame-by-frame until the strip settles to verify it reaches the target (threshold 0.001, not 0.5).
         repeat(180) {
             rule.mainClock.advanceTimeByFrame()
             val rolling = state.live.firstOrNull { it.strip != null && it.segment.text == "9" }
@@ -355,7 +343,6 @@ class MotionBehaviorParityTest {
         }
         rule.mainClock.advanceTimeByFrame()
 
-        // Start sliding "15" to the right.
         text = "prefix 15"
         repeat(6) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
@@ -363,7 +350,6 @@ class MotionBehaviorParityTest {
             assertTrue("tens digit should be sliding horizontally", tens.x.active)
         }
 
-        // Now drop the tens digit ("prefix 15" -> "prefix 5"): leaving "1" rolls vertically AND keeps its x slide.
         text = "prefix 5"
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
@@ -516,25 +502,21 @@ class MotionBehaviorParityTest {
         }
         rule.mainClock.advanceTimeByFrame()
 
-        // Multi-line text takes the non-fragment path.
         text = "prefix keep\nA"
-        repeat(10) { rule.mainClock.advanceTimeByFrame() } // ~160 ms into the 400 ms slide
+        repeat(10) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
             assertFalse("multi-line must take non-fragment path", state.useParagraphFragments)
             val keep = state.live.single { !it.exiting && it.segment.text == "keep" }
             assertTrue("keep must be mid-slide", keep.x.active)
         }
 
-        // Interrupt with an unchanged destination for "keep": its 400 ms slide must restart.
         text = "prefix keep\nB"
-        // Advance 280 ms (past the original 400 ms end, still inside the restarted 400 ms slide).
         rule.mainClock.advanceTimeBy(280)
         rule.runOnIdle {
             val keep = state.live.single { !it.exiting && it.segment.text == "keep" }
             assertTrue("restarted slide must still be active past original duration", keep.x.active)
         }
 
-        // Now interrupt with duration = 0 ms and the same destination: "keep" must snap immediately.
         duration = 0.milliseconds
         text = "prefix keep\nC"
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
@@ -565,16 +547,14 @@ class MotionBehaviorParityTest {
         }
         rule.mainClock.advanceTimeByFrame()
 
-        // Short single-line text takes the paragraph-fragment path.
         text = "prefix keep A"
-        repeat(10) { rule.mainClock.advanceTimeByFrame() } // ~160 ms into the 400 ms slide
+        repeat(10) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
             assertTrue("short single-line must use paragraph fragments", state.useParagraphFragments)
             val keep = state.live.single { !it.exiting && it.segment.text == "keep" }
             assertTrue("keep must be mid-slide", keep.x.active)
         }
 
-        // Interrupt with an unchanged destination for "keep": its 400 ms slide must restart.
         text = "prefix keep B"
         rule.mainClock.advanceTimeBy(280)
         rule.runOnIdle {
@@ -582,7 +562,6 @@ class MotionBehaviorParityTest {
             assertTrue("restarted fragment slide must still be active past original duration", keep.x.active)
         }
 
-        // Interrupt with duration = 0 ms and the same destination: "keep" must snap immediately.
         duration = 0.milliseconds
         text = "prefix keep C"
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
@@ -615,8 +594,6 @@ class MotionBehaviorParityTest {
         text = "8"
         repeat(8) { rule.mainClock.advanceTimeByFrame() }
 
-        // Mid-roll interruption adding a plain-text prefix ahead of the number:
-        // the existing wheel survives before the new text so the prefix paints over the sliding strip.
         text = "wide prefix 19"
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {

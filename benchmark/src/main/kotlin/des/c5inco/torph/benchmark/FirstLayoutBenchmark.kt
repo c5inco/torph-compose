@@ -172,72 +172,58 @@ class FirstLayoutBenchmark {
     }
 }
 
-/** Fresh labels after the normal demo has warmed the process. */
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.RUNTIME)
 annotation class FirstAppearanceWarm
 
-/** Eight-label subset for a second-device comparison. */
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.RUNTIME)
 annotation class FirstAppearanceEight
 
-/** Select the eight-label AUTO workload for targeted captures. */
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.RUNTIME)
 annotation class FirstAppearanceAutoEight
 
-/** Matched ASCII/bidi eight-label workloads for placement correctness follow-ups. */
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.RUNTIME)
 annotation class BidiPlacementWorkload
 
-/** Plain-bidi subset for a whole-case recheck when trace markers are missing. */
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.RUNTIME)
 annotation class BidiPlainControl
 
-/** ASCII plain-Text subset for trace-marker validity rechecks. */
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.RUNTIME)
 annotation class AsciiPlainControl
 
-/** Bidi morph subset for focused placement-cost experiments. */
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.RUNTIME)
 annotation class BidiMorphControl
 
-/** Complete GRAPHEME cases for a recheck when first-layout markers are missing. */
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.RUNTIME)
 annotation class BidiAsciiMorphControl
 
-/** Matched eager/lazy/plain first appearances in the same APK. */
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.RUNTIME)
 annotation class DeferredFirstLayoutWorkload
 
-/** First update after two frames, including deferred preparation and rendering. */
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.RUNTIME)
 annotation class DeferredFirstUpdateWorkload
 
-/** Bidi default-mode first appearance and immediate update. */
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.RUNTIME)
 annotation class DeferredBidiUpdateWorkload
 
-/** Complete first-appearance/first-update matrix for final evidence. */
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.RUNTIME)
 annotation class DeferredValidationWorkload
 
-/** Eight-label initial and first-update matrix for second-device timing. */
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.RUNTIME)
 annotation class DeferredEightLabelWorkload
 
-/** Whole-case replacements for missing markers in the final Pixel 7 matrix. */
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.RUNTIME)
 annotation class DeferredMarkerRecheck

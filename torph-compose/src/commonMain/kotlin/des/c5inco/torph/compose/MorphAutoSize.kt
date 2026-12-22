@@ -96,7 +96,6 @@ public sealed interface MorphAutoSize {
 }
 
 internal inline fun MorphAutoSize.StepBased.fit(widthOnly: Boolean, measure: (TextUnit) -> TextLayoutResult): TextLayoutResult {
-    // Search integer steps, comparing the actual rounded sp value at the upper edge.
     var high = kotlin.math.ceil((maxFontSize.value - minFontSize.value) / stepSize.value).toInt()
     if (minFontSize.value + stepSize.value * high > maxFontSize.value) high--
     return binarySearchFit(high, widthOnly) { index -> measure((minFontSize.value + stepSize.value * index).sp) }

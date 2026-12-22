@@ -613,16 +613,13 @@ public class MorphPluginBuilder internal constructor(
         classifier = if (inherited == null) block else { segment -> block(segment) ?: inherited(segment) }
     }
 
-    /** This plugin's own [prepare], when set. */
     private var ownPrepare: ((MorphPrepareContext) -> Any?)? = null
-    // The base's maps, read once: a getter may build new hooks on every read.
     private val kinds = LinkedHashMap<String, MotionHooks>().apply { base?.kinds?.let(::putAll) }
     private val animate = LinkedHashMap<String, MotionHooks>().apply { base?.animate?.let(::putAll) }
     private val decorate = LinkedHashMap<String, MotionHooks>().apply { base?.decorate?.let(::putAll) }
     private var runsHooks: RunHooks? = base?.runs
     private var ownRunPhases: Int = 0
 
-    /** Per table and kind, the phases this builder set itself (bits by [MorphPhase] ordinal); the rest are the base's. */
     private val ownKinds = HashMap<String, Int>()
     private val ownAnimate = HashMap<String, Int>()
     private val ownDecorate = HashMap<String, Int>()
@@ -752,21 +749,15 @@ public class MorphPluginBuilder internal constructor(
     }
 }
 
-/** A plugin's state when it has its own [MorphPluginBuilder.prepare] on top of a base plugin's. */
 private class SplitState(val base: Any?, val own: Any?)
 
-/** The base plugin's state within [state], or [state] itself when it was not split. */
 private fun baseHalf(state: Any?): Any? = if (state is SplitState) state.base else state
 
-/** The state a plugin's own hooks read within [state], or [state] itself when it was not split. */
 private fun ownHalf(state: Any?): Any? = if (state is SplitState) state.own else state
 
-/** How a builder's hooks read a plugin's state. */
 private enum class StateHalf {
-    /** The plugin prepares its own state on top of the base's: kept hooks read the base's, new ones its own. */
     Split,
 
-    /** The plugin has no state of its own: kept hooks read the base's whole, new ones what its own hooks read. */
     Inherited,
 }
 
@@ -830,7 +821,6 @@ public open class DecorationHooksBuilder internal constructor(existing: MotionHo
     private var persistHook: MotionHook? = existing?.persist
     private var exitHook: MotionHook? = existing?.exit
 
-    /** The phases set here, a bit per [MorphPhase] ordinal. */
     internal var setPhases: Int = 0
         private set
 
@@ -882,7 +872,6 @@ public class RunHooksBuilder internal constructor(existing: RunHooks? = null) {
 @OptIn(InternalTorphApi::class)
 private class BuiltMorphPlugin(
     override val name: String,
-    /** With a key, equal to a plugin built with the same name, base and an equal key; else only to itself. */
     private val key: Any?,
     private val base: MorphPlugin?,
     override val ease: MorphEase?,

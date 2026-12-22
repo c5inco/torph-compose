@@ -44,7 +44,6 @@ private object AnimatorScale : ContentObserver(Handler(Looper.getMainLooper())) 
                 )
                 application = app
             } catch (_: SecurityException) {
-                // Keep the initial value when the host disallows observing settings.
             }
         }
         subscribers.add(state)

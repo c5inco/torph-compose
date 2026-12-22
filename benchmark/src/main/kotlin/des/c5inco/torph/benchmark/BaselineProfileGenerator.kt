@@ -14,22 +14,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.rules.TestRule
 
-/**
- * Generates the Baseline Profile shipped in `:torph-compose` by driving every demo screen, so
- * segmentation, the diff, placement, number rolling and the frame loop are all exercised.
- * Run with one device attached (not an emulator):
- *
- *     ./gradlew :torph-compose:generateBaselineProfile
- *
- * The rules are filtered to the Compose and core libraries and copied into
- * torph-compose/src/main/generated/baselineProfiles.
- */
 @RunWith(AndroidJUnit4::class)
 class BaselineProfileGenerator {
     companion object {
         private const val PACKAGE = "des.c5inco.torph.demo"
 
-        // A zero animator scale would profile only the snap path, skipping every plugin hook.
         @ClassRule @JvmField val deviceState: TestRule = BenchmarkDeviceState()
     }
 
@@ -43,7 +32,6 @@ class BaselineProfileGenerator {
     }
 
     private fun collect() = rule.collect(
-        // The plugin runs against :demo's non-minified release build, which has no id suffix.
         packageName = PACKAGE,
     ) {
         device.wakeUp()
@@ -55,7 +43,7 @@ class BaselineProfileGenerator {
                 checkNotNull(device.findObject(By.text("$chars chars"))).click()
                 for (change in listOf("Replace text", "Edit one word")) {
                     checkNotNull(device.findObject(By.text(change))).click()
-                    Thread.sleep(3_100) // two 1.5 s cycles
+                    Thread.sleep(3_100)
                 }
                 if (chars <= 200) {
                     checkNotNull(device.findObject(By.text("GRAPHEME"))).click()
@@ -80,7 +68,6 @@ class BaselineProfileGenerator {
             }
         }
         visit("Typing") {
-            // Change a price, then split an existing word under the default look.
             for (text in listOf("Total 1,299 today", "Total 1,300 today", "Total 1,300 to day")) {
                 checkNotNull(device.findObject(By.clazz("android.widget.EditText"))).text = text
                 Thread.sleep(700)
@@ -93,7 +80,6 @@ class BaselineProfileGenerator {
         }
         Thread.sleep(3_500)
         visit("Plugins") {
-            // Advance all samples together, including the price carry and standard counter.
             checkNotNull(device.wait(Until.findObject(By.checkable(true)), 5_000)) {
                 "Plugins auto-advance switch not found within 5 seconds"
             }.click()

@@ -27,10 +27,6 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
-/**
- * Unit tests for phase 4b: MorphPlugin extending MorphCutter, runs/groups(), upstream odometer()
- * wheel kinds and claiming, MorphPrepareContext.diff exposure, and shaping/keycap preservation.
- */
 class Phase4bUnitTest {
     private val duration = 400.milliseconds
     private val linear = MorphEase.Curve(MorphEasings.Linear)
@@ -147,7 +143,6 @@ class Phase4bUnitTest {
         assertEquals(groups(), groups())
         assertEquals("groups", groups().name)
 
-        // groups() claims runs of 6 or more boxes, not 5.
         val five = List(5) { i -> MorphSegment("a$i", "a", i) }
         val six = List(6) { i -> MorphSegment("a$i", "a", i) }
         assertFalse(groups().runs!!.claim(five, MorphPhase.ENTER))
@@ -184,14 +179,13 @@ class Phase4bUnitTest {
     fun groupsEnterAndExitScaleAboutRunCentreAndFadeWithUpstreamShares() {
         val segs = List(6) { i -> MorphSegment("s$i", "a", i) }
         val rects = List(6) { i -> Rect(i * 10f, 0f, (i + 1) * 10f, 20f) }
-        val bounds = Rect(0f, 0f, 60f, 20f) // centre = (30, 10)
+        val bounds = Rect(0f, 0f, 60f, 20f)
         val diff = MorphDiffResult(emptyList(), segs, emptyList(), segs, emptyMap(), emptyMap(), emptyMap())
         val pipeline = MotionPipeline()
         pipeline.beginMorph(listOf(groups()), MorphPrepareContext("", "aaaaaa", diff, duration, linear), em = 20f)
         try {
             val owner = pipeline.claimRun(segs, MorphPhase.ENTER)
             assertEquals(0, owner)
-            // First box [0..10, 0..20]: centre (30, 10) => originX = (30 - 0)/10 = 3.0, originY = 0.5
             val first = pipeline.resolveRunMember(
                 owner, MorphPhase.ENTER, segs[0], rects[0].topLeft, rects[0], rects[0].topLeft,
                 index = 0, runSize = 6, runBounds = bounds, runRects = rects, runSegments = segs,
@@ -203,14 +197,12 @@ class Phase4bUnitTest {
             assertEquals(LinearEase, first.alphaEase)
             assertEquals(TransformOrigin(3f, 0.5f), first.origin)
 
-            // Last box [50..60, 0..20]: centre (30, 10) => originX = (30 - 50)/10 = -2.0, originY = 0.5
             val last = pipeline.resolveRunMember(
                 owner, MorphPhase.ENTER, segs[5], rects[5].topLeft, rects[5], rects[5].topLeft,
                 index = 5, runSize = 6, runBounds = bounds, runRects = rects, runSegments = segs,
             )
             assertEquals(TransformOrigin(-2f, 0.5f), last.origin)
 
-            // Exit: scales to 0.8, fades over 0.45 * duration linearly, removeOnFade = true.
             val exitOwner = pipeline.claimRun(segs, MorphPhase.EXIT)
             assertEquals(0, exitOwner)
             val exitFirst = pipeline.resolveRunMember(
@@ -233,7 +225,6 @@ class Phase4bUnitTest {
         val handBack = morphPlugin("keep") {
             runs {
                 claim { _, _ -> true }
-                // enter and exit left null: hands back to individual boxes, blocking groups()
             }
         }
         val segs = List(8) { i -> MorphSegment("s$i", "a", i) }
@@ -292,7 +283,6 @@ class Phase4bUnitTest {
             "digits carry wheel-up; affixes carry null (plain text)",
         )
 
-        // Rising: "$1,299" -> "$1,300" keeps every box's id (persist, not enter/exit pairs).
         val up = diffMorph(initial, "$1,300", Locale.US, MorphSegmenter, listOf(odo))
         assertTrue(up.enter.isEmpty(), "same length figure reuses all ids")
         assertTrue(up.exit.isEmpty(), "same length figure reuses all ids")
@@ -300,7 +290,6 @@ class Phase4bUnitTest {
         assertEquals(listOf("2" to "3", "9" to "0", "9" to "0"), up.persist.mapNotNull { p -> p.was?.let { it to p.new.text } })
         assertEquals(MorphKinds.WHEEL_UP, up.segments[3].kind)
 
-        // Falling & shrinking: "$1,450" -> "$998" keeps '$' on left and right-aligns 9,9,8 onto 4,5,0 as wheel-down.
         val mid = diffMorph(up.segments, "$1,450", Locale.US, MorphSegmenter, listOf(odo))
         val down = diffMorph(mid.segments, "$998", Locale.US, MorphSegmenter, listOf(odo))
         assertEquals(listOf("1", ","), down.exit.map { it.text })
@@ -317,7 +306,6 @@ class Phase4bUnitTest {
         val pipeline = MotionPipeline()
         pipeline.beginMorph(listOf(odo), MorphPrepareContext("$1,450", "$998", down, duration, linear), em = 20f)
         try {
-            // Persisting '4' -> '9' rolls DOWN: 4, 3, 2, 1, 0, 9.
             val fourToNine = down.persist.single { it.old.text == "4" }
             val rollPlan = pipeline.resolve(
                 MorphPhase.PERSIST, fourToNine.new, cell.topLeft, cell, cell.topLeft,
@@ -326,7 +314,6 @@ class Phase4bUnitTest {
             assertEquals(listOf("4", "3", "2", "1", "0", "9"), rollPlan.strip?.glyphs)
             assertEquals(-1, rollPlan.strip?.direction)
 
-            // Lost place '1' exits DOWN (+cell.height) even though its old kind was wheel-up!
             val lostOne = down.exit.single { it.text == "1" }
             assertEquals(MorphKinds.WHEEL_UP, lostOne.kind, "old segment carried previous morph's wheel-up")
             val exitPlan = pipeline.resolve(
@@ -341,8 +328,6 @@ class Phase4bUnitTest {
 
     @Test
     fun disappearingFigurePlacesNeverLeaveInOppositeDirectionsUnderAutoTrend() {
-        // Reproduce phase 3's gap: "15" -> "12" (down: '1' unchanged, '5'->'2' down), then "12" -> "".
-        // Both '1' and '2' must leave DOWN (+cell.height), never in opposite directions.
         val odo = odometer(OdometerTrend.Auto)
         val s1 = segmentMorph("15", Locale.US, MorphSegmenter, listOf(odo))
         val s2 = diffMorph(s1, "12", Locale.US, MorphSegmenter, listOf(odo))
@@ -363,7 +348,6 @@ class Phase4bUnitTest {
 
     @Test
     fun firstPluginToClaimAFigureDecidesEveryKindWithoutSplittingBetweenPlugins() {
-        // Third-party figure owner claiming numeric words with its own kinds ("my-digit", "my-affix").
         val custom = morphPlugin("custom-figures") {
             claim { word, _ -> isNumericWord(word) }
             segment { word, ctx ->
@@ -374,15 +358,12 @@ class Phase4bUnitTest {
             kind("my-digit") { enter { from(scale = 0.2f) } }
             kind("my-affix") { enter { from(scale = 0.3f) } }
         }
-        // Custom first before odometer() and numbers(): custom claims the whole figure ($ and digits).
         val customFirst = segmentMorph("$42%", Locale.US, MorphSegmenter, listOf(custom, odometer(), numbers()))
         assertEquals(listOf("my-affix", "my-digit", "my-digit", "my-affix"), customFirst.map { it.kind })
 
-        // Odometer first before custom and numbers(): odometer decides every kind (wheel-up for digits, null for affixes).
         val odoFirst = segmentMorph("$42%", Locale.US, MorphSegmenter, listOf(odometer(), custom, numbers()))
         assertEquals(listOf(null, MorphKinds.WHEEL_UP, MorphKinds.WHEEL_UP, null), odoFirst.map { it.kind })
 
-        // Numbers first before odometer() and custom: numbers decides every kind (digit and symbol).
         val numbersFirst = segmentMorph("$42%", Locale.US, MorphSegmenter, listOf(numbers(), odometer(), custom))
         assertEquals(listOf(MorphKinds.SYMBOL, MorphKinds.DIGIT, MorphKinds.DIGIT, MorphKinds.SYMBOL), numbersFirst.map { it.kind })
     }
@@ -417,12 +398,10 @@ class Phase4bUnitTest {
         val pipeline = MotionPipeline()
         pipeline.beginMorph(listOf(custom), MorphPrepareContext("$1,450 hi", "$998 bye", diff, duration, linear), em = 20f)
         try {
-            // Own text hook sees "own-state"
             val bye = diff.enter.first { it.text == "bye" }
             pipeline.resolve(MorphPhase.ENTER, bye, cell.topLeft, cell, cell.topLeft, 0, 1, 1)
             assertEquals("own-state", seenOwn)
 
-            // Inherited odometer exit hook still reads odometer's own state (sends lost '1' DOWN).
             val lostOne = diff.exit.single { it.text == "1" }
             val exitPlan = pipeline.resolve(MorphPhase.EXIT, lostOne, cell.topLeft, cell, cell.topLeft, 0, 1, 1)
             assertEquals(cell.height, exitPlan.props[Prop.MOVER_Y].value)

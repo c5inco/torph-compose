@@ -12,7 +12,6 @@ import org.junit.Rule
 import org.junit.Test
 import java.io.File
 
-/** Whole-paragraph selection geometry is independent of character-box edge selection. */
 @androidx.test.filters.SdkSuppress(minSdkVersion = 26) // captureToImage needs PixelCopy.request(Window, …).
 class BidiGeometryTest {
     @get:Rule val rule = createComposeRule()
@@ -39,7 +38,6 @@ class BidiGeometryTest {
                 }
             }
         }
-        // The same word can persist while a leading RTL word changes the paragraph base.
         var case = TypographyCase("mixed-retarget-initial", "prefix abcאב", mode = Segmentation.AUTO)
         h.compare(case)
         val before = h.state.live.single { it.segment.text == "abcאב" }
@@ -98,7 +96,7 @@ class BidiGeometryTest {
             }
             rule.mainClock.advanceTimeBy(1000)
             rule.waitForIdle()
-            h.compare(case) // Hard software/hardware BasicText equality after interruption.
+            h.compare(case)
             rule.runOnIdle {
                 assertFalse(h.state.isAnimating)
                 assertFalse(h.state.live.any { it.exiting || it.strip != null })

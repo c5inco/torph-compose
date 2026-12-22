@@ -14,7 +14,6 @@ internal enum class PreviewFont(val label: String, val family: FontFamily) {
     BitcountSingle("Bitcount Single", DemoType.bitcountSingle),
 }
 
-/** One plugin as torph.lochie.me/plugins shows it: its values, and the duration it runs at there. */
 internal class PluginDemo(
     val name: String,
     val blurb: String,

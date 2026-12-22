@@ -16,10 +16,8 @@ private val pluginCounters = ConcurrentHashMap<String, AtomicLong>()
 
 private val shapingComplexScripts: Set<Character.UnicodeScript> = buildSet {
     val names = arrayOf(
-        // Right-to-left & cursive joining scripts
         "ARABIC", "SYRIAC", "NKO", "MANDAIC", "ADLAM", "HANIFI_ROHINGYA",
         "THAANA", "SAMARITAN", "HEBREW", "MONGOLIAN", "PHAGS_PA",
-        // Indic / Brahmic & Southeast Asian scripts requiring contextual shaping or reordering
         "DEVANAGARI", "BENGALI", "GURMUKHI", "GUJARATI", "ORIYA",
         "TAMIL", "TELUGU", "KANNADA", "MALAYALAM", "SINHALA",
         "THAI", "LAO", "KHMER", "MYANMAR", "TIBETAN",
@@ -244,7 +242,6 @@ private fun isSpacingOrEnclosingBreakChar(cp: Int): Boolean {
         cp == 0x200C || cp == 0x200D
 }
 
-/** True when any letter, combining mark, or cursive extender in [text]`[start, end)` belongs to a script needing contextual shaping. */
 private fun containsComplexScript(text: String, start: Int = 0, end: Int = text.length): Boolean {
     var i = start
     while (i < end) {
@@ -439,10 +436,6 @@ private data class GraphemeSplitText(
     val hasAnySeparator: Boolean,
 )
 
-/**
- * Splits [text] into words and separators strictly at grapheme boundaries of [segmenter], so
- * combining marks after spaces (`"a \u0301"`), CRLF (`"\r\n"`), and joiner sequences are never cut.
- */
 private fun splitByGraphemeSeparators(
     text: String,
     locale: Locale,
@@ -476,7 +469,6 @@ private fun splitByGraphemeSeparators(
                     "\n"
                 }
                 '\r' -> {
-                    // Fold standalone CR + standalone LF (e.g. from SimpleSegmenter) into CRLF.
                     val next = if (k + 1 < gRanges.size) gRanges[k + 1] else null
                     if (next != null && next.first == gEnd && next.last == gEnd && text[gEnd] == '\n') {
                         hasSpaceOrLineBreak = true
@@ -525,7 +517,6 @@ private fun splitByGraphemeSeparators(
     )
 }
 
-/** Whitespace-delimited words — the unit the diff aligns on. */
 private fun groupIntoWords(segments: List<MorphSegment>): List<WordGroup> {
     val groups = ArrayList<WordGroup>()
     var current = ArrayList<MorphSegment>()
@@ -649,7 +640,6 @@ private fun tryWhole(
 ): List<MorphSegment>? {
     if (plugins.isEmpty()) return null
     for (plugin in plugins) {
-        // Most cutters decline whole() without minting an id. Reserve the old ids only on demand.
         val alloc = IdAllocator()
         val ids = pluginIds(plugin, alloc)
         var reserved = false
@@ -676,10 +666,6 @@ private fun allocSegmentId(part: String, index: Int, alloc: IdAllocator, held: S
 public fun pluginCutRanges(text: String, locale: Locale): List<IntRange> =
     graphemeAwareRuns(text, locale, MorphSegmenter)
 
-/**
- * Splits [text] directly by grapheme boundaries while keeping contiguous complex-script words
- * intact (and respecting valid ICU sub-word breaks such as Thai word boundaries).
- */
 private fun graphemeAwareRuns(
     text: String,
     locale: Locale,
@@ -717,10 +703,6 @@ private fun graphemeAwareRuns(
     return out
 }
 
-/**
- * Splits [line] by word boundaries while guaranteeing that no grapheme cluster is torn apart and
- * that combining spacing/enclosing marks or joiners never split a shaping-sensitive word.
- */
 private fun wordAwareRuns(
     line: String,
     locale: Locale,
@@ -732,7 +714,6 @@ private fun wordAwareRuns(
     val gRanges = segmenter.graphemes(line, locale)
     if (gRanges.isEmpty()) return wRanges
 
-    // 1. Merge any consecutive word ranges that fall inside a single grapheme cluster.
     val graphemeSafe = ArrayList<IntRange>(wRanges.size)
     var gi = 0
     var wi = 0
@@ -742,7 +723,6 @@ private fun wordAwareRuns(
         wi++
         while (gi < gRanges.size && gRanges[gi].last + 1 <= start) gi++
         if (gi < gRanges.size) start = minOf(start, gRanges[gi].first)
-        // Extend end until it lands on or past the end of the grapheme containing (end - 1).
         while (true) {
             while (gi < gRanges.size && gRanges[gi].last + 1 < end) gi++
             if (gi < gRanges.size && gRanges[gi].first < end && gRanges[gi].last + 1 > end) {
@@ -759,8 +739,6 @@ private fun wordAwareRuns(
         graphemeSafe.add(start until end)
     }
 
-    // 2. Re-join complex-script pieces that a simple word segmenter split on Mc/Me/ZWJ/ZWNJ,
-    // tracking current-run flags incrementally to stay O(n).
     if (graphemeSafe.size <= 1) return graphemeSafe
     val safeEnds = if (repairOnly) wRanges.mapNotNullTo(HashSet()) {
         if (isWordExtender(line.codePointAt(it.first))) null else it.last + 1
@@ -1239,8 +1217,6 @@ internal fun diffMorphWithMetrics(
     val oldWords = groupIntoWords(old)
     val newSplit = splitByGraphemeSeparators(newText, locale, segmenter, plugins)
 
-    // Upstream: one old word replaced by one new word that no plugin touches is cut afresh, not
-    // matched. Only consult plugin touches/claim once the cheap checks pass.
     val eligibleForFastPath = realIds.isEmpty() && declinedWords == null &&
         !newSplit.hasAnySeparator && newSplit.words.size == 1 &&
         oldWords.size == 1 && old.none(::isSeparatorSegment) && oldWords[0].word != newText
@@ -1286,8 +1262,6 @@ internal fun diffMorphWithMetrics(
     val oldWordStrings = oldWords.map { it.word }
 
     if (oldWordStrings.size.toLong() * newWordStrings.size.toLong() > MAX_LCS_CELLS) {
-        // Past the word-LCS budget: carry exact unchanged separators and word groups (preserving
-        // renamed separator IDs and minted numeric/plugin boxes) and reconcile regenerated words.
         val oldSepByOff = HashMap<Int, MorphSegment>()
         val oldWordByOff = HashMap<Int, WordGroup>(oldWords.size * 2)
         val oldById = HashMap<String, MorphSegment>(old.size * 2)
@@ -1307,8 +1281,6 @@ internal fun diffMorphWithMetrics(
             cursorIndex = cursorIndex,
             cellBudget = cellBudget,
         )
-        // Map regenerated segments by start offset so exact-offset word/separator matches reserve
-        // their IDs before any shifted or conflicting IDs are reconciled.
         val exactWordSegs = HashMap<Int, List<MorphSegment>>()
         val exactSepIds = HashMap<Int, String>()
         var scanOff = 0
@@ -1338,7 +1310,6 @@ internal fun diffMorphWithMetrics(
             scanOff += sep.length
         }
 
-        // Reserve non-colliding IDs from regenerated segments that won't be replaced by exact matches.
         val adjusted = ArrayList<MorphSegment>(regenerated.size)
         var ri = 0
         while (ri < regenerated.size) {
@@ -1393,7 +1364,6 @@ internal fun diffMorphWithMetrics(
     p = 0
     for (i in newWordStrings.indices) if (!newMatched[i]) newUnmatched[p++] = i
 
-    // Exact-match reordered words that LCS could not capture (FIFO order-preserving, O(m + n)).
     val oldUnmatchedByToken = HashMap<WordToken, ArrayDeque<Int>>(oldUnmatched.size * 2)
     for (oi in oldUnmatched) {
         oldUnmatchedByToken.getOrPut(oldTokens[oi]) { ArrayDeque() }.addLast(oi)
@@ -1414,7 +1384,6 @@ internal fun diffMorphWithMetrics(
         newUnmatched = newUnmatched.filter { newToOldWord[it] < 0 }.toIntArray()
     }
 
-    // Per-word caches shared across affinity checks and declined-cut fallback.
     val oldComplex = BooleanArray(oldWordStrings.size) { containsComplexScript(oldWordStrings[it]) }
     val newComplex = BooleanArray(newWordStrings.size) { containsComplexScript(newWordStrings[it]) }
     val oldKeyCache = arrayOfNulls<List<String>>(oldWordStrings.size)
@@ -1453,14 +1422,12 @@ internal fun diffMorphWithMetrics(
             var bestOi = -1
             var bestSim = MIN_SIMILARITY
 
-            // Both unmatched lists are in reading order. Only compare words in this LCS gap.
             while (gapStart < oldUnmatched.size && oldGaps[oldUnmatched[gapStart]] < newGaps[ni]) gapStart++
             for (k in gapStart until oldUnmatched.size) {
                 val oi = oldUnmatched[k]
                 if (oldGaps[oi] != newGaps[ni]) break
                 if (usedOld[oi]) continue
                 val oldWord = oldWordStrings[oi]
-                // Never character-morph words whose scripts need contextual shaping.
                 if (blockNew || (!newClaimed && oldComplex[oi])) continue
                 var pluginScore: Double? = null
                 for (plugin in plugins) {
@@ -1523,7 +1490,6 @@ internal fun diffMorphWithMetrics(
         }
     }
 
-    // Cursor position applies only when the new text has a single claimed word overall.
     val effectiveCursor = cursorIndex?.takeIf { newWordStrings.count { claimOf(it) != null } == 1 }
 
     val splits = LinkedHashMap<String, List<MorphSegment>>()
@@ -1535,8 +1501,6 @@ internal fun diffMorphWithMetrics(
         if (plan is WordPlan.Morph) cut(plan.oi)
     }
 
-    // Match old separators by offset + text rather than ID shape, so renamed separators
-    // (such as "space-9~1" when a word "space-9" collided) still persist cleanly.
     val oldSepByOffset = HashMap<Int, MorphSegment>()
     run {
         var oldAt = 0
@@ -1675,7 +1639,6 @@ internal fun diffMorphWithMetrics(
                     if (declinedWords == null) {
                         (newlyDeclined ?: HashSet<String>().also { newlyDeclined = it }).add(newWord)
                     } else {
-                        // Safety fallback on retry pass: respect same-gap + default eligibility.
                         when {
                             oldGroup.word == newWord -> emitReuse(plan.oi)
                             oldGaps[plan.oi] == newGaps[ni] && !oldComplex[plan.oi] && !newComplex[ni] &&
@@ -1844,14 +1807,6 @@ private fun computeReplacements(
     return replaces to replacedBy
 }
 
-/**
- * Longest common subsequence as paired index arrays. Walked forwards so ties go to the earliest
- * match — matching upstream torph's `lcsIndices`.
- *
- * Matrix cell count is checked in `Long` against [maxCells] and [budget] before allocation.
- * When over budget, common suffix elements are also trimmed and any remaining middle past the
- * budget degrades cleanly to prefix + suffix matches without allocating a DP table.
- */
 internal fun <T> lcsIndices(
     a: List<T>,
     b: List<T>,

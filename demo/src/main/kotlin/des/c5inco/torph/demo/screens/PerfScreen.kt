@@ -45,7 +45,6 @@ private fun lorem(chars: Int, seed: Int): String {
     return sb.substring(0, chars)
 }
 
-/** [text] with the word at roughly [fraction] of the way through swapped for a different one. */
 private fun withEditedWord(text: String, fraction: Float, seed: Int): String {
     var start = (text.length * fraction).toInt()
     while (start > 0 && text[start - 1] != ' ') start--
@@ -73,7 +72,6 @@ internal fun LogMorphTimings() {
     }
 }
 
-/** Intent-driven benchmark with a single changing label, without the frame-time readout. */
 @Composable
 fun ShortChangeScreen(sample: String) {
     LogMorphTimings()
@@ -93,8 +91,6 @@ fun PerfScreen() {
     var size by rememberSaveable { mutableIntStateOf(200) }
     var running by rememberSaveable { mutableStateOf(true) }
     var mode by rememberSaveable { mutableStateOf(Segmentation.AUTO) }
-    // Replace swaps in unrelated text; edit changes one word of the same paragraph, 40-80% of the
-    // way through, so the lines before it are unchanged.
     var edit by rememberSaveable { mutableStateOf(false) }
     val texts = remember(size, edit) {
         if (edit) {
@@ -107,7 +103,6 @@ fun PerfScreen() {
     val text by cycling(texts, 1500L, running)
     val state = rememberTextMorphState()
 
-    // Frame-time readout from Choreographer: average and worst over a rolling window.
     var avgMs by remember { mutableFloatStateOf(0f) }
     var maxMs by remember { mutableFloatStateOf(0f) }
     DisposableEffect(Unit) {

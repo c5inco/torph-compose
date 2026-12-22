@@ -30,7 +30,6 @@ import kotlin.math.abs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
-/** Public plugins through the real engine: `TextMorph(plugins = ...)` and the `torph-plugins` catalogue. */
 @RunWith(AndroidJUnit4::class)
 class PluginEngineTest {
     @get:Rule
@@ -79,11 +78,6 @@ class PluginEngineTest {
         des.c5inco.torph.plugins.smoke(), listOf("Incense", "Campfire", "Extinguished"),
         signature = "the blur radius grows") { (it.motion?.blur?.value ?: 0f) > 0.1f }
 
-    /**
-     * Morphs values[0] to values[1], interrupts with values[2] mid-flight, and checks that staying
-     * letters carry on from where they are, that [signature] showed during the first morph, and that
-     * everything comes to rest with one cancel and one complete.
-     */
     private fun interruptMidMorph(
         plugin: MorphPlugin,
         values: List<String>,
@@ -129,7 +123,6 @@ class PluginEngineTest {
         }
         assertTrue("mid-morph, $signature", signatureSeen)
 
-        // Where each staying letter is on screen just before the interruption.
         val before = HashMap<String, Pair<Float, Float>>()
         rule.runOnIdle { for (ls in state.live) if (!ls.exiting) before[ls.id] = ls.x.value to ls.y.value }
         text = values[2]
@@ -139,7 +132,6 @@ class PluginEngineTest {
             for (ls in state.live) {
                 assertFinite(ls)
                 val (x, y) = before[ls.id] ?: continue
-                // One frame of motion, never a jump back to a resting place.
                 assertTrue("'${ls.segment.text}' jumped ${ls.x.value - x}, ${ls.y.value - y}", abs(ls.x.value - x) < em && abs(ls.y.value - y) < em)
             }
         }
@@ -183,7 +175,7 @@ class PluginEngineTest {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             state = rememberTextMorphState()
-            recompose // read, so every bump builds a new list
+            recompose
             TextMorph(
                 text = text,
                 state = state,
@@ -239,7 +231,6 @@ class PluginEngineTest {
             text { enter { from(alpha = 0f, offsetY = 10f, rotation = 20f, delay = 300.milliseconds) } }
         }
         interruptPluginMorphWithEmptyList(late) { frame, twin ->
-            // The plugin morph started at frame 1, so its delay runs until about frame 19.
             if (frame == 12) {
                 assertEquals("'world' still waits to fade in", 0f, twin.alpha.value)
                 assertEquals("'world' still waits to turn", 20f, twin.motion!!.rotation.value)
@@ -262,7 +253,6 @@ class PluginEngineTest {
             }
         }
         interruptPluginMorphWithEmptyList(hold) { frame, twin ->
-            // Linear over 400 ms from frame 1: alpha holds at 0 until about frame 21.
             if (frame == 16) assertEquals("'world' still holds", 0f, twin.alpha.value)
         }
     }
@@ -296,12 +286,6 @@ class PluginEngineTest {
         rule.runOnIdle { assertEquals(0f, turn.value, 0f) }
     }
 
-    /**
-     * Morphs "Hello" to "Hello world" under [plugin] in two states on one clock. Three frames in,
-     * one turns plugins off and appends " again", so its "world" stays where it is; the twin carries
-     * on undisturbed. On every later frame the interrupted "world" must match the twin's exactly,
-     * and [observe] checks the twin really was mid-track.
-     */
     private fun interruptPluginMorphWithEmptyList(plugin: MorphPlugin, observe: (frame: Int, twin: LiveSegment) -> Unit) {
         var text by mutableStateOf("Hello")
         var plugins by mutableStateOf<List<MorphPlugin>>(listOf(plugin))
@@ -360,7 +344,6 @@ class PluginEngineTest {
 
     @Test
     fun aPluginInheritingOdometerStateFromItsBaseContinuesAnInterruptedRoll() {
-        // A hand-written base that prepares odometer()'s state but asks for no snapshots itself.
         val rollState = object : MorphPlugin {
             override val name: String = "roll-state"
             override fun prepare(context: MorphPrepareContext): Any? = odometer().prepare(context)
@@ -368,11 +351,6 @@ class PluginEngineTest {
         interruptRollUnder(extends = rollState, ownPrepare = false)
     }
 
-    /**
-     * A plugin, on [extends] or alone, whose digit hooks are odometer()'s and whose state is too, from its
-     * own prepare or else its base's, rolls 1 to 5, is interrupted with 9 mid-roll, and must continue
-     * from the digit on screen rather than from 5.
-     */
     private fun interruptRollUnder(extends: MorphPlugin?, ownPrepare: Boolean = true) {
         val base = odometer()
         val wheel = base.kinds.getValue(MorphKinds.WHEEL_UP)
@@ -423,7 +401,6 @@ class PluginEngineTest {
         rule.runOnIdle {
             val rolling = state.live.single { !it.exiting && it.segment.text == "9" }
             assertFalse("the old wheel must not draw its unseen 5", state.live.any { it.exiting })
-            // The setup frame rolls on first, so the strip may start one digit later, but never back at 5.
             val first = rolling.strip!!.first().layoutInput.text.text
             assertTrue("the new roll starts from the digit on screen ($shown or later), not '$first'", first >= shown && first < "5")
         }
@@ -447,7 +424,6 @@ class PluginEngineTest {
         repeat(60) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle { assertTrue("the hook ran: $seen", "world" in seen) }
 
-        // Off with no text change, then back on with the very same list instance.
         plugins = emptyList()
         repeat(5) { rule.mainClock.advanceTimeByFrame() }
         plugins = list

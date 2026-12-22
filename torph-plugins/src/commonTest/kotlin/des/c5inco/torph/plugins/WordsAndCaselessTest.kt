@@ -26,7 +26,6 @@ class WordsAndCaselessTest {
         assertEquals(listOf("Tuesday"), diff.enter.map { it.text })
         assertTrue(diff.splits.isEmpty())
 
-        // Composed after slot(): slot() leaves plain words to words(), which keeps them whole.
         val slotS1 = segmentMorph("Status: Online", Locale.US, MorphSegmenter, listOf(slot(), words()))
         val slotDiff = diffMorph(slotS1, "Status: Away", Locale.US, MorphSegmenter, listOf(slot(), words()))
         assertEquals(listOf("Online"), slotDiff.exit.map { it.text })
@@ -59,7 +58,6 @@ class WordsAndCaselessTest {
             assertNull(runs.enter, "${plugin.name} hands enter runs back to its own text hook")
             assertNull(runs.exit, "${plugin.name} hands exit runs back to its own text hook")
         }
-        // caseless() keeps standard()'s groups().
         assertNotNull(caseless().runs?.enter)
         assertNotNull(caseless().runs?.exit)
     }
