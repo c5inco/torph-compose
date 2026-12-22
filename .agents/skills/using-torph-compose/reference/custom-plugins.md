@@ -19,6 +19,8 @@ fun arrival(lift: Float) = morphPlugin("arrival", extends = standard(), key = li
 
 ## Matching and hook order
 
+For a `whole { value, ctx -> ... }` cut, use `des.c5inco.torph.core.pluginCutRanges(value, ctx.locale)` to keep graphemes and contextually shaped runs intact. Map each range to `MorphSegment(id = ctx.id(), text = value.substring(range))` for fresh identities. To persist a segment, reuse its ID from `ctx.previous` instead. IDs must be distinct and nonempty; text must be nonempty per segment.
+
 - `tween { from, to, ctx -> ... }`: return `null` to defer or a list of `des.c5inco.torph.core.TweenFrame(value, at = duration)` with finite, nonnegative, nondecreasing offsets ending at `to`. An empty or invalid list blocks later providers and morphs directly. `ctx.duration` is the configured duration even under springs.
 - First valid `whole` cut wins, otherwise first `claim` per word. Builder options include `segment`, `letters`, `fold`, `maxShift`, `token`, `affinity`, `touches`. Pure `classify { if (it.text == "NEW") "badge" else null }` routes existing segments to `kind("badge")` without changing matching. First non-null classification wins.
 - All `prepare { ctx -> ... }` hooks run in order before motion. `MorphPrepareContext` has `fromText`, `toText`, `diff`, `color`, `em`, `ease`, `duration` (spring settle time), `locale` (Java, as in tween). Read its result as `state: Any?`. Inherited hooks retain base state; new hooks use their own preparation or inherit the base's.

@@ -220,6 +220,60 @@
         "Animates effect from 1f to rest using a linear curve over 200 milliseconds",
         "Calls draw with glyphs list containing ? and restartEffect = true, using ink.glyph(0) for amount > 0.5 and ink.content() otherwise"
       ]
+    },
+    {
+      "id": 25,
+      "prompt": "My Compose Desktop Torph label changes from Save to Saved. Since I started tweening letterSpacing from 0.sp to 2.sp with animateFloatAsState the letters barely move and I get onAnimationCancel. The final spacing matters more than a smooth tracking change. Fix just the label composable taking saved: Boolean, without Material dependencies, and explain the cancellation.",
+      "expectations": [
+        "Passes Save or Saved to the same TextMorph based on saved",
+        "Sets letterSpacing to 0.sp or 2.sp in the same update as the text, without frame-by-frame layout animation",
+        "Explains that subsequent style-only layout updates can snap or cancel the active morph"
+      ]
+    },
+    {
+      "id": 26,
+      "prompt": "In a Compose Desktop Torph label I paint arriving text cyan with draw { ink -> ink.content(color = Color.Cyan) }. It turns black after the animation. Why? Write a label that flashes white on arrival but stays cyan between updates. Keep fade() for motion.",
+      "expectations": [
+        "Explains that the custom painter is cleared when effect settles at zero",
+        "Sets persistent cyan via normal TextMorph color or style, not a permanent effect",
+        "Retains fade() and paints incoming text white transiently via an enter decoration with an animated effect"
+      ]
+    },
+    {
+      "id": 27,
+      "prompt": "We're making a Compose Desktop anagram game with Torph. When players flip between SILENT and LISTEN I want all six tiles to slide to their new places without a single fade out/in. Do I need to assign IDs myself? Show the simplest TextMorph for these two strings and explain how to check that the letters were reused.",
+      "expectations": [
+        "Uses Torph's built-in matching with letters = true or Segmentation.GRAPHEME, without whole or manual IDs",
+        "Keeps one TextMorph and allows matched letters to slide rather than replacing the label",
+        "Checks for six persisted identities and no arrivals or exits via a diff, segment IDs or equivalent observation"
+      ]
+    },
+    {
+      "id": 28,
+      "prompt": "Our Compose Desktop Torph ticker deliberately gives every unit a fresh identity on each edit. My whole hook maps each Kotlin Char to a MorphSegment. Sometimes the custom split seems to be ignored for 👩🏽‍🚀, é and Arabic names, with no exception. Fix the whole plugin, preserving the input exactly, and explain what happened. Use Torph's own boundary rules.",
+      "expectations": [
+        "Uses whole and core pluginCutRanges on the input with the hook locale, not Char, code point or grapheme-only iteration",
+        "Builds one MorphSegment per safe substring with fresh distinct IDs from the whole context and no lost text",
+        "Explains grapheme and contextual shaping boundaries and silent fallback to another cutter or normal matching for invalid cuts"
+      ]
+    },
+    {
+      "id": 29,
+      "prompt": "Our Compose Desktop Torph headlines drop frames during smoke() on longer phrases. We can give up individual letter motion but want to keep the smoke. Show a small composable change to try before rewriting the effect and tell me how to decide whether to ship it.",
+      "expectations": [
+        "Keeps smoke() on TextMorph and explicitly tries Segmentation.WORD",
+        "Explains the possible reduction in per-segment work and does not guarantee a speedup",
+        "Compares measured frame performance against the original with the same representative phrases and effect"
+      ]
+    },
+    {
+      "id": 30,
+      "prompt": "My Compose Desktop Torph status switches among Idle, Busy and Error. I select a plugin by the current status, but when Error changes to Idle the old word drifts the wrong way. Write a plugin for plain text that fades departing Error left 16 px, any other departing label right 16 px, and fades arrivals in place. Why didn't the old plugin handle its own exit?",
+      "expectations": [
+        "Explains that the incoming plugin list handles exits too",
+        "Uses prepare with fromText to identify the old Error label and reads the prepared state in the exit hook",
+        "Fades exits to alpha zero with offsetX -16f for Error and 16f otherwise and fades arrivals from alpha zero without drift"
+      ]
     }
   ]
 }

@@ -38,6 +38,8 @@ Import UI and DSL types from `des.c5inco.torph.compose`, all plugins from `des.c
 - Read `reference/catalogue.md` for effect selection, signatures, ordering and platform limits. Order matters: `listOf(odometer(), wave())` lets the wheel claim figures before the prose effect. Guard `blur()` and `smoke()` on Android API 31+.
 - `ease` applies to the whole morph: explicit argument, then first non-null plugin ease, then `MorphEase.Curve()` (ease-out-expo). Use `ease = MorphEase.Curve(MorphEasings.EaseOut)` with `duration = 600.milliseconds` (`kotlin.time.Duration.Companion.milliseconds`) for fixed timing, or `MorphEase.Curve(cssCubicBezier("cubic-bezier(0.19, 1, 0.22, 1)"))`. A live `MorphEase.Spring(stiffness = 280f, damping = 18f)` ignores morph duration.
 - Read `reference/custom-plugins.md` before writing `morphPlugin` hooks. It covers keys, inherited run claims, per-track timing, slots and painters. `tween { from, to, context -> ... }` generates strings, not easing. For factories capturing lambdas such as `rows` or `mask`, remember the plugin keyed by its inputs.
+- Try built-in matching before writing `whole`. With `letters = true`, all six letters persist and slide in SILENT → LISTEN. For custom cuts, use shaping-safe ranges, never Kotlin `Char`; invalid cuts silently fall back.
+- The incoming plugin list handles exits too. Choose departures from the old label via `prepare { it.fromText }` and read `state` in `exit`.
 
 ## Fit and paint text
 
@@ -49,7 +51,11 @@ Choose `autoSize` based on what can change:
 - Discrete sizes: `MorphAutoSize.Presets(listOf(16.sp, 24.sp, 32.sp))`. Both size strategies take finite positive `sp` and override `style.fontSize` with the largest fitting size. Presets sorts and deduplicates a nonempty list.
 - A type scale: `MorphAutoSize.Styles(listOf(type.headlineLarge, type.titleMedium))` tries `base.merge(step)` in supplied order so line height, tracking and weight can change together. Supply at least one style with each font size unspecified or finite positive `sp`.
 
-If nothing fits, `overflow` applies at the smallest size or last style. Matching segments scale around their baselines. `sizeMode = MorphSizeMode.Snap` snaps only container bounds, useful for fixed slots. For long paragraphs use `segmentation = Segmentation.WORD`. To adjust digit clipping use `clip = MorphClip.lineBox()` or `MorphClip.window()`; custom clips require `inset > -overflow`.
+If nothing fits, `overflow` applies at the smallest size or last style. Matching segments scale around their baselines. `sizeMode = MorphSizeMode.Snap` snaps only container bounds, useful for fixed slots. To adjust digit clipping use `clip = MorphClip.lineBox()` or `MorphClip.window()`; custom clips require `inset > -overflow`.
+
+- Change layout styles like `letterSpacing` once with the text. Animating them every frame can snap the layout and cancel the morph.
+- Put persistent styling in `style` or `color`. A plugin's `draw` painter disappears when `effect` settles at zero.
+- For expensive ink on phrases or long paragraphs, try `segmentation = Segmentation.WORD` to paint fewer boxes. Benchmark frame times on the same transitions; fewer boxes aren't always faster.
 
 For per-frame tint, import `androidx.compose.ui.graphics.ColorProducer` and pass `color = ColorProducer { tintState.value }` so the read happens at draw time. Explicit color wins over the selected style's color or brush; `Color.Unspecified` restores it. Continuous paragraph gradients require shared brush and alpha across active segments, without shadows, backgrounds or custom painters.
 
