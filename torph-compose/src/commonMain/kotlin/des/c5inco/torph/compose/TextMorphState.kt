@@ -468,15 +468,20 @@ public class TextMorphState internal constructor(
         }
     }
 
+    private fun resizeParagraph(source: TextLayoutResult, bounds: Constraints): TextLayoutResult {
+        val input = source.layoutInput
+        val constraints = input.constraints.copy(minWidth = bounds.minWidth, maxWidth = bounds.maxWidth)
+        return textMeasurer.measure(input.text, input.style, input.overflow, input.softWrap, input.maxLines,
+            constraints = constraints, layoutDirection = input.layoutDirection)
+    }
+
     /** Move tracks in paragraph coordinates so interruptions start at the displayed positions. */
     private fun realign(old: TextLayoutResult, fitted: TextLayoutResult) {
         val resized = java.util.IdentityHashMap<TextLayoutResult, TextLayoutResult>()
         resized[old] = fitted
         fun resize(source: TextLayoutResult) = resized.getOrPut(source) {
-            val input = source.layoutInput
             // A wrapped exit must keep its old line breaks even when the new label fits.
-            val next = textMeasurer.measure(input.text, input.style, input.overflow, input.softWrap, input.maxLines,
-                constraints = fitted.layoutInput.constraints, layoutDirection = input.layoutDirection)
+            val next = resizeParagraph(source, fitted.layoutInput.constraints)
             if (source.canTranslateTo(next)) next else source
         }
         fun move(segment: LiveSegment) {
@@ -486,18 +491,18 @@ public class TextMorphState internal constructor(
             val dx = next.getLineLeft(line) - source.getLineLeft(line)
             segment.paragraph = next
             if (dx == 0f) return
-            segment.x.offsetBy(dx)
+            hold?.shiftTarget(segment, dx) ?: segment.x.offsetBy(dx)
             segment.cell = segment.cell.translate(dx, 0f)
             segment.clip = segment.clip?.translate(dx, 0f)
-            hold?.shiftTarget(segment, dx)
         }
         for (segment in preparedLive) move(segment)
         for (ink in splitInk) move(ink.parent)
+        for (i in splitInk.lastIndex downTo 0) splitInk[i].reanchor()
         handoffSource = handoffSource?.let(::resize)
         refreshHandoffBounds(fitted)
         layoutResult = fitted
         if (deferredLayout != null) deferredLayout = fitted
-        if (sequence == null) updateAccessibleText(lastLaidOutText)
+        if (sequence?.hasNext != true) updateAccessibleText(lastLaidOutText)
         frameTick.intValue++
     }
 
@@ -516,8 +521,10 @@ public class TextMorphState internal constructor(
             )
         val pending = sequence
         val target = pending?.goal ?: prev
-        val boundsOnly = target != null && prev != null && bounds != prev.bounds && key.copy(bounds = target.bounds) == target
+        val boundsOnly = target != null && prev != null && bounds != target.bounds && key.copy(bounds = target.bounds) == target
         val minWidthChanged = prev != null && prev.bounds.minWidth != bounds.minWidth
+        var translatedLayout: TextLayoutResult? = null
+        var translatedHold: TextLayoutResult? = null
         // A larger box may admit a larger font even when the old paragraph still fits.
         val onlyUnchangedBounds = boundsOnly && !refreshFonts &&
             layoutResult?.let {
@@ -528,21 +535,25 @@ public class TextMorphState internal constructor(
                     (!it.didOverflowHeight &&
                         maxOf(ceil(it.multiParagraph.height).toInt(), minLinesHeight(key.minLines, it.layoutInput.style, direction)) <=
                         minOf(prev.bounds.maxHeight, bounds.maxHeight))
-                val holdFits = hold?.let { activeHold ->
-                    ceil(activeHold.size.height).toInt() <= bounds.maxHeight &&
-                        ((!key.softWrap && key.overflow == TextOverflow.Visible) || ceil(activeHold.size.width).toInt() <= bounds.maxWidth)
+                val holdFits = hold?.layout?.let { merged ->
+                    val next = resizeParagraph(merged, bounds)
+                    translatedHold = next
+                    next.size.height <= bounds.maxHeight && next.contentSize() == merged.contentSize() &&
+                        merged.canTranslateTo(next)
                 } != false
                 if (!holdFits || !heightSame) false
                 else if (minWidthChanged && opts.snap && isAnimating) false
-                else if (key.autoSize == null && !minWidthChanged) widthSame
+                else if (prev.autoSize == null && !minWidthChanged) widthSame
                 else {
-                    val fitted = measureParagraph(key, lastLaidOutText, trackRejected = minWidthChanged)
-                    val unchanged = (minWidthChanged || fitted.size.width == it.size.width) && it.canTranslateTo(fitted)
-                    if (unchanged && minWidthChanged) realign(it, fitted)
+                    val fitted = measureParagraph(prev.copy(bounds = bounds), lastLaidOutText, trackRejected = minWidthChanged)
+                    val unchanged = fitted.contentSize() == it.contentSize() && it.canTranslateTo(fitted)
+                    if (unchanged && minWidthChanged) translatedLayout = fitted
                     unchanged
                 }
             } == true
-        if (onlyUnchangedBounds && (key.autoSize != null || minWidthChanged) && !(opts.snap && isAnimating)) {
+        if (onlyUnchangedBounds && !(opts.snap && isAnimating)) {
+            translatedHold?.let { hold?.realign(it) }
+            translatedLayout?.let { realign(checkNotNull(layoutResult), it) }
             lastKey = prev.copy(bounds = bounds)
         }
         if (pending != null && key != pending.goal && !opts.snap &&
@@ -2536,13 +2547,15 @@ private fun TextLayoutResult.canTranslateTo(next: TextLayoutResult): Boolean =
     layoutInput.style == next.layoutInput.style && size.height == next.size.height &&
         lineCount == next.lineCount && !isTruncated(this) && !isTruncated(next) &&
         (0 until lineCount).all { line ->
-            sameLineGeometry(this, next, line, next.getLineLeft(line) - getLineLeft(line))
+            sameLineGeometry(this, next, line, allowTranslation = true)
         }
 
-private fun sameLineGeometry(old: TextLayoutResult, new: TextLayoutResult, line: Int, shift: Float = 0f): Boolean {
+private fun sameLineGeometry(old: TextLayoutResult, new: TextLayoutResult, line: Int, allowTranslation: Boolean = false): Boolean {
     val start = new.getLineStart(line)
+    val left = new.getLineLeft(line) - old.getLineLeft(line)
+    val right = new.getLineRight(line) - old.getLineRight(line)
     return old.getLineStart(line) == start && old.getLineEnd(line) == new.getLineEnd(line) &&
-        old.getLineLeft(line) + shift == new.getLineLeft(line) && old.getLineRight(line) + shift == new.getLineRight(line) &&
+        (if (allowTranslation) abs(left - right) <= 0.01f else left == 0f && right == 0f) &&
         old.getLineTop(line) == new.getLineTop(line) && old.getLineBottom(line) == new.getLineBottom(line) &&
         old.getParagraphDirection(start) == new.getParagraphDirection(start)
 }

@@ -959,13 +959,14 @@ class BasicTextParityTest {
         }
         var text by mutableStateOf("start")
         var maxLines by mutableStateOf(2)
+        var minWidth by mutableStateOf(100.dp)
         lateinit var state: TextMorphState
         rule.mainClock.autoAdvance = false
         rule.setContent {
             state = rememberTextMorphState()
             TextMorph(
                 text = text,
-                modifier = Modifier.testTag("tween"),
+                modifier = Modifier.testTag("tween").widthIn(min = minWidth),
                 maxLines = maxLines,
                 onAnimationCancel = { cancels++ },
                 state = state,
@@ -996,11 +997,14 @@ class BasicTextParityTest {
         assertEquals(1, state.layoutResult!!.layoutInput.maxLines)
 
         rule.mainClock.advanceTimeBy(500)
+        rule.runOnIdle { minWidth = 200.dp }
+        rule.mainClock.advanceTimeByFrame()
         val finalLayouts = mutableListOf<TextLayoutResult>()
         val finalOk = rule.onNodeWithTag("tween").fetchSemanticsNode()
             .config[SemanticsActions.GetTextLayoutResult].action!!.invoke(finalLayouts)
         assertTrue("GetTextLayoutResult should succeed once final frame matches accessibleText", finalOk)
         assertEquals("finish", finalLayouts.single().layoutInput.text.text)
+        assertEquals(200, finalLayouts.single().size.width)
     }
 
     @Test
@@ -1082,6 +1086,31 @@ class BasicTextParityTest {
         repeat(3) { rule.mainClock.advanceTimeByFrame() }
         assertTrue("Visible height overflow should still animate", state.isAnimating)
         assertTrue("mid-morph text should continue drawing below the 10dp container", darkPixelsBelowBox() > 15)
+    }
+
+    @Test
+    fun resizingDuringLingerKeepsMergedPositionsUntilCollapse() {
+        var minWidth by mutableStateOf(65.dp)
+        var text by mutableStateOf("alpha")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(text, Modifier.widthIn(min = minWidth), state = state,
+                style = TextStyle(fontSize = 18.sp, textAlign = TextAlign.Right),
+                duration = 400.milliseconds, respectReducedMotion = false,
+                plugins = listOf(redline(removed = Color.Black, added = Color.Black)))
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle { text = "omega" }
+        rule.mainClock.advanceTimeBy(120)
+        val entering = state.live.first { !it.exiting }
+        val mergedX = entering.x.target
+        rule.runOnIdle { minWidth = 80.dp }
+        rule.mainClock.advanceTimeByFrame()
+        assertEquals(mergedX, entering.x.target, 0.5f)
+        rule.mainClock.advanceTimeBy(1200)
+        assertEquals(state.layoutResult!!.getLineLeft(0), entering.x.value, 0.5f)
     }
 
     @Test
