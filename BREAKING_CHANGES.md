@@ -1,6 +1,6 @@
 # Breaking changes
 
-## Unreleased
+## 0.5.1
 
 `TextMorph` and `Modifier.textMorph` now honor `TextStyle.textAlign` across the host's full minimum width. Text may move in fixed-width or `fillMaxWidth()` layouts, including right-to-left paragraphs with start alignment. Remove manual offsets that compensated for the old placement. A label that wraps its content needs no adjustment.
 

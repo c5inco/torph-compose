@@ -1,9 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.5.1
 
-- Fixed `TextStyle.textAlign` in `TextMorph` and `Modifier.textMorph` when the host is wider than the text. See the [migration note](BREAKING_CHANGES.md#unreleased).
+- Fixed `TextStyle.textAlign` in `TextMorph` and `Modifier.textMorph` when the host is wider than the text. If you used manual offsets to compensate, see the [migration note](BREAKING_CHANGES.md#051).
+- Kept moving text, `redline()` holds and accessibility bounds aligned when the host resizes mid-morph.
 - Clarified that `typewriter()` retains matched text, including shared suffixes. Its behavior is unchanged.
+- Updated the Gallery Composer to place plugins by role, explain placement and keep timing controls in sync.
 
 ## 0.5.0
 
