@@ -22,7 +22,7 @@ Import `des.c5inco.torph.plugins.*`. Calls show defaults. Use `androidx.compose.
 
 - `mask(from = MaskSide.Below, stagger = 0.04f, cascade = MaskCascade.Word, letters = false, bounce = false, clear = 0.25f)` clears old words before sliding in replacements. `from` also accepts `Above`, `Left`, `Right`, `Auto` (above when the first figure decreases) or `(MorphPrepareContext) -> MaskSide`. `MaskCascade.Line` counts newlines, not soft wraps. Contextually shaped scripts and joined emoji stay intact even with `letters`.
 - `slot(direction = SlotDirection.Up)` uses hard cells; `roll(direction = SlotDirection.Up)` rotates the whole value. Both accept `Down`.
-- `typewriter(keystroke = 45.milliseconds)` backspaces then types with a caret.
+- `typewriter(keystroke = 45.milliseconds)` slides matched text. Only unmatched exits backspace, last first, then new letters type with a caret.
 
 ## Letter motion and cycling
 

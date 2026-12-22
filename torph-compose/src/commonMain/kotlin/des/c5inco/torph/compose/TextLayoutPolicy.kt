@@ -14,6 +14,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 private val EmptyTextReplacement = "H".repeat(10)
@@ -59,15 +60,14 @@ internal class MinLinesHeightCache {
 
     fun constraints(
         textMeasurer: TextMeasurer,
-        maxWidth: Int,
-        maxHeight: Int,
+        bounds: Constraints,
         minLines: Int,
         style: TextStyle,
         direction: LayoutDirection,
     ): Constraints {
-        val maxMinH = if (maxHeight == Constraints.Infinity) Constraints.Infinity - 1 else maxHeight
+        val maxMinH = bounds.maxHeight.coerceAtMost(Constraints.Infinity - 1)
         val minH = if (minLines > 1) height(textMeasurer, minLines, style, direction).coerceAtMost(maxMinH) else 0
-        return Constraints(minWidth = 0, maxWidth = maxWidth, minHeight = minH, maxHeight = maxHeight)
+        return bounds.copy(minHeight = minH)
     }
 
     fun clear() {
@@ -75,6 +75,14 @@ internal class MinLinesHeightCache {
         direction = null
         sample = null
     }
+}
+
+// Animate the natural width even in a fixed host. The parent constrains the reported size,
+// but a change in content width still participates in the morph's completion timing.
+internal fun TextLayoutResult.contentSize(): Size {
+    val width = if (layoutInput.constraints.minWidth == 0) size.width else
+        minOf(size.width, ceil(multiParagraph.maxIntrinsicWidth).toInt())
+    return Size(width.toFloat(), size.height.toFloat())
 }
 
 /** True when [result] was truncated by `maxLines`, ellipsis, or non-`Visible` visual overflow. */

@@ -114,7 +114,7 @@ Add `:torph-plugins` for 26 additional Compose plugins covering numbers, matchin
 | **Masks & reveals** | `mask(from, stagger, cascade, letters, bounce, clear)` | Clears old words behind their line before new ones slide in (`MaskSide.Below`, `Above`, `Left`, `Right`, `Auto`, or a lambda). |
 | | `slot(direction)` | Rolls old text out one edge of a hard cell as new text enters the other (`SlotDirection.Up` or `Down`). |
 | | `roll(direction)` | Rotates the whole value around a horizontal axis behind its face. |
-| | `typewriter(keystroke)` | Backspaces old text from the end, then types in the new text with a caret. |
+| | `typewriter(keystroke)` | Slides matched text, backspaces unmatched letters in reverse order, then types new letters with a caret. |
 | **Playful & physical** | `wave(height, stagger)` | Drops letters in with an underdamped spring bounce and lets exits fall away. |
 | | `squash(stretch, hop)` | Hops letters to new positions with squash, stretch and landing splat. |
 | | `inflate(overshoot, stagger)` | Inflates letters in past full size; exits swell and pop away. |
@@ -129,6 +129,31 @@ Add `:torph-plugins` for 26 additional Compose plugins covering numbers, matchin
 | | `shatter(spread)` | Assembles ink from polygonal shards and lets exits fall away. |
 | | `glitch(colors, cuts)` | Slices boxes into hard cuts with split colour channels. |
 | | `neon(color)` | Flickers like a neon tube (works below API 31 on Android). |
+
+### Backspace to the first edit
+
+`typewriter()` can keep a shared suffix: changing “Hello world” to “Goodbye world” can slide “world” into place. To retype everything after the first difference, reuse IDs only for the common prefix. Keep the plugin stable across edits and use Torph's cut ranges so emoji and letters that shape together stay intact.
+
+```kotlin
+import des.c5inco.torph.compose.morphPlugin
+import des.c5inco.torph.core.MorphSegment
+import des.c5inco.torph.core.pluginCutRanges
+import des.c5inco.torph.plugins.typewriter
+
+private val prefixTypewriter = morphPlugin("prefix-typewriter", extends = typewriter()) {
+    whole { value, ctx ->
+        var inPrefix = true
+        pluginCutRanges(value, ctx.locale).mapIndexed { index, range ->
+            val unit = value.substring(range)
+            val old = ctx.previous.getOrNull(index)
+            inPrefix = inPrefix && old?.text == unit
+            MorphSegment(if (inPrefix) checkNotNull(old).id else ctx.id(), unit)
+        }
+    }
+}
+```
+
+Pass `plugins = listOf(prefixTypewriter)` to `TextMorph`. `pluginCutRanges` uses the core segmenter. Compose validates the cuts with the platform's ICU implementation. If they disagree on a boundary, Torph falls back to normal matching, so test your input scripts on your target platforms.
 
 ### Write a custom plugin
 
@@ -284,6 +309,8 @@ fun TextMorph(
 Both overloads also provide draw-phase `ColorProducer` variants (`color: ColorProducer`) that redraw animated colors without recomposition or relayout; returning `Color.Unspecified` falls back to the selected style's color or brush (including a merged `MorphAutoSize.Styles` rung). `TextStyle.brush` gradients span the full paragraph continuously at rest and during multi-line morphs when all active segments share the same brush and alpha and no `style.shadow`, `style.background`, or custom segment painter is active.
 
 Both `TextMorph` and `Modifier.textMorph` emit `FirstBaseline` and `LastBaseline` alignment lines (`Modifier.alignByBaseline()`). Transitions with a truncated endpoint (`maxLines`, `TextOverflow.Ellipsis`, or non-`Visible` overflow) snap cleanly and resume morphing when text fits; `TextOverflow.Visible` continues morphing past bounds.
+
+On unreleased `main`, `TextStyle.textAlign` aligns each line inside the measured width. For example, use `Modifier.fillMaxWidth()` with `TextStyle(textAlign = TextAlign.Center)` to center a label across its parent. In 0.5.0, center a wrap-content label in its parent instead.
 
 Both overloads take `androidx.compose.ui.text.intl.Locale`. `value` formats with locale grouping and half-up rounding; `text` keeps your string verbatim, so match `locale` to its separators and digits (for example `1.234,50 €` with `de-DE` or `١٬٢٣٤٫٥٠` with `ar-EG`).
 

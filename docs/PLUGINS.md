@@ -33,6 +33,30 @@ fun CartLabel(count: Int, lift: Float = 0.3f) {
 - `em` converts em units to pixels.
 - Include every captured parameter in `key` (or `remember` the plugin with those inputs) so equal configurations compare equal across recompositions.
 
+## Matching and exits
+
+Try the built-in matcher before writing a `whole` cutter. With `letters = true`, SILENT → LISTEN keeps all six IDs: the letters slide rather than exit and re-enter. Check `diff.persist`, `diff.enter` and `diff.exit` in `prepare` before replacing that behavior.
+
+If you need custom identities, cut the **rendered string** at grapheme and shaping boundaries. Use `des.c5inco.torph.core.pluginCutRanges(value, ctx.locale)` inside `whole { value, ctx -> … }`, not a loop over Kotlin `Char`s. A single visible unit can span several code units, and even separate graphemes may need to shape together. Reuse IDs from `ctx.previous` for matches; `ctx.id()` always makes a fresh one. An invalid cut silently defers to the next cutter or the word-first diff.
+
+The **incoming** plugin list handles exits too. If a warning should leave differently from a normal label, selecting a plugin by the new label loses that distinction. Read the previous label in `prepare` and use the result in `exit`:
+
+```kotlin
+val status = morphPlugin("status") {
+    prepare { it.fromText == "Warning" }
+    text {
+        enter { from(alpha = 0f) }
+        exit { to(alpha = 0f, offsetY = if (state == true) -em else em) }
+    }
+}
+```
+
+## Layout and ink during a morph
+
+- Change layout properties such as `letterSpacing` once alongside the new text. Updating them every frame can snap the layout and cancel the morph. For a changing tint, use a draw-time `ColorProducer` instead.
+- Use `draw` for transient ink, such as a flash on arrival. Torph clears the painter when `effect` settles at zero. Set the resting appearance with `TextMorph`'s `style` or `color`.
+- If a phrase is expensive to paint per letter, try `segmentation = Segmentation.WORD`. It can reduce the number of boxes at the cost of individual letter motion. Compare frame times with the same phrases and effect before switching; fewer boxes don't always improve performance.
+
 ## DSL receivers
 
 `@MorphDsl` restricts each block to its own receiver:

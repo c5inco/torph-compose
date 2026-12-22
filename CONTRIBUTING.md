@@ -75,8 +75,9 @@ be a decision rather than a side effect.
 After updating the README and skill for `VERSION_NAME`, compare README-only
 answers with answers that also have access to the skill. Run from the repo root
 with Python 3.9+, Pioneer and an authenticated Pi on macOS or Linux. Check
-`pioneer doctor` first. The full 24-case suite generates 48 answers and makes
-24 judge calls per model. Use `--cases 6 14` on `run.py` for a smoke test.
+`pioneer doctor` first. The full 30-case suite generates 60 answers and makes
+30 judge calls per model. Use `--cases 6 14` on `run.py` for a smoke test or
+`--cases 25 26 27 28 29 30` for the six showcase regressions.
 
 ```sh
 set -e

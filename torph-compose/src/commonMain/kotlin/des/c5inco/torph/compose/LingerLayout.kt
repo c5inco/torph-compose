@@ -20,6 +20,7 @@ internal class LingerLayout(
 ) {
     private var start = Channel.UNSET
     private val targets = HashMap<LiveSegment, Offset>()
+    private val mergedLines = HashMap<LiveSegment, Int>()
     private val held = ArrayList<LiveSegment>()
     var size = finalSize
         private set
@@ -57,8 +58,9 @@ internal class LingerLayout(
         val layout = measurer.measure(
             text = merged,
             style = input.style,
+            overflow = if (input.overflow == TextOverflow.Visible) TextOverflow.Visible else TextOverflow.Clip,
             softWrap = input.softWrap,
-            constraints = Constraints(maxWidth = input.constraints.maxWidth, minHeight = input.constraints.minHeight),
+            constraints = input.constraints.copy(maxHeight = Constraints.Infinity),
             layoutDirection = input.layoutDirection,
         )
         if (layout.lineCount > input.maxLines ||
@@ -67,7 +69,7 @@ internal class LingerLayout(
         ) {
             return false
         }
-        size = Size(layout.size.width.toFloat(), layout.size.height.toFloat())
+        size = layout.contentSize()
         this.layout = layout
         val ranges = BidiRangeBounds()
         for (ls in live) {
@@ -79,6 +81,7 @@ internal class LingerLayout(
                 held.add(ls)
             }
             val line = layout.getLineForOffset(index)
+            mergedLines[ls] = line
             val end = minOf(index + segment.text.length, layout.getLineEnd(line))
             val x = ranges.bounds(layout, index, end).left
             val y = layout.getLineBaseline(line) - (ls.paragraphSlice?.baseline ?: ls.layout.firstBaseline)
@@ -92,6 +95,21 @@ internal class LingerLayout(
         }
         start = now
         return true
+    }
+
+    fun realign(next: TextLayoutResult) {
+        val old = checkNotNull(layout)
+        for ((segment, line) in mergedLines) {
+            segment.x.offsetBy(next.getLineLeft(line) - old.getLineLeft(line))
+        }
+        layout = next
+    }
+
+    fun shiftTarget(segment: LiveSegment, delta: Float) {
+        // Held tracks already moved with the merged paragraph. Only their collapse targets move here.
+        if (segment !in mergedLines) segment.x.offsetBy(delta)
+        val target = targets[segment] ?: return
+        targets[segment] = target.copy(x = target.x + delta)
     }
 
     fun interrupt(now: Long, cap: Long) {

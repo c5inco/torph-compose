@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fixed `TextStyle.textAlign` in `TextMorph` and `Modifier.textMorph` when the host is wider than the text. See the [migration note](BREAKING_CHANGES.md#unreleased).
+- Clarified that `typewriter()` retains matched text, including shared suffixes. Its behavior is unchanged.
+
 ## 0.5.0
 
 See [installation](README.md#install) and [migration notes](BREAKING_CHANGES.md).

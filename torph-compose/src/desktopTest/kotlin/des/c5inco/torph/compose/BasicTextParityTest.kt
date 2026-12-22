@@ -3,11 +3,13 @@ package des.c5inco.torph.compose
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.getValue
@@ -64,6 +66,129 @@ import kotlin.time.Duration.Companion.milliseconds
 class BasicTextParityTest {
 
     @get:Rule val rule = createComposeRule()
+
+    @Test
+    fun constrainedLinesAlignLikeBasicText() {
+        var width by mutableStateOf(240.dp)
+        val alignments = listOf(TextAlign.Center, TextAlign.Start, TextAlign.End, TextAlign.Left, TextAlign.Right)
+        val reference = mutableMapOf<TextAlign, TextLayoutResult>()
+        val actual = mutableMapOf<TextAlign, TextLayoutResult>()
+        rule.setContent {
+            Column {
+                for (align in alignments) {
+                    val style = TextStyle(fontSize = 22.sp, textAlign = align)
+                    val text = "Torph\nשלום"
+                    val box = Modifier.widthIn(min = width, max = 260.dp)
+                    Row {
+                        BasicText(text, box, style = style, onTextLayout = { reference[align] = it })
+                        TextMorph(text, box, style = style,
+                            onTextLayout = { actual[align] = it })
+                    }
+                }
+            }
+        }
+        for (w in listOf(240.dp, 180.dp)) {
+            width = w
+            rule.runOnIdle {
+                for (align in alignments) {
+                    val ref = reference.getValue(align)
+                    val result = actual.getValue(align)
+                    for (line in 0..1) {
+                        assertEquals("$align line $line", ref.getLineLeft(line), result.getLineLeft(line), 0.5f)
+                        assertEquals(ref.getLineRight(line), result.getLineRight(line), 0.5f)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun centeredInkFollowsAResizeWithoutInterruptingTheMorph() {
+        var width by mutableStateOf(160.dp)
+        var text by mutableStateOf("HH")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(text, Modifier.width(width).testTag("center").background(Color.White), state = state,
+                style = TextStyle(fontSize = 32.sp, textAlign = TextAlign.Center),
+                duration = 800.milliseconds, respectReducedMotion = false)
+        }
+        fun leftEdge(): Int {
+            val pixels = rule.onNodeWithTag("center").captureToImage().toPixelMap()
+            return (0 until pixels.width).first { x -> (0 until pixels.height).any { y -> pixels[x, y].red < 0.5f } }
+        }
+        rule.mainClock.advanceTimeByFrame()
+        val initial = leftEdge()
+        val bearing = initial - state.layoutResult!!.getLineLeft(0)
+        rule.runOnIdle { text = "HI" }
+        rule.mainClock.advanceTimeBy(320)
+        val before = leftEdge()
+        assertTrue(before > initial)
+        rule.runOnIdle { width = 240.dp }
+        rule.mainClock.advanceTimeByFrame()
+        assertEquals(before + 40f, leftEdge().toFloat(), 1f)
+        rule.runOnIdle {
+            assertTrue(state.isAnimating)
+            text = "HL"
+        }
+        rule.mainClock.advanceTimeByFrame()
+        assertEquals(before + 40f, leftEdge().toFloat(), 2f)
+        rule.mainClock.advanceTimeBy(1000)
+        rule.runOnIdle { assertEquals(240, state.layoutResult!!.size.width) }
+        assertEquals(state.layoutResult!!.getLineLeft(0) + bearing, leftEdge().toFloat(), 1f)
+    }
+
+    @Test
+    fun centeredOdometerInkFollowsItsSlotDuringResize() {
+        var width by mutableStateOf(160.dp)
+        var text by mutableStateOf("2")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(text, Modifier.width(width).testTag("roll").background(Color.White), state = state,
+                style = TextStyle(fontSize = 32.sp, textAlign = TextAlign.Center, color = Color.Black),
+                plugins = listOf(odometer()), duration = 800.milliseconds, respectReducedMotion = false)
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle { text = "9" }
+        rule.mainClock.advanceTimeBy(320)
+        rule.runOnIdle { width = 240.dp }
+        rule.mainClock.advanceTimeByFrame()
+        val pixels = rule.onNodeWithTag("roll").captureToImage().toPixelMap()
+        assertTrue(state.live.any { it.strip != null })
+        val ink = (0 until pixels.width).filter { x -> (0 until pixels.height).any { y -> pixels[x, y].red < 0.5f } }
+        assertTrue(ink.isNotEmpty() && ink.all { it in 104..136 })
+    }
+
+    @Test
+    fun resizingOppositeParagraphDirectionsKeepsMotionAndUpdatesSemantics() {
+        var width by mutableStateOf(160.dp)
+        var text by mutableStateOf("Hello\nשלום")
+        lateinit var state: TextMorphState
+        lateinit var reference: TextLayoutResult
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            val box = Modifier.widthIn(min = width, max = 300.dp)
+            val style = TextStyle(textAlign = TextAlign.Start)
+            BasicText(text, box, style = style, onTextLayout = { reference = it })
+            TextMorph(text, box.testTag("mixed"), state = state, style = style,
+                duration = 800.milliseconds, respectReducedMotion = false)
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle { text = "Hi\nשלום" }
+        rule.mainClock.advanceTimeBy(240)
+        rule.runOnIdle { width = 240.dp }
+        rule.mainClock.advanceTimeByFrame()
+        val layouts = mutableListOf<TextLayoutResult>()
+        rule.onNodeWithTag("mixed").fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(layouts)
+        val resized = layouts.single()
+        assertTrue(state.isAnimating)
+        assertEquals(240, resized.size.width)
+        for (line in 0..1) assertEquals(reference.getLineLeft(line), resized.getLineLeft(line), 0.5f)
+    }
 
     @Test
     fun autoSizeMatchesBasicTextAndGrowsWhenTheBoxWidens() {
@@ -857,13 +982,14 @@ class BasicTextParityTest {
         }
         var text by mutableStateOf("start")
         var maxLines by mutableStateOf(2)
+        var minWidth by mutableStateOf(100.dp)
         lateinit var state: TextMorphState
         rule.mainClock.autoAdvance = false
         rule.setContent {
             state = rememberTextMorphState()
             TextMorph(
                 text = text,
-                modifier = Modifier.testTag("tween"),
+                modifier = Modifier.testTag("tween").widthIn(min = minWidth),
                 maxLines = maxLines,
                 onAnimationCancel = { cancels++ },
                 state = state,
@@ -894,11 +1020,14 @@ class BasicTextParityTest {
         assertEquals(1, state.layoutResult!!.layoutInput.maxLines)
 
         rule.mainClock.advanceTimeBy(500)
+        rule.runOnIdle { minWidth = 200.dp }
+        rule.mainClock.advanceTimeByFrame()
         val finalLayouts = mutableListOf<TextLayoutResult>()
         val finalOk = rule.onNodeWithTag("tween").fetchSemanticsNode()
             .config[SemanticsActions.GetTextLayoutResult].action!!.invoke(finalLayouts)
         assertTrue("GetTextLayoutResult should succeed once final frame matches accessibleText", finalOk)
         assertEquals("finish", finalLayouts.single().layoutInput.text.text)
+        assertEquals(200, finalLayouts.single().size.width)
     }
 
     @Test
@@ -983,8 +1112,34 @@ class BasicTextParityTest {
     }
 
     @Test
+    fun resizingDuringLingerKeepsMergedPositionsUntilCollapse() {
+        var minWidth by mutableStateOf(65.dp)
+        var text by mutableStateOf("alpha")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(text, Modifier.widthIn(min = minWidth), state = state,
+                style = TextStyle(fontSize = 18.sp, textAlign = TextAlign.Right),
+                duration = 400.milliseconds, respectReducedMotion = false,
+                plugins = listOf(redline(removed = Color.Black, added = Color.Black)))
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle { text = "omega" }
+        rule.mainClock.advanceTimeBy(120)
+        val entering = state.live.first { !it.exiting }
+        val mergedX = entering.x.target
+        rule.runOnIdle { minWidth = 80.dp }
+        rule.mainClock.advanceTimeByFrame()
+        assertEquals(mergedX, entering.x.target, 0.5f)
+        rule.mainClock.advanceTimeBy(1200)
+        assertEquals(state.layoutResult!!.getLineLeft(0), entering.x.value, 0.5f)
+    }
+
+    @Test
     fun lingerHoldWithVisibleOverflowExpandsInkRightForMergedLine() {
         var text by mutableStateOf("alpha")
+        var minWidth by mutableStateOf(55.dp)
         lateinit var state: TextMorphState
         rule.mainClock.autoAdvance = false
         rule.setContent {
@@ -993,6 +1148,7 @@ class BasicTextParityTest {
                 Box(Modifier.width(70.dp)) {
                     TextMorph(
                         text = text,
+                        modifier = Modifier.widthIn(min = minWidth),
                         style = TextStyle(fontSize = 18.sp, color = Color.Black),
                         softWrap = false,
                         overflow = TextOverflow.Visible,
@@ -1007,6 +1163,7 @@ class BasicTextParityTest {
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle { text = "omega" }
         rule.mainClock.advanceTimeBy(160L)
+        rule.runOnIdle { minWidth = 70.dp }
         rule.mainClock.advanceTimeByFrame()
 
         // During linger hold, merged "alpha omega" overflows the 70dp box to the right;
