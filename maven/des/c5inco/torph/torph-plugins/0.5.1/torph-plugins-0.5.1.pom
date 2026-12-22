@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd" xmlns="http://maven.apache.org/POM/4.0.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <!-- This module was also published with a richer model, Gradle metadata,  -->
+  <!-- which should be used instead. Do not delete the following line which  -->
+  <!-- is to indicate to Gradle or any Gradle module metadata file consumer  -->
+  <!-- that they should prefer consuming it instead. -->
+  <!-- do_not_remove: published-with-gradle-metadata -->
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>des.c5inco.torph</groupId>
+  <artifactId>torph-plugins</artifactId>
+  <version>0.5.1</version>
+  <name>Torph plugins for Compose</name>
+  <description>Plugins for Torph for Compose: typewriter, wave, squash, inflate and more, as in lochie/torph.</description>
+  <url>https://github.com/c5inco/torph-compose</url>
+  <licenses>
+    <license>
+      <name>MIT License</name>
+      <url>https://opensource.org/licenses/MIT</url>
+    </license>
+  </licenses>
+  <developers>
+    <developer>
+      <id>c5inco</id>
+      <name>Chris Sinco</name>
+    </developer>
+  </developers>
+  <scm>
+    <connection>scm:git:https://github.com/c5inco/torph-compose.git</connection>
+    <developerConnection>scm:git:ssh://git@github.com/c5inco/torph-compose.git</developerConnection>
+    <url>https://github.com/c5inco/torph-compose</url>
+  </scm>
+  <dependencies>
+    <dependency>
+      <groupId>des.c5inco.torph</groupId>
+      <artifactId>torph-compose</artifactId>
+      <version>0.5.1</version>
+      <scope>runtime</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.jetbrains.kotlin</groupId>
+      <artifactId>kotlin-stdlib</artifactId>
+      <version>2.4.20</version>
+      <scope>runtime</scope>
+    </dependency>
+  </dependencies>
+</project>
