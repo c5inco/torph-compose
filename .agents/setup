@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# Prepares a fresh Amp orb to build, test, and run torph-compose:
+# JDK, build-brief, the Android CLI, the Android SDK it manages, local.properties, and apksim.
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+sdk_dir="$HOME/android-sdk"
+bin_dir="$HOME/.local/bin"
+sdk_packages=("platforms/android-37.1" "platform-tools")
+
+step() {
+  local name="$1"; shift
+  local start=$SECONDS
+  echo "==> $name"
+  "$@"
+  echo "<== $name ($((SECONDS - start))s)"
+}
+
+install_jdk() {
+  # Gradle runs on JDK 21; the foojay resolver downloads the JDK 17 toolchain the build asks for.
+  # Debian trixie ships no openjdk-17 package.
+  if dpkg -s openjdk-21-jdk-headless >/dev/null 2>&1; then
+    echo "openjdk-21-jdk-headless already installed"
+    return
+  fi
+  sudo apt-get update -qq
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends openjdk-21-jdk-headless
+}
+
+install_build_brief() {
+  if [[ -x "$bin_dir/build-brief" ]]; then
+    echo "build-brief already installed"
+    return
+  fi
+  curl -fsSL --compressed https://raw.githubusercontent.com/static-var/build-brief/main/install.sh \
+    | bash -s -- --bin-dir "$bin_dir"
+}
+
+install_android_cli() {
+  if [[ -x "$bin_dir/android" ]]; then
+    echo "Android CLI already installed"
+    return
+  fi
+  curl -fsSL --compressed https://dl.google.com/android/cli/latest/linux_x86_64/install.sh | bash
+}
+
+install_sdk_packages() {
+  # The Android CLI manages the SDK and accepts its license, so AGP can fetch build-tools itself.
+  local missing=()
+  for pkg in "${sdk_packages[@]}"; do
+    [[ -d "$sdk_dir/$pkg" ]] || missing+=("$pkg")
+  done
+  if ((${#missing[@]} == 0)); then
+    echo "SDK packages already installed"
+    return
+  fi
+  "$bin_dir/android" --sdk="$sdk_dir" sdk install "${missing[@]}" | grep -v '\[#' || true
+  for pkg in "${missing[@]}"; do
+    [[ -d "$sdk_dir/$pkg" ]] || { echo "failed to install $pkg" >&2; return 1; }
+  done
+}
+
+write_local_properties() {
+  local props="$repo_root/local.properties"
+  if grep -q '^sdk\.dir=' "$props" 2>/dev/null; then
+    echo "local.properties already sets sdk.dir"
+    return
+  fi
+  echo "sdk.dir=$sdk_dir" >> "$props"
+}
+
+add_platform_tools_to_path() {
+  # Amp keeps PATH directories that ~/.bash_profile adds when it snapshots the orb.
+  local marker="# torph-compose Android platform-tools"
+  if grep -Fqx "$marker" "$HOME/.bash_profile" 2>/dev/null; then
+    echo "~/.bash_profile already adds platform-tools"
+    return
+  fi
+  printf '\n%s\nexport PATH="$HOME/android-sdk/platform-tools:$PATH"\n' "$marker" >> "$HOME/.bash_profile"
+}
+
+install_apksim() {
+  # The Android CLI downloads its apksim pack on first use; the android-sims tools prefer it.
+  ANDROID_CLI_APKSIM=1 "$bin_dir/android" apksim -- --version
+  if [[ ! -e /usr/local/bin/apksim ]]; then
+    printf '#!/usr/bin/env bash\nANDROID_CLI_APKSIM=1 exec "%s" apksim -- "$@"\n' "$bin_dir/android" \
+      | sudo tee /usr/local/bin/apksim >/dev/null
+    sudo chmod 755 /usr/local/bin/apksim
+  fi
+}
+
+export ANDROID_HOME="$sdk_dir"
+export PATH="$bin_dir:$PATH"
+
+step "JDK 21" install_jdk
+step "build-brief" install_build_brief
+step "Android CLI" install_android_cli
+step "Android SDK packages" install_sdk_packages
+step "local.properties" write_local_properties
+step "platform-tools on PATH" add_platform_tools_to_path
+step "apksim" install_apksim

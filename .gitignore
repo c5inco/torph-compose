@@ -13,3 +13,6 @@ captures/
 *.apk
 *.aab
 *.hprof
+
+# Amp orb portal registrations
+.amp/portals/*
