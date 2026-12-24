@@ -342,8 +342,8 @@ public class TextMorphState internal constructor(
     /** The duration hooks see in the morph being set up: a spring's settle time. */
     private var morphDuration: Duration = Duration.ZERO
     /**
-     * Whether the morph being set up removed a discarded or slotted exit at once. It leaves the live
-     * list, but a handoff copy of the old paragraph would still show it.
+     * Whether the morph being set up removed, at once, a discarded or slotted exit that the handoff
+     * copy of the old paragraph still draws. It leaves the live list, but the copy would show it.
      */
     private var vanishedExit = false
     /** How long a handoff from old ink lasts: at most 64 ms, never longer than the morph. */
@@ -1241,7 +1241,7 @@ public class TextMorphState internal constructor(
                 outer.children.remove(parent)
                 outer.nested.add(ink)
             }
-            ink.progress.animateTo(1f, FloatTweenSpec(handoffMillis.coerceAtLeast(1), 0, LinearEasing), lastFrameNanos)
+            ink.progress.animateTo(1f, FloatTweenSpec(64, 0, LinearEasing), lastFrameNanos)
             splitInk.add(ink)
             for (part in parts) {
                 val local = if (start == 0) part else part.copy(index = part.index - start)
@@ -1581,7 +1581,10 @@ public class TextMorphState internal constructor(
             }
             if (plan.discarded || !plan.handled) {
                 // An unhandled plain exit keeps the handoff, which fades it out with the old paragraph.
-                if (plan.discarded || plan.slot) vanishedExit = true
+                // An arrival still entering was never in that copy, and a space draws nothing in it.
+                if ((plan.discarded || plan.slot) && !ls.entering && ls.visibleForExit() && old.text.isNotBlank()) {
+                    vanishedExit = true
+                }
                 ls.split?.children?.remove(ls)
                 live.remove(ls)
                 continue

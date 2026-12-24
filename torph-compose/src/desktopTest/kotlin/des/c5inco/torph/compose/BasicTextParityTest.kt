@@ -1829,8 +1829,17 @@ class BasicTextParityTest {
         assertTrue("exiting text should retain its measured red color while persisting text turns blue (red=$redPixels, blue=$bluePixels)", redPixels > 10 && bluePixels > 10)
     }
 
-    /** Morphs a label from rest, where a handoff can start, and returns its state one frame in. */
-    private fun changeFromRest(from: String, to: String, plugins: List<MorphPlugin>, ease: MorphEase? = null): TextMorphState {
+    /**
+     * Morphs a label from rest, where a handoff can start, and returns its state one frame in.
+     * [then] changes the text again later.
+     */
+    private fun changeFromRest(
+        from: String,
+        to: String,
+        plugins: List<MorphPlugin>,
+        ease: MorphEase? = null,
+        then: ((state: TextMorphState, retarget: (String) -> Unit) -> Unit)? = null,
+    ): TextMorphState {
         var text by mutableStateOf(from)
         lateinit var state: TextMorphState
         rule.mainClock.autoAdvance = false
@@ -1851,6 +1860,7 @@ class BasicTextParityTest {
         rule.runOnIdle { assertTrue("a label at rest draws its whole paragraph", state.useParagraphFragments) }
         rule.runOnIdle { text = to }
         rule.mainClock.advanceTimeByFrame()
+        then?.invoke(state) { next -> rule.runOnIdle { text = next }; rule.mainClock.advanceTimeByFrame() }
         return state
     }
 
@@ -1877,7 +1887,34 @@ class BasicTextParityTest {
     fun discardedTextLeavesNoHandoffCopy() {
         val discarding = morphPlugin("discarding") { text { exit { discard() } } }
         val state = changeFromRest("ab cd", "ab", listOf(discarding))
-        rule.runOnIdle { assertNull(state.handoffSource) }
+        rule.runOnIdle {
+            assertTrue(state.isAnimating)
+            assertNull(state.handoffSource)
+        }
+    }
+
+    @Test
+    fun figuresLeavingWithoutAnExitHookLeaveNoHandoffCopy() {
+        // Every exit passes, so the figures leave at once through numbers()' slot with no hook.
+        val passing = morphPlugin("passing", extends = des.c5inco.torph.plugins.numbers()) {
+            for (kind in listOf(MorphKinds.DIGIT, MorphKinds.SYMBOL)) kind(kind) { exit { pass() } }
+        }
+        val state = changeFromRest("1,234", "234", listOf(passing))
+        rule.runOnIdle {
+            assertTrue(state.isAnimating)
+            assertNull(state.handoffSource)
+        }
+    }
+
+    @Test
+    fun discardingAnUntypedArrivalKeepsTheHandoff() {
+        // "d" is still waiting to be typed when the retarget discards it, so the old copy never drew it.
+        val state = changeFromRest("abc", "abd", listOf(des.c5inco.torph.plugins.typewriter())) { state, retarget ->
+            rule.runOnIdle { assertNotNull(state.handoffSource) }
+            rule.mainClock.advanceTimeBy(16L)
+            retarget("abx")
+        }
+        rule.runOnIdle { assertNotNull(state.handoffSource) }
     }
 
     @Test
