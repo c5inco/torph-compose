@@ -1894,6 +1894,20 @@ class BasicTextParityTest {
     }
 
     @Test
+    fun discardingASettledArrivalLeavesNoHandoffCopy() {
+        val discarding = morphPlugin("discarding") { text { exit { discard() } } }
+        // "c" arrives and settles, so the copy of the label at rest draws it.
+        val state = changeFromRest("ab", "abc", listOf(discarding)) { _, retarget ->
+            rule.mainClock.advanceTimeBy(1000L)
+            retarget("ab")
+        }
+        rule.runOnIdle {
+            assertTrue(state.isAnimating)
+            assertNull(state.handoffSource)
+        }
+    }
+
+    @Test
     fun figuresLeavingWithoutAnExitHookLeaveNoHandoffCopy() {
         // Every exit passes, so the figures leave at once through numbers()' slot with no hook.
         val passing = morphPlugin("passing", extends = des.c5inco.torph.plugins.numbers()) {

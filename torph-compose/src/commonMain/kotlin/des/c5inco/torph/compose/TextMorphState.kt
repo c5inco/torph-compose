@@ -346,6 +346,8 @@ public class TextMorphState internal constructor(
      * copy of the old paragraph still draws. It leaves the live list, but the copy would show it.
      */
     private var vanishedExit = false
+    /** Whether the morph being set up starts from rest, so the handoff copy draws every live segment. */
+    private var morphFromRest = false
     /** How long a handoff from old ink lasts: at most 64 ms, never longer than the morph. */
     private val handoffMillis: Int get() = morphDuration.inWholeMilliseconds.coerceIn(0, 64).toInt()
     private var loop: Job? = null
@@ -1108,6 +1110,7 @@ public class TextMorphState internal constructor(
             if (diff.splits.isNotEmpty()) {
                 applySplits(diff.splits, map)
             }
+            morphFromRest = fullHandoff != null
             morphSegments(diff, previousMorphSegments, full, map, moveSpec, fadeSpec, opts, now)
             if (diff.exit.isNotEmpty()) {
                 val linger = plugins.maxOfOrNull { it.lingerFraction } ?: 0f
@@ -1581,8 +1584,10 @@ public class TextMorphState internal constructor(
             }
             if (plan.discarded || !plan.handled) {
                 // An unhandled plain exit keeps the handoff, which fades it out with the old paragraph.
-                // An arrival still entering was never in that copy, and a space draws nothing in it.
-                if ((plan.discarded || plan.slot) && !ls.entering && ls.visibleForExit() && old.text.isNotBlank()) {
+                // From rest the copy draws every live segment. On a retarget it predates the previous
+                // morph's arrivals. A space draws nothing in it.
+                val inCopy = morphFromRest || !ls.entering
+                if ((plan.discarded || plan.slot) && inCopy && ls.visibleForExit() && old.text.isNotBlank()) {
                     vanishedExit = true
                 }
                 ls.split?.children?.remove(ls)
