@@ -77,6 +77,7 @@ internal class LiveSegment(
     val stripProgress = Channel(0f)
     var stripRoll: Int = 0
     var motion: SegmentMotion? = null
+    fun ensureMotion(): SegmentMotion = motion ?: SegmentMotion().also { motion = it }
     val width: Float get() = paragraphSlice?.bounds?.width ?: layout.size.width.toFloat()
     val height: Float get() = paragraphSlice?.bounds?.height ?: layout.size.height.toFloat()
 
@@ -131,7 +132,7 @@ internal fun LiveSegment.channel(p: Int): Channel = when (p) {
     Prop.ALPHA -> alpha
     Prop.SCALE -> scale
     else -> {
-        val m = motion ?: SegmentMotion().also { motion = it }
+        val m = ensureMotion()
         when (p) {
             Prop.SCALE_X -> m.scaleX
             Prop.SCALE_Y -> m.scaleY

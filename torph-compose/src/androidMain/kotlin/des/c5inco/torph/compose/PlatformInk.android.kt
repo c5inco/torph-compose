@@ -9,6 +9,7 @@ import android.graphics.RenderEffect
 import android.graphics.RenderNode
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -21,6 +22,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.TextLayoutResult
 import kotlin.math.roundToInt
+
+internal actual val effectApiLevel: Int get() = Build.VERSION.SDK_INT
 
 internal actual typealias InkBounds = RectF
 
@@ -42,11 +45,14 @@ internal actual fun Canvas.inkSaveLayerAlpha(bounds: InkBounds?, alpha: Int): In
 internal actual fun Canvas.inkSaveLayerAlpha(left: Float, top: Float, right: Float, bottom: Float, alpha: Int): Int =
     nativeCanvas.saveLayerAlpha(left, top, right, bottom, alpha)
 
-private val addPaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) }
+private object AddLayerPaint {
+    val paint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) }
+}
 
 internal actual fun Canvas.inkSaveAddLayer(bounds: InkBounds?, alpha: Int): Int {
-    addPaint.alpha = alpha
-    return nativeCanvas.saveLayer(bounds, addPaint)
+    val paint = AddLayerPaint.paint
+    paint.alpha = alpha
+    return nativeCanvas.saveLayer(bounds, paint)
 }
 
 internal actual val Canvas.drawsBlur: Boolean get() = nativeCanvas.isHardwareAccelerated

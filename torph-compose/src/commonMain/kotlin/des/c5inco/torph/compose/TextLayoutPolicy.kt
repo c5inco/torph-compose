@@ -73,9 +73,7 @@ internal class MinLinesHeightCache {
     }
 }
 
-// Animate the natural width even in a fixed host. The parent constrains the reported size,
-// but a change in content width still participates in the morph's completion timing.
-internal fun TextLayoutResult.contentSize(): Size {
+internal fun TextLayoutResult.naturalContentSize(): Size {
     val width = if (layoutInput.constraints.minWidth == 0) size.width else
         minOf(size.width, ceil(multiParagraph.maxIntrinsicWidth).toInt())
     return Size(width.toFloat(), size.height.toFloat())

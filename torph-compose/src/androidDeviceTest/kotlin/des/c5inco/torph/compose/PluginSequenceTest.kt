@@ -58,7 +58,7 @@ class PluginSequenceTest {
         change("a"); change("c")
         rule.mainClock.advanceTimeBy(96)
         change("b")
-        rule.runOnIdle { assertTrue(state.live.any { it.alpha.active }) }
+        rule.runOnIdle { assertTrue(state.ensurePreparedLive().any { it.alpha.active }) }
         rule.mainClock.advanceTimeBy(1200)
         rule.runOnIdle {
             assertEquals("b", state.layoutResult!!.layoutInput.text.text)
@@ -72,11 +72,11 @@ class PluginSequenceTest {
         })
         change("WWWWWW"); change("C")
         rule.mainClock.advanceTimeBy(96)
-        rule.runOnIdle { assertTrue(state.live.single { !it.exiting }.x.target > 0f) }
+        rule.runOnIdle { assertTrue(state.ensurePreparedLive().single { !it.exiting }.x.target > 0f) }
         change("B")
         rule.mainClock.advanceTimeBy(2000)
         rule.runOnIdle {
-            assertEquals(0f, state.live.single().x.value, 0.1f)
+            assertEquals(0f, state.ensurePreparedLive().single().x.value, 0.1f)
             assertEquals(state.layoutResult!!.size.width, state.measure(Constraints(), LayoutDirection.Ltr).width)
             assertEquals(listOf("start", "cancel", "start", "complete"), events)
         }
@@ -128,13 +128,13 @@ class PluginSequenceTest {
         })
         change("a"); change("b")
         rule.mainClock.advanceTimeBy(96)
-        val old = rule.runOnIdle { state.live.single { it.exiting } }
+        val old = rule.runOnIdle { state.ensurePreparedLive().single { it.exiting } }
         val alpha = old.alpha.value
         change("next")
         rule.mainClock.advanceTimeBy(64)
         rule.runOnIdle { assertEquals(if (capped) alpha * 56 / 120 else alpha - 0.08f, old.alpha.value, 0.01f) }
         rule.mainClock.advanceTimeBy(64)
-        rule.runOnIdle { assertEquals(!capped, old in state.live) }
+        rule.runOnIdle { assertEquals(!capped, old in state.ensurePreparedLive()) }
     }
 
     @Test fun redlineBreaksBetweenReplacedWords() {
@@ -144,9 +144,9 @@ class PluginSequenceTest {
             val width = state.textMeasurer.measure("abcabd", state.style).size.width
             state.text = "abd\ndef"
             state.measure(Constraints(maxWidth = width), LayoutDirection.Ltr)
-            val old = state.live.single { it.segment.text == "abc" }
-            val new = state.live.single { it.segment.text == "abd" }
-            val kept = state.live.single { it.segment.text == "def" }
+            val old = state.ensurePreparedLive().single { it.segment.text == "abc" }
+            val new = state.ensurePreparedLive().single { it.segment.text == "abd" }
+            val kept = state.ensurePreparedLive().single { it.segment.text == "def" }
             assertTrue(new.y.target > old.y.target)
             assertTrue(kept.y.target > new.y.target)
             assertEquals(0f, new.x.target, 1f)
@@ -160,10 +160,10 @@ class PluginSequenceTest {
         })
         change("one two three"); change("one three")
         rule.mainClock.advanceTimeBy(600)
-        val x = rule.runOnIdle { state.live.single { it.segment.text == "three" }.x.value }
+        val x = rule.runOnIdle { state.ensurePreparedLive().single { it.segment.text == "three" }.x.value }
         rule.mainClock.advanceTimeBy(800)
         rule.runOnIdle {
-            assertTrue(state.live.single { it.segment.text == "three" }.x.value < x)
+            assertTrue(state.ensurePreparedLive().single { it.segment.text == "three" }.x.value < x)
             assertEquals(listOf("start", "complete"), events)
         }
     }

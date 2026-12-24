@@ -19,7 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -29,7 +29,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -40,9 +39,11 @@ import des.c5inco.torph.compose.TextMorph
 import des.c5inco.torph.compose.rememberReducedMotion
 import des.c5inco.torph.compose.rememberTextMorphState
 import des.c5inco.torph.demo.DemoType
+import des.c5inco.torph.demo.plainTextClipEntry
 import des.c5inco.torph.plugins.scale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -464,10 +465,10 @@ private fun DialSlider(
     }
 }
 
-@Suppress("DEPRECATION")
 @Composable
 private fun KotlinSample(code: String) {
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     var copied by remember(code) { mutableStateOf(false) }
     LaunchedEffect(copied) {
         if (copied) {
@@ -478,8 +479,10 @@ private fun KotlinSample(code: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("Kotlin", Modifier.weight(1f), fontWeight = FontWeight.Medium)
         Pill(if (copied) "Copied" else "Copy", true) {
-            clipboard.setText(AnnotatedString(code))
-            copied = true
+            scope.launch {
+                clipboard.setClipEntry(plainTextClipEntry(code))
+                copied = true
+            }
         }
     }
     SelectionContainer {

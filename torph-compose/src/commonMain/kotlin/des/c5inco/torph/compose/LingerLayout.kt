@@ -67,7 +67,7 @@ internal class LingerLayout(
         ) {
             return false
         }
-        size = layout.contentSize()
+        size = layout.naturalContentSize()
         this.layout = layout
         val ranges = BidiRangeBounds()
         for (ls in live) {
@@ -103,9 +103,9 @@ internal class LingerLayout(
         layout = next
     }
 
-    fun shiftTarget(segment: LiveSegment, delta: Float) {
-        // Held tracks already moved with the merged paragraph. Only their collapse targets move here.
-        if (segment !in mergedLines) segment.x.offsetBy(delta)
+    fun owns(segment: LiveSegment): Boolean = segment in mergedLines
+
+    fun shiftCollapseTarget(segment: LiveSegment, delta: Float) {
         val target = targets[segment] ?: return
         targets[segment] = target.copy(x = target.x + delta)
     }

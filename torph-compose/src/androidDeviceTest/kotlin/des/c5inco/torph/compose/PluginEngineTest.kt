@@ -115,7 +115,7 @@ class PluginEngineTest {
             rule.mainClock.advanceTimeByFrame()
             rule.runOnIdle {
                 assertTrue(state.isAnimating)
-                for (ls in state.live) {
+                for (ls in state.ensurePreparedLive()) {
                     assertFinite(ls)
                     if (seen(ls)) signatureSeen = true
                 }
@@ -124,12 +124,12 @@ class PluginEngineTest {
         assertTrue("mid-morph, $signature", signatureSeen)
 
         val before = HashMap<String, Pair<Float, Float>>()
-        rule.runOnIdle { for (ls in state.live) if (!ls.exiting) before[ls.id] = ls.x.value to ls.y.value }
+        rule.runOnIdle { for (ls in state.ensurePreparedLive()) if (!ls.exiting) before[ls.id] = ls.x.value to ls.y.value }
         text = values[2]
         rule.mainClock.advanceTimeByFrame()
         val em = with(density) { fontSize.toPx() }
         rule.runOnIdle {
-            for (ls in state.live) {
+            for (ls in state.ensurePreparedLive()) {
                 assertFinite(ls)
                 val (x, y) = before[ls.id] ?: continue
                 assertTrue("'${ls.segment.text}' jumped ${ls.x.value - x}, ${ls.y.value - y}", abs(ls.x.value - x) < em && abs(ls.y.value - y) < em)
@@ -142,7 +142,7 @@ class PluginEngineTest {
             assertFalse(state.isAnimating)
             assertEquals(listOf("start", "cancel", "start", "complete"), events)
             assertEquals(state.segments.size, state.liveCount)
-            for (ls in state.live) {
+            for (ls in state.ensurePreparedLive()) {
                 val name = "'${ls.segment.text}'"
                 assertEquals("$name alpha", 1f, ls.alpha.value)
                 assertEquals("$name scale", 1f, ls.scale.value)
@@ -274,7 +274,7 @@ class PluginEngineTest {
         rule.mainClock.advanceTimeByFrame()
         text = "Hello world"
         repeat(3) { rule.mainClock.advanceTimeByFrame() }
-        val turn = rule.runOnIdle { state.live.single { it.segment.text == "world" }.motion!!.rotation }
+        val turn = rule.runOnIdle { state.ensurePreparedLive().single { it.segment.text == "world" }.motion!!.rotation }
         plugins = emptyList()
         text = "Hello world again"
         rule.mainClock.advanceTimeByFrame()
@@ -316,8 +316,8 @@ class PluginEngineTest {
         for (frame in 4..90) {
             rule.mainClock.advanceTimeByFrame()
             rule.runOnIdle {
-                val word = state.live.single { !it.exiting && it.segment.text.trim() == "world" }
-                val other = twin.live.single { !it.exiting && it.segment.text.trim() == "world" }
+                val word = state.ensurePreparedLive().single { !it.exiting && it.segment.text.trim() == "world" }
+                val other = twin.ensurePreparedLive().single { !it.exiting && it.segment.text.trim() == "world" }
                 assertFinite(word)
                 val m = word.motion
                 val n = other.motion
@@ -330,7 +330,7 @@ class PluginEngineTest {
             }
         }
         rule.runOnIdle {
-            val word = state.live.single { !it.exiting && it.segment.text.trim() == "world" }
+            val word = state.ensurePreparedLive().single { !it.exiting && it.segment.text.trim() == "world" }
             assertFalse("'world' comes to rest", word.x.active || word.y.active || word.alpha.active || (word.motion?.rotation?.active ?: false))
             assertEquals(1f, word.alpha.value)
         }
@@ -390,8 +390,8 @@ class PluginEngineTest {
         repeat(6) { rule.mainClock.advanceTimeByFrame() }
         lateinit var shown: String
         rule.runOnIdle {
-            val rolling = state.live.single { !it.exiting && it.segment.text == "5" }
-            assertFalse("the wheel replaces 1", state.live.any { it.exiting })
+            val rolling = state.ensurePreparedLive().single { !it.exiting && it.segment.text == "5" }
+            assertFalse("the wheel replaces 1", state.ensurePreparedLive().any { it.exiting })
             val strip = rolling.strip!!
             shown = strip[rolling.stripProgress.value.toInt().coerceIn(0, strip.size - 1)].layoutInput.text.text
             assertTrue("mid-roll, a digit before 5 shows, not '$shown'", shown in listOf("1", "2", "3", "4"))
@@ -399,8 +399,8 @@ class PluginEngineTest {
         text = "9"
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
-            val rolling = state.live.single { !it.exiting && it.segment.text == "9" }
-            assertFalse("the old wheel must not draw its unseen 5", state.live.any { it.exiting })
+            val rolling = state.ensurePreparedLive().single { !it.exiting && it.segment.text == "9" }
+            assertFalse("the old wheel must not draw its unseen 5", state.ensurePreparedLive().any { it.exiting })
             val first = rolling.strip!!.first().layoutInput.text.text
             assertTrue("the new roll starts from the digit on screen ($shown or later), not '$first'", first >= shown && first < "5")
         }
@@ -433,7 +433,7 @@ class PluginEngineTest {
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
             assertTrue("the hook ran again: $seen", "again" in seen)
-            val again = state.live.single { !it.exiting && it.segment.text.trim() == "again" }
+            val again = state.ensurePreparedLive().single { !it.exiting && it.segment.text.trim() == "again" }
             assertTrue("'again' rises into place: ${again.y.value} to ${again.y.target}", again.y.active && again.y.value - again.y.target > 1f)
         }
     }
@@ -463,7 +463,7 @@ class PluginEngineTest {
         rule.runOnIdle {
             assertTrue("hooks ran: $seen", "three" in seen && "zero" in seen)
             assertFalse("a hook saw a line break: $seen", seen.any { it.contains('\n') })
-            assertTrue("a leaving line break still fades", state.live.any { it.exiting && it.segment.isNewline })
+            assertTrue("a leaving line break still fades", state.ensurePreparedLive().any { it.exiting && it.segment.isNewline })
         }
         rule.mainClock.advanceTimeBy(4000)
         rule.waitForIdle()

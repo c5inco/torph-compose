@@ -49,7 +49,7 @@ class Phase4bEngineTest {
         rule.mainClock.advanceTimeBy(320)
         rule.runOnIdle {
             for (range in listOf(0..3, 5..13)) {
-                val letters = state.live.filter { !it.exiting && it.segment.index in range && it.segment.text != " " }
+                val letters = state.ensurePreparedLive().filter { !it.exiting && it.segment.index in range && it.segment.text != " " }
                 assertEquals(if (range.first == 0) 4 else 8, letters.size)
                 val first = letters.first()
                 val pivot = first.x.value + first.width * first.motion!!.originX
@@ -87,8 +87,8 @@ class Phase4bEngineTest {
         text = "ghijkl"
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
-            val entering = state.live.filter { !it.exiting }
-            val exiting = state.live.filter { it.exiting }
+            val entering = state.ensurePreparedLive().filter { !it.exiting }
+            val exiting = state.ensurePreparedLive().filter { it.exiting }
             assertEquals(6, entering.size)
             assertEquals(6, exiting.size)
             assertTrue("decorations see inRun = true on claimed run members", decorationSawInRun.isNotEmpty() && decorationSawInRun.all { it })
@@ -102,7 +102,7 @@ class Phase4bEngineTest {
 
         rule.mainClock.advanceTimeBy(200)
         rule.runOnIdle {
-            assertTrue("exiting run removed once faded out", state.live.none { it.exiting })
+            assertTrue("exiting run removed once faded out", state.ensurePreparedLive().none { it.exiting })
         }
         rule.mainClock.advanceTimeBy(400)
         rule.waitForIdle()
@@ -115,7 +115,7 @@ class Phase4bEngineTest {
         text = "vwxyz"
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
-            val entering = state.live.filter { !it.exiting }
+            val entering = state.ensurePreparedLive().filter { !it.exiting }
             assertEquals(5, entering.size)
             assertEquals(List(5) { false }, decorationSawInRun)
             assertEquals(1f, entering.first().scale.value, 0.01f)
@@ -144,14 +144,14 @@ class Phase4bEngineTest {
         text = "ghijkl"
         rule.mainClock.advanceTimeBy(80)
         rule.runOnIdle {
-            assertTrue(state.live.any { !it.exiting && abs((it.motion?.originX ?: 0.5f) - 0.5f) > 0.2f })
+            assertTrue(state.ensurePreparedLive().any { !it.exiting && abs((it.motion?.originX ?: 0.5f) - 0.5f) > 0.2f })
         }
 
-        val pivot = rule.runOnIdle { state.live.single { it.segment.text == "l" }.motion!!.originX }
+        val pivot = rule.runOnIdle { state.ensurePreparedLive().single { it.segment.text == "l" }.motion!!.originX }
         text = "ghijk"
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
-            val last = state.live.single { it.exiting && it.segment.text == "l" }
+            val last = state.ensurePreparedLive().single { it.exiting && it.segment.text == "l" }
             assertTrue(last.scale.value < 1f)
             assertEquals(pivot, last.motion!!.originX, 0f)
         }
@@ -159,7 +159,7 @@ class Phase4bEngineTest {
         text = "mn"
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
-            val settled = state.live.single { it.exiting && it.segment.text == "g" }
+            val settled = state.ensurePreparedLive().single { it.exiting && it.segment.text == "g" }
             assertEquals(0.5f, settled.motion!!.originX, 0f)
         }
         rule.mainClock.advanceTimeBy(80)
@@ -167,8 +167,8 @@ class Phase4bEngineTest {
         rule.mainClock.advanceTimeBy(600)
         rule.runOnIdle {
             assertFalse(state.isAnimating)
-            assertEquals("op", state.live.filter { !it.exiting }.sortedBy { it.segment.index }.joinToString("") { it.segment.text })
-            assertTrue("no lingering exits after interruption", state.live.none { it.exiting })
+            assertEquals("op", state.ensurePreparedLive().filter { !it.exiting }.sortedBy { it.segment.index }.joinToString("") { it.segment.text })
+            assertTrue("no lingering exits after interruption", state.ensurePreparedLive().none { it.exiting })
         }
     }
 
@@ -198,12 +198,12 @@ class Phase4bEngineTest {
         text = "$998"
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
-            val digit8 = state.live.single { !it.exiting && it.segment.text == "8" }
+            val digit8 = state.ensurePreparedLive().single { !it.exiting && it.segment.text == "8" }
             assertEquals(MorphKinds.WHEEL_DOWN, digit8.segment.kind)
             assertEquals(listOf("0", "9", "8"), digit8.strip?.map { it.layoutInput.text.text })
-            val lostOne = state.live.single { it.exiting && it.segment.text == "1" }
+            val lostOne = state.ensurePreparedLive().single { it.exiting && it.segment.text == "1" }
             assertTrue("lost place of shrinking figure leaves downward", (lostOne.motion?.slot?.moverY?.target ?: 0f) > 0f)
-            val dollar = state.live.single { !it.exiting && it.segment.text == "$" }
+            val dollar = state.ensurePreparedLive().single { !it.exiting && it.segment.text == "$" }
             assertNull("odometer affixes are plain text (kind = null)", dollar.segment.kind)
         }
     }
@@ -231,18 +231,18 @@ class Phase4bEngineTest {
         text = "209"
         rule.mainClock.advanceTimeBy(120)
         rule.runOnIdle {
-            assertTrue("odometer strip is mid-roll", state.live.any { !it.exiting && it.strip != null })
+            assertTrue("odometer strip is mid-roll", state.ensurePreparedLive().any { !it.exiting && it.strip != null })
         }
 
         plugins = listOf(numbers(), fade())
         text = "305"
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
-            val entering3 = state.live.single { !it.exiting && it.segment.text == "3" }
+            val entering3 = state.ensurePreparedLive().single { !it.exiting && it.segment.text == "3" }
             assertEquals(MorphKinds.DIGIT, entering3.segment.kind)
             assertNull("numbers() does not install an odometer strip", entering3.strip)
             assertNotNull("numbers() uses figure slot", entering3.motion?.slot)
-            val leaving = state.live.filter { it.exiting }
+            val leaving = state.ensurePreparedLive().filter { it.exiting }
             assertEquals(setOf("2", "9"), leaving.map { it.segment.text }.toSet())
             assertTrue(leaving.all { it.strip != null && !it.stripProgress.active && it.alpha.target == 0f })
         }
@@ -253,9 +253,9 @@ class Phase4bEngineTest {
         rule.mainClock.advanceTimeBy(600)
         rule.runOnIdle {
             assertFalse(state.isAnimating)
-            assertEquals("408", state.live.filter { !it.exiting }.sortedBy { it.segment.index }.joinToString("") { it.segment.text })
-            assertTrue("no active strips after settling", state.live.all { it.strip == null })
-            assertTrue("no lingering exits", state.live.none { it.exiting })
+            assertEquals("408", state.ensurePreparedLive().filter { !it.exiting }.sortedBy { it.segment.index }.joinToString("") { it.segment.text })
+            assertTrue("no active strips after settling", state.ensurePreparedLive().all { it.strip == null })
+            assertTrue("no lingering exits", state.ensurePreparedLive().none { it.exiting })
         }
     }
 
@@ -282,9 +282,9 @@ class Phase4bEngineTest {
         text = "Ship it Tuesday"
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
-            assertTrue(state.live.any { it.exiting && it.segment.text == "Monday" })
-            assertTrue(state.live.any { !it.exiting && it.segment.text == "Tuesday" })
-            assertTrue(state.live.any { !it.exiting && it.segment.text == "Ship" })
+            assertTrue(state.ensurePreparedLive().any { it.exiting && it.segment.text == "Monday" })
+            assertTrue(state.ensurePreparedLive().any { !it.exiting && it.segment.text == "Tuesday" })
+            assertTrue(state.ensurePreparedLive().any { !it.exiting && it.segment.text == "Ship" })
         }
         rule.mainClock.advanceTimeBy(500)
         rule.waitForIdle()
@@ -297,9 +297,9 @@ class Phase4bEngineTest {
         text = "Hello World"
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
-            assertTrue("caseless exits nothing on case-only change", state.live.none { it.exiting })
-            val capitalH = state.live.single { it.segment.text == "H" }
-            val capitalW = state.live.single { it.segment.text == "W" }
+            assertTrue("caseless exits nothing on case-only change", state.ensurePreparedLive().none { it.exiting })
+            val capitalH = state.ensurePreparedLive().single { it.segment.text == "H" }
+            val capitalW = state.ensurePreparedLive().single { it.segment.text == "W" }
             assertEquals("H", capitalH.layout.layoutInput.text.text.let { s ->
                 if (capitalH.paragraphSlice != null) s.substring(capitalH.segment.index, capitalH.segment.end) else s
             })
@@ -386,16 +386,16 @@ class Phase4bEngineTest {
         }
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
-            assertEquals("1️⃣ must stay a single segment under odometer()", 1, state.live.size)
-            assertEquals("1️⃣", state.live.single().segment.text)
-            assertNull("keycap emoji is not tagged as wheel", state.live.single().segment.kind)
+            assertEquals("1️⃣ must stay a single segment under odometer()", 1, state.ensurePreparedLive().size)
+            assertEquals("1️⃣", state.ensurePreparedLive().single().segment.text)
+            assertNull("keycap emoji is not tagged as wheel", state.ensurePreparedLive().single().segment.kind)
         }
 
         plugins = listOf(typewriter())
         text = longText
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
-            val active = state.live.filter { !it.exiting }
+            val active = state.ensurePreparedLive().filter { !it.exiting }
             assertEquals(159, active.size)
             assertTrue("words stay whole under cap", active.any { it.segment.text == "word1" })
         }
@@ -433,10 +433,10 @@ class Phase4bEngineTest {
         text = "hello worlds"
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
-            val activeTexts = state.live.filter { !it.exiting }.sortedBy { it.segment.index }.map { it.segment.text }
+            val activeTexts = state.ensurePreparedLive().filter { !it.exiting }.sortedBy { it.segment.index }.map { it.segment.text }
             assertEquals(listOf("hello", " ", "w", "o", "r", "l", "d", "s"), activeTexts)
             for (i in 6..10) {
-                val child = state.live.single { !it.exiting && it.segment.index == i }
+                val child = state.ensurePreparedLive().single { !it.exiting && it.segment.index == i }
                 assertEquals(old.getBoundingBox(i).left, child.x.value, 0.01f)
                 assertEquals(old.firstBaseline, child.y.value + child.paragraphSlice!!.baseline, 0.01f)
             }

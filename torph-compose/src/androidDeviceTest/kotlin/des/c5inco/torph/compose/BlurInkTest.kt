@@ -46,7 +46,7 @@ class BlurInkTest {
             Canvas(Modifier.size(140.dp).background(Color.White).testTag("ink")) {
                 val r = radius.floatValue
                 if (state.layoutResult != null) {
-                    state.live.single().motion!!.blur.snapTo(r)
+                    state.ensurePreparedLive().single().motion!!.blur.snapTo(r)
                     translate(80f, 80f) { state.drawLiveSegments(this) }
                 }
             }
@@ -62,7 +62,7 @@ class BlurInkTest {
                 state.text = s
                 state.measure(Constraints(), LayoutDirection.Ltr)
             }
-            val ls = state.live.single()
+            val ls = state.ensurePreparedLive().single()
             if (wheel) {
                 assertNotNull(ls.strip)
                 ls.stripProgress.snapTo(1.4f)
@@ -86,7 +86,7 @@ class BlurInkTest {
             rule.mainClock.advanceTimeByFrame()
             val image = rule.onNodeWithTag("ink").captureToImage()
             if (wheel) rule.runOnIdle {
-                val ls = state.live.single()
+                val ls = state.ensurePreparedLive().single()
                 assertTrue(ls.strip is WheelStrip && ls.stripProgress.active)
                 assertTrue(ls.stripProgress.value in 1.4f..1.5f)
             }

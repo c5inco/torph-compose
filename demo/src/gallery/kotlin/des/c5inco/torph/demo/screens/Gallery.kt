@@ -271,8 +271,8 @@ private fun Tile(
     onOpen: () -> Unit, onNext: () -> Unit, modifier: Modifier,
 ) {
     var replay by remember { mutableIntStateOf(0) }
-    // A tile entering the viewport already shows its destination. Only explicit replays rewind.
-    val initialAll = remember { replayAll }
+    val replayAllAtMount = remember { replayAll }
+    val isExplicitReplay = replay > 0 || replayAll != replayAllAtMount
     val preset = remember(demo) { demo.plugins() }
     val plugins = remember(preset, slow) { if (slow) preset.map { it.halfSpeedPreset() } else preset }
     val spring = plugins.firstNotNullOfOrNull { it.ease } as? MorphEase.Spring
@@ -295,7 +295,7 @@ private fun Tile(
             }
             val style = previewStyle(demo.values, demo.font, sizing)
             key(replay, replayAll) {
-                var rewind by remember { mutableStateOf(!reduced && (replay > 0 || initialAll != replayAll)) }
+                var rewind by remember { mutableStateOf(!reduced && isExplicitReplay) }
                 LaunchedEffect(index) { if (rewind) withFrameNanos { rewind = false } }
                 val value = if (rewind) (index + demo.values.lastIndex) % demo.values.size else index
                 val previewModifier = when (demo) {

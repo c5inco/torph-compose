@@ -4,6 +4,7 @@ import android.os.Trace
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,12 +19,39 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
 import des.c5inco.torph.compose.TextMorph
 import des.c5inco.torph.compose.TextMorphDiagnostics
+import des.c5inco.torph.compose.TextMorphState
+import des.c5inco.torph.compose.rememberTextMorphState
 import des.c5inco.torph.core.Segmentation
+
+private var tracedFirstLayoutScreens = 0
+private var traceSectionsBeforeFirstLayout = false
+
+@Composable
+private fun TraceFirstLayoutSections() {
+    DisposableEffect(Unit) {
+        if (tracedFirstLayoutScreens == 0) traceSectionsBeforeFirstLayout = TextMorphDiagnostics.traceSections
+        tracedFirstLayoutScreens++
+        TextMorphDiagnostics.traceSections = true
+        onDispose {
+            tracedFirstLayoutScreens--
+            if (tracedFirstLayoutScreens == 0) TextMorphDiagnostics.traceSections = traceSectionsBeforeFirstLayout
+        }
+    }
+}
+
+@Composable
+private fun rememberFirstLayoutMorphState(eager: Boolean): TextMorphState {
+    val previous = TextMorphDiagnostics.forceEagerPreparation
+    TextMorphDiagnostics.forceEagerPreparation = eager
+    val state = rememberTextMorphState()
+    TextMorphDiagnostics.forceEagerPreparation = previous
+    return state
+}
 
 @Composable
 fun FirstLayoutScreen(mode: String, count: Int, repeated: Boolean, log: Boolean) {
-    TextMorphDiagnostics.traceSections = true
-    TextMorphDiagnostics.forceEagerPreparation = !mode.contains("Lazy")
+    val eager = !mode.contains("Lazy")
+    TraceFirstLayoutSections()
     if (log) LogMorphTimings()
     val markers = remember { FirstLayoutMarkers() }
     var changed by remember { mutableStateOf(false) }
@@ -57,8 +85,16 @@ fun FirstLayoutScreen(mode: String, count: Int, repeated: Boolean, log: Boolean)
         repeat(count) { i ->
             val text = if (changed) updated[i % updated.size] else if (repeated) "12,345" else labels[i % labels.size]
             val style = TextStyle(fontSize = 18.sp)
-            if (mode.startsWith("morph")) TextMorph(text, style = style, segmentation = if (mode.startsWith("morphAuto")) Segmentation.AUTO else Segmentation.GRAPHEME)
-            else Text(text, style = style)
+            if (mode.startsWith("morph")) {
+                TextMorph(
+                    text = text,
+                    style = style,
+                    segmentation = if (mode.startsWith("morphAuto")) Segmentation.AUTO else Segmentation.GRAPHEME,
+                    state = rememberFirstLayoutMorphState(eager),
+                )
+            } else {
+                Text(text, style = style)
+            }
         }
     }
 }

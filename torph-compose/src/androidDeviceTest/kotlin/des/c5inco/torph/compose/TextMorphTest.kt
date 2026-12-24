@@ -82,17 +82,15 @@ class TextMorphTest {
         rule.mainClock.advanceTimeByFrame()
         assertEquals(11, state.segments.size)
 
-        segmentation = Segmentation.WORD
-        // Two frames: on some devices (a Pixel 10 Pro on Android 17) a write from the test thread
-        // reaches layout one frame later than elsewhere.
-        repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        rule.runOnIdle { segmentation = Segmentation.WORD }
+        rule.mainClock.advanceTimeByFrame()
         assertEquals(listOf("Hello", " ", "world"), state.segments.map { it.text })
         assertEquals(3, state.liveCount)
         assertEquals(emptyList<String>(), events)
 
         val helloId = state.segments.first().id
-        text = "Hello there"
-        repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        rule.runOnIdle { text = "Hello there" }
+        rule.mainClock.advanceTimeByFrame()
         assertEquals(helloId, state.segments.first().id)
         rule.mainClock.advanceTimeBy(1000)
         rule.waitForIdle()
@@ -115,12 +113,10 @@ class TextMorphTest {
             )
         }
         rule.mainClock.advanceTimeByFrame()
-        text = "two"
+        rule.runOnIdle { text = "two" }
         repeat(3) { rule.mainClock.advanceTimeByFrame() }
-        text = "three"
-        // Let it apply before jumping the clock (it can take two frames, as above), or the first
-        // morph completes inside the jump on devices where it lands a frame late.
-        repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        rule.runOnIdle { text = "three" }
+        rule.mainClock.advanceTimeByFrame()
         rule.mainClock.advanceTimeBy(1000)
         rule.waitForIdle()
         assertEquals(listOf("start", "cancel", "start", "complete"), events)
@@ -147,7 +143,7 @@ class TextMorphTest {
             hundredths += 8
             repeat(5) {
                 rule.mainClock.advanceTimeByFrame()
-                for (ls in state.live) {
+                for (ls in state.ensurePreparedLive()) {
                     val strip = ls.strip ?: continue
                     val p = ls.stripProgress.value
                     assertTrue("progress $p outside strip of ${strip.size}", p > -1f && p < strip.size)

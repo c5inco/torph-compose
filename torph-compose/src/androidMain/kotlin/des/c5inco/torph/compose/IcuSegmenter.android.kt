@@ -57,11 +57,6 @@ public actual class IcuSegmenter actual constructor() : Segmenter {
             }
         }
         if (cp < 0x300) return false
-        return cp in 0xFE00..0xFE0F || cp in 0xE0100..0xE01EF || cp in 0x1F3FB..0x1F3FF ||
-            when (Character.getType(cp)) {
-                Character.NON_SPACING_MARK.toInt(), Character.COMBINING_SPACING_MARK.toInt(),
-                Character.ENCLOSING_MARK.toInt() -> true
-                else -> false
-            }
+        return isVariationSelector(cp) || cp in 0x1F3FB..0x1F3FF || isCombiningMark(cp)
     }
 }

@@ -104,7 +104,7 @@ class SegmentBoundsTest {
                 val layout = state.layoutResult!!
                 val boxes = FloatArray(text.length * 4)
                 layout.multiParagraph.fillBoundingBoxes(TextRange(0, text.length), boxes, 0)
-                for (live in state.live) {
+                for (live in state.ensurePreparedLive()) {
                     val segment = live.segment
                     if (segment.isNewline) continue
                     var left = Float.POSITIVE_INFINITY
@@ -121,8 +121,7 @@ class SegmentBoundsTest {
                         left = layout.getCursorRect(segment.index).left
                         right = left
                     }
-                    if ((style.textGeometricTransform?.scaleX ?: 1f) > 0f &&
-                        Bidi.requiresBidi(text.toCharArray(), 0, text.length)) {
+                    if (Bidi.requiresBidi(text.toCharArray(), 0, text.length)) {
                         val selection = layout.getPathForRange(segment.index, segment.end).getBounds()
                         left = selection.left
                         right = selection.right

@@ -61,16 +61,16 @@ class PluginEngineContractTest {
         repeat(15) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
             assertTrue("paragraph fragments", a.useParagraphFragments && b.useParagraphFragments)
-            assertTrue("a letter is mid-hop", a.live.any { !it.exiting && !it.entering && it.x.isKeyframed })
+            assertTrue("a letter is mid-hop", a.ensurePreparedLive().any { !it.exiting && !it.entering && it.x.isKeyframed })
         }
         interrupted = "Blue Red!"
         repeat(10) {
             rule.mainClock.advanceTimeByFrame()
             rule.runOnIdle {
                 assertTrue(a.useParagraphFragments)
-                for (ls in a.live) {
+                for (ls in a.ensurePreparedLive()) {
                     if (ls.exiting || ls.segment.text == "!") continue
-                    val twin = b.live.single { !it.exiting && it.segment.index == ls.segment.index }
+                    val twin = b.ensurePreparedLive().single { !it.exiting && it.segment.index == ls.segment.index }
                     val name = "'${ls.segment.text}' at ${ls.segment.index}, frame $it"
                     assertEquals("$name x", twin.x.value, ls.x.value, 0.5f)
                     assertEquals("$name y", twin.y.value, ls.y.value, 0.5f)
@@ -95,14 +95,14 @@ class PluginEngineContractTest {
         text = "one\ntwo"
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
-            val lineBreak = state.live.single { it.segment.isNewline }
+            val lineBreak = state.ensurePreparedLive().single { it.segment.isNewline }
             assertTrue(lineBreak.alpha.active)
             assertFalse(lineBreak.scale.active)
         }
         text = "one"
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
-            val leaving = state.live.single { it.exiting && it.segment.isNewline }
+            val leaving = state.ensurePreparedLive().single { it.exiting && it.segment.isNewline }
             assertEquals(0f, leaving.alpha.target)
             assertEquals(1f, leaving.scale.target)
         }
@@ -144,14 +144,14 @@ class PluginEngineContractTest {
         val unseen = HashSet<String>()
         val typed = HashSet<String>()
         rule.runOnIdle {
-            for (ls in state.live) if (ls.entering) (if (ls.alpha.value <= 0.001f) unseen else typed) += ls.id
+            for (ls in state.ensurePreparedLive()) if (ls.entering) (if (ls.alpha.value <= 0.001f) unseen else typed) += ls.id
             assertTrue("some letters typed and some not yet: typed $typed, unseen $unseen", unseen.isNotEmpty() && typed.isNotEmpty())
         }
         text = "Hi"
         repeat(40) {
             rule.mainClock.advanceTimeByFrame()
             rule.runOnIdle {
-                for (ls in state.live) {
+                for (ls in state.ensurePreparedLive()) {
                     assertFalse("'${ls.segment.text}' was never typed, so it is gone", ls.id in unseen)
                 }
             }
@@ -184,8 +184,8 @@ class PluginEngineContractTest {
         text = "34"
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
-            assertTrue("3 rolls in a strip", state.live.single { !it.exiting && it.segment.text == "3" }.strip != null)
-            assertEquals(null, state.live.single { !it.exiting && it.segment.text == "4" }.strip)
+            assertTrue("3 rolls in a strip", state.ensurePreparedLive().single { !it.exiting && it.segment.text == "3" }.strip != null)
+            assertEquals(null, state.ensurePreparedLive().single { !it.exiting && it.segment.text == "4" }.strip)
             assertEquals(listOf(Seen("4", 1, 0, 0)), primary)
             assertEquals(listOf(Seen("4", 1, 0, 0)), decorated.filter { it.text == "4" })
         }
@@ -212,12 +212,12 @@ class PluginEngineContractTest {
         rule.mainClock.advanceTimeByFrame()
         text = "x a"
         rule.mainClock.advanceTimeByFrame()
-        rule.runOnIdle { assertEquals(0f, state.live.single { it.segment.text == "a" }.motion!!.originX) }
+        rule.runOnIdle { assertEquals(0f, state.ensurePreparedLive().single { it.segment.text == "a" }.motion!!.originX) }
         rule.mainClock.advanceTimeBy(2000)
         text = "wide x a"
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
-            val m = state.live.single { it.segment.text == "a" }.motion!!
+            val m = state.ensurePreparedLive().single { it.segment.text == "a" }.motion!!
             assertTrue("the persist plan turns it", m.rotation.active)
             assertEquals(0.5f, m.originX)
             assertEquals(0.5f, m.originY)
@@ -246,7 +246,7 @@ class PluginEngineContractTest {
         text = "abcd"
         repeat(4) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
-            val alpha = state.live.associate { it.segment.text to it.alpha.value }
+            val alpha = state.ensurePreparedLive().associate { it.segment.text to it.alpha.value }
             assertTrue("b shows, c and d not yet: $alpha", alpha.getValue("b") > 0.001f && alpha.getValue("c") == 0f && alpha.getValue("d") == 0f)
         }
         text = "a"
@@ -272,7 +272,7 @@ class PluginEngineContractTest {
         }
         rule.mainClock.advanceTimeBy(1000)
         val oldX = HashMap<String, Float>()
-        rule.runOnIdle { for (ls in state.live) oldX[ls.segment.text] = ls.x.value }
+        rule.runOnIdle { for (ls in state.ensurePreparedLive()) oldX[ls.segment.text] = ls.x.value }
         text = "xab"
         rule.mainClock.advanceTimeByFrame()
         val zero = rule.mainClock.currentTime + FRAME_MS
@@ -286,9 +286,9 @@ class PluginEngineContractTest {
             rule.mainClock.advanceTimeByFrame()
             rule.runOnIdle {
                 val elapsed = (rule.mainClock.currentTime - zero).toFloat()
-                val a = state.live.single { it.segment.text == "a" }
-                val x = state.live.single { it.segment.text == "x" }
-                for ((ls, index) in listOf(a to 0, state.live.single { it.segment.text == "b" } to 1)) {
+                val a = state.ensurePreparedLive().single { it.segment.text == "a" }
+                val x = state.ensurePreparedLive().single { it.segment.text == "x" }
+                for ((ls, index) in listOf(a to 0, state.ensurePreparedLive().single { it.segment.text == "b" } to 1)) {
                     val local = elapsed - 21f * index
                     val dx = oldX.getValue(ls.segment.text) - ls.x.target
                     val p = if (local <= 0f) 0f else easeInOut.transform((local / 980f).coerceAtMost(1f))
@@ -348,7 +348,7 @@ class PluginEngineContractTest {
         repeat(frames) { frame ->
             rule.mainClock.advanceTimeByFrame()
             rule.runOnIdle {
-                val letters = state.live.filter { it.segment.index >= 2 && it.exiting == leaving }.sortedBy { it.segment.index }
+                val letters = state.ensurePreparedLive().filter { it.segment.index >= 2 && it.exiting == leaving }.sortedBy { it.segment.index }
                 if (letters.isEmpty()) return@runOnIdle
                 val elapsed = (rule.mainClock.currentTime - zero).toFloat()
                 for (ls in letters) {
@@ -396,7 +396,7 @@ class PluginEngineContractTest {
         fun restingB(): Float {
             rule.mainClock.advanceTimeBy(2000)
             var x = 0f
-            rule.runOnIdle { x = state.live.single { it.segment.text == "b" }.x.value }
+            rule.runOnIdle { x = state.ensurePreparedLive().single { it.segment.text == "b" }.x.value }
             return x
         }
         val before = restingB()

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -495,8 +496,8 @@ class DesktopTextMorphTest {
             hundredths += 8
             repeat(5) {
                 rule.mainClock.advanceTimeByFrame()
-                assertTrue("the odometer must be rolling", state.live.any { it.strip != null })
-                for (ls in state.live) {
+                assertTrue("the odometer must be rolling", state.ensurePreparedLive().any { it.strip != null })
+                for (ls in state.ensurePreparedLive()) {
                     val strip = ls.strip ?: continue
                     val p = ls.stripProgress.value
                     assertTrue("progress $p outside strip of ${strip.size}", p > -1f && p < strip.size)
@@ -537,7 +538,7 @@ class DesktopTextMorphTest {
                 rule.runOnIdle {
                     val layout = state.layoutResult!!
                     val clusters = selectionClusterExtents(layout)
-                    for (live in state.live) {
+                    for (live in state.ensurePreparedLive()) {
                         val segment = live.segment
                         if (segment.isNewline) continue
                         var left = Float.POSITIVE_INFINITY
@@ -551,9 +552,7 @@ class DesktopTextMorphTest {
                             left = layout.getCursorRect(segment.index).left
                             right = left
                         }
-                        if ((style.textGeometricTransform?.scaleX ?: 1f) > 0f &&
-                            Bidi.requiresBidi(text.toCharArray(), 0, text.length)
-                        ) {
+                        if (Bidi.requiresBidi(text.toCharArray(), 0, text.length)) {
                             val selection = layout.getPathForRange(segment.index, segment.end).getBounds()
                             left = selection.left
                             right = selection.right
@@ -839,16 +838,16 @@ class DesktopTextMorphTest {
         val original = state.segments
         show("X")
         rule.mainClock.advanceTimeBy(112)
-        val leaving = state.live.filter { it.exiting }
+        val leaving = state.ensurePreparedLive().filter { it.exiting }
         show("A B C")
         assertEquals(original.size, leaving.size)
-        assertTrue(leaving.all { it.exiting && it in state.live })
+        assertTrue(leaving.all { it.exiting && it in state.ensurePreparedLive() })
         assertEquals(original, state.segments)
-        assertEquals(original, state.live.filterNot { it.exiting }.map { it.segment })
-        val ids = state.live.map { it.id }
+        assertEquals(original, state.ensurePreparedLive().filterNot { it.exiting }.map { it.segment })
+        val ids = state.ensurePreparedLive().map { it.id }
         assertEquals(ids.toString(), ids.size, ids.distinct().size)
         rule.mainClock.advanceTimeBy(1000)
-        assertEquals(original, state.live.map { it.segment })
+        assertEquals(original, state.ensurePreparedLive().map { it.segment })
     }
 
     @Test
@@ -866,14 +865,14 @@ class DesktopTextMorphTest {
         }
         show("A B")
         show("X Y")
-        val originalB = state.live.single { it.segment.text == "B" && it.exiting }
+        val originalB = state.ensurePreparedLive().single { it.segment.text == "B" && it.exiting }
         show("X B")
         val exitId = originalB.id
         assertTrue(state.segments.none { it.id == exitId })
         show("A B")
-        assertTrue(originalB in state.live && originalB.exiting)
+        assertTrue(originalB in state.ensurePreparedLive() && originalB.exiting)
         assertEquals(exitId, originalB.id)
-        assertEquals(state.live.size, state.live.map { it.id }.distinct().size)
+        assertEquals(state.ensurePreparedLive().size, state.ensurePreparedLive().map { it.id }.distinct().size)
     }
 
     @Test
@@ -887,11 +886,11 @@ class DesktopTextMorphTest {
                 state.text = value
                 state.measure(Constraints(), LayoutDirection.Ltr)
             }
-            assertTrue(state.live.none { it.segment.text == "B" })
+            assertTrue(state.ensurePreparedLive().none { it.segment.text == "B" })
         }
         rule.mainClock.advanceTimeBy(2000)
         assertEquals(false, state.isAnimating)
-        assertEquals("C", state.live.single().segment.text)
+        assertEquals("C", state.ensurePreparedLive().single().segment.text)
     }
 
     @Test
@@ -912,7 +911,7 @@ class DesktopTextMorphTest {
             val size = state.measure(Constraints(), LayoutDirection.Ltr)
             assertEquals(false, state.isAnimating)
             assertEquals(state.layoutResult!!.size, size)
-            assertTrue(state.live.none { it.exiting })
+            assertTrue(state.ensurePreparedLive().none { it.exiting })
         }
     }
 
@@ -981,8 +980,8 @@ class DesktopTextMorphTest {
         assertEquals(layerH, packed.maxHeight)
 
         rule.runOnIdle {
-            state.updateInkBleed(IntSize(200, 100_000), 16f, LayoutDirection.Ltr)
-            state.updateInkBleed(IntSize(100_000, 200), 16f, LayoutDirection.Ltr)
+            state.updateInkBleed(IntSize(200, 100_000), 16f)
+            state.updateInkBleed(IntSize(100_000, 200), 16f)
             val w = 100_000 + state.inkLeft + state.inkRight
             val h = 200 + state.inkTop + state.inkBottom
             val c = Constraints.fixed(w, h)
@@ -1020,7 +1019,7 @@ class DesktopTextMorphTest {
                 if (r > 0.1f && r < 0.9f) softGray++
             }
             assertTrue("${plugin.name} should render anti-aliased/blurred pixels on Desktop", softGray > 20)
-            val recorded = state.live.mapNotNull { it.motion?.blurred }.filter { it.recordedLayerSize.width > 0f }
+            val recorded = state.ensurePreparedLive().mapNotNull { it.motion?.blurred }.filter { it.recordedLayerSize.width > 0f }
             assertTrue("${plugin.name} should record and draw BlurredInk on Desktop", recorded.isNotEmpty())
             for (b in recorded) {
                 assertTrue("recorded blur layer width should be bounded and positive: ${b.recordedLayerSize}", b.recordedLayerSize.width > 384f && b.recordedLayerSize.width < 1000f)
@@ -1060,7 +1059,7 @@ class DesktopTextMorphTest {
                 if (mid[x, y] != rest[x, y]) diff++
             }
             assertTrue("${plugin.name} should render 3D transformed ink on Desktop", dark > 20 && diff > 20)
-            assertTrue("${plugin.name} should have an active projection", state.live.any { it.motion?.projection != null })
+            assertTrue("${plugin.name} should have an active projection", state.ensurePreparedLive().any { it.motion?.projection != null })
         }
     }
 
@@ -1094,7 +1093,7 @@ class DesktopTextMorphTest {
             if (mid[x, y] != before[x, y]) diff++
         }
         assertTrue("dissolve() should paint halftone dots on Desktop (dark=$dark, diff=$diff)", dark > 20 && diff > 20)
-        assertTrue("dissolve() should attach PaintedInk", state.live.any { it.motion?.painted != null })
+        assertTrue("dissolve() should attach PaintedInk", state.ensurePreparedLive().any { it.motion?.painted != null })
     }
 
     @Test
@@ -1155,7 +1154,7 @@ class DesktopTextMorphTest {
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         assertTrue("mid-flight word split should have active SplitInk", state.splitInk.isNotEmpty())
         for (index in "go ".length until "go world".length) {
-            val letter = state.live.single { it.segment.index == index }
+            val letter = state.ensurePreparedLive().single { it.segment.index == index }
             assertEquals("split at $index", original.getBoundingBox(index).left, letter.x.value, 0.5f)
         }
         val mid = rule.onNodeWithTag("stage").captureToImage().toPixelMap()
@@ -1167,5 +1166,76 @@ class DesktopTextMorphTest {
         rule.mainClock.advanceTimeBy(1000)
         rule.waitForIdle()
         assertTrue("SplitInk should clear once settled", state.splitInk.isEmpty())
+    }
+
+    @Test
+    fun mirroredBidiBoundsAndRenderingMatchBasicTextOnDesktop() {
+        val style = TextStyle(
+            fontSize = 24.sp,
+            color = Color.Black,
+            textGeometricTransform = TextGeometricTransform(scaleX = -1f),
+        )
+        val samples = listOf(
+            "שלום 123 (abc)",
+            "abc שלום 123",
+            "مرحبا بالعالم mixed 123",
+        )
+        var sample by mutableStateOf(samples.first())
+        var dir by mutableStateOf(LayoutDirection.Ltr)
+        lateinit var state: TextMorphState
+        rule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides dir) {
+                state = rememberTextMorphState()
+                Column {
+                    Box(Modifier.testTag("ref").background(Color.White).padding(32.dp)) {
+                        BasicText(sample, style = style)
+                    }
+                    Box(Modifier.testTag("morph").background(Color.White).padding(32.dp)) {
+                        TextMorph(sample, state = state, style = style, disabled = true)
+                    }
+                }
+            }
+        }
+        val ranges = BidiRangeBounds()
+        for (direction in LayoutDirection.entries) {
+            for (text in samples) {
+                rule.runOnIdle {
+                    dir = direction
+                    sample = text
+                }
+                rule.waitForIdle()
+                rule.runOnIdle {
+                    val layout = requireNotNull(state.layoutResult)
+                    val live = state.ensurePreparedLive()
+                    assertTrue("expected live segments for $text", live.isNotEmpty())
+                    for (seg in live) {
+                        val s = seg.segment
+                        if (s.isNewline) continue
+                        val selection = ranges.bounds(layout, s.index, s.end)
+                        assertTrue("selection bounds should be non-inverted for '$text' [${s.index},${s.end}): $selection", selection.width >= 0f)
+                        assertTrue("cell bounds should be non-inverted for '$text' [${s.index},${s.end}): ${seg.cell}", seg.cell.width >= 0f)
+                    }
+                }
+                val refPixels = rule.onNodeWithTag("ref").captureToImage().toPixelMap()
+                val morphPixels = rule.onNodeWithTag("morph").captureToImage().toPixelMap()
+                assertEquals("width $direction $text", refPixels.width, morphPixels.width)
+                assertEquals("height $direction $text", refPixels.height, morphPixels.height)
+                var darkRef = 0
+                var darkMorph = 0
+                var diff = 0
+                for (y in 0 until refPixels.height) {
+                    for (x in 0 until refPixels.width) {
+                        val a = refPixels[x, y]
+                        val b = morphPixels[x, y]
+                        if (a.red < 0.8f) darkRef++
+                        if (b.red < 0.8f) darkMorph++
+                        if (a != b) diff++
+                    }
+                }
+                assertTrue("ref should draw ink for $direction $text", darkRef > 10)
+                assertTrue("morph should draw ink for $direction $text", darkMorph > 10)
+                assertEquals("mirrored bidi pixels should match BasicText ($direction $text)", 0, diff)
+            }
+        }
     }
 }

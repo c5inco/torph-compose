@@ -358,9 +358,8 @@ class PluginApiTest {
             listChanged = previous != plugins,
         )
         try {
-            val plan = pipeline.resolve(phase, segment, cell.topLeft, cell, current, index, arriving, leaving,
-                previousKind = previousKind)
-            return MotionTrackPlan().apply { copyFrom(plan) }
+            return pipeline.resolve(phase, segment, cell.topLeft, cell, current, index, arriving, leaving,
+                previousKind = previousKind).snapshot()
         } finally {
             pipeline.endMorph()
         }

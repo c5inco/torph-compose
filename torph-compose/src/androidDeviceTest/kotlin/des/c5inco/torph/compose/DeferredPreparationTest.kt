@@ -132,7 +132,7 @@ class DeferredPreparationTest {
         rule.mainClock.advanceTimeBy(96)
         rule.runOnIdle {
             assertNull(lazy.handoffSource)
-            assertTrue(lazy.live.filter { !it.exiting }.all { it.paragraphSlice != null })
+            assertTrue(lazy.ensurePreparedLive().filter { !it.exiting }.all { it.paragraphSlice != null })
         }
         rule.mainClock.advanceTimeBy(1000)
         rule.runOnIdle {
@@ -162,7 +162,7 @@ class DeferredPreparationTest {
                 state.text = case.text
                 state.measure(Constraints(maxWidth = 900), case.direction)
                 if (!state.useParagraphFragments) continue
-                assertTrue(case.id, state.live.all { it.paragraphSlice?.let { slice -> slice.clipRect != null || slice.clipIntervals != null } == true })
+                assertTrue(case.id, state.ensurePreparedLive().all { it.paragraphSlice?.let { slice -> slice.clipRect != null || slice.clipIntervals != null } == true })
                 assertEquals(case.id, state.segments.size, state.preparedSegmentCount)
                 assertArrayEquals(case.id, raster(state, paragraph = true), raster(state, prepared = true))
                 checked++
@@ -231,9 +231,9 @@ class DeferredPreparationTest {
         rule.runOnIdle {
             for (state in states) {
                 assertTrue(state.useParagraphFragments)
-                state.live.removeAll { it.exiting }
-                assertTrue(state.live.any { it.strip != null })
-                for (live in state.live) {
+                state.ensurePreparedLive().removeAll { it.exiting }
+                assertTrue(state.ensurePreparedLive().any { it.strip != null })
+                for (live in state.ensurePreparedLive()) {
                     live.x.snapTo(live.cell.left)
                     live.y.snapTo(live.cell.top)
                     live.alpha.snapTo(1f)
@@ -241,7 +241,7 @@ class DeferredPreparationTest {
                     live.strip?.let { live.stripProgress.snapTo(it.lastIndex.toFloat()) }
                 }
                 val stripTarget = raster(state, prepared = true)
-                state.live.forEach { it.strip = null; it.clip = null }
+                state.ensurePreparedLive().forEach { it.strip = null; it.clip = null }
                 assertArrayEquals(state.text, raster(state, paragraph = true), stripTarget)
                 assertArrayEquals(state.text, stripTarget, raster(state, prepared = true))
             }

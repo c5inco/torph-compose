@@ -1,6 +1,7 @@
 package des.c5inco.torph.compose
 
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.translate
@@ -60,6 +61,30 @@ public fun Modifier.textMorph(
     onAnimationStart: (() -> Unit)? = null,
     onAnimationComplete: (() -> Unit)? = null,
     onAnimationCancel: (() -> Unit)? = null,
+): Modifier = textMorphModifier(
+    state = state,
+    text = text,
+    style = style,
+    options = options,
+    color = color,
+    explicitColor = Color.Unspecified,
+    onTextLayout = onTextLayout,
+    onAnimationStart = onAnimationStart,
+    onAnimationComplete = onAnimationComplete,
+    onAnimationCancel = onAnimationCancel,
+)
+
+internal fun Modifier.textMorphModifier(
+    state: TextMorphState,
+    text: String,
+    style: TextStyle,
+    options: MorphOptions,
+    color: ColorProducer?,
+    explicitColor: Color,
+    onTextLayout: ((TextLayoutResult) -> Unit)?,
+    onAnimationStart: (() -> Unit)?,
+    onAnimationComplete: (() -> Unit)?,
+    onAnimationCancel: (() -> Unit)?,
 ): Modifier = this
     .then(
         MorphElement(
@@ -68,6 +93,7 @@ public fun Modifier.textMorph(
             style = style,
             options = options,
             color = color,
+            explicitColor = explicitColor,
             onTextLayout = onTextLayout,
             onAnimationStart = onAnimationStart,
             onAnimationComplete = onAnimationComplete,
@@ -84,6 +110,7 @@ private data class MorphElement(
     val style: TextStyle,
     val options: MorphOptions,
     val color: ColorProducer?,
+    val explicitColor: Color,
     val onTextLayout: ((TextLayoutResult) -> Unit)?,
     val onAnimationStart: (() -> Unit)?,
     val onAnimationComplete: (() -> Unit)?,
@@ -168,8 +195,8 @@ private class MorphNode(private var inputs: MorphElement) : Modifier.Node(), Lay
     fun update(next: MorphElement) {
         val prev = inputs
         val stateChanged = prev.state !== next.state
-        val prevFixed = if (prev.options.autoSize is MorphAutoSize.Styles) prev.color as? FixedColorProducer else null
-        val nextFixed = if (next.options.autoSize is MorphAutoSize.Styles) next.color as? FixedColorProducer else null
+        val prevFixed = if (prev.options.autoSize is MorphAutoSize.Styles) prev.explicitColor else Color.Unspecified
+        val nextFixed = if (next.options.autoSize is MorphAutoSize.Styles) next.explicitColor else Color.Unspecified
         val layoutChanged = prev.text != next.text || prev.style != next.style || prev.options != next.options || prevFixed != nextFixed
         if (stateChanged) unbind()
         inputs = next
@@ -186,6 +213,7 @@ private class MorphNode(private var inputs: MorphElement) : Modifier.Node(), Lay
         state.style = inputs.style
         state.options = inputs.options
         state.colorProducer = inputs.color
+        state.explicitColor = inputs.explicitColor
         state.onTextLayout = inputs.onTextLayout
         state.onAnimationStart = inputs.onAnimationStart
         state.onAnimationComplete = inputs.onAnimationComplete
@@ -213,7 +241,7 @@ private class MorphNode(private var inputs: MorphElement) : Modifier.Node(), Lay
             fontSize.isEm -> fontSize.value * 14.sp.toPx()
             else -> 14.sp.toPx()
         }
-        state.updateInkBleed(size, emPx, layoutDirection)
+        state.updateInkBleed(size, emPx)
         val left = state.inkLeft
         val top = state.inkTop
         val placeable = measurable.measure(

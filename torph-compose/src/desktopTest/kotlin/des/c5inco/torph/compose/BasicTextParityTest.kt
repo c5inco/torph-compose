@@ -157,7 +157,7 @@ class BasicTextParityTest {
         rule.runOnIdle { width = 240.dp }
         rule.mainClock.advanceTimeByFrame()
         val pixels = rule.onNodeWithTag("roll").captureToImage().toPixelMap()
-        assertTrue(state.live.any { it.strip != null })
+        assertTrue(state.ensurePreparedLive().any { it.strip != null })
         val ink = (0 until pixels.width).filter { x -> (0 until pixels.height).any { y -> pixels[x, y].red < 0.5f } }
         assertTrue(ink.isNotEmpty() && ink.all { it in 104..136 })
     }
@@ -262,7 +262,7 @@ class BasicTextParityTest {
         rule.runOnIdle { text = "npm i torph" }
         rule.mainClock.advanceTimeBy(32)
         rule.runOnIdle {
-            val exit = state.live.single { it.exiting && it.segment.text == "p" }
+            val exit = state.ensurePreparedLive().single { it.exiting && it.segment.text == "p" }
             assertEquals(72.sp, exit.layout.layoutInput.style.fontSize)
             assertEquals(16.sp, state.layoutResult!!.layoutInput.style.fontSize)
         }
@@ -310,12 +310,12 @@ class BasicTextParityTest {
         rule.mainClock.advanceTimeBy(208)
         rule.runOnIdle {
             assertTrue(state.isAnimating)
-            assertTrue(state.live.first { it.segment.text == "H" }.fontScale > 1f)
+            assertTrue(state.ensurePreparedLive().first { it.segment.text == "H" }.fontScale > 1f)
             ease = MorphEase.Curve(LinearEasing)
             text = "HB"
         }
         rule.mainClock.advanceTimeBy(128)
-        rule.runOnIdle { assertEquals(1f, state.live.first { it.segment.text == "H" }.fontScale) }
+        rule.runOnIdle { assertEquals(1f, state.ensurePreparedLive().first { it.segment.text == "H" }.fontScale) }
     }
 
     @Test
@@ -1116,7 +1116,7 @@ class BasicTextParityTest {
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle { text = "omega" }
         rule.mainClock.advanceTimeBy(120)
-        val entering = state.live.first { !it.exiting }
+        val entering = state.ensurePreparedLive().first { !it.exiting }
         val mergedX = entering.x.target
         rule.runOnIdle { minWidth = 80.dp }
         rule.mainClock.advanceTimeByFrame()
@@ -1193,13 +1193,13 @@ class BasicTextParityTest {
         rule.runOnIdle { text = "omega" }
         rule.mainClock.advanceTimeBy(160L)
         rule.mainClock.advanceTimeByFrame()
-        val heldEntering = state.live.single { !it.exiting && it.segment.text == "omega" }
+        val heldEntering = state.ensurePreparedLive().single { !it.exiting && it.segment.text == "omega" }
         assertTrue("linger hold should initially expand height past 1 line (height=$measuredHeight, single=$singleLineHeight)", measuredHeight > singleLineHeight + 4)
         assertTrue("entering segment should initially sit on line 2 during linger hold (y=${heldEntering.y.value})", heldEntering.y.value > singleLineHeight / 2f)
 
         rule.runOnIdle { maxH = (singleLineHeight + 2).dp }
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
-        val afterShrink = state.live.single { !it.exiting && it.segment.text == "omega" }
+        val afterShrink = state.ensurePreparedLive().single { !it.exiting && it.segment.text == "omega" }
         assertTrue(
             "shrinking maxHeight during hold should cancel the 2-line hold so entering text moves to line 1 (target y=${afterShrink.y.target})",
             afterShrink.y.target < singleLineHeight / 2f,
@@ -1230,7 +1230,7 @@ class BasicTextParityTest {
 
         rule.runOnIdle { text = "omega" }
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
-        val entering = state.live.single { !it.exiting && it.segment.text == "omega" }
+        val entering = state.ensurePreparedLive().single { !it.exiting && it.segment.text == "omega" }
         assertTrue("entering segment should stay within 80dp bounds (x=${entering.x.value})", entering.x.value < 10f)
     }
 
@@ -1373,8 +1373,7 @@ class BasicTextParityTest {
         assertEquals(listOf(14.sp, 24.sp, 36.sp), presets.sizes)
         assertEquals(MorphAutoSize.Presets(listOf(14.sp, 24.sp, 36.sp)), presets)
         assertEquals(MorphAutoSize.Presets(listOf(14.sp, 24.sp, 36.sp)).hashCode(), presets.hashCode())
-        @Suppress("UNCHECKED_CAST")
-        assertThrows(UnsupportedOperationException::class.java) { (presets.sizes as MutableList<Any>).clear() }
+        assertThrows(UnsupportedOperationException::class.java) { (presets.sizes as MutableList<*>).clear() }
         assertThrows(IllegalArgumentException::class.java) { MorphAutoSize.Presets(emptyList()) }
         assertThrows(IllegalArgumentException::class.java) { MorphAutoSize.Presets(listOf(1.em)) }
         assertThrows(IllegalArgumentException::class.java) { MorphAutoSize.Presets(listOf(0.sp)) }
@@ -1427,8 +1426,7 @@ class BasicTextParityTest {
         assertEquals(3, ladder.styles.size)
         assertEquals(MorphAutoSize.Styles(listOf(displayLarge, headlineSmall, titleMedium)), ladder)
         assertEquals(MorphAutoSize.Styles(listOf(displayLarge, headlineSmall, titleMedium)).hashCode(), ladder.hashCode())
-        @Suppress("UNCHECKED_CAST")
-        assertThrows(UnsupportedOperationException::class.java) { (ladder.styles as MutableList<Any>).clear() }
+        assertThrows(UnsupportedOperationException::class.java) { (ladder.styles as MutableList<*>).clear() }
         assertThrows(IllegalArgumentException::class.java) { MorphAutoSize.Styles(emptyList()) }
         assertThrows(IllegalArgumentException::class.java) { MorphAutoSize.Styles(listOf(TextStyle(fontSize = 0.sp))) }
         assertThrows(IllegalArgumentException::class.java) { MorphAutoSize.Styles(listOf(TextStyle(fontSize = 1.5.em))) }
@@ -1571,7 +1569,7 @@ class BasicTextParityTest {
             assertEquals(16.sp, state.layoutResult!!.layoutInput.style.fontSize)
             assertFalse(state.layoutResult!!.hasVisualOverflow)
             assertTrue(state.isAnimating)
-            val persistingOne = state.live.first { !it.exiting && it.segment.text == "1" }
+            val persistingOne = state.ensurePreparedLive().first { !it.exiting && it.segment.text == "1" }
             assertNotNull("persisting segment should animate fontPixels", persistingOne.fontPixels)
             assertTrue(
                 "persisting segment should be at an intermediate fontScale (was ${persistingOne.fontScale})",
@@ -1627,8 +1625,8 @@ class BasicTextParityTest {
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
             assertTrue("redline linger hold should remain active for unchanged bidi auto-size style", state.isAnimating)
-            val exitingBeta = state.live.first { it.exiting && it.segment.text == "beta" }
-            val enteringGamma = state.live.first { !it.exiting && it.segment.text == "gamma" }
+            val exitingBeta = state.ensurePreparedLive().first { it.exiting && it.segment.text == "beta" }
+            val enteringGamma = state.ensurePreparedLive().first { !it.exiting && it.segment.text == "gamma" }
             assertTrue(
                 "entering 'gamma' should be shifted right of lingering 'beta' (gammaX=${enteringGamma.x.value}, betaRight=${exitingBeta.x.value + exitingBeta.width})",
                 enteringGamma.x.value > exitingBeta.x.value + exitingBeta.width - 1f,
@@ -1673,11 +1671,11 @@ class BasicTextParityTest {
             assertNull(state.handoffSource)
             assertTrue(
                 "mixed-style fallback requires a differently painted live exit alongside rolling rows",
-                state.live.any { it.exiting && it.alpha.value > 0.1f && it.layout.layoutInput.style.brush == null },
+                state.ensurePreparedLive().any { it.exiting && it.alpha.value > 0.1f && it.layout.layoutInput.style.brush == null },
             )
             assertTrue(
                 "odometer digit should have an active rolling strip during capture",
-                state.live.any { !it.exiting && it.strip != null },
+                state.ensurePreparedLive().any { !it.exiting && it.strip != null },
             )
         }
 
@@ -1928,7 +1926,7 @@ class BasicTextParityTest {
         rule.runOnIdle {
             assertTrue(state.isAnimating)
             assertNull("handoff should be complete at 120ms", state.handoffSource)
-            assertTrue("exiting AAA should still be live", state.live.any { it.exiting && it.alpha.value > 0.1f })
+            assertTrue("exiting AAA should still be live", state.ensurePreparedLive().any { it.exiting && it.alpha.value > 0.1f })
         }
         val afterHandoff = rule.onNodeWithTag("seg-bg-fade").captureToImage().toPixelMap()
         assertEquals(
@@ -1966,8 +1964,8 @@ class BasicTextParityTest {
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
             assertTrue("redline linger hold should stay active when only color changes", state.isAnimating)
-            val exitingBeta = state.live.first { it.exiting && it.segment.text == "beta" }
-            val enteringGamma = state.live.first { !it.exiting && it.segment.text == "gamma" }
+            val exitingBeta = state.ensurePreparedLive().first { it.exiting && it.segment.text == "beta" }
+            val enteringGamma = state.ensurePreparedLive().first { !it.exiting && it.segment.text == "gamma" }
             assertTrue(
                 "entering 'gamma' should stay shifted right of lingering 'beta' (gammaX=${enteringGamma.x.value}, betaRight=${exitingBeta.x.value + exitingBeta.width})",
                 enteringGamma.x.value > exitingBeta.x.value + exitingBeta.width - 1f,
@@ -2004,8 +2002,8 @@ class BasicTextParityTest {
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
             assertTrue("redline linger hold should stay active when brush is removed", state.isAnimating)
-            val exitingBeta = state.live.first { it.exiting && it.segment.text == "beta" }
-            val enteringGamma = state.live.first { !it.exiting && it.segment.text == "gamma" }
+            val exitingBeta = state.ensurePreparedLive().first { it.exiting && it.segment.text == "beta" }
+            val enteringGamma = state.ensurePreparedLive().first { !it.exiting && it.segment.text == "gamma" }
             assertTrue(
                 "entering 'gamma' should stay shifted right of lingering 'beta' after brush removal (gammaX=${enteringGamma.x.value}, betaRight=${exitingBeta.x.value + exitingBeta.width})",
                 enteringGamma.x.value > exitingBeta.x.value + exitingBeta.width - 1f,
@@ -2044,7 +2042,7 @@ class BasicTextParityTest {
         rule.runOnIdle {
             assertEquals(14.sp, state.layoutResult!!.layoutInput.style.fontSize)
             assertFalse(state.layoutResult!!.hasVisualOverflow)
-            assertTrue("older 48.sp exit should still be live", state.live.any { it.exiting && it.layout.layoutInput.style.fontSize == 48.sp })
+            assertTrue("older 48.sp exit should still be live", state.ensurePreparedLive().any { it.exiting && it.layout.layoutInput.style.fontSize == 48.sp })
             text = "alpha gamma longword"
         }
         rule.mainClock.advanceTimeByFrame()
@@ -2052,8 +2050,8 @@ class BasicTextParityTest {
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
             assertFalse(state.layoutResult!!.hasVisualOverflow)
-            val exitingBeta = state.live.first { it.exiting && it.segment.text == "beta" }
-            val enteringGamma = state.live.first { !it.exiting && it.segment.text == "gamma" }
+            val exitingBeta = state.ensurePreparedLive().first { it.exiting && it.segment.text == "beta" }
+            val enteringGamma = state.ensurePreparedLive().first { !it.exiting && it.segment.text == "gamma" }
             assertTrue(
                 "entering 'gamma' should stay shifted right of lingering 'beta' even while older 48.sp exit fades out (gammaX=${enteringGamma.x.value}, betaRight=${exitingBeta.x.value + exitingBeta.width})",
                 enteringGamma.x.value > exitingBeta.x.value + exitingBeta.width - 1f,

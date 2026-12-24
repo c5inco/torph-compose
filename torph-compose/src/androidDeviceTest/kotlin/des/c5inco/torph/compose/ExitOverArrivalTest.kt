@@ -31,7 +31,7 @@ class ExitOverArrivalTest {
         rule.mainClock.advanceTimeBy(1000)
     }
 
-    private fun alphaOf(id: String): Float? = rule.runOnIdle { state.live.firstOrNull { it.segment.id == id }?.alpha?.value }
+    private fun alphaOf(id: String): Float? = rule.runOnIdle { state.ensurePreparedLive().firstOrNull { it.segment.id == id }?.alpha?.value }
 
     private fun exitCurve(id: String, frames: Int): List<Float> {
         val out = ArrayList<Float>()
@@ -49,7 +49,7 @@ class ExitOverArrivalTest {
         repeat(4) {
             if (arrived.isEmpty()) {
                 rule.mainClock.advanceTimeByFrame()
-                arrived = rule.runOnIdle { state.live.filter { it.entering }.map { it.segment.id } }
+                arrived = rule.runOnIdle { state.ensurePreparedLive().filter { it.entering }.map { it.segment.id } }
             }
         }
         assertTrue("no digit arrived", arrived.isNotEmpty())
@@ -58,7 +58,7 @@ class ExitOverArrivalTest {
         var atExit = 0f
         for (frame in 0 until 10) {
             rule.mainClock.advanceTimeByFrame()
-            leaving = rule.runOnIdle { state.live.first { it.segment.id == id }.exiting }
+            leaving = rule.runOnIdle { state.ensurePreparedLive().first { it.segment.id == id }.exiting }
             if (leaving) { atExit = alphaOf(id)!!; break }
         }
         assertTrue("digit never left", leaving)
@@ -74,7 +74,7 @@ class ExitOverArrivalTest {
         show("ab", listOf(fade()))
         rule.runOnIdle { text = "ab cd" }
         rule.mainClock.advanceTimeByFrame()
-        val id = rule.runOnIdle { state.live.first { it.entering && it.segment.text == "cd" }.segment.id }
+        val id = rule.runOnIdle { state.ensurePreparedLive().first { it.entering && it.segment.text == "cd" }.segment.id }
         repeat(14) { rule.mainClock.advanceTimeByFrame() }
         val atExit = alphaOf(id)!!
         assertTrue("arrival at $atExit, not mid-way", atExit in 0.05f..0.8f)
@@ -90,14 +90,14 @@ class ExitOverArrivalTest {
 
     private fun assertLinearExitFromRest(plugins: List<MorphPlugin>, from: String, to: String, leaving: String, ms: Double) {
         show(from, plugins)
-        val id = rule.runOnIdle { state.live.first { it.segment.text == leaving }.segment.id }
+        val id = rule.runOnIdle { state.ensurePreparedLive().first { it.segment.text == leaving }.segment.id }
         rule.runOnIdle { text = to }
         rule.mainClock.advanceTimeByFrame()
         val curve = exitCurve(id, 4)
         val step = curve[0] - curve[1]
         assertEquals("step, curve $curve", 16 / ms, step.toDouble(), 0.01)
         assertEquals("second step, curve $curve", step, curve[1] - curve[2], 0.005f)
-        assertTrue(rule.runOnIdle { !state.live.first { it.segment.id == id }.alpha.isKeyframed })
+        assertTrue(rule.runOnIdle { !state.ensurePreparedLive().first { it.segment.id == id }.alpha.isKeyframed })
     }
 
     @Test fun fadeExitFromRestIsALinearFade() = assertLinearExitFromRest(listOf(fade()), "ab cd", "ab", "cd", 100.0)

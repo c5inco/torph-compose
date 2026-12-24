@@ -20,10 +20,15 @@ public class MotionProperties internal constructor(info: MotionTrackInfo) : Moti
     public var caret: Float = Float.NaN
     public var moverX: Float = Float.NaN
     public var moverY: Float = Float.NaN
+    internal var blurRaw: Float = Float.NaN
+
     /** Hardware blur radius in pixels, rounded to half pixels and capped at 64.
      * Software canvases and Android below API 31 draw sharp ink. */
     @get:RequiresApi(31) @set:RequiresApi(31)
-    public var blur: Float = Float.NaN
+    public var blur: Float
+        get() = blurRaw
+        set(value) { blurRaw = value }
+
     /** Amount passed to the custom draw hook. Rests at zero. */
     public var effect: Float = Float.NaN
 
@@ -35,9 +40,7 @@ public class MotionProperties internal constructor(info: MotionTrackInfo) : Moti
         set(Prop.ROTATION_X, rotationX); set(Prop.ROTATION_Y, rotationY)
         set(Prop.SKEW_X, skewX); set(Prop.EFFECT, effect)
         set(Prop.MOVER_X, moverX); set(Prop.MOVER_Y, moverY)
-        // The caller passes SDK_INT, injectable for the pre-31 fallback test.
-        @Suppress("NewApi")
-        if (sdk >= 31) set(Prop.BLUR, blur)
+        if (sdk >= 31) set(Prop.BLUR, blurRaw)
     }
 }
 

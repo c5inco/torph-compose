@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.sp
 import des.c5inco.torph.compose.MorphEase
 import des.c5inco.torph.compose.MorphKinds
 import des.c5inco.torph.compose.MorphPlugin
+import des.c5inco.torph.compose.MotionHooks
 import des.c5inco.torph.demo.DemoType
 
 private fun MorphPlugin.role() = when (name) {
@@ -201,23 +202,21 @@ internal fun stackGuidance(plugins: List<MorphPlugin>, multiline: Boolean): List
     val owner = plugins.lastOrNull { MorphKinds.TEXT in it.kinds }
     val priority = mutableMapOf<String, String>()
     for (plugin in plugins) {
-        val motion = plugin.animate[MorphKinds.TEXT]
-        val fallback = if (plugin == owner) plugin.kinds[MorphKinds.TEXT] else null
-        val phases = buildList {
-            if (motion?.enter != null) add("entering")
-            if (motion?.persist != null) add("moving")
-            if (motion?.exit != null) add("leaving")
-        }
-        val overlaps = phases.filter { it in priority }.groupBy { priority.getValue(it) }
+        val declaredPhases = plugin.animate[MorphKinds.TEXT].phaseNames()
+        val inheritedFallbackPhases = if (plugin == owner) plugin.kinds[MorphKinds.TEXT].phaseNames() else emptyList()
+        val overlaps = declaredPhases.filter { it in priority }.groupBy { priority.getValue(it) }
         for ((earlier, shared) in overlaps) {
             add("$earlier takes priority over ${plugin.name} for ${shared.joinToString(" and ")} text. Move ${plugin.name} above $earlier to switch.")
         }
-        for (phase in phases) priority.putIfAbsent(phase, plugin.name)
-        // Inherited fades can mask a later fade(), but shouldn't trigger a warning themselves.
-        if (fallback?.enter != null) priority.putIfAbsent("entering", plugin.name)
-        if (fallback?.persist != null) priority.putIfAbsent("moving", plugin.name)
-        if (fallback?.exit != null) priority.putIfAbsent("leaving", plugin.name)
+        for (phase in declaredPhases) priority.putIfAbsent(phase, plugin.name)
+        for (phase in inheritedFallbackPhases) priority.putIfAbsent(phase, plugin.name)
     }
+}
+
+private fun MotionHooks?.phaseNames(): List<String> = buildList {
+    if (this@phaseNames?.enter != null) add("entering")
+    if (this@phaseNames?.persist != null) add("moving")
+    if (this@phaseNames?.exit != null) add("leaving")
 }
 
 @Composable

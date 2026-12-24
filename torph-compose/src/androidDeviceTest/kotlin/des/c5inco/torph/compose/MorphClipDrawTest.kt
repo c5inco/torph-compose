@@ -111,7 +111,7 @@ class MorphClipDrawTest {
         fun ink(rows: IntRange) = rows.sumOf { y -> (0 until pixels.width).count { x -> pixels[x, y].red < INK } }
         val above = ink(0 until (box.top - stage.top).toInt() - 1)
         val below = ink((box.bottom - stage.top).toInt() + 1 until pixels.height)
-        val progress = rule.runOnIdle { state.live.single().stripProgress.value }
+        val progress = rule.runOnIdle { state.ensurePreparedLive().single().stripProgress.value }
         Log.i("WheelLayer", "progress=$progress above=$above below=$below")
         assertTrue("progress=$progress above=$above below=$below", above > 0 && below > 0)
     }

@@ -26,8 +26,8 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.unit.sp
 
 internal fun TextMorphState.draw(scope: DrawScope) = with(scope) {
-    frameTick.intValue // subscribe to the frame loop
-    val overrideColor = colorProducer?.takeUnless { it is FixedColorProducer }?.invoke() ?: Color.Unspecified
+    observeFrameTick()
+    val overrideColor = colorProducer?.invoke() ?: Color.Unspecified
     deferredLayout?.let {
         drawText(it, color = overrideColor)
         return@with
@@ -113,10 +113,10 @@ private fun TextMorphState.drawMorphContent(scope: DrawScope, overrideColor: Col
 }
 
 private fun TextMorphState.hasCustomPainter(): Boolean =
-    hasCustomPainterIn(live, splitInk)
+    hasCustomPainterIn(preparedLive, splitInk)
 
 private fun TextMorphState.allSegmentsShareBrush(brush: Brush, alpha: Float): Boolean =
-    segmentsShareBrush(live, brush, alpha) && splitInkShareBrush(splitInk, brush, alpha)
+    segmentsShareBrush(preparedLive, brush, alpha) && splitInkShareBrush(splitInk, brush, alpha)
 
 private fun segmentsShareBrush(list: List<LiveSegment>, brush: Brush, alpha: Float): Boolean {
     for (i in 0 until list.size) {
@@ -179,7 +179,7 @@ private inline fun DrawScope.withFontScale(ls: LiveSegment, block: () -> Unit) {
 }
 
 private fun TextMorphState.drawGroup(scope: DrawScope, group: SplitInk?, overrideColor: Color): Unit = with(scope) {
-    val list = group?.children ?: live
+    val list = group?.children ?: preparedLive
     val groups = group?.nested ?: splitInk
     val debug = options.debug
     val clipSpec = options.clip

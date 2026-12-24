@@ -41,13 +41,12 @@ internal class MorphTimings {
 
     var boxCalls = 0
     var placeCalls = 0
-    // Per-state misses; a request can still hit the shared TextMeasurer LRU.
-    var layoutMisses = 0
+    var localLayoutMisses = 0
 
     fun reset() {
         measureText = 0; segment = 0; diff = 0; place = 0; box = 0; segmentLayout = 0; animation = 0
         deferred = 0
-        boxCalls = 0; placeCalls = 0; layoutMisses = 0
+        boxCalls = 0; placeCalls = 0; localLayoutMisses = 0
     }
 
     fun log(totalNs: Long, chars: Int, segments: Int, persist: Int, enter: Int, exit: Int, phase: String = "change") {
@@ -56,7 +55,7 @@ internal class MorphTimings {
             "$phase chars=$chars segs=$segments (p=$persist e=$enter x=$exit) " +
                 "total=${ms(totalNs)} | measureText=${ms(measureText)} segment=${ms(segment)} " +
                 "diff=${ms(diff)} place=${ms(place)} (box=${ms(box)} over $boxCalls chars, " +
-                "$placeCalls calls) segLayout=${ms(segmentLayout)} ($layoutMisses local miss) " +
+                "$placeCalls calls) segLayout=${ms(segmentLayout)} ($localLayoutMisses local miss) " +
                 "anim=${ms(animation)} deferred=${ms(deferred)}",
         )
     }
