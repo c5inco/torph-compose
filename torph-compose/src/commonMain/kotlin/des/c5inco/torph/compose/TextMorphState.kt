@@ -341,8 +341,13 @@ public class TextMorphState internal constructor(
     private var fontDuration = Duration.ZERO
     /** The duration hooks see in the morph being set up: a spring's settle time. */
     private var morphDuration: Duration = Duration.ZERO
-    /** Whether the morph being set up discarded a slotted exit, which leaves the live list at once. */
-    private var discardedSlot = false
+    /**
+     * Whether the morph being set up removed a discarded or slotted exit at once. It leaves the live
+     * list, but a handoff copy of the old paragraph would still show it.
+     */
+    private var vanishedExit = false
+    /** How long a handoff from old ink lasts: at most 64 ms, never longer than the morph. */
+    private val handoffMillis: Int get() = morphDuration.inWholeMilliseconds.coerceIn(0, 64).toInt()
     private var loop: Job? = null
     /** The frame time channels last advanced to; read by tests that sample them. */
     internal var lastFrameNanos = Channel.UNSET
@@ -1174,13 +1179,12 @@ public class TextMorphState internal constructor(
         }
 
         // A stationary copy of the old paragraph ghosts over a moving slot for the first 64 ms,
-        // and would show a discarded one that is already gone from the live list.
-        if ((fullHandoff != null || handoffSource != null) && (discardedSlot || live.any { it.motion?.slot != null })) {
+        // and would show an exit that already vanished from the live list.
+        if ((fullHandoff != null || handoffSource != null) && (vanishedExit || live.any { it.motion?.slot != null })) {
             handoffSource = null
             handoffProgress.snapTo(1f)
         } else if (fullHandoff != null) {
-            // Never longer than the morph: a spring's morph lasts its settle time.
-            val handoffMs = morphDuration.inWholeMilliseconds.coerceIn(0, 64).toInt()
+            val handoffMs = handoffMillis
             if (handoffMs > 0) {
                 handoffSource = fullHandoff
                 handoffProgress.snapTo(0f, 0f)
@@ -1237,7 +1241,7 @@ public class TextMorphState internal constructor(
                 outer.children.remove(parent)
                 outer.nested.add(ink)
             }
-            ink.progress.animateTo(1f, FloatTweenSpec(64, 0, LinearEasing), lastFrameNanos)
+            ink.progress.animateTo(1f, FloatTweenSpec(handoffMillis.coerceAtLeast(1), 0, LinearEasing), lastFrameNanos)
             splitInk.add(ink)
             for (part in parts) {
                 val local = if (start == 0) part else part.copy(index = part.index - start)
@@ -1300,7 +1304,7 @@ public class TextMorphState internal constructor(
         opts: MorphOptions,
         now: Long,
     ) {
-        discardedSlot = false
+        vanishedExit = false
         val persist = diff.persist
         val enters = diff.enter
         val exits = diff.exit
@@ -1576,7 +1580,8 @@ public class TextMorphState internal constructor(
                     previousKind = ls.motionKind)
             }
             if (plan.discarded || !plan.handled) {
-                if (plan.discarded && plan.slot) discardedSlot = true
+                // An unhandled plain exit keeps the handoff, which fades it out with the old paragraph.
+                if (plan.discarded || plan.slot) vanishedExit = true
                 ls.split?.children?.remove(ls)
                 live.remove(ls)
                 continue

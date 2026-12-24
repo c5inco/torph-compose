@@ -1829,12 +1829,9 @@ class BasicTextParityTest {
         assertTrue("exiting text should retain its measured red color while persisting text turns blue (red=$redPixels, blue=$bluePixels)", redPixels > 10 && bluePixels > 10)
     }
 
-    @Test
-    fun discardedFiguresLeaveNoHandoffCopy() {
-        val discarding = morphPlugin("discarding", extends = des.c5inco.torph.plugins.numbers()) {
-            for (kind in listOf(MorphKinds.DIGIT, MorphKinds.SYMBOL)) kind(kind) { exit { discard() } }
-        }
-        var text by mutableStateOf("1,234")
+    /** Morphs a label from rest, where a handoff can start, and returns its state one frame in. */
+    private fun changeFromRest(from: String, to: String, plugins: List<MorphPlugin>, ease: MorphEase? = null): TextMorphState {
+        var text by mutableStateOf(from)
         lateinit var state: TextMorphState
         rule.mainClock.autoAdvance = false
         rule.setContent {
@@ -1843,15 +1840,33 @@ class BasicTextParityTest {
                 text = text,
                 style = TextStyle(fontSize = 32.sp),
                 duration = 400.milliseconds,
+                ease = ease,
+                locale = androidx.compose.ui.text.intl.Locale("en-US"),
                 respectReducedMotion = false,
                 state = state,
-                plugins = listOf(discarding),
+                plugins = plugins,
             )
         }
         rule.mainClock.advanceTimeByFrame()
-        // The "1" and the comma leave. A copy of the old paragraph would show them after discard() removed them.
-        rule.runOnIdle { text = "234" }
+        rule.runOnIdle { assertTrue("a label at rest draws its whole paragraph", state.useParagraphFragments) }
+        rule.runOnIdle { text = to }
         rule.mainClock.advanceTimeByFrame()
+        return state
+    }
+
+    @Test
+    fun unhandledPlainExitsFadeWithTheHandoff() {
+        val state = changeFromRest("ab cd", "ab", plugins = emptyList())
+        rule.runOnIdle { assertNotNull(state.handoffSource) }
+    }
+
+    @Test
+    fun discardedFiguresLeaveNoHandoffCopy() {
+        val discarding = morphPlugin("discarding", extends = des.c5inco.torph.plugins.numbers()) {
+            for (kind in listOf(MorphKinds.DIGIT, MorphKinds.SYMBOL)) kind(kind) { exit { discard() } }
+        }
+        // The "1" and the comma leave. A copy of the old paragraph would show them after discard() removed them.
+        val state = changeFromRest("1,234", "234", listOf(discarding))
         rule.runOnIdle {
             assertTrue(state.isAnimating)
             assertNull(state.handoffSource)
@@ -1859,20 +1874,19 @@ class BasicTextParityTest {
     }
 
     @Test
+    fun discardedTextLeavesNoHandoffCopy() {
+        val discarding = morphPlugin("discarding") { text { exit { discard() } } }
+        val state = changeFromRest("ab cd", "ab", listOf(discarding))
+        rule.runOnIdle { assertNull(state.handoffSource) }
+    }
+
+    @Test
     fun springHandoffNeverOutlastsTheSpring() {
-        // Settles within 0.001 in about 10 ms, well inside the 64 ms handoff limit.
-        val quick = MorphEase.Spring(stiffness = 1e6f, damping = 2000f)
-        var text by mutableStateOf("AAA")
-        lateinit var state: TextMorphState
-        rule.mainClock.autoAdvance = false
-        rule.setContent {
-            state = rememberTextMorphState()
-            TextMorph(text = text, ease = quick, respectReducedMotion = false, state = state, plugins = emptyList())
-        }
-        rule.mainClock.advanceTimeByFrame()
-        rule.runOnIdle { text = "BBB" }
-        rule.mainClock.advanceTimeByFrame()
-        rule.mainClock.advanceTimeBy(20L)
+        // Critically damped, settling within 0.001 in about 25 ms: well inside the 64 ms limit.
+        val quick = MorphEase.Spring(stiffness = 136_900f, damping = 740f)
+        val state = changeFromRest("AAA", "BBB", plugins = emptyList(), ease = quick)
+        rule.runOnIdle { assertNotNull(state.handoffSource) }
+        rule.mainClock.advanceTimeBy(32L)
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle { assertNull(state.handoffSource) }
     }

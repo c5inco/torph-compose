@@ -83,7 +83,7 @@ Custom plugins can animate tracks with both curves (`MorphEase.Curve`) and real 
 
 **Live spring vs timed spring:** A `MorphEase.Spring` runs as a live `FloatSpringSpec` (preserving velocity on interruption) only when neither track `duration` nor hook `trackDuration` is set. Setting an explicit track `duration` or `trackDuration` samples any active `MorphEase.Spring` (whether set on that track or inherited from the morph) into a whole-millisecond `FloatTweenSpec`; pass an explicit curve ease such as `MorphEase.Curve(MorphEasings.EaseOut)` if you want a timed fade without spring overshoot.
 
-**Live springs in keyframes run longer:** A live spring on a position from `from`, `to` or `slide` stops within half a pixel of rest. `keyframes` and fades stop within 0.001 of their progress instead, so the same spring runs longer and draws more frames for motion that looks the same. For a drop of a few dp, that is about twice as long. Use `from` for a move to rest, or give `keyframes` a `duration` to run the spring over a fixed time.
+**Live springs in keyframes run longer on short moves:** A live spring on a position from `from`, `to` or `slide` stops within half a pixel of rest. `keyframes` stop within 0.001 of their progress instead, whatever the distance, so on a move shorter than about 500 px the same spring runs longer and draws more frames for motion that looks the same. For a drop of a few dp, that is about twice as long. Use `from` for a move to rest, or give `keyframes` a `duration` to run the spring over a fixed time.
 
 ## Plugin order and hook priority
 

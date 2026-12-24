@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- Fixed a 64 ms copy of the old text that showed removed figures when a morph's only slotted segments left through `discard()`, such as `1,234` to `234`.
-- The handoff from the whole paragraph now lasts no longer than a spring's settle time, as it already did for a curve's duration.
+- Fixed a 64 ms copy of the old text that showed text already removed by `discard()` or by a slotted exit with no hook, such as figures discarded from `1,234` to `234`.
+- The handoff from the whole paragraph, and the crossfade of a split word, now last no longer than a spring's settle time, as they already did for a curve's duration.
 - Documented that spring keyframes run longer than spring moves, that only an animator scale of 0 changes motion, digits-only `flap()` drums, and font variation axes among the layout properties not to change every frame.
 
 ## 0.5.1
