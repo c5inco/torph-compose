@@ -1830,6 +1830,54 @@ class BasicTextParityTest {
     }
 
     @Test
+    fun discardedFiguresLeaveNoHandoffCopy() {
+        val discarding = morphPlugin("discarding", extends = des.c5inco.torph.plugins.numbers()) {
+            for (kind in listOf(MorphKinds.DIGIT, MorphKinds.SYMBOL)) kind(kind) { exit { discard() } }
+        }
+        var text by mutableStateOf("1,234")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(
+                text = text,
+                style = TextStyle(fontSize = 32.sp),
+                duration = 400.milliseconds,
+                respectReducedMotion = false,
+                state = state,
+                plugins = listOf(discarding),
+            )
+        }
+        rule.mainClock.advanceTimeByFrame()
+        // The "1" and the comma leave. A copy of the old paragraph would show them after discard() removed them.
+        rule.runOnIdle { text = "234" }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle {
+            assertTrue(state.isAnimating)
+            assertNull(state.handoffSource)
+        }
+    }
+
+    @Test
+    fun springHandoffNeverOutlastsTheSpring() {
+        // Settles within 0.001 in about 10 ms, well inside the 64 ms handoff limit.
+        val quick = MorphEase.Spring(stiffness = 1e6f, damping = 2000f)
+        var text by mutableStateOf("AAA")
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            state = rememberTextMorphState()
+            TextMorph(text = text, ease = quick, respectReducedMotion = false, state = state, plugins = emptyList())
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle { text = "BBB" }
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeBy(20L)
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle { assertNull(state.handoffSource) }
+    }
+
+    @Test
     fun handoffFadesSourceBackgroundSmoothly() {
         val bgStyle = TextStyle(fontSize = 32.sp, color = Color.Black, background = Color.Yellow)
         val plainStyle = TextStyle(fontSize = 16.sp, color = Color.Black)

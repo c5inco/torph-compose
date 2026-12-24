@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Fixed a 64 ms copy of the old text that showed removed figures when a morph's only slotted segments left through `discard()`, such as `1,234` to `234`.
+- The handoff from the whole paragraph now lasts no longer than a spring's settle time, as it already did for a curve's duration.
+- Documented that spring keyframes run longer than spring moves, that only an animator scale of 0 changes motion, digits-only `flap()` drums, and font variation axes among the layout properties not to change every frame.
+
 ## 0.5.1
 
 - Fixed `TextStyle.textAlign` in `TextMorph` and `Modifier.textMorph` when the host is wider than the text. If you used manual offsets to compensate, see the [migration note](BREAKING_CHANGES.md#051).

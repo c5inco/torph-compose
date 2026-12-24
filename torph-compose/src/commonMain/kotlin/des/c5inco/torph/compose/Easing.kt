@@ -22,7 +22,8 @@ public sealed interface MorphEase {
      *
      * Unlike torph there is no `precision`: torph bakes a spring into a fixed-length CSS curve and
      * needs a cutoff to pick its length, while this runs the spring live, keeps its velocity when
-     * retargeted, and stops once movement is under half a pixel (fades under 0.001).
+     * retargeted, and stops once movement is under half a pixel (fades and keyframes under 0.001 of
+     * their progress, so a keyframed spring runs longer than the same move with `from`).
      */
     public data class Spring(
         val stiffness: Float = 100f,

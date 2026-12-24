@@ -341,6 +341,8 @@ public class TextMorphState internal constructor(
     private var fontDuration = Duration.ZERO
     /** The duration hooks see in the morph being set up: a spring's settle time. */
     private var morphDuration: Duration = Duration.ZERO
+    /** Whether the morph being set up discarded a slotted exit, which leaves the live list at once. */
+    private var discardedSlot = false
     private var loop: Job? = null
     /** The frame time channels last advanced to; read by tests that sample them. */
     internal var lastFrameNanos = Channel.UNSET
@@ -1171,12 +1173,14 @@ public class TextMorphState internal constructor(
             height.animateTo(newSize.height, moveSpec, now, 0L)
         }
 
-        // A stationary copy of the old paragraph ghosts over a moving slot for the first 64 ms.
-        if ((fullHandoff != null || handoffSource != null) && live.any { it.motion?.slot != null }) {
+        // A stationary copy of the old paragraph ghosts over a moving slot for the first 64 ms,
+        // and would show a discarded one that is already gone from the live list.
+        if ((fullHandoff != null || handoffSource != null) && (discardedSlot || live.any { it.motion?.slot != null })) {
             handoffSource = null
             handoffProgress.snapTo(1f)
         } else if (fullHandoff != null) {
-            val handoffMs = if (opts.resolvedEase is MorphEase.Spring) 64 else opts.duration.inWholeMilliseconds.coerceIn(0, 64).toInt()
+            // Never longer than the morph: a spring's morph lasts its settle time.
+            val handoffMs = morphDuration.inWholeMilliseconds.coerceIn(0, 64).toInt()
             if (handoffMs > 0) {
                 handoffSource = fullHandoff
                 handoffProgress.snapTo(0f, 0f)
@@ -1296,6 +1300,7 @@ public class TextMorphState internal constructor(
         opts: MorphOptions,
         now: Long,
     ) {
+        discardedSlot = false
         val persist = diff.persist
         val enters = diff.enter
         val exits = diff.exit
@@ -1571,6 +1576,7 @@ public class TextMorphState internal constructor(
                     previousKind = ls.motionKind)
             }
             if (plan.discarded || !plan.handled) {
+                if (plan.discarded && plan.slot) discardedSlot = true
                 ls.split?.children?.remove(ls)
                 live.remove(ls)
                 continue

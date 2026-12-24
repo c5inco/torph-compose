@@ -46,7 +46,10 @@ public fun reveal(stagger: Float = 0.08f): MorphPlugin = morphPlugin("reveal", s
     }
 }
 
-/** Flip forward through the drum, showing at most [flips] faces per change. */
+/**
+ * Flip forward through the drum, showing at most [flips] faces per change. The default drum turns
+ * figures through letters; pass `"0123456789"` for prices and counters.
+ */
 public fun flap(glyphs: String = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:", flips: Int = 6): MorphPlugin =
     morphPlugin("flap", standard(), glyphs to flips) {
         require(flips > 0)
