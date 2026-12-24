@@ -348,6 +348,8 @@ public class TextMorphState internal constructor(
     private var vanishedExit = false
     /** Whether the morph being set up starts from rest, so the handoff copy draws every live segment. */
     private var morphFromRest = false
+    /** IDs of the segments the handoff copy draws: the label at rest when the last handoff could start. */
+    private var copyIds: Set<String> = emptySet()
     /** How long a handoff from old ink lasts: at most 64 ms, never longer than the morph. */
     private val handoffMillis: Int get() = morphDuration.inWholeMilliseconds.coerceIn(0, 64).toInt()
     private var loop: Job? = null
@@ -1111,6 +1113,7 @@ public class TextMorphState internal constructor(
                 applySplits(diff.splits, map)
             }
             morphFromRest = fullHandoff != null
+            if (morphFromRest) copyIds = previousMorphSegments.mapTo(HashSet(previousMorphSegments.size)) { it.id }
             morphSegments(diff, previousMorphSegments, full, map, moveSpec, fadeSpec, opts, now)
             if (diff.exit.isNotEmpty()) {
                 val linger = plugins.maxOfOrNull { it.lingerFraction } ?: 0f
@@ -1584,10 +1587,10 @@ public class TextMorphState internal constructor(
             }
             if (plan.discarded || !plan.handled) {
                 // An unhandled plain exit keeps the handoff, which fades it out with the old paragraph.
-                // From rest the copy draws every live segment. On a retarget it predates the previous
-                // morph's arrivals. A space draws nothing in it.
-                val inCopy = morphFromRest || !ls.entering
-                if ((plan.discarded || plan.slot) && inCopy && ls.visibleForExit() && old.text.isNotBlank()) {
+                // The copy draws the label at rest, whatever this segment's live alpha, and none of the
+                // arrivals since. A split piece belongs to its parent's word. A space draws no glyph in it.
+                val inCopy = morphFromRest || old.id in copyIds || ls.split?.parent?.id in copyIds
+                if ((plan.discarded || plan.slot) && inCopy && old.text.isNotBlank()) {
                     vanishedExit = true
                 }
                 ls.split?.children?.remove(ls)

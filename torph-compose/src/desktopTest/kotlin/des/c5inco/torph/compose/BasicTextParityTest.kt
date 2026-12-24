@@ -1857,7 +1857,10 @@ class BasicTextParityTest {
             )
         }
         rule.mainClock.advanceTimeByFrame()
-        rule.runOnIdle { assertTrue("a label at rest draws its whole paragraph", state.useParagraphFragments) }
+        rule.runOnIdle {
+            assertFalse(state.isAnimating)
+            assertTrue("a label at rest draws its whole paragraph", state.useParagraphFragments)
+        }
         rule.runOnIdle { text = to }
         rule.mainClock.advanceTimeByFrame()
         then?.invoke(state) { next -> rule.runOnIdle { text = next }; rule.mainClock.advanceTimeByFrame() }
@@ -1905,6 +1908,21 @@ class BasicTextParityTest {
             assertTrue(state.isAnimating)
             assertNull(state.handoffSource)
         }
+    }
+
+    @Test
+    fun discardingAKeptArrivalOnALaterRetargetKeepsTheHandoff() {
+        val plugin = morphPlugin("discard cd") {
+            text { exit { if (segment.text == "c" || segment.text == "d") discard() else to(alpha = 0f) } }
+        }
+        // "z" fades, so the handoff runs. "c" arrives after the copy was made, stays through "abcd",
+        // and is discarded inside the 64 ms, which must not end a handoff that never drew it.
+        val state = changeFromRest("abz", "abc", listOf(plugin)) { state, retarget ->
+            rule.runOnIdle { assertNotNull(state.handoffSource) }
+            retarget("abcd")
+            retarget("abd")
+        }
+        rule.runOnIdle { assertNotNull(state.handoffSource) }
     }
 
     @Test
