@@ -341,6 +341,17 @@ public class TextMorphState internal constructor(
     private var fontDuration = Duration.ZERO
     /** The duration hooks see in the morph being set up: a spring's settle time. */
     private var morphDuration: Duration = Duration.ZERO
+    /**
+     * Whether the morph being set up removed, at once, a discarded or slotted exit that the handoff
+     * copy of the old paragraph still draws. It leaves the live list, but the copy would show it.
+     */
+    private var vanishedExit = false
+    /** Whether the morph being set up starts from rest, so the handoff copy draws every live segment. */
+    private var morphFromRest = false
+    /** IDs of the segments the handoff copy draws: the label at rest when the last handoff could start. */
+    private var copyIds: Set<String> = emptySet()
+    /** How long a handoff from old ink lasts: at most 64 ms, never longer than the morph. */
+    private val handoffMillis: Int get() = morphDuration.inWholeMilliseconds.coerceIn(0, 64).toInt()
     private var loop: Job? = null
     /** The frame time channels last advanced to; read by tests that sample them. */
     internal var lastFrameNanos = Channel.UNSET
@@ -1101,6 +1112,8 @@ public class TextMorphState internal constructor(
             if (diff.splits.isNotEmpty()) {
                 applySplits(diff.splits, map)
             }
+            morphFromRest = fullHandoff != null
+            if (morphFromRest) copyIds = previousMorphSegments.mapTo(HashSet(previousMorphSegments.size)) { it.id }
             morphSegments(diff, previousMorphSegments, full, map, moveSpec, fadeSpec, opts, now)
             if (diff.exit.isNotEmpty()) {
                 val linger = plugins.maxOfOrNull { it.lingerFraction } ?: 0f
@@ -1171,12 +1184,13 @@ public class TextMorphState internal constructor(
             height.animateTo(newSize.height, moveSpec, now, 0L)
         }
 
-        // A stationary copy of the old paragraph ghosts over a moving slot for the first 64 ms.
-        if ((fullHandoff != null || handoffSource != null) && live.any { it.motion?.slot != null }) {
+        // A stationary copy of the old paragraph ghosts over a moving slot for the first 64 ms,
+        // and would show an exit that already vanished from the live list.
+        if ((fullHandoff != null || handoffSource != null) && (vanishedExit || live.any { it.motion?.slot != null })) {
             handoffSource = null
             handoffProgress.snapTo(1f)
         } else if (fullHandoff != null) {
-            val handoffMs = if (opts.resolvedEase is MorphEase.Spring) 64 else opts.duration.inWholeMilliseconds.coerceIn(0, 64).toInt()
+            val handoffMs = handoffMillis
             if (handoffMs > 0) {
                 handoffSource = fullHandoff
                 handoffProgress.snapTo(0f, 0f)
@@ -1296,6 +1310,7 @@ public class TextMorphState internal constructor(
         opts: MorphOptions,
         now: Long,
     ) {
+        vanishedExit = false
         val persist = diff.persist
         val enters = diff.enter
         val exits = diff.exit
@@ -1571,6 +1586,13 @@ public class TextMorphState internal constructor(
                     previousKind = ls.motionKind)
             }
             if (plan.discarded || !plan.handled) {
+                // An unhandled plain exit keeps the handoff, which fades it out with the old paragraph.
+                // The copy draws the label at rest, whatever this segment's live alpha, and none of the
+                // arrivals since. A split piece belongs to its parent's word. A space draws no glyph in it.
+                val inCopy = morphFromRest || old.id in copyIds || ls.split?.parent?.id in copyIds
+                if ((plan.discarded || plan.slot) && inCopy && old.text.isNotBlank()) {
+                    vanishedExit = true
+                }
                 ls.split?.children?.remove(ls)
                 live.remove(ls)
                 continue

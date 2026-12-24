@@ -53,7 +53,7 @@ val status = morphPlugin("status") {
 
 ## Layout and ink during a morph
 
-- Change layout properties such as `letterSpacing` once alongside the new text. Updating them every frame can snap the layout and cancel the morph. For a changing tint, use a draw-time `ColorProducer` instead.
+- Change layout properties such as `letterSpacing` or a font variation axis (for example width) once alongside the new text. Updating them every frame can snap the layout and cancel the morph. For a changing tint, use a draw-time `ColorProducer` instead.
 - Use `draw` for transient ink, such as a flash on arrival. Torph clears the painter when `effect` settles at zero. Set the resting appearance with `TextMorph`'s `style` or `color`.
 - If a phrase is expensive to paint per letter, try `segmentation = Segmentation.WORD`. It can reduce the number of boxes at the cost of individual letter motion. Compare frame times with the same phrases and effect before switching; fewer boxes don't always improve performance.
 
@@ -82,6 +82,8 @@ Custom plugins can animate tracks with both curves (`MorphEase.Curve`) and real 
 - **Per-track override:** Pass `ease = MorphEase.Spring(...)` or `MorphEase.Curve(...)` directly to `from(...)`, `to(...)`, `slide(...)`, or `keyframes(...)`.
 
 **Live spring vs timed spring:** A `MorphEase.Spring` runs as a live `FloatSpringSpec` (preserving velocity on interruption) only when neither track `duration` nor hook `trackDuration` is set. Setting an explicit track `duration` or `trackDuration` samples any active `MorphEase.Spring` (whether set on that track or inherited from the morph) into a whole-millisecond `FloatTweenSpec`; pass an explicit curve ease such as `MorphEase.Curve(MorphEasings.EaseOut)` if you want a timed fade without spring overshoot.
+
+**Live springs in keyframes run longer on short moves:** A live spring on a position from `from`, `to` or `slide` stops within half a pixel of rest. `keyframes` stop within 0.001 of their progress instead, whatever the distance, so on a move shorter than about 500 px the same spring runs longer and draws more frames for motion that looks the same. For example, a 7 dp drop under a critically damped spring ran about twice as long. Use `from` for a move to rest, or give `keyframes` a `duration` to run the spring over a fixed time.
 
 ## Plugin order and hook priority
 

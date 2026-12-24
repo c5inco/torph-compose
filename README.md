@@ -120,7 +120,7 @@ Add `:torph-plugins` for 26 additional Compose plugins covering numbers, matchin
 | | `inflate(overshoot, stagger)` | Inflates letters in past full size; exits swell and pop away. |
 | | `ripple(spread)` | Staggers arrivals outward from the first differing character. |
 | | `stamp(lift)` | Drops new text onto the line with an impact recoil. |
-| **Glyph cycling** | `flap(glyphs, flips)` | Flips through a departures-board drum of glyphs per position. |
+| **Glyph cycling** | `flap(glyphs, flips)` | Flips through a departures-board drum of glyphs per position. Pass `flap("0123456789")` for figures that shouldn't turn through letters. |
 | | `scramble(glyphs, rate, stagger)` | Decodes new text from random characters in reading order. |
 | | `lookalike(families, rate)` | Cycles through visually similar glyphs before settling. |
 | **Ink & atmospheric** | `blur(amount, rise, stagger)` | Rises into focus with a blur filter (API 31+ on Android; motion still runs below API 31). |
@@ -384,7 +384,7 @@ TextMorph(value = count, clip = MorphClip.window())   // 6% inside the line box
 ### Accessibility, reduced motion and custom containers
 
 - **Semantics:** `TextMorph` and `Modifier.textMorph` expose `SemanticsProperties.Text` and `GetTextLayoutResult` for the final laid-out text (after `whole` transforms, holding the previous label during tweens like `countup()`). Override with `Modifier.clearAndSetSemantics`.
-- **Reduced motion:** Observed live by default (Android animator scale `0`, or Linux/X11 toolkit animation settings; macOS/Windows report `false`). Pass `disabled = true` to always snap or `respectReducedMotion = false` to opt out.
+- **Reduced motion:** Observed live by default (Android animator scale `0`, or Linux/X11 toolkit animation settings; macOS/Windows report `false`). Other animator scales don't change morph speed. Pass `disabled = true` to always snap or `respectReducedMotion = false` to opt out.
 - **Custom containers:** `rememberTextMorphState()` is read-only (`isAnimating` is observable; `segments`, `layoutResult` and `liveCount` are snapshots). Attach one state per mounted label with `Modifier.textMorph` (whose `MorphOptions` uses `java.util.Locale`):
 
 ```kotlin
