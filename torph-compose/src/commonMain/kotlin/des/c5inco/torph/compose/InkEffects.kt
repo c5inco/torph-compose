@@ -12,8 +12,6 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.tan
 
-/** Project the rotated z=0 plane directly. Android Camera's density-dependent distance
- * otherwise changes the apparent lens between devices. */
 internal class Projection(val lens: Lens) {
     private val matrix = PerspectiveMatrix()
     private val values = FloatArray(9)
@@ -42,7 +40,6 @@ internal class PaintedInk(
     private val painter: MorphPainter,
     private val measure: (LiveSegment, String) -> TextLayoutResult,
 ) : MorphInk {
-    // A substitute face belongs to the whole parent, not to each of its letters.
     fun forChild(child: LiveSegment) = if (glyphs.isEmpty()) PaintedInk(child, glyphs, painter, measure) else null
     var displayed: String? = null
         private set

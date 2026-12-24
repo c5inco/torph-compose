@@ -17,7 +17,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import des.c5inco.torph.demo.DemoType
 
-// Material Symbols Rounded, static subset at wght 300, opsz 24, FILL 0, GRAD 0.
 internal enum class Symbol(val glyph: String) {
     Replay("\uE042"), SwapHoriz("\uE8D4"), Repeat("\uE040"), Contrast("\uEB37"),
     ArrowBack("\uE5C4"), ArrowForward("\uE5C8"), Menu("\uE5D2"), Check("\uE668"),

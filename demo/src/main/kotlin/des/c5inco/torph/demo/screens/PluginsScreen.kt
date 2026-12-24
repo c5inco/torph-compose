@@ -74,7 +74,6 @@ private fun PluginSection(demo: PluginDemo, auto: Boolean) {
             }.copy(fontFamily = demo.font.family),
             color = MaterialTheme.colorScheme.onSurface,
             duration = demo.duration,
-            // A new list each recomposition compares equal, so it never restarts a morph.
             plugins = demo.plugins(),
         )
     }

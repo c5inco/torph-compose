@@ -8,7 +8,6 @@ import kotlin.test.assertSame
 class MorphClipTest {
     @Test
     fun defaultIsTorphsQuarterLineMarginAndTenthLineFade() {
-        // MorphDraw used these two constants before the clip was configurable.
         assertEquals(MorphClip(overflow = 0.25f, inset = 0.1f), MorphClip.Default)
         assertEquals(MorphClip.Default, MorphClip())
     }
@@ -32,7 +31,6 @@ class MorphClipTest {
 
     @Test
     fun clipTakesPartInOptionsEquality() {
-        // TextMorph only writes new options to its state when they differ, so a clip change must.
         assertEquals(MorphOptions(clip = MorphClip.lineBox()), MorphOptions(clip = MorphClip(0f, 0.12f)))
         assertNotEquals(MorphOptions(), MorphOptions(clip = MorphClip.lineBox()))
     }

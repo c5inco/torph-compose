@@ -55,7 +55,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 
-/** Explicit policies: characterization is not a passing typography-equality assertion. */
 internal enum class TypographyPolicy { Exact, Characterize }
 internal data class TypographyCase(
     val id: String,
@@ -65,7 +64,6 @@ internal data class TypographyCase(
     val direction: LayoutDirection = LayoutDirection.Ltr,
     val density: Density = Density(1f),
     val style: TextStyle = TextStyle(color = Color.Black, fontSize = 24.sp,
-        // Test platform shaping deterministically; async-font behavior has its own suite.
         platformStyle = PlatformTextStyle(emojiSupportMatch = EmojiSupportMatch.None)),
     val policy: TypographyPolicy = TypographyPolicy.Exact,
     val reason: String = "Require exact independent reference parity for this input",
@@ -74,7 +72,6 @@ internal data class TypographyCase(
 private const val PaneWidth = 1024
 private const val PaneHeight = 640
 
-/** Reusable independent reference. No morph geometry or segment layout feeds BasicText. */
 internal class TypographyReferenceHarness(private val rule: androidx.compose.ui.test.junit4.ComposeContentTestRule, reportName: String = "corpus", private val freshInitial: Boolean = false, private val deferInitial: Boolean = false, private val subject: MorphSubject = sharedSubject, private val plugins: List<MorphPlugin> = defaultPlugins) {
     private var scene by mutableStateOf(TypographyCase("initial", "12345", policy = TypographyPolicy.Exact))
     lateinit var state: TextMorphState
@@ -131,7 +128,6 @@ internal class TypographyReferenceHarness(private val rule: androidx.compose.ui.
     }
 
     @Composable private fun Pane(tag: String, content: @Composable () -> Unit) {
-        // Absolute physical origins, including RTL. Padding is outside the measured text constraints.
         Layout(modifier = Modifier.background(Color.White).testTag(tag), content = {
             CompositionLocalProvider(LocalDensity provides scene.density, LocalLayoutDirection provides scene.direction) { content() }
         }) { children, _ ->
@@ -149,7 +145,6 @@ internal class TypographyReferenceHarness(private val rule: androidx.compose.ui.
         rule.runOnIdle {
             assertFalse(case.id, state.isAnimating)
             val morph = state.layoutResult!!
-            // Shape the complete string through separate public UI/layout paths.
             assertNotSame(case.id, morph.multiParagraph, plain.multiParagraph)
             assertEquals(case.id, plain.layoutInput.text, morph.layoutInput.text)
             assertEquals(case.id, plain.layoutInput.style, morph.layoutInput.style)
@@ -197,7 +192,6 @@ internal class TypographyReferenceHarness(private val rule: androidx.compose.ui.
         metadata.put("softwareChangedPixels", softwareDifference.first)
             .put("hardwareChangedPixels", hardwareDifference.first)
             .put("softwareInkPixels", inkPixels(softwarePlain)).put("hardwareInkPixels", inkPixels(hardwarePlain))
-        // Retain each finding, including known differences, not only JUnit failures.
         val directory = File(output, case.id).apply { mkdirs() }
         save(directory, "software-reference", softwarePlain)
         save(directory, "software-morph", softwareMorph)
@@ -223,7 +217,6 @@ internal class TypographyReferenceHarness(private val rule: androidx.compose.ui.
         return metadata
     }
 
-    /** Apply at the current test-clock instant, before any channels can advance. */
     fun retargetForAnimation(case: TypographyCase) {
         require(case.direction == scene.direction && case.density == scene.density)
         rule.runOnIdle {
@@ -263,7 +256,6 @@ internal class TypographyReferenceHarness(private val rule: androidx.compose.ui.
         assertEquals("$label hardware handoff", 0, difference(previous.second, current.second).first)
     }
 
-    /** Render the real fragment path at target positions before the animation loop completes. */
     fun assertPreparedFragmentTarget(label: String, perturb: Float = 0f) {
         lateinit var softwareReference: Bitmap
         lateinit var softwareCandidate: Bitmap

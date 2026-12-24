@@ -419,7 +419,6 @@ class BasicTextParityTest {
         assertTrue("smaller multi-line TextMorph should shift down for LastBaseline", morphLastNode.boundsInRoot.top > refLastBox.top + 4f)
         assertEquals("LastBaseline should match BasicText", refLastBase, morphLastBase, 1.5f)
 
-        // Mid-morph, inkTop > 0 grows the drawing layer upward; alignment must stay pinned to the text baseline.
         rule.runOnIdle { morphText = "Bp" }
         repeat(4) { rule.mainClock.advanceTimeByFrame() }
         assertTrue("expected active morph with ink bleed", state.isAnimating && state.inkTop > 0)
@@ -496,12 +495,10 @@ class BasicTextParityTest {
         assertEquals(1, received.size)
         assertEquals("Hello", received.last().layoutInput.text.text)
 
-        // ColorProducer change must not trigger layout or onTextLayout.
         rule.runOnIdle { tint = Color.Red }
         repeat(3) { rule.mainClock.advanceTimeByFrame() }
         assertEquals(1, received.size)
 
-        // Morphing text fires once for the new layout, not on every animation frame.
         rule.runOnIdle { text = "Hello world today" }
         repeat(10) { rule.mainClock.advanceTimeByFrame() }
         assertEquals(2, received.size)
@@ -510,7 +507,6 @@ class BasicTextParityTest {
         rule.mainClock.advanceTimeBy(1000)
         assertEquals(2, received.size)
 
-        // Narrowing width forces wrapping and fires onTextLayout with multi-line result.
         rule.runOnIdle { width = 70.dp }
         rule.mainClock.advanceTimeByFrame()
         assertEquals(3, received.size)
@@ -608,7 +604,6 @@ class BasicTextParityTest {
         rule.mainClock.advanceTimeByFrame()
         assertTrue("mid-morph should switch to blue ink without settling", countDominant("blue") > 20)
 
-        // Returning Color.Unspecified falls back to style.brush (green).
         rule.runOnIdle { tint = Color.Unspecified }
         rule.mainClock.advanceTimeBy(1000)
         assertTrue("Color.Unspecified should fall back to style.brush", countDominant("green") > 20)
@@ -646,7 +641,6 @@ class BasicTextParityTest {
         assertTrue("expected overflow on single-line ellipsis layout", truncated.hasVisualOverflow)
         assertTrue("truncated layout should fall back to paragraphOnly", state.paragraphOnly)
 
-        // Shortening to fit leaves paragraphOnly (snapping the transition), then subsequent changes morph normally.
         rule.runOnIdle { text = "Short" }
         rule.mainClock.advanceTimeByFrame()
         assertFalse("fitting text should not overflow", requireNotNull(state.layoutResult).hasVisualOverflow)
@@ -742,7 +736,6 @@ class BasicTextParityTest {
         assertTrue("3 lines should be taller than 1 line", threeHeight > oneHeight * 2)
         assertEquals("minLines = 3 height should match BasicText", threeHeight, morphHeight)
 
-        // Clamping container height shrinks the layout, and expanding restores full minLines height.
         maxHeight = 20.dp
         rule.waitForIdle()
         val clampedHeight = rule.onNodeWithTag("morph-three").fetchSemanticsNode().size.height
@@ -1004,15 +997,12 @@ class BasicTextParityTest {
         assertEquals(1, tweenCalls)
         assertEquals("middle", state.layoutResult!!.layoutInput.text.text)
 
-        // While intermediate frame differs from accessibleText ("start"), GetTextLayoutResult retains
-        // the last layout matching the announced text rather than leaking the intermediate tween frame.
         val midLayouts = mutableListOf<TextLayoutResult>()
         val midOk = rule.onNodeWithTag("tween").fetchSemanticsNode()
             .config[SemanticsActions.GetTextLayoutResult].action!!.invoke(midLayouts)
         assertTrue("GetTextLayoutResult should return the retained layout matching accessibleText", midOk)
         assertEquals("start", midLayouts.single().layoutInput.text.text)
 
-        // Changing maxLines mid-tween reflows without restarting the tween or firing cancel.
         rule.runOnIdle { maxLines = 1 }
         rule.mainClock.advanceTimeByFrame()
         assertEquals("line option change must not restart tween", 1, tweenCalls)
@@ -1094,7 +1084,6 @@ class BasicTextParityTest {
         fun darkPixelsBelowBox(): Int {
             val map = rule.onNodeWithTag("stage").captureToImage().toPixelMap()
             var count = 0
-            // 8dp top padding + 10dp box height = 18dp; check pixels strictly below 20px.
             for (y in 20 until map.height) {
                 for (x in 0 until map.width) {
                     val c = map[x, y]
@@ -1166,8 +1155,6 @@ class BasicTextParityTest {
         rule.runOnIdle { minWidth = 70.dp }
         rule.mainClock.advanceTimeByFrame()
 
-        // During linger hold, merged "alpha omega" overflows the 70dp box to the right;
-        // entering "omega" must be visible beyond x = 78px (8dp padding + 70dp box).
         val map = rule.onNodeWithTag("stage").captureToImage().toPixelMap()
         var darkPastBox = 0
         for (y in 0 until map.height) {
@@ -1203,7 +1190,6 @@ class BasicTextParityTest {
         rule.mainClock.advanceTimeByFrame()
         val singleLineHeight = requireNotNull(state.layoutResult).size.height
 
-        // Start a 2-line linger hold ("alpha\nomega" in 65dp width).
         rule.runOnIdle { text = "omega" }
         rule.mainClock.advanceTimeBy(160L)
         rule.mainClock.advanceTimeByFrame()
@@ -1211,7 +1197,6 @@ class BasicTextParityTest {
         assertTrue("linger hold should initially expand height past 1 line (height=$measuredHeight, single=$singleLineHeight)", measuredHeight > singleLineHeight + 4)
         assertTrue("entering segment should initially sit on line 2 during linger hold (y=${heldEntering.y.value})", heldEntering.y.value > singleLineHeight / 2f)
 
-        // Shrink parent maxHeight to just 1 line while hold is still active.
         rule.runOnIdle { maxH = (singleLineHeight + 2).dp }
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         val afterShrink = state.live.single { !it.exiting && it.segment.text == "omega" }
@@ -1245,8 +1230,6 @@ class BasicTextParityTest {
 
         rule.runOnIdle { text = "omega" }
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
-        // Merged "alpha omega" overflows 80dp horizontally; skipping the linger hold keeps entering "omega"
-        // at its destination inside 80dp rather than pushing it past maxWidth.
         val entering = state.live.single { !it.exiting && it.segment.text == "omega" }
         assertTrue("entering segment should stay within 80dp bounds (x=${entering.x.value})", entering.x.value < 10f)
     }
@@ -1267,7 +1250,6 @@ class BasicTextParityTest {
         }
         rule.waitForIdle()
         val map = rule.onNodeWithTag("stage").captureToImage().toPixelMap()
-        // Left quarter of the paragraph should be red-dominant, right quarter blue-dominant.
         var leftRed = 0
         var leftBlue = 0
         var rightRed = 0
@@ -1317,8 +1299,6 @@ class BasicTextParityTest {
         assertTrue("should be mid-morph", state.isAnimating)
 
         val map = rule.onNodeWithTag("stage").captureToImage().toPixelMap()
-        // Without the SrcIn paragraph-brush pass, each word restarts its own Red->Blue gradient,
-        // putting blue-dominant pixels in the left quarter and red-dominant pixels in the right quarter.
         var leftRed = 0
         var leftBlue = 0
         var rightRed = 0
@@ -1375,7 +1355,6 @@ class BasicTextParityTest {
         rule.mainClock.advanceTimeByFrame()
 
         val map = rule.onNodeWithTag("stage").captureToImage().toPixelMap()
-        // Yellow background must remain visible rather than being replaced by SrcIn gradient.
         var yellowPixels = 0
         for (y in 0 until map.height) {
             for (x in 0 until map.width) {
@@ -1462,7 +1441,6 @@ class BasicTextParityTest {
         val text = "Monthly revenue\n$1,248,920"
         rule.setContent {
             Row {
-                // StepBased keeps displayLarge's fixed 64.sp lineHeight, so 2 lines overflow a 70.dp box even at minFontSize.
                 TextMorph(
                     text = text,
                     modifier = Modifier.width(220.dp).height(70.dp),
@@ -1472,7 +1450,6 @@ class BasicTextParityTest {
                     autoSize = MorphAutoSize.StepBased(14.sp, 57.sp, 1.sp),
                     onTextLayout = { stepBasedLayout = it },
                 )
-                // Styles swaps in paired lineHeight and fontWeight while preserving base color and textAlign.
                 TextMorph(
                     text = text,
                     modifier = Modifier.width(220.dp).height(70.dp),
@@ -1482,7 +1459,6 @@ class BasicTextParityTest {
                     autoSize = ladder,
                     onTextLayout = { stylesReports.add(it) },
                 )
-                // When every rung overflows, Styles falls back to the last rung.
                 TextMorph(
                     text = text,
                     modifier = Modifier.width(40.dp).height(20.dp),
@@ -1491,7 +1467,6 @@ class BasicTextParityTest {
                     autoSize = ladder,
                     onTextLayout = { fallbackLayout = it },
                 )
-                // A step with unspecified fontSize inherits the caller's base fontSize while stepping letterSpacing.
                 TextMorph(
                     text = "ABCDEF",
                     modifier = Modifier.width(70.dp),
@@ -1603,7 +1578,6 @@ class BasicTextParityTest {
                 persistingOne.fontScale > 1.05f && persistingOne.fontScale < 2.45f,
             )
         }
-        // Outgoing "X" carried yellow background; the target gradient SrcIn pass must not replace it.
         val mixedMap = rule.onNodeWithTag("mixed-stage").captureToImage().toPixelMap()
         var yellowPixels = 0
         for (y in 0 until mixedMap.height) {
@@ -1614,7 +1588,6 @@ class BasicTextParityTest {
         }
         assertTrue("outgoing segment background should remain intact mid-morph (yellow=$yellowPixels)", yellowPixels > 10)
 
-        // Both explicit Color and ColorProducer overloads must override a Styles step's brush.
         for (tag in listOf("color-override", "producer-override")) {
             val map = rule.onNodeWithTag(tag).captureToImage().toPixelMap()
             var green = 0
@@ -1692,8 +1665,6 @@ class BasicTextParityTest {
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle { text = "19,000,000" }
         rule.mainClock.advanceTimeByFrame()
-        // At 100ms of 800ms: handoff (64ms) has ended, exiting "X" (solid red) is still alive,
-        // and odometer digit "2" -> "9" is mid-roll — forcing the mixed-style fallback draw path.
         rule.mainClock.advanceTimeBy(100L)
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
@@ -1711,7 +1682,6 @@ class BasicTextParityTest {
         }
 
         val map = rule.onNodeWithTag("alpha-stage").captureToImage().toPixelMap()
-        // At 0.25f brush alpha on white, pure blue blends to ~(0.75, 0.75, 1.0); never saturated dark blue (red < 0.55).
         var translucentBlue = 0
         var opaqueBlue = 0
         for (y in 0 until map.height) {
@@ -1808,7 +1778,6 @@ class BasicTextParityTest {
             color = Color.Blue
         }
         rule.mainClock.advanceTimeByFrame()
-        // At 80ms of 800ms: past the 64ms handoff; persisting "A" is blue and exiting "OLD" is still 60% opaque red.
         rule.mainClock.advanceTimeBy(80L)
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
@@ -1867,8 +1836,6 @@ class BasicTextParityTest {
 
         rule.runOnIdle { text = "BBBBBBBBBBBB" }
         rule.mainClock.advanceTimeByFrame()
-        // Sample inside the 64 ms handoff (at ~48 ms, handoffProgress ~0.75 so sourceFade ~0.25).
-        // With plugins = emptyList(), only handoffSource carries the yellow background.
         rule.mainClock.advanceTimeBy(48L)
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
@@ -1888,7 +1855,6 @@ class BasicTextParityTest {
         var targetColor by mutableStateOf(Color.Green)
         var layoutCount = 0
         rule.setContent {
-            // Capture targetColor directly so each recomposition creates a new ColorProducer instance.
             val captured = targetColor
             Box(Modifier.testTag("dynamic-producer-styles").background(Color.White).padding(8.dp)) {
                 TextMorph(
@@ -1957,7 +1923,6 @@ class BasicTextParityTest {
 
         rule.runOnIdle { text = "BBBBBBBBBBBB" }
         rule.mainClock.advanceTimeByFrame()
-        // At 120ms of 800ms: handoff (64ms) is finished; fadeOut (0..200ms) is at alpha ~0.40.
         rule.mainClock.advanceTimeBy(120L)
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
@@ -2032,7 +1997,6 @@ class BasicTextParityTest {
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
             text = "alpha gamma"
-            // Color.Unspecified + brush = null on Modifier.textMorph must still match brush style geometry.
             style = TextStyle(fontSize = 20.sp)
         }
         rule.mainClock.advanceTimeByFrame()
@@ -2072,7 +2036,6 @@ class BasicTextParityTest {
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
             assertEquals(48.sp, state.layoutResult!!.layoutInput.style.fontSize)
-            // First edit drops from 48.sp to 14.sp, leaving "old" exiting at 48.sp.
             text = "alpha beta longword"
         }
         rule.mainClock.advanceTimeByFrame()
@@ -2082,7 +2045,6 @@ class BasicTextParityTest {
             assertEquals(14.sp, state.layoutResult!!.layoutInput.style.fontSize)
             assertFalse(state.layoutResult!!.hasVisualOverflow)
             assertTrue("older 48.sp exit should still be live", state.live.any { it.exiting && it.layout.layoutInput.style.fontSize == 48.sp })
-            // Second edit stays at 14.sp and replaces "beta" with "gamma"; older 48.sp exit must not veto linger.
             text = "alpha gamma longword"
         }
         rule.mainClock.advanceTimeByFrame()

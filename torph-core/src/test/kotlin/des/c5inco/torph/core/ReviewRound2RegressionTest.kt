@@ -7,14 +7,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
-/**
- * Targeted regression tests for every finding from review round 2.
- * Verified failing on commit 111a2ea before applying round-2 fixes.
- */
 class ReviewRound2RegressionTest {
     private val en: Locale = Locale.ENGLISH
-
-    // ── Sol Med #5 & Opus Med #1: identical text above large-input threshold & safe fallback ──
 
     @Test
     fun `identical text above MAX_LCS_CELLS threshold returns empty diff`() {
@@ -33,14 +27,11 @@ class ReviewRound2RegressionTest {
         val old = segmentMorph(oldText, en)
         val r = diffMorph(old, newText, en)
         assertEquals(newText, r.segments.joinToString("") { it.text })
-        // All 1,000 unchanged words should keep their IDs instead of exiting and re-entering.
         val oldFirst1000 = old.filter { it.text.startsWith("w") }.take(1_000).map { it.id }
         val newFirst1000 = r.segments.filter { it.text.startsWith("w") }.take(1_000).map { it.id }
         assertEquals(oldFirst1000, newFirst1000)
         assertEquals("changed", r.enter.single { it.text == "changed" }.text)
     }
-
-    // ── Sol High #3 & Opus Med #2: separators, mixed whitespace, CRLF, combining mark after space, ZWJ before space ──
 
     @Test
     fun `mixed whitespace with tab keeps word alignment consistent on identical and edited diffs`() {
@@ -82,7 +73,6 @@ class ReviewRound2RegressionTest {
 
     @Test
     fun `ZWJ before space respects active segmenter grapheme boundaries`() {
-        // Under SimpleSegmenter, "👨\u200D " is a single grapheme; diffMorph must not cut it apart.
         val oldSimple = segmentMorph("x", en, SimpleSegmenter)
         val rSimple = diffMorph(oldSimple, "👨\u200D x", en, SimpleSegmenter)
         assertFalse(
@@ -90,17 +80,12 @@ class ReviewRound2RegressionTest {
             "SimpleSegmenter keeps ZWJ+space as one grapheme so diff must not cut it: ${rSimple.segments.map { it.text }}",
         )
 
-        // Under MorphSegmenter (UAX #29), ZWJ does NOT join to space, so space is its own separator.
         val morphSegs = segmentMorph("👨\u200D x", en, MorphSegmenter)
         assertEquals(listOf("👨\u200D", " ", "x"), morphSegs.map { it.text })
     }
 
-    // ── Opus Med #3: old separator matched by offset and text, not ID shape ──
-
     @Test
     fun `old separator with suffixed ID persists by offset and text on later edits`() {
-        // Fresh whole word "space-9" takes literal ID "space-9", forcing the space at offset 9 to
-        // receive a suffixed ID ("space-9~1").
         val frame1 = diffMorph(segmentMorph("a x y", en), "space-9 x y", en).segments
         val oldSepAt9 = frame1.single { it.index == 9 && it.text == " " }
         assertNotEquals("space-9", oldSepAt9.id, "literal 'space-9' word should force suffixed separator ID")
@@ -109,7 +94,6 @@ class ReviewRound2RegressionTest {
         val newSepAt9 = edited.segments.single { it.index == 9 && it.text == " " }
         assertEquals(oldSepAt9.id, newSepAt9.id, "separator at offset 9 must keep its suffixed ID")
 
-        // Also works for a separator whose ID came from a custom whole() plugin.
         val customOld = listOf(
             MorphSegment("w1", "hi", 0),
             MorphSegment("custom-sep", " ", 2),
@@ -119,13 +103,10 @@ class ReviewRound2RegressionTest {
         assertEquals("custom-sep", edited2.segments.single { it.index == 2 && it.text == " " }.id)
     }
 
-    // ── Sol High #3 & Opus Low #6, #10: MorphSegmenter UAX #29 clusters & shaping scripts ──
-
     @Test
     fun `MorphSegmenter keeps Hangul jamo, subdivision flag tags, and ZWNJ clusters intact`() {
         assertEquals(listOf("\u1100\u1161"), segmentMorph("\u1100\u1161", en, MorphSegmenter).map { it.text })
         assertEquals(listOf("\u1100\u1161\u11A8"), segmentMorph("\u1100\u1161\u11A8", en, MorphSegmenter).map { it.text })
-        // England flag: U+1F3F4 + tag sequence U+E0067..U+E007F
         val england = "\uD83C\uDFF4\uDB40\uDC67\uDB40\uDC62\uDB40\uDC65\uDB40\uDC6E\uDB40\uDC67\uDB40\uDC7F"
         assertEquals(listOf(england), segmentMorph(england, en, MorphSegmenter).map { it.text })
         assertEquals(listOf("a\u200C", "b"), segmentMorph("a\u200Cb", en, MorphSegmenter).map { it.text })
@@ -133,12 +114,9 @@ class ReviewRound2RegressionTest {
 
     @Test
     fun `additional complex shaping scripts such as Javanese stay whole`() {
-        // Javanese "ꦧꦱ" (basa)
         val javanese = "\uA9A7\uA9B1"
         assertEquals(listOf(javanese), segmentMorph(javanese, en, MorphSegmenter).map { it.text })
     }
-
-    // ── Sol Med #7: disjoint minted id() vs derived id(base) namespaces ──
 
     @Test
     fun `fresh plugin id() never collides with or persists an earlier derived id(0)`() {
@@ -160,8 +138,6 @@ class ReviewRound2RegressionTest {
         assertTrue(r.persist.isEmpty())
     }
 
-    // ── Opus Low #7: after split(), unsplit old ID is revoked & complex-script segment is not split ──
-
     @Test
     fun `after split() a plugin cannot return the unsplit old ID, and complex-script words stay unsplit`() {
         val badReturnUnsplit = object : MorphCutter {
@@ -170,7 +146,6 @@ class ReviewRound2RegressionTest {
             override fun segment(word: String, context: SegmentContext): List<MorphSegment>? {
                 val prev = context.previous ?: return null
                 context.split()
-                // Illegally returns the unsplit old word ID after calling split()!
                 return listOf(MorphSegment(id = prev.single().id, text = word))
             }
 
@@ -178,7 +153,6 @@ class ReviewRound2RegressionTest {
         }
         val old = segmentMorph("the cat", en, MorphSegmenter)
         val r = diffMorph(old, "the cut", en, MorphSegmenter, listOf(badReturnUnsplit))
-        // Must have rejected the bad plugin cut and fallen back cleanly (no unsplit ID in segments).
         assertFalse(r.segments.any { it.id == "cat" }, "unsplit ID must be rejected after split()")
 
         var splitCount = -1
@@ -198,8 +172,6 @@ class ReviewRound2RegressionTest {
         diffMorph(oldArabic, "مرحبان بالعالم", en, MorphSegmenter, listOf(complexSplitter))
         assertEquals(1, splitCount, "split() must leave complex-script Arabic word intact as 1 segment")
     }
-
-    // ── Opus Low #8: validateSegmentCut rejects mid-grapheme cuts and empty segments ──
 
     @Test
     fun `plugin segment cut splitting a grapheme cluster or containing an empty segment is rejected`() {
@@ -226,8 +198,6 @@ class ReviewRound2RegressionTest {
         assertFalse(s2.any { it.text.isEmpty() }, "empty segment in plugin cut must be rejected")
     }
 
-    // ── Sol Med #8: declined plugin cut restores exact default diff (does not split dissimilar pair) ──
-
     @Test
     fun `declined plugin cut does not char-morph dissimilar words that default diff would replace whole`() {
         val tokenDecliner = object : MorphCutter {
@@ -241,8 +211,6 @@ class ReviewRound2RegressionTest {
         assertTrue(r.splits.isEmpty(), "dissimilar pair must not be split on declined cut: ${r.splits}")
         assertEquals(listOf("the", " ", "dog"), r.segments.map { it.text })
     }
-
-    // ── Sol Low #9: caret passed for fresh sole claim (including empty-old) ──
 
     @Test
     fun `cursorIndex is passed to a fresh sole claimed word in both diff and empty-old paths`() {
@@ -264,8 +232,6 @@ class ReviewRound2RegressionTest {
         diffMorph(emptyList(), "Total 123", en, MorphSegmenter, listOf(spy), cursorIndex = 8)
         assertEquals(listOf<Int?>(2), seen, "empty-old sole claim must receive local cursor 8 - 6 = 2")
     }
-
-    // ── Deterministic cell-budget & probe-count bounds ──
 
     @Test
     fun `many 950-to-951-digit numbers share the update cell budget with NumbersCutter`() {
@@ -344,8 +310,6 @@ class ReviewRound2RegressionTest {
         )
     }
 
-    // ── MorphDiffResult.text contract ──
-
     @Test
     fun `MorphDiffResult text matches joined segments even after transforming whole cut`() {
         val transformer = object : MorphCutter {
@@ -359,8 +323,6 @@ class ReviewRound2RegressionTest {
             assertEquals(seg.text, r.text.substring(seg.index, seg.end))
         }
     }
-
-    // ── Expanded randomized chains: both segmenters, tabs/NBSP/CRLF, custom segment plugin, >MAX_LCS_CELLS, no-ops, surviving anchors ──
 
     @Test
     fun `randomized multi-step chain preserves invariants across both segmenters, mixed separators, custom plugin, no-ops, and large step`() {
@@ -385,9 +347,7 @@ class ReviewRound2RegressionTest {
 
             for (step in 0 until 40) {
                 val nextText = when (step) {
-                    // Explicit no-op steps
                     5, 25 -> segs.joinToString("") { it.text }
-                    // Explicit > MAX_LCS_CELLS step (1,010 words -> 1,010 words)
                     15 -> (0 until 1_010).joinToString(" ") { i -> "w$i" }
                     16 -> (0 until 1_010).joinToString(" ") { i -> if (i == 500) "edited" else "w$i" }
                     else -> {
@@ -405,7 +365,6 @@ class ReviewRound2RegressionTest {
                 val r = diffMorph(segs, nextText, en, segmenter, plugins)
                 assertEquals(nextText, r.text, "step $step ($segmenter): text mismatch")
 
-                // Unique non-empty IDs and contiguous offsets covering [0, nextText.length].
                 val ids = HashSet<String>()
                 var expectedOffset = 0
                 for (s in r.segments) {
@@ -418,18 +377,15 @@ class ReviewRound2RegressionTest {
                 }
                 assertEquals(nextText.length, expectedOffset)
 
-                // Exact no-op steps must report isEmpty.
                 if (step == 5 || step == 25) {
                     assertTrue(r.isEmpty, "step $step ($segmenter): identical text must be empty")
                 }
 
-                // Surviving anchor checks when ANCHOR stayed at offset 0 on normal steps.
                 if (step !in setOf(15, 16, 17)) {
                     val anchorPersist = r.persist.firstOrNull { it.new.text == "ANCHOR" && it.old.text == "ANCHOR" }
                     assertTrue(anchorPersist != null, "step $step ($segmenter): surviving ANCHOR should persist")
                 }
 
-                // On step 16 (> MAX_LCS_CELLS single-word edit), unchanged words must still persist.
                 if (step == 16) {
                     assertTrue(
                         r.persist.count { it.new.text == "w0" } == 1,

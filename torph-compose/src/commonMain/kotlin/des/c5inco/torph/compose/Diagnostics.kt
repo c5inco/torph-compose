@@ -29,11 +29,6 @@ public object TextMorphDiagnostics {
     public const val TAG: String = "TextMorphPerf"
 }
 
-/**
- * Nanosecond accumulators for one text change. Written only from the layout pass, so no
- * synchronisation. [place] excludes the segment-layout measures nested inside it, and [box]
- * is the per-character bounding-box scan inside placement.
- */
 internal class MorphTimings {
     var measureText = 0L
     var segment = 0L
@@ -69,7 +64,6 @@ internal class MorphTimings {
     private fun ms(ns: Long): String = "%.2fms".format(ns / 1_000_000.0)
 }
 
-/** Separate from logging so trace benchmarks avoid log formatting and logcat overhead. */
 internal inline fun <T> morphTrace(name: String, block: () -> T): T {
     if (!TextMorphDiagnostics.traceSections) return block()
     beginMorphTrace(name)

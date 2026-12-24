@@ -10,16 +10,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
-/**
- * Port of upstream torph 0.2.0's cutting and matching plugin tests from
- * `packages/torph/src/lib/text-morph/__tests__/plugins.test.ts` and
- * `packages/torph/src/plugins/__tests__/plugins.test.ts` (`words`, `caseless`, `tokens`,
- * `odometer`, `rows`, `countup`).
- */
 class MorphPluginTest {
     private val en: Locale = Locale.ENGLISH
-
-    // ── Small real upstream plugins as MorphCutter test subjects ──
 
     private fun wordsPlugin(): MorphCutter = object : MorphCutter {
         override val name: String = "words"
@@ -178,8 +170,6 @@ class MorphPluginTest {
         }
     }
 
-    // ── claims ──
-
     @Test
     fun `author plugin claims words before built-in numbers`() {
         val plugins = listOf(wordsPlugin(), NumbersCutter)
@@ -197,8 +187,6 @@ class MorphPluginTest {
         assertEquals(old[0].id, r.segments[0].id)
         assertTrue(r.splits.isEmpty())
     }
-
-    // ── replaces and replacedBy ──
 
     @Test
     fun `pairs an arriving segment with the leaving one it replaces`() {
@@ -223,8 +211,6 @@ class MorphPluginTest {
         assertEquals("x", r.replacedBy[r.exit[0].id]?.text)
     }
 
-    // ── ctx.was ──
-
     @Test
     fun `PersistedSegment was reports previous text only when staying segment text changed`() {
         val positional = object : MorphCutter {
@@ -246,8 +232,6 @@ class MorphPluginTest {
         assertFalse(r.isEmpty)
     }
 
-    // ── maxShift ──
-
     @Test
     fun `maxShift makes a word travelling too far exit and enter fresh`() {
         val near = object : MorphCutter {
@@ -258,7 +242,6 @@ class MorphPluginTest {
         val old = segmentMorph("Processing Transaction", en, SimpleSegmenter, plugins)
         val r = diffMorph(old, "Transaction Safe", en, SimpleSegmenter, plugins)
         val oldIds = old.map { it.id }.toSet()
-        // "Transaction" moved 11 characters (> 3), so nothing stayed.
         assertTrue(r.persist.isEmpty())
         assertTrue(r.segments.none { it.id in oldIds })
     }
@@ -271,7 +254,6 @@ class MorphPluginTest {
         }
         val plugins = listOf(near, NumbersCutter)
 
-        // Shift of 1 (<= 3): stays.
         val old1 = segmentMorph("a Transaction", en, SimpleSegmenter, plugins)
         val r1 = diffMorph(old1, "an Transaction", en, SimpleSegmenter, plugins)
         assertEquals(
@@ -279,22 +261,18 @@ class MorphPluginTest {
             r1.segments.find { it.text == "Transaction" }?.id,
         )
 
-        // Shift of 3 (== 3, boundary): stays.
         val r3 = diffMorph(old1, "abcd Transaction", en, SimpleSegmenter, plugins)
         assertEquals(
             old1.find { it.text == "Transaction" }?.id,
             r3.segments.find { it.text == "Transaction" }?.id,
         )
 
-        // Shift of 4 (> 3, boundary): exits and enters fresh.
         val r4 = diffMorph(old1, "abcde Transaction", en, SimpleSegmenter, plugins)
         assertNotEquals(
             old1.find { it.text == "Transaction" }?.id,
             r4.segments.find { it.text == "Transaction" }?.id,
         )
     }
-
-    // ── fold & caseless ──
 
     @Test
     fun `fold keeps every letter ID when only case changes on single word`() {
@@ -321,8 +299,6 @@ class MorphPluginTest {
         assertTrue(r.exit.isEmpty())
         assertEquals(listOf("h>H", "w>W"), r.persist.filter { it.was != null }.map { "${it.was}>${it.new.text}" })
     }
-
-    // ── whole & rows ──
 
     @Test
     fun `whole cuts the entire value and tracks previous across initial and subsequent calls`() {
@@ -372,8 +348,6 @@ class MorphPluginTest {
         assertNull(r.persist.single { it.new.id == oldRows[0].id }.was)
     }
 
-    // ── letters ──
-
     @Test
     fun `letters splits arriving plain words into graphemes`() {
         val letterPlugin = object : MorphCutter {
@@ -388,8 +362,6 @@ class MorphPluginTest {
             r.segments.map { it.text },
         )
     }
-
-    // ── touches ──
 
     @Test
     fun `touches gates the single-word fast path`() {
@@ -406,26 +378,21 @@ class MorphPluginTest {
                 listOf(MorphSegment(id = context.id(word), text = word, kind = "tag"))
         }
 
-        // Neither old nor new touches '#': fast path skips checking claim on the old word ("cart").
         val old = segmentMorph("cart", en, SimpleSegmenter, listOf(gated))
         claimedWords.clear()
         val r = diffMorph(old, "card", en, SimpleSegmenter, listOf(gated))
         assertEquals(listOf("c", "a", "r"), r.persist.map { it.new.text })
         assertFalse("cart" in claimedWords, "touches=false should bypass diff-level claim on old word")
 
-        // When '#' is present, touches() returns true and the tag is claimed.
         val tagOld = segmentMorph("#v1", en, SimpleSegmenter, listOf(gated))
         val tagNew = diffMorph(tagOld, "#v2", en, SimpleSegmenter, listOf(gated))
         assertEquals("tag", tagNew.segments.single().kind)
     }
 
-    // ── token & cursor through diffMorph ──
-
     @Test
     fun `token is namespaced per plugin and never collides with plain words`() {
         val old = segmentMorph("# and 5", en, SimpleSegmenter)
         val r = diffMorph(old, "# and 9", en, SimpleSegmenter)
-        // Literal "#" must stay matched to "#", not to the number whose token is "#".
         assertEquals(old.first { it.text == "#" }.id, r.segments.first { it.text == "#" }.id)
         assertEquals(NumbersCutter.DIGIT, r.segments.last().kind)
     }
@@ -433,28 +400,21 @@ class MorphPluginTest {
     @Test
     fun `cursorIndex is adjusted for word offset and ignored when multiple claimed words exist`() {
         val oldSingle = segmentMorph("Price 1234", en, SimpleSegmenter)
-        // Caret at offset 9 in "Price 12934" -> offset 3 inside "12934".
         val rSingle = diffMorph(oldSingle, "Price 12934", en, SimpleSegmenter, cursorIndex = 9)
         val oldNumIds = oldSingle.filter { it.kind == NumbersCutter.DIGIT }.map { it.id }
         val newNumIds = rSingle.segments.filter { it.kind == NumbersCutter.DIGIT }.map { it.id }
-        // 1, 2 persist before caret; 9 enters; 3, 4 persist after caret.
         assertEquals(oldNumIds[0], newNumIds[0])
         assertEquals(oldNumIds[1], newNumIds[1])
         assertFalse(newNumIds[2] in oldNumIds)
         assertEquals(oldNumIds[2], newNumIds[3])
         assertEquals(oldNumIds[3], newNumIds[4])
 
-        // Two claimed numbers: cursorIndex=2 must be suppressed.
-        // Under cursor=2, "1,111" -> "11,111" aligns [0, null, 1, 2, 3, 4] (comma persists).
-        // Under place matching (cursor suppressed), it aligns [null, 0, null, 2, 3, 4] (leading 1 and comma enter).
         val oldDouble = segmentMorph("1,111 and 34", en, SimpleSegmenter)
         val rDouble = diffMorph(oldDouble, "11,111 and 34", en, SimpleSegmenter, cursorIndex = 2)
         val oldPos = oldDouble.withIndex().associate { (i, s) -> s.id to i }
         val firstNumAlignment = rDouble.segments.take(6).map { oldPos[it.id] }
         assertEquals(listOf(null, 0, null, 2, 3, 4), firstNumAlignment)
     }
-
-    // ── tokens plugin ──
 
     @Test
     fun `tokens keeps shared identifier humps and path segments`() {
@@ -472,40 +432,32 @@ class MorphPluginTest {
         assertEquals(oldPath.take(4).map { it.id }, rPath.segments.take(4).map { it.id })
     }
 
-    // ── odometer plugin ──
-
     @Test
     fun `odometer aligns places from the right, keeps prefix, handles growth and clock colons`() {
         val plugins = listOf(odometerPlugin())
 
-        // $1,299 -> $1,300 keeps every box, tags digits as wheel-up, and reports was on changed digits.
         val old1 = segmentMorph("$1,299", en, SimpleSegmenter, plugins)
         val r1 = diffMorph(old1, "$1,300", en, SimpleSegmenter, plugins)
         assertEquals(old1.map { it.id }, r1.segments.map { it.id })
         assertEquals(4, r1.segments.count { it.kind == "wheel-up" })
         assertEquals(listOf("2>3", "9>0", "9>0"), r1.persist.filter { it.was != null }.map { "${it.was}>${it.new.text}" })
 
-        // $1,450 -> $998 keeps '$' and tags digits as wheel-down.
         val old2 = segmentMorph("$1,450", en, SimpleSegmenter, plugins)
         val r2 = diffMorph(old2, "$998", en, SimpleSegmenter, plugins)
         assertEquals(old2[0].id, r2.segments[0].id)
         assertEquals("$", r2.segments[0].text)
         assertEquals(3, r2.segments.count { it.kind == "wheel-down" })
 
-        // 999 -> 1,000 keeps ones place.
         val old3 = segmentMorph("999", en, SimpleSegmenter, plugins)
         val r3 = diffMorph(old3, "1,000", en, SimpleSegmenter, plugins)
         assertEquals(old3.last().id, r3.segments.last().id)
         assertEquals(5, r3.segments.size)
 
-        // Clock 04:59 -> 04:58 keeps all 5 boxes with 4 wheel kinds.
         val oldClock = segmentMorph("04:59", en, SimpleSegmenter, plugins)
         val rClock = diffMorph(oldClock, "04:58", en, SimpleSegmenter, plugins)
         assertEquals(oldClock.map { it.id }, rClock.segments.map { it.id })
         assertEquals(4, rClock.segments.count { it.kind?.startsWith("wheel-") == true })
     }
-
-    // ── tween hook contract ──
 
     @Test
     fun `tween hook type supports countup-style intermediate frames and null passthrough`() {

@@ -49,7 +49,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
-/** Ink a plugin draws outside a segment's box, or outside the node while its width animates. */
 class InkBleedTest {
     @get:Rule val rule = createComposeRule()
 
@@ -79,7 +78,6 @@ class InkBleedTest {
         repeat(ms / 16) { rule.mainClock.advanceTimeByFrame() }
     }
 
-    /** Rightmost column of the stage with bright ink, in stage pixels. */
     private fun inkRight(bitmap: Bitmap): Int {
         var right = -1
         for (x in 0 until bitmap.width) for (y in 0 until bitmap.height) {
@@ -94,7 +92,6 @@ class InkBleedTest {
         val stage = rule.onNodeWithTag("stage").captureToImage().asAndroidBitmap()
         val nodeRight = 48 + nodeWidth
         val ink = inkRight(stage)
-        // The leaving word is still on screen, well to the right of the shrinking node.
         assertTrue("leaving ink ends at $ink, node at $nodeRight", ink > nodeRight + 40)
     }
 
@@ -129,7 +126,6 @@ class InkBleedTest {
         for (x in 0 until stage.width) for (y in 0 until stage.height) {
             if ((stage.getPixel(x, y) shr 8 and 255) > 40) { left = minOf(left, x); break }
         }
-        // The leaving words sit left of the node, which now hugs "שלום" at the start (right) edge.
         assertTrue("leaving ink starts at $left, node at ${nodeX.toInt()}", left < nodeX - 160)
     }
 
@@ -167,8 +163,6 @@ class InkBleedTest {
             CompositionLocalProvider(LocalDensity provides Density(2f)) {
                 Box(Modifier.size(400.dp, 72.dp).background(Color.Black).testTag("stage").padding(start = 24.dp),
                     contentAlignment = Alignment.CenterStart) {
-                    // The parent clips at 100dp, inside "OPEN LATE" but past "OPEN": the leaving
-                    // LATE must not draw past it.
                     Box(Modifier.size(100.dp, 72.dp).clipToBounds(), contentAlignment = Alignment.CenterStart) {
                         TextMorph(text, Modifier.wrapContentWidth(Alignment.Start, unbounded = true).testTag("text").onSizeChanged { nodeWidth = it.width }
                             .background(Color.Blue).clickable { taps++ },
@@ -183,7 +177,6 @@ class InkBleedTest {
         assertTrue("the morph has settled too early", state.isAnimating)
         assertTrue("node at $nodeWidth no longer inside the clip", nodeWidth + 12 < 200)
 
-        // Semantics bounds are the node's own size, not the grown layer's.
         val node = rule.onNodeWithTag("text").fetchSemanticsNode()
         assertEquals(nodeWidth, node.size.width)
         assertEquals(48f, node.positionInRoot.x - rule.onNodeWithTag("stage").fetchSemanticsNode().positionInRoot.x, 0.5f)
@@ -191,14 +184,10 @@ class InkBleedTest {
         val stage = rule.onNodeWithTag("stage").captureToImage().asAndroidBitmap()
         val nodeRight = 48 + nodeWidth
         fun blue(x: Int) = (0 until stage.height).any { y -> (stage.getPixel(x, y) and 255) > 200 && (stage.getPixel(x, y) shr 16 and 255) < 60 }
-        // The app's background covers the node, and stops at its edge.
         assertTrue("no background inside the node", blue(nodeRight - 4))
         assertTrue("background past the node's edge", (nodeRight + 2 until stage.width).none(::blue))
-        // No ink past the clipping parent.
         assertTrue("ink past the clipping parent ends at ${inkRight(stage)}", inkRight(stage) < 48 + 200 + 2)
 
-        // A tap in the grown margin is not a tap on the text; one inside it is. The node keeps
-        // shrinking as each click advances the clock, so each reads its edge afresh.
         rule.onNodeWithTag("stage").performTouchInput { click(Offset((48 + nodeWidth + 6).toFloat(), centerY)) }
         rule.mainClock.advanceTimeByFrame()
         assertTrue("the morph has settled too early", state.isAnimating)
@@ -209,13 +198,10 @@ class InkBleedTest {
     }
 
     @Test fun shadowInsideParagraphFollowsItsGlyphs() {
-        // As neon() is set up: letters entering one by one, each a slice of the paragraph.
         val plugin = morphPlugin("red shadow", extends = fade()) {
             letters = true
             runs { claim { _, _ -> true }; enter(null); exit(null) }
             text { enter {
-                // Only C casts a shadow: every slice draws the whole paragraph, so a shadow on all
-                // letters would reach past C's slice through its neighbours' slices anyway.
                 val casts = segment.text == "C"
                 from { effect = 1f }
                 draw { if (casts) it.content(Color.White, Shadow(Color.Red, Offset(16f, 0f))) else it.content() }
@@ -230,8 +216,6 @@ class InkBleedTest {
             (c shr 16 and 255) > 80 && (c shr 8 and 255) < 60
         }
         val reach = (cell.right + 16 + 4).toInt()
-        // C's shadow, and only C's: a slice drawing the paragraph's shadow also shadows the
-        // neighbours it shares the paragraph with, as boxes cut at the slice edges.
         assertTrue("no shadow beside C", (cell.right.toInt() until reach).any(::red))
         val stray = (reach until image.width).filter(::red)
         assertTrue("shadow beyond C's glyph at $stray", stray.isEmpty())
@@ -285,7 +269,6 @@ class InkBleedTest {
         assertEquals(layerW, packed.maxWidth)
         assertEquals(layerH, packed.maxHeight)
 
-        // Independently maximized shapes across an interruption must also pack safely.
         rule.runOnIdle {
             state.updateInkBleed(IntSize(200, 100_000), 16f, LayoutDirection.Ltr)
             state.updateInkBleed(IntSize(100_000, 200), 16f, LayoutDirection.Ltr)
@@ -322,8 +305,6 @@ class InkBleedTest {
         changeAndWait("OK", 48)
         assertTrue("default morph should still be animating", state.isAnimating)
         val stage = rule.onNodeWithTag("stage").captureToImage().asAndroidBitmap()
-        // Padding start in RTL is on the right edge, so the node's left edge is at x = 0.
-        // Leaving "Processing Transaction" extends far past nodeWidth + 3em (~132 px) on the right.
         val ink = inkRight(stage)
         assertTrue("leaving ink ends at $ink, expected well past nodeWidth ($nodeWidth) + 3em", ink > nodeWidth + 180)
     }
@@ -361,7 +342,6 @@ class InkBleedTest {
         for (x in 0 until stage.width) for (y in 0 until stage.height) {
             if ((stage.getPixel(x, y) shr 8 and 255) > 40) { left = minOf(left, x); break }
         }
-        // "Processing Long Prefix" slides left past -3em (~132 px) from the snapped "OK" node.
         assertTrue("leaving prefix starts at $left, expected well left of nodeX (${nodeX.toInt()}) - 3em", left < nodeX - 180)
     }
 }

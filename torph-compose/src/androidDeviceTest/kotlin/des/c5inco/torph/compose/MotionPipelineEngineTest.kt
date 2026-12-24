@@ -153,18 +153,15 @@ class MotionPipelineEngineTest {
         }
         rule.mainClock.advanceTimeByFrame()
 
-        // "Hello" does not move or change text -> persist hook must NOT run for "Hello".
         text = "Hello two"
         repeat(3) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
             assertFalse("stationary segment must not trigger persist hook", "Hello" in persistedTexts)
         }
 
-        // Move "two" once while its x is at rest: from(offsetX) applies, so x starts sliding.
         text = "a Hello two"
         repeat(3) { rule.mainClock.advanceTimeByFrame() }
 
-        // Now move "two" again while its x slides and its alpha is still mid-fade.
         var midFadeAlpha = 0f
         var midX = 0f
         rule.runOnIdle {
@@ -191,8 +188,6 @@ class MotionPipelineEngineTest {
 
     @Test
     fun onlyTheWinningWheelPersistHookInstallsAStrip() {
-        // Case 1: Higher-priority plugin overrides wheel persist (handles it with simple alpha fade).
-        // The persisting digit must NOT install an odometer strip.
         val overrideDigitPersist = morphPlugin("override-digit-persist") {
             animate(MorphKinds.WHEEL_UP) {
                 persist { from(alpha = 0.5f) }
@@ -225,8 +220,6 @@ class MotionPipelineEngineTest {
         rule.mainClock.advanceTimeBy(1000)
         rule.waitForIdle()
 
-        // Case 2: Higher-priority plugin overrides ONLY wheel exit while odometer still wins wheel persist
-        // with a strip.
         val overrideDigitExit = morphPlugin("override-digit-exit") {
             animate(MorphKinds.WHEEL_UP) {
                 exit { to(alpha = 0f) }
@@ -281,7 +274,6 @@ class MotionPipelineEngineTest {
         text = "Goodbye 4% earth"
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
-            // Both separators change offset. The rolling digit persists and has no enter/exit rank.
             val enteredByIndex = entered.sortedBy { it.index }
             val exitedByIndex = exited.sortedBy { it.index }
             assertEquals(
@@ -504,7 +496,6 @@ class MotionPipelineEngineTest {
 
         text = "Hello world"
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
-        // "world" is still waiting out its delay when an unrelated word arrives after it.
         text = "Hello world again"
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
@@ -573,7 +564,6 @@ class MotionPipelineEngineTest {
         }
         rule.mainClock.advanceTimeByFrame()
 
-        // First move: "keep" was idle -> persist applies from(offsetX = -50f) and starts spring right.
         var initialKeepX = 0f
         rule.runOnIdle {
             initialKeepX = state.live.single { it.segment.text == "keep" }.x.value
@@ -588,7 +578,6 @@ class MotionPipelineEngineTest {
             assertTrue("keep must be actively sliding", keep.x.active)
         }
 
-        // Advance a few frames so "keep" is mid-slide with positive velocity, then interrupt WITHOUT moving "keep".
         repeat(4) { rule.mainClock.advanceTimeByFrame() }
         persistedTexts.clear()
         text = "prefix keep B"
@@ -600,10 +589,8 @@ class MotionPipelineEngineTest {
             )
         }
 
-        // Now move "keep" further right while it is STILL actively sliding right, retargeting
-        // synchronously: the active axis must not snap by -50f and must start with its velocity.
         rule.runOnIdle {
-            val now = rule.mainClock.currentTime * 1_000_000L // the last frame's time
+            val now = rule.mainClock.currentTime * 1_000_000L
             val keep = state.live.single { !it.exiting && it.segment.text == "keep" }
             assertTrue("keep must still be active before second move", keep.x.active)
             val xBefore = keep.x.value
@@ -661,7 +648,6 @@ class MotionPipelineEngineTest {
             )
             assertTrue("no start/complete callbacks should fire on failed morph", events.isEmpty())
 
-            // Switching back to normal plugins must work cleanly with no stale state retained.
             state.options = state.options.copy(plugins = defaultPlugins)
             text = "three"
             state.text = "three"
@@ -749,7 +735,6 @@ class MotionPipelineEngineTest {
             state.options = state.options.copy(plugins = listOf(throwingAfterPersist))
             var threw = false
             try {
-                // "keep" persists and moves (mutated in persist), then "fresh" enters and throws.
                 state.text = "prefix keep fresh"
                 state.measure(Constraints(maxWidth = 1000), LayoutDirection.Ltr)
             } catch (_: IllegalStateException) {
@@ -764,7 +749,6 @@ class MotionPipelineEngineTest {
             assertFalse("no exiting segments may remain after snap recovery", state.live.any { it.exiting })
             assertTrue("failed morph must not fire start/complete callbacks", events.isEmpty())
 
-            // Subsequent normal morph recovers cleanly.
             state.options = state.options.copy(plugins = defaultPlugins)
             text = "done"
             state.text = "done"

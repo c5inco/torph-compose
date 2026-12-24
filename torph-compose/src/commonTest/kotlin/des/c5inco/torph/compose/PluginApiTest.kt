@@ -24,11 +24,10 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
-/** The public plugin contract, through the same pipeline the engine runs. */
 class PluginApiTest {
     private val duration = 400.milliseconds
     private val linear = MorphEase.Curve(MorphEasings.Linear)
-    private val cell = Rect(10f, 20f, 30f, 60f) // height 40
+    private val cell = Rect(10f, 20f, 30f, 60f)
 
     private fun text(id: Long, s: String, index: Int = 0) = MorphSegment(id.toString(), s, index)
 
@@ -126,7 +125,6 @@ class PluginApiTest {
         assertTrue(plan.slot)
         assertEquals(100.milliseconds, plan.alphaDuration)
 
-        // Symbols arrive from below with the same first-quarter fade as digits.
         val symbol = MorphSegment("2", ",", 1, MorphKinds.SYMBOL)
         val symbolPlan = resolve(listOf(fade(), numbers()), MorphPhase.ENTER, symbol)
         assertEquals(0f, symbolPlan.alpha)
@@ -135,7 +133,6 @@ class PluginApiTest {
         assertEquals(100.milliseconds, symbolPlan.alphaDuration)
         assertEquals(MorphEase.Curve(MorphEasings.Linear), symbolPlan.alphaEase)
 
-        // fade() alone does not touch digits; standard() owns text too.
         assertFalse(resolve(listOf(fade()), MorphPhase.ENTER, rolling).handled)
         val textPlan = resolve(listOf(standard()), MorphPhase.ENTER, text(3, "hi"))
         assertEquals(0f, textPlan.alpha)
@@ -193,11 +190,9 @@ class PluginApiTest {
                 }
             }
         }
-        // min(0.1, (1/3) / (5 - 1)) = 1/12 of 400 ms per step: the cap binds.
         val third = resolve(listOf(plugin), MorphPhase.ENTER, text(1, "a"), index = 3, arriving = 5)
         assertEquals(100L, third.offsetYDelay.inWholeMilliseconds)
         assertEquals(10.milliseconds, third.alphaDelay)
-        // Two arriving: the step binds.
         assertEquals(40L, resolve(listOf(plugin), MorphPhase.ENTER, text(1, "a"), index = 1, arriving = 2).offsetYDelay.inWholeMilliseconds)
         assertEquals(Duration.ZERO, resolve(listOf(plugin), MorphPhase.ENTER, text(1, "a"), index = 0, arriving = 5).offsetYDelay)
         assertEquals(Duration.ZERO, resolve(listOf(plugin), MorphPhase.ENTER, text(1, "a"), index = 3, arriving = 1).offsetYDelay)
@@ -278,14 +273,11 @@ class PluginApiTest {
             resolve(listOf(probe), phase, text(1, "a", textIndex), anchors = anchors, current = current)
             return seen
         }
-        // Enter: the neighbour before it in the new text, else after it, as old place minus new.
         assertEquals(Offset(30f, 0f), seenFor(MorphPhase.ENTER, 6))
         assertEquals(Offset(-15f, 2f), seenFor(MorphPhase.ENTER, 13))
         assertEquals(Offset(30f, 0f), seenFor(MorphPhase.ENTER, 2))
-        // Exit: the neighbour after it in the old text, else before it, as new place minus old.
         assertEquals(Offset(15f, -2f), seenFor(MorphPhase.EXIT, 5))
         assertEquals(Offset(15f, -2f), seenFor(MorphPhase.EXIT, 11))
-        // Persist: where it is minus where it rests.
         assertEquals(Offset(7f, -3f), seenFor(MorphPhase.PERSIST, 6, current = cell.topLeft + Offset(7f, -3f)))
     }
 
@@ -322,15 +314,14 @@ class PluginApiTest {
         assertTrue(ch.tick(ms(40)))
         assertEquals(7f, ch.value, "holds where it was during the delay")
         assertTrue(ch.tick(ms(100)))
-        assertEquals(5f, ch.value, 0.01f) // progress 0.25
-        assertEquals(100f, ch.velocityAt(ms(100)), 1f) // 10 per 100 ms on the first half, per second
+        assertEquals(5f, ch.value, 0.01f)
+        assertEquals(100f, ch.velocityAt(ms(100)), 1f)
         assertTrue(ch.tick(ms(200)))
-        assertEquals(7f, ch.value, 0.01f) // progress 0.75
+        assertEquals(7f, ch.value, 0.01f)
         assertTrue(ch.isKeyframed)
         assertFalse(ch.tick(ms(260)))
         assertEquals(4f, ch.value)
         assertFalse(ch.isKeyframed)
-        // An overshooting ease extrapolates the outer interval.
         assertEquals(1.6f, keyframeValue(floatArrayOf(0f, 0.5f, 1f), floatArrayOf(0f, 10f, 4f), 1.2f), 0.001f)
     }
 

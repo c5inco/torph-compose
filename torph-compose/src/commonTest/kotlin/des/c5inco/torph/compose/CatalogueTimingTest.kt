@@ -14,15 +14,10 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
-/**
- * Each catalogue plugin's tracks sampled over time against values worked out by hand from upstream's
- * source, so a swapped ease, offset, delay or duration fails. One em is 20 px here.
- */
 class CatalogueTimingTest {
     private val cell = Rect(0f, 0f, 12f, 30f)
     private val curve = MorphEase.Curve()
 
-    // Upstream's curves, written out again rather than taken from the plugins.
     private val easeIn = CubicBezierEasing(0.42f, 0f, 1f, 1f)
     private val easeOut = CubicBezierEasing(0f, 0f, 0.58f, 1f)
     private val fall = CubicBezierEasing(0.4f, 0f, 1f, 1f)
@@ -30,25 +25,21 @@ class CatalogueTimingTest {
 
     @Test
     fun typewriterTypesAfterTheBackspacesOneKeystrokeEach() {
-        // Second arriving letter, two leaving: it waits (2 + 1) keystrokes of 45 ms.
         val enter = resolve(typewriter(), MorphPhase.ENTER, index = 1, arriving = 3, leaving = 2)
         assertEquals(0f, sample(enter, Prop.ALPHA, start = 0f, ms = 134), "not typed before its keystroke")
         assertEquals(1f, sample(enter, Prop.ALPHA, start = 0f, ms = 136))
         assertEquals(1f, sample(enter, Prop.CARET, start = 0f, ms = 155), "the caret shows while it types")
         assertEquals(0f, sample(enter, Prop.CARET, start = 0f, ms = 181), "and moves on after one keystroke")
 
-        // First of three leaving letters goes last: after two keystrokes.
         val exit = resolve(typewriter(), MorphPhase.EXIT, index = 0, arriving = 0, leaving = 3)
         assertEquals(1f, sample(exit, Prop.ALPHA, start = 1f, ms = 134))
         assertEquals(0f, sample(exit, Prop.ALPHA, start = 1f, ms = 136))
 
-        // A leaving letter never typed (index -1) goes at once, without a keystroke.
         assertTrue(resolve(typewriter(), MorphPhase.EXIT, index = -1, arriving = 0, leaving = 3).discarded)
     }
 
     @Test
     fun waveFallsAndFadesOnItsSpringsSettleTime() {
-        // Hooks see wave's spring as upstream's ~1 s: 995 ms (see PluginContractTest).
         val spring = MorphEase.Spring(stiffness = 320f, damping = 14f)
         val settle = 995.milliseconds
         val exit = resolve(wave(), MorphPhase.EXIT, duration = settle, ease = spring)
@@ -58,7 +49,6 @@ class CatalogueTimingTest {
         assertEquals(1f - easeOut.transform(0.5f), sample(exit, Prop.ALPHA, start = 1f, ms = 124, duration = settle, ease = spring), 0.02f)
         assertEquals(10f, exit.props[Prop.ROTATION].value)
 
-        // Third of five arriving: min(0.12, 0.3 / 4) of the duration per step.
         val enter = resolve(wave(), MorphPhase.ENTER, index = 2, arriving = 5, duration = settle, ease = spring)
         assertEquals(149.25, enter.offsetYDelay.toDouble(kotlin.time.DurationUnit.MILLISECONDS), 0.01)
         assertEquals(-12f, enter.offsetY, "drops from 0.6 em above")
@@ -68,7 +58,6 @@ class CatalogueTimingTest {
     @Test
     fun squashDropsInOverOneAndAHalfDurations() {
         val enter = resolve(squash(), MorphPhase.ENTER, duration = 700.milliseconds)
-        // Falls from 1.2 em above to the line by 0.4 of the way, eased out over 1050 ms.
         val p = easeOut.transform(100f / 1050f)
         assertTrue(p < 0.4f)
         assertEquals(-24f * (1 - p / 0.4f), sample(enter, Prop.OFFSET_Y, start = -24f, ms = 100, duration = 700.milliseconds), 0.05f)
@@ -89,7 +78,6 @@ class CatalogueTimingTest {
         assertEquals(1f + 0.2f * q / 0.4f, sample(exit, Prop.SCALE, start = 1f, ms = 100), 0.01f, "swells over half the duration")
     }
 
-    /** [p]'s value [ms] after the morph starts, run on a channel from [start] as the engine runs it. */
     private fun sample(
         plan: MotionTrackPlan,
         p: Int,

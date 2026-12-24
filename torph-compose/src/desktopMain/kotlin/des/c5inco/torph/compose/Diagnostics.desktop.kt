@@ -10,7 +10,6 @@ internal actual fun logMorphError(tag: String, message: String, error: Throwable
 }
 
 internal actual fun beginMorphTrace(name: String) {
-    // No platform systrace sink on Desktop.
 }
 
 internal actual fun endMorphTrace() {

@@ -84,7 +84,6 @@ class Phase4bEngineTest {
         }
         rule.mainClock.advanceTimeByFrame()
 
-        // 6 letters replaced with 6 letters: both enter and exit runs are claimed by groups().
         text = "ghijkl"
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
@@ -93,7 +92,6 @@ class Phase4bEngineTest {
             assertEquals(6, entering.size)
             assertEquals(6, exiting.size)
             assertTrue("decorations see inRun = true on claimed run members", decorationSawInRun.isNotEmpty() && decorationSawInRun.all { it })
-            // Outer boxes pivot towards the combined centre (leftmost has originX > 0.5, rightmost < 0.5).
             val leftEnter = entering.minBy { it.x.value }
             val rightEnter = entering.maxBy { it.x.value }
             assertTrue("leftmost member pivots right toward run centre", (leftEnter.motion?.originX ?: 0.5f) > 1f)
@@ -102,7 +100,6 @@ class Phase4bEngineTest {
             assertTrue("exiting run members set removeOnFade", exiting.all { it.motion?.removeOnFade == true })
         }
 
-        // Wait past 0.45 * 400ms = 180ms: exiting run members vanish once faded out.
         rule.mainClock.advanceTimeBy(200)
         rule.runOnIdle {
             assertTrue("exiting run removed once faded out", state.live.none { it.exiting })
@@ -110,7 +107,6 @@ class Phase4bEngineTest {
         rule.mainClock.advanceTimeBy(400)
         rule.waitForIdle()
 
-        // 5 boxes replaced: below GROUP_MIN (6), so fade() handles them without run scaling.
         decorationSawInRun.clear()
         text = "12345"
         rule.mainClock.advanceTimeBy(600)
@@ -145,7 +141,6 @@ class Phase4bEngineTest {
         }
         rule.mainClock.advanceTimeByFrame()
 
-        // Start a 6-box groups() replacement.
         text = "ghijkl"
         rule.mainClock.advanceTimeBy(80)
         rule.runOnIdle {
@@ -200,7 +195,6 @@ class Phase4bEngineTest {
         }
         rule.mainClock.advanceTimeByFrame()
 
-        // Shrinking figure ($1,450 -> $998): digits roll down, lost "1" place leaves DOWNWARD (+moverY).
         text = "$998"
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
@@ -234,14 +228,12 @@ class Phase4bEngineTest {
         }
         rule.mainClock.advanceTimeByFrame()
 
-        // Start rolling 100 -> 209 under odometer().
         text = "209"
         rule.mainClock.advanceTimeBy(120)
         rule.runOnIdle {
             assertTrue("odometer strip is mid-roll", state.live.any { !it.exiting && it.strip != null })
         }
 
-        // Switch owner mid-roll from odometer() to numbers() + fade() while changing to "305".
         plugins = listOf(numbers(), fade())
         text = "305"
         rule.mainClock.advanceTimeByFrame()
@@ -255,7 +247,6 @@ class Phase4bEngineTest {
             assertTrue(leaving.all { it.strip != null && !it.stripProgress.active && it.alpha.target == 0f })
         }
 
-        // Switch back mid-motion to odometer() while changing to "408".
         rule.mainClock.advanceTimeBy(100)
         plugins = listOf(odometer(OdometerTrend.Up))
         text = "408"
@@ -298,7 +289,6 @@ class Phase4bEngineTest {
         rule.mainClock.advanceTimeBy(500)
         rule.waitForIdle()
 
-        // Switch to caseless(): "hello world" -> "Hello World" keeps every letter, updates layout text, pops scale/alpha.
         plugins = listOf(caseless())
         text = "hello world"
         rule.mainClock.advanceTimeBy(500)
@@ -358,7 +348,6 @@ class Phase4bEngineTest {
             assertEquals("HELLO", state.layoutResult?.layoutInput?.text?.text)
         }
 
-        // Changing only style (not text or segmentation) must NOT re-run diffMorph / whole().
         fontSize = 28.sp
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
@@ -366,7 +355,6 @@ class Phase4bEngineTest {
             assertEquals("HELLO", state.layoutResult?.layoutInput?.text?.text)
         }
 
-        // Changing text lays out the transformed MorphDiffResult.text.
         text = "world"
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
@@ -403,7 +391,6 @@ class Phase4bEngineTest {
             assertNull("keycap emoji is not tagged as wheel", state.live.single().segment.kind)
         }
 
-        // The default cap of 300 must keep the 80 words and their separators whole.
         plugins = listOf(typewriter())
         text = longText
         rule.mainClock.advanceTimeByFrame()
@@ -442,7 +429,6 @@ class Phase4bEngineTest {
         }
         rule.mainClock.advanceTimeByFrame()
 
-        // "world" starts whole; changing it to "worlds" splits "world" into letters and appends "s".
         val old = rule.runOnIdle { state.layoutResult!! }
         text = "hello worlds"
         rule.mainClock.advanceTimeByFrame()

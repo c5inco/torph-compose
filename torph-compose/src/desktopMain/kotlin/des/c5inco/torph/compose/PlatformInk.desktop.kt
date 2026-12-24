@@ -23,10 +23,8 @@ import org.jetbrains.skia.PictureRecorder
 import org.jetbrains.skia.Typeface
 import kotlin.math.roundToInt
 
-// Skia draws every effect the engine uses, so no motion property is skipped on Desktop.
 internal actual val effectApiLevel: Int get() = Int.MAX_VALUE
 
-/** Android's `RectF` semantics: an empty rectangle is ignored by [union]. */
 internal actual class InkBounds actual constructor() {
     var left = 0f; var top = 0f; var right = 0f; var bottom = 0f
     private val isEmpty get() = left >= right || top >= bottom
@@ -99,7 +97,6 @@ internal actual class PerspectiveMatrix actual constructor() {
     }
 }
 
-/** A Skia picture of the ink, drawn through a blur image filter. */
 internal actual class BlurredInk actual constructor(private val ls: LiveSegment) {
     private val pad = 192f
     private val scope = CanvasDrawScope()

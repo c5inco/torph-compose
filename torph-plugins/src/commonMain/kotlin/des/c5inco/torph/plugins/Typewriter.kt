@@ -15,7 +15,6 @@ import kotlin.time.Duration.Companion.milliseconds
 public fun typewriter(keystroke: Duration = 45.milliseconds): MorphPlugin =
     if (keystroke == 45.milliseconds) DefaultTypewriter else TypewriterPlugin(keystroke)
 
-// Built once: `listOf(typewriter())` inline would otherwise rebuild it on every recomposition.
 private val DefaultTypewriter: MorphPlugin by lazy { TypewriterPlugin(45.milliseconds) }
 
 private data class TypewriterPlugin(val keystroke: Duration) : MorphPlugin by buildTypewriter(keystroke)
@@ -28,8 +27,6 @@ private fun buildTypewriter(keystroke: Duration): MorphPlugin = morphPlugin("typ
         exit(null)
     }
     text {
-        // Last letter first, each holding the caret until it goes. A letter not typed yet is not
-        // shown, so it goes at once, without a keystroke.
         exit {
             if (index < 0) {
                 discard()
@@ -41,7 +38,6 @@ private fun buildTypewriter(keystroke: Duration): MorphPlugin = morphPlugin("typ
                 at(1f, alpha = 0f, caret = 0f)
             }
         }
-        // Type in reading order once all departures have finished.
         enter {
             keyframes(delay = keystroke * (leaving + index.coerceAtLeast(0)), duration = keystroke, ease = Linear) {
                 at(0f, alpha = 0f)

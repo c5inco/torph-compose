@@ -13,7 +13,6 @@ import des.c5inco.torph.compose.morphPlugin
 public fun inflate(overshoot: Float = 0.2f, stagger: Float = 0.1f): MorphPlugin =
     if (overshoot == 0.2f && stagger == 0.1f) DefaultInflate else InflatePlugin(overshoot, stagger)
 
-// Built once: `listOf(inflate())` inline would otherwise rebuild it on every recomposition.
 private val DefaultInflate: MorphPlugin by lazy { InflatePlugin(0.2f, 0.1f) }
 
 private data class InflatePlugin(val overshoot: Float, val stagger: Float) : MorphPlugin by buildInflate(overshoot, stagger)
@@ -37,7 +36,6 @@ private fun buildInflate(overshoot: Float, step: Float): MorphPlugin = morphPlug
                 at(1f, offsetX = 0f, offsetY = 0f, scale = 1f)
             }
         }
-        // All at once: a quick swell, then gone, out of the way of what arrives.
         exit {
             val d = delta
             keyframes(duration = duration * 0.5, ease = EaseIn) {

@@ -43,7 +43,6 @@ class TextMorphTest {
         rule.mainClock.advanceTimeByFrame()
         val before = state.segments
         assertEquals("Hello world", before.joinToString("") { it.text })
-        // Text with a space morphs word by word, as in torph: "Hello" and the space persist.
         val idsHello = before.take(2).map { it.id }
 
         text = "Hello there"
@@ -51,7 +50,7 @@ class TextMorphTest {
         rule.mainClock.advanceTimeByFrame()
         val after = state.segments
         assertEquals(idsHello, after.take(2).map { it.id })
-        assertTrue(state.liveCount > after.size) // exiting segments still drawn mid-animation
+        assertTrue(state.liveCount > after.size)
         assertEquals(listOf("start"), events)
 
         rule.mainClock.advanceTimeBy(1000)
@@ -88,10 +87,9 @@ class TextMorphTest {
         // reaches layout one frame later than elsewhere.
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         assertEquals(listOf("Hello", " ", "world"), state.segments.map { it.text })
-        assertEquals(3, state.liveCount) // snapped, nothing left over from the grapheme split
-        assertEquals(emptyList<String>(), events) // not a text change, so no morph callbacks
+        assertEquals(3, state.liveCount)
+        assertEquals(emptyList<String>(), events)
 
-        // The next text change morphs from word segments, so "Hello" persists as one segment.
         val helloId = state.segments.first().id
         text = "Hello there"
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
@@ -119,7 +117,7 @@ class TextMorphTest {
         rule.mainClock.advanceTimeByFrame()
         text = "two"
         repeat(3) { rule.mainClock.advanceTimeByFrame() }
-        text = "three" // lands mid-morph
+        text = "three"
         // Let it apply before jumping the clock (it can take two frames, as above), or the first
         // morph completes inside the jump on devices where it lands a frame late.
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
@@ -130,7 +128,6 @@ class TextMorphTest {
 
     @Test
     fun digitRetargetedMidRollKeepsAVisibleDigitInItsStrip() {
-        // A stopwatch ticking faster than the roll settles: every change lands mid-roll.
         var hundredths by mutableStateOf(0)
         lateinit var state: TextMorphState
         rule.mainClock.autoAdvance = false
@@ -148,13 +145,11 @@ class TextMorphTest {
         rule.mainClock.advanceTimeByFrame()
         repeat(30) {
             hundredths += 8
-            repeat(5) { // 80 ms at 16 ms frames
+            repeat(5) {
                 rule.mainClock.advanceTimeByFrame()
                 for (ls in state.live) {
                     val strip = ls.strip ?: continue
                     val p = ls.stripProgress.value
-                    // The draw pass shows strip digits within one cell of the progress; outside
-                    // [0, size - 1] by more than that, the digit renders blank.
                     assertTrue("progress $p outside strip of ${strip.size}", p > -1f && p < strip.size)
                 }
             }

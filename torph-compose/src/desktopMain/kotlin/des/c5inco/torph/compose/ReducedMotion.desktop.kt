@@ -33,7 +33,6 @@ internal fun isDesktopReducedMotion(
     } catch (_: Exception) {
         false
     } catch (_: AWTError) {
-        // Toolkit start-up can fail on a misconfigured display; reduced motion is only a hint.
         false
     } catch (_: LinkageError) {
         false
@@ -97,7 +96,6 @@ public actual fun rememberReducedMotion(): Boolean {
     return reduced.value
 }
 
-/** Runs [block] with the AWT toolkit where it may report the setting; reduced motion is only a hint. */
 private inline fun guardedToolkit(block: (Toolkit) -> Unit) {
     try {
         if (toolkitMayReportAnimations) block(Toolkit.getDefaultToolkit())

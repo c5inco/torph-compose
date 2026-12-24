@@ -10,11 +10,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 
-/**
- * The demo's OFL-licensed text fonts: Geist for UI and word morphs, Geist
- * Mono for code and readouts, Bitcount Single for number morphs. Bitcount is monospaced, so digits
- * keep the same width as they roll.
- */
 object DemoType {
     val geist = variableFamily(R.font.geist)
     val geistMono = variableFamily(R.font.geist_mono)
@@ -25,7 +20,6 @@ object DemoType {
     val numberTypography = typographyFor(bitcountSingle)
 }
 
-/** Re-themes [content] with the number typeface, for stages that morph numbers. */
 @Composable
 fun NumberText(content: @Composable () -> Unit) {
     MaterialTheme(typography = DemoType.numberTypography, content = content)

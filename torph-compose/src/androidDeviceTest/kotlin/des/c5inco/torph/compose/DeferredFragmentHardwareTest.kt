@@ -37,7 +37,6 @@ class DeferredFragmentHardwareTest {
             val scope = rememberCoroutineScope()
             remember(measurer, scope) { TextMorphState(measurer, scope, segmenter) }
         }
-        // These ranges deliberately cross spaces, so cut the paragraph before word matching.
         val regions = morphPlugin("regions", extends = fade()) {
             whole { text, ctx ->
                 segmenter.words(text, ctx.locale).filterNot { it.isEmpty() }.map { range ->

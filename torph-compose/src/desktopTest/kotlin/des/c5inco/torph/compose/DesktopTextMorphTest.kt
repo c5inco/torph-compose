@@ -99,7 +99,6 @@ class DesktopTextMorphTest {
                 desktopProperty = { key -> if (key == "gnome.Gtk/EnableAnimations") 1 else null },
             ),
         )
-        // The GTK key wins over the Net fallback when both are present.
         assertEquals(
             false,
             isDesktopReducedMotion(
@@ -120,10 +119,6 @@ class DesktopTextMorphTest {
         )
     }
 
-    /**
-     * Horizontal extent of each grapheme cluster from the union of [boxes], using the same
-     * non-empty rule as `placeImpl`; `null` when every box in the cluster is empty.
-     */
     private fun clusterExtents(text: String, boxes: FloatArray): List<Pair<IntRange, Pair<Float, Float>?>> =
         IcuSegmenter().graphemes(text, Locale.US).map { cluster ->
             var left = Float.POSITIVE_INFINITY
@@ -191,7 +186,6 @@ class DesktopTextMorphTest {
                         assertEquals("$label right", want.second, extent.second, 0.01f)
                     }
                 }
-                // Same result when filling a sub-range into an offset slot.
                 val tail = text.length / 2
                 val partial = FloatArray((text.length - tail) * 4 + 8)
                 fillCharacterBoundingBoxes(layout, TextRange(tail, text.length), partial, 8)
@@ -469,7 +463,6 @@ class DesktopTextMorphTest {
             val digits = state.segments.filter { it.kind == MorphKinds.DIGIT }
             assertEquals(listOf("1", "2", "3"), digits.map { it.text })
 
-            // A recut keeps split children alive while dropping their former owner's tags.
             state.options = state.options.copy(plugins = emptyList())
             state.measure(Constraints(), LayoutDirection.Ltr)
             assertEquals(digits.map { it.id }, state.segments.takeLast(3).map { it.id })

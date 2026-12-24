@@ -164,7 +164,6 @@ internal fun insertPlugin(
     return StackPlacement(placed, note)
 }
 
-// Show precedence, not a prediction of which segments a particular edit will produce.
 internal fun stackGuidance(plugins: List<MorphPlugin>, multiline: Boolean): List<String> = buildList {
     val whole = plugins.firstOrNull { it.handlesWhole(multiline) }
     if (whole != null && whole.name != "redline") {

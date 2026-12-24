@@ -57,7 +57,6 @@ class SharedTextMeasurerTest {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     states.add(rememberTextMorphState())
                 }
-                // Identity matters even when a resolver delegates to the same implementation.
                 CompositionLocalProvider(LocalFontFamilyResolver provides otherResolver) {
                     states.add(rememberTextMorphState())
                 }
@@ -92,7 +91,7 @@ class SharedTextMeasurerTest {
             assertNotSame(first, french)
             val scaled = get(d = Density(2f, 1f))
             assertNotSame(first, scaled)
-            assertNotSame(first, get()) // en-US was evicted, even while first is still strongly held.
+            assertNotSame(first, get())
             assertNotSame(get(), get(ownerKey = Any()))
         }
     }
@@ -148,7 +147,6 @@ class SharedTextMeasurerTest {
         rule.runOnIdle { assertTrue(state.isAnimating); assertSame(old, state.layoutResult) }
         rule.mainClock.advanceTimeBy(1000)
         rule.waitForIdle()
-        // No manual measure: font refresh must be scheduled by the layout observation itself.
         rule.waitUntil(5_000) { !state.isAnimating && !state.layoutResult!!.multiParagraph.intrinsics.hasStaleResolvedFonts }
         rule.runOnIdle {
             assertNotSame(old.multiParagraph, state.layoutResult!!.multiParagraph)
@@ -228,7 +226,7 @@ class SharedTextMeasurerTest {
                     TextStyle(fontSize = 24.sp, color = Color.Red, fontFeatureSettings = "liga"),
                     TextStyle(fontSize = 24.sp, color = Color.Blue, fontFeatureSettings = "'liga' 0"),
                 )) {
-                    render(shared, text, style, mode) // prime the shared cache, including draw-only attributes
+                    render(shared, text, style, mode)
                     assertArrayEquals(text, render(isolated, text, style, mode), render(shared, text, style, mode))
                 }
             }

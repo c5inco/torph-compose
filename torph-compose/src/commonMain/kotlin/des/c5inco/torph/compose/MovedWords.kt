@@ -2,11 +2,6 @@ package des.c5inco.torph.compose
 
 import des.c5inco.torph.core.MorphDiffResult
 
-/**
- * Ranges in persist order that moved intact. Like upstream's stableRuns, a space inside
- * a run may have a new id. Keep the individual boxes so an interruption can still cut
- * the word, but give them one motion index and one pivot.
- */
 internal fun movedWordRuns(before: String, diff: MorphDiffResult): List<IntRange> {
     val after = diff.text
     val pairs = diff.persist

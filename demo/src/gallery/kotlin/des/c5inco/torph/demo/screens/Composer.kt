@@ -253,7 +253,6 @@ internal fun Composer(
             val wide = maxWidth >= 720.dp
             val panelWidth = (maxWidth * 0.43f).coerceIn(352.dp, 480.dp)
             var fraction by rememberSaveable { mutableFloatStateOf(.39f) }
-            // Reserve an endpoint field and the handle before allocating the preview.
             val handle = 48.dp
             val limit = maxHeight - handle - 1.dp - 100.dp
             val short = !wide && limit < 100.dp
@@ -307,7 +306,6 @@ private fun MorphPreview(
             contentAlignment = Alignment.Center,
         ) {
             val style = previewStyle(listOf(start, end), font, sizing)
-            // Give every edit a fresh first layout, including when only plugin options changed.
             key(start, end, font, sizing, maxHeightDp, effect.expression, timing, replay) {
                 val state = rememberTextMorphState()
                 var atEnd by remember { mutableStateOf(reduced) }

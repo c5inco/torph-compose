@@ -10,8 +10,6 @@ import kotlin.test.assertTrue
 class ReviewRound3RegressionTest {
     private val en: Locale = Locale.ENGLISH
 
-    // ── Sol High #1: declined plugin cuts must not rescan held IDs quadratically ──
-
     @Test
     fun `declined plugin cuts with many held IDs stay linear in probes`() {
         val heldCount = 2_000
@@ -23,7 +21,6 @@ class ReviewRound3RegressionTest {
                 if (!shouldDecline) {
                     return word.map { ch -> MorphSegment(id = context.id("slot"), text = ch.toString()) }
                 }
-                // Allocates one staged derived ID, then declines.
                 context.id("slot")
                 return null
             }
@@ -41,8 +38,6 @@ class ReviewRound3RegressionTest {
             "declined cuts must not rescan $heldCount held IDs per word; made ${metrics.idSuffixProbes} probes",
         )
     }
-
-    // ── Sol Med #1 & Opus Med #1: declined plugin cut matches exact default diff ──
 
     @Test
     fun `declined plugin cut preserves default identities on swapped words`() {
@@ -78,25 +73,20 @@ class ReviewRound3RegressionTest {
         assertEquals(listOf("a", " ", "b", " ", "c", " ", "#cut"), r.segments.map { it.text })
     }
 
-    // ── Sol Med #2 & Opus Low #4: large-input fallback preserves separators and unchanged numeric boxes ──
-
     @Test
     fun `large-input fallback preserves renamed separator IDs and unchanged numeric boxes`() {
         val baseWords = (0 until 1_005).map { i -> if (i == 1) "12345" else "w$i" }
         val text1 = " " + baseWords.joinToString(" ")
         val segs1 = segmentMorph(text1, en)
 
-        // Step 1: change leading ASCII space to NBSP -> separator at 0 gets suffixed ID ("space-0~1").
         val text2 = "\u00A0" + baseWords.joinToString(" ")
         val r2 = diffMorph(segs1, text2, en)
         val nbspId = r2.segments.first().id
         assertEquals("\u00A0", r2.segments.first().text)
 
-        // Capture the minted numeric IDs of unchanged "12345" (offset stays identical on step 2).
         val numIdsBefore = r2.segments.filter { it.kind == "digit" && it.index in 4..10 }.map { it.id }
         assertEquals(5, numIdsBefore.size)
 
-        // Step 2: unrelated edit at the very end, still above MAX_LCS_CELLS.
         val editedWords = baseWords.toMutableList().also { it[it.lastIndex] = "edited" }
         val text3 = "\u00A0" + editedWords.joinToString(" ")
         val r3 = diffMorph(r2.segments, text3, en)
@@ -105,8 +95,6 @@ class ReviewRound3RegressionTest {
         val numIdsAfter = r3.segments.filter { it.kind == "digit" && it.index in 4..10 }.map { it.id }
         assertEquals(numIdsBefore, numIdsAfter, "unchanged numeric box must keep its minted IDs across fallback")
     }
-
-    // ── Sol Med #5 & Opus Low #5: paired word reuses its own derived ID despite earlier fresh allocation ──
 
     @Test
     fun `paired word reuses its allowed derived ID even after an earlier fresh word advances the cursor`() {
@@ -128,20 +116,14 @@ class ReviewRound3RegressionTest {
         assertNotEquals(idB, r.segments.single { it.text == "C" }.id)
     }
 
-    // ── Sol Med #6, Opus Low #6, Opus Low #8: MorphSegmenter graphemes & validateWholeCut ──
-
     @Test
     fun `MorphSegmenter keeps halfwidth voiced mark, Prepend, and requires pictograph before ZWJ`() {
-        // Halfwidth katakana + voiced sound mark U+FF9E stays one grapheme cluster.
         assertEquals(listOf("ｶﾞ"), segmentMorph("ｶﾞ", en, MorphSegmenter).map { it.text })
 
-        // UAX #29 GB11: ZWJ joins only after Extended_Pictographic, NOT after ASCII 'a'.
         assertEquals(listOf("a\u200D", "😀"), segmentMorph("a\u200D😀", en, MorphSegmenter).map { it.text })
 
-        // True emoji ZWJ sequence still stays one cluster.
         assertEquals(listOf("👨‍👩‍👧‍👦"), segmentMorph("👨‍👩‍👧‍👦", en, MorphSegmenter).map { it.text })
 
-        // UAX #29 GB9b: Prepend (U+0600 Arabic number sign) stays attached to following digit.
         assertEquals(listOf("\u06001"), segmentMorph("\u06001", en, MorphSegmenter).map { it.text })
     }
 
@@ -175,8 +157,6 @@ class ReviewRound3RegressionTest {
         assertEquals("hi", s3.joinToString("") { it.text }, "empty whole cut for non-empty value must be rejected")
     }
 
-    // ── Opus Low #2: NBSP-only fresh words consistent between segmentMorph and diffMorph ──
-
     @Test
     fun `NBSP-only text cuts fresh words into letters consistently with segmentMorph`() {
         val initial = segmentMorph("Hello\u00A0World", en, MorphSegmenter)
@@ -184,8 +164,6 @@ class ReviewRound3RegressionTest {
         val diffed = diffMorph(initial, "Hello\u00A0There", en, MorphSegmenter)
         assertEquals(expectedAfter, diffed.segments.map { it.text })
     }
-
-    // ── Opus Low #3: Arabic tatweel and Mongolian separators stay intact ──
 
     @Test
     fun `Arabic tatweel and Mongolian shaping code points keep words whole`() {
@@ -198,8 +176,6 @@ class ReviewRound3RegressionTest {
         assertEquals(listOf("ᠮ\u180Eᠠ"), segmentMorph("ᠮ\u180Eᠠ", en, MorphSegmenter).map { it.text })
         assertEquals(listOf("ᠮ\u180Aᠠ"), segmentMorph("ᠮ\u180Aᠠ", en, MorphSegmenter).map { it.text })
     }
-
-    // ── Opus Low #7: hand-built old segments with default index=0 are normalized ──
 
     @Test
     fun `hand-built old segments with default index=0 get offsets stamped before diffing`() {
@@ -215,8 +191,6 @@ class ReviewRound3RegressionTest {
         val changed = diffMorph(handBuilt, "hi there", en)
         assertEquals(3, changed.exit.single { it.id == "w1" }.index)
     }
-
-    // ── Sol Low #1: shared number budget genuinely enters numeric LCS and caps total cells ──
 
     @Test
     fun `many unequal-length 950-to-951-digit numbers enter numeric LCS and respect shared cell budget`() {
@@ -236,8 +210,6 @@ class ReviewRound3RegressionTest {
         )
     }
 
-    // ── Sol Low #2: segmentNumber minter handles collisions without duplicates or hanging ──
-
     @Test
     fun `segmentNumber resolves colliding mintId without duplicates or hanging`() {
         val first = segmentNumber("1234", mintId = { "same" })
@@ -254,8 +226,6 @@ class ReviewRound3RegressionTest {
         assertTrue(updated.none { it.id in oldIds }, "fresh digits must not collide with previous IDs")
     }
 
-    // ── Sol Med #3: reordered exact-match pass preserves FIFO tie-break without O(m*n) scans ──
-
     @Test
     fun `reordered exact-match pass preserves FIFO order for duplicate tokens`() {
         val old = segmentMorph("dup A dup B", en)
@@ -263,7 +233,6 @@ class ReviewRound3RegressionTest {
         val secondDupId = old[4].id
         assertNotEquals(firstDupId, secondDupId)
 
-        // Move both dups before A and B so neither is in LCS with A B -> exact-reorder pairs them FIFO.
         val r = diffMorph(old, "A B dup dup", en)
         val newDups = r.segments.filter { it.text == "dup" }
         assertEquals(listOf(firstDupId, secondDupId), newDups.map { it.id })

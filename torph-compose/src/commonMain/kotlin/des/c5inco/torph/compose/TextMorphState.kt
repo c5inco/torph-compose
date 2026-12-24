@@ -57,13 +57,10 @@ import kotlin.math.sin
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
 
-/** Segment layouts kept across text changes: a few screens of distinct words. */
 private const val MAX_CACHED_LAYOUTS = 1024
 
-/** A persisting segment whose resting place moved less than this skips its persist hook (upstream `STILL`). */
 private const val STILL_PX = 0.1f
 
-// Persist flags recorded before a layout rebase snaps the channels.
 private const val PERSIST_HOOK = 1
 private const val PERSIST_X_ACTIVE = 2
 private const val PERSIST_Y_ACTIVE = 4
@@ -71,10 +68,8 @@ private const val PERSIST_Y_ACTIVE = 4
 /** Compose's font size when a style sets none. */
 private val DEFAULT_FONT_SIZE = 14.sp
 
-/** Upstream typewriter's caret: a 0.06em sliver past the segment's right edge. */
 private const val CARET_WIDTH_EM = 0.06f
 
-/** Below this alpha a leaving segment has not been seen yet, so it takes no place in the exit order. */
 private const val INVISIBLE_ALPHA = 0.001f
 
 /**
@@ -84,7 +79,6 @@ private const val INVISIBLE_ALPHA = 0.001f
  * snapshots and do not trigger recomposition.
  */
 public class TextMorphState internal constructor(
-    /** The measurer used for every layout, including the debug overlay. */
     internal val textMeasurer: TextMeasurer,
     private val scope: CoroutineScope,
     private val segmenter: Segmenter,
@@ -118,7 +112,6 @@ public class TextMorphState internal constructor(
     public var isAnimating: Boolean by mutableStateOf(false)
         private set
 
-    // Margins the drawing layer keeps around the node while a morph runs; zero once it settles.
     internal var inkLeft = 0
         private set
     internal var inkTop = 0
@@ -130,12 +123,6 @@ public class TextMorphState internal constructor(
     private var inkWidth = 0
     private var inkHeight = 0
 
-    /**
-     * Grows the layer's margins to the largest size this morph has had, plus [em] * 3 of bleed,
-     * on both horizontal and vertical sides so leaving ink survives regardless of alignment or
-     * direction, bounded to a representable `Constraints.fixed` pair that preserves [size].
-     * Also preserves overflowing ink at rest when [MorphOptions.overflow] is [TextOverflow.Visible].
-     */
     internal fun updateInkBleed(size: IntSize, em: Float, @Suppress("UNUSED_PARAMETER") direction: LayoutDirection) {
         var extraLeft = 0
         var extraRight = 0
@@ -249,7 +236,6 @@ public class TextMorphState internal constructor(
             return preparedLive
         }
 
-    /** Per-state baseline override; eligible production layouts defer preparation by default. */
     internal var deferInitialPreparation = !TextMorphDiagnostics.forceEagerPreparation
     internal var deferredLayout: TextLayoutResult? = null
         private set
@@ -265,10 +251,8 @@ public class TextMorphState internal constructor(
     private var fragmentSegments: List<MorphSegment>? = null
     private val fragmentSlices = HashMap<String, ParagraphSlice>()
 
-    /** Bumped once per animation frame (and per structural change); the draw lambda reads it. */
     internal val frameTick = mutableIntStateOf(0)
 
-    /** Bumped only while the container size animates; the layout modifier reads it. */
     private val sizeTick = mutableIntStateOf(0)
     private val width = Channel(0f)
     private val height = Channel(0f)
@@ -291,7 +275,6 @@ public class TextMorphState internal constructor(
     private var rejectedAutoSizeLayouts: MutableList<TextLayoutResult>? = null
     private var cacheStyle: TextStyle? = null
     private var cacheDirection: LayoutDirection? = null
-    /** Per-character (left, top, right, bottom) boxes of [charBoxesFor], filled once per layout for [place]. */
     private var charBoxes = FloatArray(0)
     private var charBoxesFor: TextLayoutResult? = null
     private var boundaryLayout: TextLayoutResult? = null
@@ -321,8 +304,6 @@ public class TextMorphState internal constructor(
 
     internal fun semanticLayoutResult(result: TextLayoutResult): TextLayoutResult =
         result.withSemanticColor(colorProducer?.takeUnless { it is FixedColorProducer }?.invoke() ?: Color.Unspecified)
-    // Per-morph scratch, cleared after each morph so nothing outlives it.
-    /** Per persist entry: its live segment (null when it was not live), new place, and pre-rebase active strip. */
     private val persistLive = ArrayList<LiveSegment?>()
     private val persistPlaces = ArrayList<Pair<Offset, Rect>?>()
     private val persistStrips = ArrayList<StripSnapshot?>()
@@ -330,19 +311,14 @@ public class TextMorphState internal constructor(
     private var persistRanks = IntArray(0)
     private var enterRanks = IntArray(0)
     private var exitRanks = IntArray(0)
-    /** Arriving and leaving counts of the morph being set up, from [rankEntersAndExits]. */
     private var morphArriving = 0
     private var morphLeaving = 0
-    /** How far each staying segment's resting place moved in the morph being set up. */
     private val anchorDeltas = AnchorDeltas()
-    /** One em of the text being morphed, in pixels, while a morph is set up. */
     private var morphEm = 0f
     private var fontEase: MorphEase? = null
     private var fontDuration = Duration.ZERO
-    /** The duration hooks see in the morph being set up: a spring's settle time. */
     private var morphDuration: Duration = Duration.ZERO
     private var loop: Job? = null
-    /** The frame time channels last advanced to; read by tests that sample them. */
     internal var lastFrameNanos = Channel.UNSET
         private set
     private var generationAnimating = false
@@ -363,8 +339,6 @@ public class TextMorphState internal constructor(
         val overflow: TextOverflow,
         val autoSize: MorphAutoSize?,
     )
-
-    // region layout pass
 
     private fun layoutKey(opts: MorphOptions, bounds: Constraints, direction: LayoutDirection) = LayoutKey(
         text, style,
@@ -418,7 +392,6 @@ public class TextMorphState internal constructor(
             return existing
         }
         val display = if (sameCut) lastLaidOutText else {
-            // Use the same whole() validation and previous identities as the pending layout.
             val old = if (changed) segments else emptyList()
             runMorphDiff(old, key.text, opts, key.plugins, recut = prev?.plugins != key.plugins).text
         }
@@ -475,12 +448,10 @@ public class TextMorphState internal constructor(
             constraints = constraints, layoutDirection = input.layoutDirection)
     }
 
-    /** Move tracks in paragraph coordinates so interruptions start at the displayed positions. */
     private fun realign(old: TextLayoutResult, fitted: TextLayoutResult) {
         val resized = java.util.IdentityHashMap<TextLayoutResult, TextLayoutResult>()
         resized[old] = fitted
         fun resize(source: TextLayoutResult) = resized.getOrPut(source) {
-            // A wrapped exit must keep its old line breaks even when the new label fits.
             val next = resizeParagraph(source, fitted.layoutInput.constraints)
             if (source.canTranslateTo(next)) next else source
         }
@@ -506,10 +477,8 @@ public class TextMorphState internal constructor(
         frameTick.intValue++
     }
 
-    /** Called from the layout modifier. Applies pending text changes and returns the size to occupy. */
     internal fun measure(constraints: Constraints, direction: LayoutDirection): IntSize {
         val opts = options
-        // The paragraph needs the host's width for alignment. Only minLines reserves vertical space.
         val bounds = constraints.copy(minHeight = 0)
         val key = layoutKey(opts, bounds, direction)
         val prev = lastKey
@@ -525,7 +494,6 @@ public class TextMorphState internal constructor(
         val minWidthChanged = prev != null && prev.bounds.minWidth != bounds.minWidth
         var translatedLayout: TextLayoutResult? = null
         var translatedHold: TextLayoutResult? = null
-        // A larger box may admit a larger font even when the old paragraph still fits.
         val onlyUnchangedBounds = boundsOnly && !refreshFonts &&
             layoutResult?.let {
                 val widthSame = prev.bounds.maxWidth == bounds.maxWidth ||
@@ -567,7 +535,6 @@ public class TextMorphState internal constructor(
                 overflow = pending.goal.overflow,
                 autoSize = pending.goal.autoSize,
             ) == pending.goal) {
-            // Future frames inherit the new layout. Reflow only the current frame, never the goal.
             pending.goal = key
             if (!onlyUnchangedBounds) {
                 val current = checkNotNull(prev).copy(
@@ -595,7 +562,6 @@ public class TextMorphState internal constructor(
                 }
             } else null
             sequence = null
-            // Accepting the current frame keeps its temporary positions and their collapse targets.
             if (key != prev || opts.snap) {
                 hold?.interrupt(lastFrameNanos, (opts.duration * 0.3).inWholeNanoseconds)
                 hold = null
@@ -625,18 +591,12 @@ public class TextMorphState internal constructor(
         return constraints.constrain(IntSize(ceil(width.value).toInt(), ceil(height.value).toInt()))
     }
 
-    /**
-     * Re-measures [key]. When its text differs from [prev]'s (null on the first pass) the new text is
-     * diffed into [segments] and morphed to, or snapped to when [MorphOptions.snap] is set. When only
-     * the options that shape segmentation changed, the same text is re-segmented and snapped to.
-     */
     private fun apply(key: LayoutKey, opts: MorphOptions, prev: LayoutKey?, pendingGoal: String? = null) {
         val diag = TextMorphDiagnostics.logTimings
         if (diag) timings.reset()
         val applyStart = if (diag) System.nanoTime() else 0L
         var mark = applyStart
         val plugins = key.plugins
-        // Changing cutters can change the rendered text even when the raw input stays the same.
         val textChanged = prev == null || key.text != prev.text || key.plugins != prev.plugins
         val deferred = deferredLayout
         val allowFragments = prev == null || deferred != null || useParagraphFragments
@@ -676,7 +636,6 @@ public class TextMorphState internal constructor(
                 motionPipeline.install(plugins)
                 cut
             } catch (failure: Throwable) {
-                // A failed cutter or hook getter has not committed any new segments.
                 lastKey = prev
                 deferredLayout = deferred
                 if (deferred != null) preparedLive.clear()
@@ -688,7 +647,6 @@ public class TextMorphState internal constructor(
             lastLaidOutText = result.text
             if (prev != null && prev.plugins != plugins && prev.text == key.text && result.isEmpty &&
                 !isAnimating && !opts.snap && prev.copy(plugins = plugins) == key) {
-                // A kind-only change needs neither a new layout nor a new animation generation.
                 val updated = result.segments.associateBy { it.id }
                 for (ls in preparedLive) {
                     ls.segment = updated.getValue(ls.id)
@@ -724,8 +682,6 @@ public class TextMorphState internal constructor(
             fragmentSlices.clear()
         }
 
-        // A standalone segment has just one baseline. Snap both ends of transitions
-        // involving a split or truncated segment so we never reconstruct it as a single-line exit.
         val wasParagraphOnly = paragraphOnly
         paragraphOnly = truncated || (full.lineCount > 1 && segments.any {
             it.end > it.index + 1 && full.getLineForOffset(it.index) != full.getLineForOffset(it.end - 1)
@@ -733,9 +689,8 @@ public class TextMorphState internal constructor(
         if (paragraphOnly || wasParagraphOnly || morphDiff == null || !textChanged || prev == null || opts.snap ||
             (prev.text == key.text && morphDiff.isEmpty && !isAnimating)) {
             morphTrace("Morph:prepareSnap") {
-                // The intermediate frame is the visual source, but the goal already received start.
                 val notify = if (sequence != null) {
-                    false // The enclosing tween owns callbacks, including frames that wrap.
+                    false
                 } else if (pendingGoal != null) {
                     key.text != pendingGoal
                 } else {
@@ -780,7 +735,6 @@ public class TextMorphState internal constructor(
         }
     }
 
-    /** Runs `diffMorph` respecting [MorphOptions.segmentation] and [MorphOptions.maxSegments]. */
     private fun runMorphDiff(
         old: List<MorphSegment>,
         newText: String,
@@ -792,7 +746,6 @@ public class TextMorphState internal constructor(
         val segMode = opts.segmentation
         val maxSegs = opts.maxSegments
         fun cut(cutters: List<MorphCutter>): MorphDiffResult {
-            // Bound a single claim even when the prose alone exceeds the paragraph budget.
             val bounded = if (maxSegs <= 0 || newText.length <= maxSegs) cutters else cutters.map { cutter ->
                 object : MorphCutter by cutter {
                     override fun segment(word: String, context: SegmentContext): List<MorphSegment>? {
@@ -812,8 +765,6 @@ public class TextMorphState internal constructor(
                 plugins + IsolateCutter
             else -> plugins
         }
-        // Fast pre-check for `letters = true` on long plain strings so we skip building an oversized
-        // per-grapheme diff only to throw it away.
         if (maxSegs > 0 && newText.length > maxSegs && baseCutters.any { it.letters }) {
             val ascii = newText.all { it.code < 0x80 }
             val overCap = ascii || segmenter.graphemes(newText, opts.locale).size > maxSegs
@@ -826,8 +777,6 @@ public class TextMorphState internal constructor(
 
     private fun capWords(old: List<MorphSegment>, result: MorphDiffResult, opts: MorphOptions): MorphDiffResult {
         if (opts.maxSegments <= 0 || result.segments.size <= opts.maxSegments) return result
-        // If even one box per word plus separators exceeds the budget, dropping claims
-        // cannot bring the paragraph under the cap. Keep its figures working.
         var minimum = 0
         var inWord = false
         for (part in result.segments) {
@@ -846,7 +795,6 @@ public class TextMorphState internal constructor(
     }
 
     private fun wordCapCutters(plugins: List<MorphPlugin>, value: String, opts: MorphOptions): List<MorphCutter> {
-        // The catch-all claims every plain word. Only real claims count for the single-word caret.
         val cursor = opts.cursorIndex
         val claimed by lazy(LazyThreadSafetyMode.NONE) {
             val ctx = ClaimContext(opts.locale)
@@ -922,7 +870,6 @@ public class TextMorphState internal constructor(
         return Rect(left, full.getLineTop(0), right, full.getLineBottom(0))
     }
 
-    /** Union native unit selections into nonoverlapping visual intervals (single line only). */
     private fun selectionIntervals(full: TextLayoutResult, segment: MorphSegment, ranges: BidiRangeBounds): FloatArray {
         val intervals = FloatArray((segment.end - segment.index) * 2)
         var count = 0
@@ -988,8 +935,6 @@ public class TextMorphState internal constructor(
                     if (right == null || cell.right > right.bounds.right) right = slice
                 }
             }
-            // Give outer overhang to the visual edge regions. Hard adjacent clips partition
-            // the complete paragraph, including ink outside its advance/line boxes.
             if (left == null && segments.isNotEmpty()) {
                 val first = fragmentSlices.getValue(segments.first().id)
                 left = first
@@ -1062,8 +1007,6 @@ public class TextMorphState internal constructor(
             if (!ls.exiting) map[ls.id] = ls
         }
         if (map.size < live.size || splitInk.isNotEmpty()) {
-            // The diff only knows the previous target. Older exits and split parents that
-            // can return as exits must yield reused IDs without losing their running tracks.
             val reserved = diff.segments.mapTo(HashSet()) { it.id }
             diff.exit.mapTo(reserved) { it.id }
             reserved.addAll(diff.splits.keys)
@@ -1084,7 +1027,6 @@ public class TextMorphState internal constructor(
         try {
             val density = full.layoutInput.density
             morphEm = emPx(full)
-            // As upstream's resolveEase, hooks time themselves on a spring's settle time.
             morphDuration = if (ease is MorphEase.Spring) ease.settleDuration else opts.duration
             val prepareColor = Snapshot.withoutReadObservation {
                 colorProducer?.invoke()?.takeOrElse { full.layoutInput.style.color } ?: full.layoutInput.style.color
@@ -1104,9 +1046,6 @@ public class TextMorphState internal constructor(
             morphSegments(diff, previousMorphSegments, full, map, moveSpec, fadeSpec, opts, now)
             if (diff.exit.isNotEmpty()) {
                 val linger = plugins.maxOfOrNull { it.lingerFraction } ?: 0f
-                // The synthetic linger paragraph has a single geometry style for exits and arrivals;
-                // paint-only differences (color, brush, background, shadow) keep identical metrics.
-                // Check only segments participating in the new hold, ignoring older unrelated exits.
                 val mixedStyles = if (linger > 0 && linger.isFinite()) {
                     val currentExits = diff.exit.mapTo(HashSet(diff.exit.size)) { it.id }
                     live.any { ls ->
@@ -1144,13 +1083,10 @@ public class TextMorphState internal constructor(
         for (i in splitInk.lastIndex downTo 0) {
             val ink = splitInk[i]
             if (ink.reanchor()) continue
-            // Once split ink has been presented with nonzero child weight, keep the composed
-            // handoff alive with a frozen parent so discarded children never jump back into view.
             if (ink.progress.value > 0f && (ink.children.isNotEmpty() || ink.nested.isNotEmpty())) continue
             splitInk.removeAt(i)
             val word = ink.parent
             word.split?.nested?.remove(ink)
-            // All discarded means no exit. Otherwise leave once on the first piece's exit tracks.
             val exit = ink.children.firstOrNull() ?: continue
             live.removeAll(ink.children)
             word.exiting = true
@@ -1163,7 +1099,6 @@ public class TextMorphState internal constructor(
             word.split?.children?.add(word)
             live.add(word)
         }
-        // Container size.
         if (opts.sizeMode == MorphSizeMode.Snap) {
             width.snapTo(newSize.width, 0f); height.snapTo(newSize.height, 0f)
         } else {
@@ -1171,7 +1106,6 @@ public class TextMorphState internal constructor(
             height.animateTo(newSize.height, moveSpec, now, 0L)
         }
 
-        // A stationary copy of the old paragraph ghosts over a moving slot for the first 64 ms.
         if ((fullHandoff != null || handoffSource != null) && live.any { it.motion?.slot != null }) {
             handoffSource = null
             handoffProgress.snapTo(1f)
@@ -1190,7 +1124,6 @@ public class TextMorphState internal constructor(
     }
 
     private fun beginGeneration() {
-        // Exactly one of complete/cancel per morph: a new morph cancels the one in flight.
         finishGeneration(cancelled = true)
         generationAnimating = true
         isAnimating = true
@@ -1199,10 +1132,6 @@ public class TextMorphState internal constructor(
         ensureLoop()
     }
 
-    /**
-     * Breaks each split old multi-grapheme [LiveSegment] into per-grapheme children positioned at
-     * their exact coordinates inside the parent, preserving in-flight channels and velocities.
-     */
     private fun applySplits(
         splits: Map<String, List<MorphSegment>>,
         map: HashMap<String, LiveSegment>,
@@ -1219,7 +1148,6 @@ public class TextMorphState internal constructor(
                     fillCharacterBoundingBoxes(parentLayout, TextRange(0, parentLen), it, 0)
                 }
             } else null
-            // A paragraph slice uses absolute offsets; a standalone word starts at zero.
             val start = if (slice == null) parent.segment.index else 0
             val dx = parent.x.value - (slice?.bounds?.left ?: 0f)
             val baseline = parent.y.value + (slice?.baseline ?: parentLayout.firstBaseline)
@@ -1282,10 +1210,6 @@ public class TextMorphState internal constructor(
         }
     }
 
-    /**
-     * Runs the plugin hooks (including run-level hooks) for one morph on [MorphDiffResult] and
-     * starts every segment's channels.
-     */
     private fun morphSegments(
         diff: MorphDiffResult,
         previousMorphSegments: List<MorphSegment>,
@@ -1299,7 +1223,6 @@ public class TextMorphState internal constructor(
         val persist = diff.persist
         val enters = diff.enter
         val exits = diff.exit
-        // The normal movement spring can overshoot through zero on large reductions.
         val ease = opts.resolvedEase
         val fontSpec = if (opts.autoSize != null && ease is MorphEase.Spring && ease.dampingRatio < 1f) {
             FloatSpringSpec(1f, (ease.stiffness / ease.mass).coerceAtLeast(1f), 0.5f)
@@ -1362,9 +1285,6 @@ public class TextMorphState internal constructor(
             persistStrips.add(activeStrip)
         }
 
-        // 2. Run detection (`groups()` and custom `runs` hooks): offer maximal contiguous stretches
-        //    of entering or leaving non-newline segments (broken by survivors or line breaks) to
-        //    plugins' `runs` hooks before ranking individual enters and exits.
         var enterRunMembership: Array<ClaimedRunMember?>? = null
         var exitRunMembership: Array<ClaimedRunMember?>? = null
         if (motionPipeline.hasRunHooks) {
@@ -1418,7 +1338,6 @@ public class TextMorphState internal constructor(
             }
         }
 
-        // 3. Reading-order ranks per side (excluding newlines, invisible exits, and run members).
         rankEntersAndExits(enters, exits, byId, enterRunMembership, exitRunMembership)
         val arriving = morphArriving
         val leaving = morphLeaving
@@ -1442,7 +1361,6 @@ public class TextMorphState internal constructor(
             for (i in run.first + 1..run.last) persistRanks[i] = persistRanks[run.first]
         }
 
-        // 4. Persisting segments slide to their new place; a moved or changed one runs its persist hook.
         var runIndex = 0
         var runLeft = 0f
         var runRight = 0f
@@ -1497,8 +1415,6 @@ public class TextMorphState internal constructor(
             applyPersistPlan(ls, plan, target, cell, flags, moveSpec, fadeSpec, opts, now)
         }
 
-        // 5. Entering segments: run members run their claimed run hook + decorations; others run
-        //    per-segment hooks, or simply appear when no plugin handles them.
         motionPipeline.slotLayout = full
         for (i in enters.indices) {
             val new = enters[i]
@@ -1543,8 +1459,6 @@ public class TextMorphState internal constructor(
             live.add(ls)
         }
 
-        // 6. Exiting segments: run members run their claimed run hook + decorations; others leave
-        //    along their winning hook's tracks, or disappear at once when discarded or unhandled.
         for (i in exits.indices) {
             val old = exits[i]
             val ls = byId[old.id] ?: continue
@@ -1578,7 +1492,6 @@ public class TextMorphState internal constructor(
             ls.exiting = true
             ls.entering = false
             if (ls.strip != null) {
-                // Carry the visible wheel out as a unit, including its fractional neighbour.
                 ls.stripProgress.snapTo(ls.stripProgress.value)
             }
             applyExitPlan(ls, plan, moveSpec, fadeSpec, opts, now)
@@ -1607,11 +1520,6 @@ public class TextMorphState internal constructor(
         if (start >= 0) visit(start, side.subList(start, index))
     }
 
-    /**
-     * Ranks arriving and leaving segments in reading order into [enterRanks] and [exitRanks], -1 for an
-     * excluded one, and their counts into [morphArriving] and [morphLeaving]. Line breaks, claimed run
-     * members, and leaving segments not yet visible are excluded.
-     */
     private fun rankEntersAndExits(
         enters: List<MorphSegment>,
         exits: List<MorphSegment>,
@@ -1619,7 +1527,6 @@ public class TextMorphState internal constructor(
         enterRuns: Array<ClaimedRunMember?>?,
         exitRuns: Array<ClaimedRunMember?>?,
     ) {
-        // MorphDiffResult orders each side by its own text, including expanded split children.
         if (enterRanks.size < enters.size) enterRanks = IntArray(enters.size)
         morphArriving = 0
         for (i in enters.indices) {
@@ -1642,20 +1549,13 @@ public class TextMorphState internal constructor(
     private fun LiveSegment.visibleForExit(): Boolean {
         if (alpha.value <= INVISIBLE_ALPHA) return false
         val m = motion?.slot ?: return true
-        // A delayed arrival still outside its window has not shown any ink yet.
         return !(m.moverY.isDelayed && abs(m.moverY.value) >= m.mask.clear(cell.height, m.baseline) ||
             m.moverX.isDelayed && abs(m.moverX.value) >= cell.width)
     }
 
-    /**
-     * Moves a persisting segment onto the new layout's coordinates, keeping its visual position and
-     * carrying its velocity. A font may complete in the same pass as a text change, so persisting
-     * segments pick up the fresh layout too; otherwise only enters would use the loaded font.
-     */
     private fun rebasePersisting(ls: LiveSegment, new: MorphSegment, full: TextLayoutResult, now: Long) {
         ls.segment = new
         val slice = ls.paragraphSlice
-        // Use the same style, resolved run direction and font cache as placement.
         val replacement = segmentLayout(new)
         if (!useParagraphFragments && slice == null && ls.layout === replacement) return
         val nextSlice = if (useParagraphFragments) fragmentSlice(new, full) else null
@@ -1673,7 +1573,6 @@ public class TextMorphState internal constructor(
             val direction = if (nextSlice != null && useBidiSelectionBounds) LayoutDirection.Ltr else replacement.layoutInput.layoutDirection
             cachedSegmentLayout(it.layoutInput.text.text, direction)
         }
-        // An interrupted blur can keep running without another plugin setup pass.
         val motion = ls.motion
         if (refreshStrip) motion?.painted?.refreshLayouts()
         if (effectApiLevel >= 31 && motion?.blurred != null) motion.blurred = BlurredInk(ls)
@@ -1682,15 +1581,10 @@ public class TextMorphState internal constructor(
     private fun List<TextLayoutResult>.refreshLayouts(layout: (TextLayoutResult) -> TextLayoutResult) =
         if (this is WheelStrip) refresh(layout) else map(layout)
 
-    /** Slides a position channel to [t], unless it is still waiting out a delay toward the same place. */
     private fun settleSlide(ch: Channel, t: Float, spec: FloatAnimationSpec, now: Long) {
         if (!((ch.isDelayed || ch.isKeyframed) && abs(ch.target - t) < STILL_PX)) ch.animateTo(t, spec, now, 0L)
     }
 
-    /**
-     * Brings a channel left away from [rest] back to it, unless it is still waiting out a delay toward
-     * it or runs keyframes, which carry on as upstream's untouched animations do.
-     */
     private fun settleToRest(ch: Channel, rest: Float, spec: FloatAnimationSpec, now: Long) {
         if (ch.isKeyframed) return
         if ((ch.value != rest || ch.active) && !(ch.isDelayed && ch.target == rest)) ch.animateTo(rest, spec, now, 0L)
@@ -1721,12 +1615,9 @@ public class TextMorphState internal constructor(
                 val rest = if (p == Prop.OFFSET_X) target.x else target.y
                 val activeFlag = if (p == Prop.OFFSET_X) PERSIST_X_ACTIVE else PERSIST_Y_ACTIVE
                 if (t.keyframed) {
-                    // The rebase may have stopped the axis, so whether it was moving comes from before it.
                     runKeyframes(ch, t, p, base = rest, startAbs = ch.value, restAbs = rest,
                         firstOverride = if (compensated || (flags and activeFlag) != 0) ch.value else Float.NaN, fadeSpec, opts, now)
                 } else if (t.has) {
-                    // A from() offset moves only an axis that was at rest. A moving axis retargets from
-                    // where it is, keeping the velocity the rebase carried over.
                     if ((flags and activeFlag) == 0 && t.value != 0f) ch.offsetBy(t.value)
                     val spec = resolveChannelSpec(t.ease, t.duration, moveSpec, opts, morphDuration, 0.5f)
                     ch.animateTo(rest, spec, now, t.delay.inWholeNanoseconds)
@@ -1743,8 +1634,6 @@ public class TextMorphState internal constructor(
                 continue
             }
             val ch = ls.channel(p)
-            // A new painter starts its own face sequence. Keep the angle, not the
-            // previous painter's index into a different set of faces.
             if (p == Prop.EFFECT && plan.painting?.restartEffect == true) ch.snapTo(enterStart(t, p, 0f))
             if (t.keyframed) {
                 runKeyframes(ch, t, p, base = 0f, startAbs = ch.value, restAbs = rest,
@@ -1762,7 +1651,6 @@ public class TextMorphState internal constructor(
             applyStripTrack(ls, stripTrack, plan, fadeSpec, opts, now)
         } else if (ls.strip is WheelStrip && ls.strip!!.last().layoutInput.text.text != ls.segment.text &&
             ls.segment.text.codePointCount(0, ls.segment.text.length) == 1 && ls.segment.text.digitValue() >= 0) {
-            // A custom persist can supply its own motion without replacing a running drum.
             val old = ls.strip as WheelStrip
             val pos = ls.stripProgress.value
             val row = kotlin.math.floor(pos).toInt()
@@ -1777,7 +1665,6 @@ public class TextMorphState internal constructor(
         }
     }
 
-    /** Where property [p] starts on enter: [base] plus its offset for positions, its value otherwise. */
     private fun enterStart(t: PropTrack, p: Int, base: Float): Float {
         val v = when {
             !t.has -> Prop.rest(p)
@@ -1787,11 +1674,6 @@ public class TextMorphState internal constructor(
         return if (Prop.isPosition(p)) base + v else v
     }
 
-    /**
-     * Runs [t]'s keyframes on [ch]: positions relative to [base], others as given, a missing first frame
-     * at [startAbs] and a missing last one at [restAbs]. [firstOverride] replaces the first frame, so a
-     * property still moving starts from where it is. The arrays become the channel's own.
-     */
     private fun runKeyframes(
         ch: Channel,
         t: PropTrack,
@@ -1852,11 +1734,9 @@ public class TextMorphState internal constructor(
         return true
     }
 
-    /** Applies a plan's origin and sizes its caret, creating the segment's extra channels only when needed. */
     private fun applyExtendedSetup(ls: LiveSegment, plan: MotionTrackPlan, target: Offset, transformed: Boolean = false) {
         val needsSlot = plan.slot && (ls.entering || ls.exiting || plan.strip != null || ls.strip != null)
         val existing = ls.motion
-        // Changing the pivot while a transform is visible would translate the ink on this frame.
         val keepProjection = existing?.projection != null && existing.projected
         val keepPivot = keepProjection || (!plan.originSet && transformed)
         if (!plan.needsExtendedMotion && !plan.removeOnFade && !needsSlot) {
@@ -1947,7 +1827,6 @@ public class TextMorphState internal constructor(
         stripTrack?.let { applyStripTrack(ls, it, plan, fadeSpec, opts, now) }
     }
 
-    /** Exit tracks run from where the segment is on screen: offsets are relative to its current place. */
     private fun applyExitPlan(
         ls: LiveSegment,
         plan: MotionTrackPlan,
@@ -2012,7 +1891,6 @@ public class TextMorphState internal constructor(
         val zero = rows.last().codePointAt(0) - rows.last().digitValue()
         val digits = if (zero == '0'.code) DIGITS else List(10) { String(Character.toChars(zero + it)) }
         val initial = when {
-            // The destination always uses its new script, even if it is already visible.
             previous != null && pos != row.toFloat() && rows.size > 2 -> {
                 val a = previous.row(row)
                 val b = previous.row(row + 1)
@@ -2031,7 +1909,6 @@ public class TextMorphState internal constructor(
     private fun slotMask(layout: TextLayoutResult, ink: SlotInk): SlotMask =
         slotMasks.measure(layout, emPx(layout), ink, options.clip)
 
-    /** One em of [full]'s text in pixels, for hooks' em lengths. */
     private fun emPx(full: TextLayoutResult): Float = with(full.layoutInput.density) {
         val size = full.layoutInput.style.fontSize
         when {
@@ -2050,10 +1927,6 @@ public class TextMorphState internal constructor(
             if (immediate) cb() else scope.launch { cb() }
         }
     }
-
-    // endregion
-
-    // region frame loop
 
     internal fun attach() {
         check(!attached) { "A TextMorphState can only be attached to one node at a time" }
@@ -2105,7 +1978,6 @@ public class TextMorphState internal constructor(
         handoffSource = null
         handoffProgress.snapTo(1f)
         val appliedGoal = if (lastKey == goal) false else {
-            // Skip motion, but never bypass the label's whole-text transform.
             lastKey = goal
             try {
                 apply(goal, options.copy(snap = true), null)
@@ -2139,7 +2011,6 @@ public class TextMorphState internal constructor(
         }
     }
 
-    /** Advance every channel to [now]; drop settled exits. Returns true while anything still moves. */
     private fun tick(now: Long): Boolean {
         lastFrameNanos = now
         sequence?.let { run ->
@@ -2159,13 +2030,11 @@ public class TextMorphState internal constructor(
                         apply(next, options, prev)
                     } catch (failure: Exception) {
                         recoverInk(run.goal)
-                        // There is no synchronous caller to catch a frame callback error.
                         logMorphError("TextMorph", "Tween frame failed", failure)
                         return false
                     } finally { passing = false }
                     sizeTick.intValue++
                 }
-                // The last frame can repeat the preceding value and skip apply entirely.
                 if (!run.hasNext) updateAccessibleText(lastLaidOutText)
             }
         }
@@ -2204,27 +2073,19 @@ public class TextMorphState internal constructor(
         val wMoving = width.tick(now)
         val hMoving = height.tick(now)
         val sizeMoving = wMoving || hMoving
-        // One extra re-measure after settling so layout picks up the final value.
         if (sizeMoving || lastSizeMoving) sizeTick.intValue++
         lastSizeMoving = sizeMoving
         frameTick.intValue++
-        // Width changes still belong to this sequence while the last frame settles.
         if (active || sizeMoving || sequence?.hasNext == true || hold != null) return true
         sequence = null
         return false
     }
 
-    // endregion
-
-    // region geometry
-
-    /** Top-left draw offset and the line cell (for clipping rolls) of [s] inside [full]. */
     private fun place(s: MorphSegment, full: TextLayoutResult): Pair<Offset, Rect> {
         if (!TextMorphDiagnostics.logTimings) return placeImpl(s, full)
         val layoutBefore = timings.segmentLayout
         val t0 = System.nanoTime()
         val result = placeImpl(s, full)
-        // Exclude nested segment measuring so the two numbers don't double-count.
         timings.place += (System.nanoTime() - t0) - (timings.segmentLayout - layoutBefore)
         timings.placeCalls++
         return result
@@ -2254,8 +2115,6 @@ public class TextMorphState internal constructor(
             // on the legacy signed-box path until their drawing semantics are independently tested.
             useBidiSelectionBounds = (full.layoutInput.style.textGeometricTransform?.scaleX ?: 1f) > 0f &&
                 content.any { it >= '\u0590' } && Bidi.requiresBidi(content.toCharArray(), 0, content.length)
-            // ASCII has no bidi controls or combining sequences. Restrict the shortcut to
-            // nonnegative spacing and positive horizontal scale so positions remain monotonic.
             useSegmentBoundaries = textLen > segments.size * 2 &&
                 full.layoutInput.text.text.all { it in ' '..'~' || it == '\n' } &&
                 !(full.layoutInput.style.letterSpacing.value < 0f) &&
@@ -2319,26 +2178,16 @@ public class TextMorphState internal constructor(
         }
         val seg = segmentLayout(s)
         val y = baseline - seg.firstBaseline
-        // Centre the segment's own layout inside the measured box so kerning differences split evenly.
         val x = left + ((right - left) - seg.size.width) / 2f
         return Offset(x, y) to Rect(left, lineTop, right, lineBottom)
     }
 
-    /**
-     * Every character's box in [full], filled in one batch on first use. Per-character
-     * `getBoundingBox` looked up the line and measured both edges on every call, and allocated two
-     * rects; the batch shares each edge between neighbouring characters and allocates nothing.
-     *
-     * Boxes still held for the previous layout are kept for the leading lines that
-     * [reusableBoxPrefix] proves unchanged, so an edit only pays for the lines from the change on.
-     */
     private fun charBoxes(full: TextLayoutResult): FloatArray {
         if (charBoxesFor === full) return charBoxes
         val diag = TextMorphDiagnostics.logTimings
         val t0 = if (diag) System.nanoTime() else 0L
         val textLen = full.layoutInput.text.length
         val reused = charBoxesFor?.let { reusableBoxPrefix(it, full) } ?: 0
-        // copyOf keeps the reused prefix, which sits at the same indices in the new text.
         if (charBoxes.size < textLen * 4) charBoxes = charBoxes.copyOf(textLen * 4)
         if (reused < textLen) fillCharacterBoundingBoxes(full, TextRange(reused, textLen), charBoxes, reused * 4)
         charBoxesFor = full
@@ -2394,7 +2243,6 @@ public class TextMorphState internal constructor(
         return measured
     }
 
-    /** Measures each glyph in a [StripTrack] through the segment layout cache. */
     private fun materializeStrip(glyphs: List<String>): List<TextLayoutResult> {
         val dir = if (useBidiSelectionBounds) LayoutDirection.Ltr else lastKey?.direction ?: LayoutDirection.Ltr
         val out = ArrayList<TextLayoutResult>(glyphs.size)
@@ -2433,8 +2281,6 @@ public class TextMorphState internal constructor(
         val placed: Pair<Offset, Rect>?,
         val layout: TextLayoutResult?,
     )
-
-    // endregion
 }
 
 private val DIGITS = (0..9).map { it.toString() }
@@ -2514,12 +2360,6 @@ private fun sameLayoutGeometry(segmentStyle: TextStyle, paragraphStyle: TextStyl
     sameParagraphStyle(segmentStyle, paragraphStyle) ||
         segmentStyle.geometrySignature() == paragraphStyle.geometrySignature()
 
-/**
- * How many leading characters of [new] have exactly the boxes they had in [old]: the whole lines
- * before the first changed character whose start, end, extent and paragraph direction are
- * unchanged. Line breaking can look ahead, and paragraph direction can depend on later text, so this
- * compares the laid-out lines rather than assuming the text before an edit keeps its layout.
- */
 internal fun reusableBoxPrefix(old: TextLayoutResult, new: TextLayoutResult): Int {
     // Font completion can change interior advances even when the line's total extent is equal.
     if (old.multiParagraph.intrinsics.hasStaleResolvedFonts) return 0
@@ -2581,7 +2421,6 @@ internal fun asciiSegmentBounds(
     return Rect(left, full.getLineTop(line), right, full.getLineBottom(line))
 }
 
-/** Neighbouring segments share an edge; calculate each insertion position at most once. */
 private fun asciiBoundaryPosition(full: TextLayoutResult, offset: Int, positions: FloatArray): Float {
     val cached = positions[offset]
     if (!cached.isNaN()) return cached

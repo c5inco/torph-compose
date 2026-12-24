@@ -10,7 +10,6 @@ import org.junit.rules.TestRule
 import org.junit.runner.Description
 import org.junit.runners.model.Statement
 
-/** Keep animations on and avoid refresh-mode switches, restoring the phone's settings afterward. */
 internal class BenchmarkDeviceState : TestRule {
     override fun apply(base: Statement, description: Description) = object : Statement() {
         override fun evaluate() = runWithSettings(base)
@@ -31,7 +30,6 @@ internal class BenchmarkDeviceState : TestRule {
             Triple("system", "peak_refresh_rate", refreshRate.toString()),
             Triple("system", "min_refresh_rate", refreshRate.toString()),
         )
-        // Read every original before making any change, including absent settings ("null").
         for ((namespace, key) in settings) {
             val original = device.executeShellCommand("settings get $namespace $key").trim()
             require(original == "null" || original.toFloatOrNull() != null) { "Unexpected $key: $original" }

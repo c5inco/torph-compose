@@ -12,14 +12,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import java.lang.ref.WeakReference
 
-/** Compose's own LRU handles text/style/constraints and stale resolved fonts. */
 internal const val SHARED_LAYOUT_CAPACITY = 256
 
-/**
- * Small LRU of environments, not layouts. Weak owners, resolvers and measurers prevent this
- * registry from extending the lifetime of a view/window or its text resources after its states disappear.
- * Eviction only loses future sharing: existing states still own their measurer and live layouts.
- */
 internal class TextMeasurerPool(private val capacity: Int = 16) {
     private class Entry(
         owner: Any,
@@ -74,7 +68,6 @@ internal class TextMeasurerPool(private val capacity: Int = 16) {
 
 private val textMeasurerPool = TextMeasurerPool()
 
-/** Sharing is automatic within one Compose host surface and matching measurement environment. */
 @Composable
 internal fun rememberSharedTextMeasurer(): TextMeasurer {
     val owner = currentMeasurerOwner()

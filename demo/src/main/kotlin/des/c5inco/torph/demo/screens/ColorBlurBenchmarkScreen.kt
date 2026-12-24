@@ -47,11 +47,6 @@ private val colorBlurPhrases = listOf(
     "Paragraph baselines overflow handling and semantics stay synchronized across each live text transition",
 )
 
-/**
- * Intent-driven benchmark screen comparing animated [ColorProducer] on default plain morphing,
- * static-color [blur], and animated [ColorProducer] combined with [blur], plus a parity workload
- * for Baseline Profile generation.
- */
 @Composable
 fun ColorBlurBenchmarkScreen(mode: String) {
     val text by cycling(colorBlurPhrases, 1_100L)

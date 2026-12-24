@@ -28,7 +28,6 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
-            // Every Compose type in this module's API (TextUnit, TransformOrigin, Easing) comes through it.
             api(project(":torph-compose"))
         }
         commonTest.dependencies {

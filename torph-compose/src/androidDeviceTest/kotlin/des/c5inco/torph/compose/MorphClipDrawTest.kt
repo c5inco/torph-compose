@@ -27,11 +27,6 @@ import org.junit.runner.RunWith
 import kotlin.math.max
 import kotlin.time.Duration.Companion.milliseconds
 
-/**
- * Where rolling digits draw relative to their line box under each [MorphClip]: every frame of a roll
- * is captured over a white stage with room around the text, and the ink furthest past the line box's
- * top or bottom edge is measured as a fraction of the line height (negative: it stayed inside).
- */
 @RunWith(AndroidJUnit4::class)
 @androidx.test.filters.SdkSuppress(minSdkVersion = 26) // captureToImage needs PixelCopy.request(Window, …).
 class MorphClipDrawTest {
@@ -121,7 +116,6 @@ class MorphClipDrawTest {
         assertTrue("progress=$progress above=$above below=$below", above > 0 && below > 0)
     }
 
-    /** How far past the line box, in line heights, any frame of the roll from [from] to [to] inked. */
     private fun inkOverflow(clip: MorphClip, from: String, to: String, numeric: Boolean = false): Float {
         var text by mutableStateOf(from)
         rule.mainClock.autoAdvance = false
@@ -149,7 +143,7 @@ class MorphClipDrawTest {
         text = to
         var inkTop = Int.MAX_VALUE
         var inkBottom = -1
-        repeat(45) { // the whole 600 ms roll, a frame at a time
+        repeat(45) {
             rule.mainClock.advanceTimeByFrame()
             val pixels = rule.onNodeWithTag(STAGE).captureToImage().toPixelMap()
             var y = 0
@@ -174,9 +168,7 @@ class MorphClipDrawTest {
     private companion object {
         const val STAGE = "stage"
         const val TEXT = "text"
-        /** Any pixel visibly darker than the white stage. */
         const val INK = 0.97f
-        /** Antialiasing at the clip's edge: a pixel row, as a fraction of a 48sp line. */
         const val EDGE = 0.02f
     }
 }

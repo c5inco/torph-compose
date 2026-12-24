@@ -207,8 +207,6 @@ class RetargetTest {
             assertSame(lens, motion.projection)
             assertEquals(1f, motion.originX, 0f)
             assertFrame(before)
-            // At this angle the A lies entirely to the left of its right-edge pivot.
-            // An inverted slice clip shows the neighbouring B on the other side instead.
             val a = state.live.single { it.segment.text == "A" }
             state.live.filter { it !== a }.forEach { it.alpha.snapTo(0f) }
             val ink = pixels()
@@ -367,7 +365,6 @@ class RetargetTest {
         wheel.stripProgress.snapTo(2f)
         val reference = pixels()
         val strip = wheel.strip as WheelStrip
-        // Only change row 0, which is two cells away and entirely outside the window.
         val digits = List(10) { if (it == 1) state.textMeasurer.measure("1", TextStyle(fontSize = 4.sp)) else strip.row(it - 1) }
         wheel.strip = WheelStrip(1, strip.size, digits, 1)
         assertArrayEquals(reference, pixels())
@@ -382,7 +379,6 @@ class RetargetTest {
         val wheel = state.live.single()
         wheel.stripProgress.snapTo(progress)
         val actual = pixels()
-        // A finite two-row strip paints both rows at the box's full opacity.
         wheel.strip = wheel.strip!!.toList()
         assertArrayEquals(pixels(), actual)
     }
@@ -395,7 +391,6 @@ class RetargetTest {
         wheel.stripProgress.snapTo(2f)
         val before = pixels()
         val strip = wheel.strip as WheelStrip
-        // Only row zero changes. Its glyph is two cells up, but its shadow reaches the mask.
         val digits = List(10) { if (it == 1) strip.row(7) else strip.row(it - 1) }
         wheel.strip = WheelStrip(1, strip.size, digits, 1)
         assertFalse(before.contentEquals(pixels()))

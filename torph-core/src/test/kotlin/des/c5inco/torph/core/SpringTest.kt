@@ -8,7 +8,6 @@ import kotlin.test.assertTrue
 class SpringTest {
     @Test
     fun `damping coefficient maps to ratio`() {
-        // torph's `damping` is a coefficient c; Compose wants the ratio c / (2 sqrt(km)).
         assertEquals(1f, SpringParams(stiffness = 100f, damping = 20f, mass = 1f).dampingRatio, 1e-5f)
     }
 

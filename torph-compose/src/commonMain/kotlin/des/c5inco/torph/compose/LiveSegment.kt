@@ -7,7 +7,6 @@ import des.c5inco.torph.core.MorphSegment
 import kotlin.math.abs
 import kotlin.math.floor
 
-/** A spring can carry a wheel beyond either end of its scheduled rows. */
 internal class WheelStrip(
     private val firstDigit: Int,
     override val size: Int,
@@ -29,12 +28,9 @@ internal class WheelStrip(
     val shadowAbove = stroke + maxOf(0f, blur - (shadow?.offset?.y ?: 0f))
     val shadowBelow = stroke + maxOf(0f, blur + (shadow?.offset?.y ?: 0f))
     val shadowSide = stroke + blur + abs(shadow?.offset?.x ?: 0f)
-    // Keep the rolling grid anchored to its original baseline if fallback fonts change.
     var pitch = 0f
     var baseline = 0f
 
-    // A stationary box has only one glyph. Bring the other rows in over half a cell and
-    // fade them back out at the destination, carrying their opacity across a reversal.
     fun neighbourAlpha(progress: Float): Float {
         val travel = abs(progress - startProgress)
         val remaining = abs(lastIndex - progress)
@@ -51,10 +47,6 @@ internal class WheelStrip(
         WheelStrip(firstDigit, size, digits.map(layout), direction, startProgress, startAlpha, initial.map(layout))
 }
 
-/**
- * One drawn segment. All animation state is plain fields ([Channel]s) advanced by the state's frame
- * loop; nothing here is snapshot state, so per-frame reads and writes allocate nothing.
- */
 internal class LiveSegment(
     var segment: MorphSegment,
     var layout: TextLayoutResult,
@@ -63,43 +55,31 @@ internal class LiveSegment(
     initialAlpha: Float = 1f,
     initialScale: Float = 1f,
 ) {
-    /** Stable across a persist: the diff hands the new segment the old id. */
     val id: String get() = segment.id
-    // Exits retain their own paragraph direction and alignment when the host resizes.
     var paragraph = layout
-    /** Effective kind at the last dispatch, which can differ from the cutter's tag. */
     var motionKind: String? = null
     val x = Channel(initial.x)
     val y = Channel(initial.y)
     val alpha = Channel(initialAlpha)
     val scale = Channel(initialScale)
-    // Animate physical em size separately from plugin scale. A retarget keeps the current
-    // size and spring velocity even though the underlying glyph has already been replaced.
     var fontPixels: Channel? = null
     val fontScale: Float get() {
         val px = fontPixels ?: return 1f
         return px.value.coerceAtLeast(minOf(1f, px.target)) / px.target
     }
-    /** Old-side paragraph region; avoids shaping old segments again on the first update. */
     var paragraphSlice: ParagraphSlice? = null
     var exiting = false
     var split: SplitInk? = null
     var entering = false
-    /** Clip rect for a digit sliding in or out of its cell, null otherwise. */
     var clip: Rect? = null
-    /** Layer bounds and fade mask for [clip] or [strip], kept while they hold still. */
     var softClip: SoftClip? = null
-    /** Odometer strip (old digit ... new digit) while a digit rolls; drawn instead of [layout]. */
     var strip: List<TextLayoutResult>? = null
-    /** Index into [strip] (fractional) of the digit currently at the target position. */
     val stripProgress = Channel(0f)
     var stripRoll: Int = 0
-    /** Rotation, per-axis scale, origin and caret, created only once a plugin declares one of them. */
     var motion: SegmentMotion? = null
     val width: Float get() = paragraphSlice?.bounds?.width ?: layout.size.width.toFloat()
     val height: Float get() = paragraphSlice?.bounds?.height ?: layout.size.height.toFloat()
 
-    /** Snapshot of the currently active glyph strip on this segment, or null if none is running. */
     fun activeStripSnapshot(now: Long): StripSnapshot? {
         val activeStrip = strip
         if (activeStrip == null || activeStrip.isEmpty()) return null
@@ -145,7 +125,6 @@ internal class LiveSegment(
     }
 }
 
-/** The channel animating [Prop] [p], creating [LiveSegment.motion] for a property only it holds. */
 internal fun LiveSegment.channel(p: Int): Channel = when (p) {
     Prop.OFFSET_X -> x
     Prop.OFFSET_Y -> y
@@ -169,7 +148,6 @@ internal fun LiveSegment.channel(p: Int): Channel = when (p) {
     }
 }
 
-/** The channel for [p] when it exists, without creating [LiveSegment.motion]. */
 internal fun LiveSegment.channelOrNull(p: Int): Channel? = when (p) {
     Prop.MOVER_X -> motion?.slot?.moverX
     Prop.MOVER_Y -> motion?.slot?.moverY
@@ -214,7 +192,6 @@ internal class SplitInk(val parent: LiveSegment) {
     }
 
     private fun include(ls: LiveSegment) {
-        // A custom painter can translate or draw arbitrarily far outside the text box.
         if (ls.motion?.painted != null || ls.fontScale > 1f) useCanvasClip = true
         val shadow = ls.layout.layoutInput.style.shadow
         val pad = ls.height + 3f * (ls.motion?.blur?.value ?: 0f) +
@@ -243,14 +220,12 @@ internal class SlotMotion {
     }
 }
 
-/** A segment's properties beyond position, alpha and uniform scale. */
 internal class SegmentMotion {
     var slot: SlotMotion? = null
     fun ensureSlot(): SlotMotion = slot ?: SlotMotion().also { slot = it }
     var removeOnFade = false
     val scaleX = Channel(1f)
     val scaleY = Channel(1f)
-    /** Degrees, clockwise. */
     val rotation = Channel(0f)
     val rotationX = Channel(0f)
     val rotationY = Channel(0f)
@@ -261,9 +236,7 @@ internal class SegmentMotion {
     val projected get() = rotationX.value != 0f || rotationY.value != 0f || skewX.value != 0f
     var blurred: BlurredInk? = null
     var painted: PaintedInk? = null
-    /** How visible the caret against the segment's right edge is, from 0 to 1. */
     val caret = Channel(0f)
-    /** Pivot for scales and rotation, as fractions of the segment's box. */
     var originX = 0.5f
     var originY = 0.5f
     var caretWidth = 0f
@@ -282,7 +255,6 @@ internal class SegmentMotion {
         return active
     }
 
-    /** Copies extended motion channels and slot state from [other] for a split child segment. */
     fun copyFrom(other: SegmentMotion, child: LiveSegment) {
         removeOnFade = other.removeOnFade
         scaleX.copyFrom(other.scaleX)

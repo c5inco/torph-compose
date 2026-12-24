@@ -25,7 +25,6 @@ val desktopCurrentOsArtifact by extra(buildString {
     append(":${libs.versions.composeMultiplatform.get()}")
 })
 
-// Only the libraries are published.
 val libraryProjects = listOf(":torph-core", ":torph-compose", ":torph-plugins")
 
 val torphGroup = property("GROUP") as String
@@ -34,7 +33,6 @@ val mavenRepoUrl = providers.gradleProperty("torphMavenDir").orNull
     ?.let { file(it).toURI() }
     ?: layout.buildDirectory.dir("maven-repo").get().asFile.toURI()
 
-// POM metadata and static Maven staging repository shared by the libraries.
 libraryProjects.forEach { path ->
     project(path) {
         plugins.withId("maven-publish") {

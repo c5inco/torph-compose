@@ -12,13 +12,10 @@ import des.c5inco.torph.core.MorphSegment
 import kotlin.math.abs
 import kotlin.time.Duration
 
-/** How far a final keyframe on enter or persist may be from rest, as rounding, before it is rejected. */
 private const val REST_TOLERANCE = 1e-4f
 
-/** Sentinel for an unset [Duration] without boxing. */
 internal val UNSET_DURATION: Duration = -Duration.INFINITE
 
-/** The animated properties a hook declares, as indices into a plan's tracks. */
 internal object Prop {
     const val OFFSET_X: Int = 0
     const val OFFSET_Y: Int = 1
@@ -37,7 +34,6 @@ internal object Prop {
     const val MOVER_Y = 14
     const val COUNT = 15
 
-    /** Offsets, rotation and the caret rest at 0 and add when composed; the rest rest at 1 and multiply. */
     fun additive(p: Int): Boolean = isPosition(p) || p >= ROTATION
     fun rest(p: Int): Float = if (additive(p)) 0f else 1f
     fun isPosition(p: Int): Boolean = p == OFFSET_X || p == OFFSET_Y
@@ -60,11 +56,9 @@ internal object Prop {
         else -> "moverY"
     }
 
-    /** Bits of the properties only [LiveSegment.motion] holds. */
     const val EXTENDED_MASK: Int = (1 shl COUNT) - (1 shl SCALE_X)
 }
 
-/** Runs [block] for each property whose bit is set in [mask], lowest first. */
 internal inline fun forEachProp(mask: Int, block: (Int) -> Unit) {
     var m = mask
     while (m != 0) {
@@ -74,7 +68,6 @@ internal inline fun forEachProp(mask: Int, block: (Int) -> Unit) {
     }
 }
 
-/** Read-only snapshot of an active glyph strip on a live segment from the previous morph. */
 internal data class StripSnapshot(
     val currentGlyph: String,
     val fraction: Float,
@@ -83,9 +76,6 @@ internal data class StripSnapshot(
     val remainingRows: Int = 0,
 )
 
-/**
- * Declarative glyph strip track (e.g. an odometer roll through intermediate digits).
- */
 internal class StripTrack(
     val glyphs: List<String>,
     val direction: Int,
@@ -93,10 +83,6 @@ internal class StripTrack(
     val initialVelocity: Float = 0f,
 )
 
-/**
- * One property's track: a single value away from rest ([value]) or keyframes ([frameCount] > 0),
- * with its timing. Reused between hooks, so nothing here outlives a morph.
- */
 internal class PropTrack(private val unsetDelay: Duration, private val restValue: Float) {
     var has: Boolean = false
     var value: Float = restValue
@@ -106,7 +92,6 @@ internal class PropTrack(private val unsetDelay: Duration, private val restValue
     var frameCount: Int = 0
     var offsets: FloatArray = EMPTY
     var values: FloatArray = EMPTY
-    /** Which `keyframes` call last wrote frames here, so a second call replaces rather than appends. */
     var stamp: Int = 0
 
     val keyframed: Boolean get() = frameCount > 0
@@ -137,16 +122,10 @@ internal class PropTrack(private val unsetDelay: Duration, private val restValue
     }
 }
 
-/**
- * How far each staying segment moved in this morph, its old resting place minus its new one, for
- * [MotionTrackScope.delta] on enter and exit. Filled by the engine; sorted by
- * text offset on the first `delta` read, then searched by bisection.
- */
 internal class AnchorDeltas {
     private var size = 0
     private var dx = FloatArray(0)
     private var dy = FloatArray(0)
-    /** Per side, `textIndex shl 32 or entry`, sorted once a hook reads `delta`. */
     private var byOld = LongArray(0)
     private var byNew = LongArray(0)
     private var sorted = true
@@ -165,13 +144,11 @@ internal class AnchorDeltas {
         sorted = false
     }
 
-    /** The nearest staying segment before [textIndex] in the new text, else after it. */
     fun forEnter(textIndex: Int): Offset {
         val i = nearest(byNew, textIndex, preferBefore = true)
         return if (i < 0) Offset.Zero else Offset(dx[i], dy[i])
     }
 
-    /** The nearest staying segment after [textIndex] in the old text, else before it, as new minus old. */
     fun forExit(textIndex: Int): Offset {
         val i = nearest(byOld, textIndex, preferBefore = false)
         return if (i < 0) Offset.Zero else Offset(-dx[i], -dy[i])
@@ -198,12 +175,6 @@ internal class AnchorDeltas {
     }
 }
 
-/**
- * Read-only context for a single segment's hook invocation.
- *
- * Reused across segments inside one morph to avoid per-segment allocations; hooks are synchronous
- * and must not retain a reference to this instance.
- */
 internal class MotionContext {
     var phase: MorphPhase = MorphPhase.ENTER
     private var _segment: MorphSegment? = null
@@ -220,7 +191,6 @@ internal class MotionContext {
             return field
         }
     var currentPosition: Offset = Offset.Zero
-    /** A staying segment's `currentPosition - target`. */
     var persistDelta: Offset = Offset.Zero
     var anchors: AnchorDeltas? = null
     var was: String? = null
@@ -255,7 +225,6 @@ internal class MotionContext {
         else -> 0f
     }
 
-    /** Drops every per-morph reference so nothing outlives the morph. */
     fun clear() {
         _segment = null
         kind = MorphKinds.TEXT
@@ -282,10 +251,8 @@ internal class MotionContext {
     }
 }
 
-/** Reusable per-hook accumulator so hook calls allocate nothing beyond what they declare. */
 @OptIn(InternalTorphApi::class)
 internal class TrackDeclaration(val context: MotionContext, val props: Array<PropTrack>) : RunTrackScope {
-    /** True only while a hook runs on this scope. */
     var running: Boolean = false
     var passed: Boolean = false
     override var slotted = false
@@ -295,16 +262,10 @@ internal class TrackDeclaration(val context: MotionContext, val props: Array<Pro
         get() = fadeRemoval
         set(value) { checkRunning(); fadeRemoval = value && context.phase == MorphPhase.EXIT }
     var discarded: Boolean = false
-    /**
-     * On an exit, alpha fades from wherever an unfinished arrival fade would be, not from the value
-     * it has now: as upstream's single-keyframe `animate({ opacity: 0 })` composes over a running one.
-     */
     var composeAlpha: Boolean = false
 
-    /** Bit per property in [props] this hook touched, so resetting and merging skip the rest. */
     var mask: Int = 0
 
-    // The public setters check the hook still runs; the engine resets the backing fields.
     private var delayValue: Duration = Duration.ZERO
     override var delay: Duration
         get() = delayValue
@@ -340,7 +301,6 @@ internal class TrackDeclaration(val context: MotionContext, val props: Array<Pro
 
     private var stamp = 0
     private var lastFrameOffset = 0f
-    /** True only while a [keyframes] block runs: the reused collector is valid only then. */
     private var collecting = false
     private val collector = object : MorphKeyframes, MotionTrackInfo by this@TrackDeclaration {
         override fun at(offset: Float, properties: MotionProperties.() -> Unit) {
@@ -404,7 +364,6 @@ internal class TrackDeclaration(val context: MotionContext, val props: Array<Pro
         }
     }
 
-    // Hooks read their segment through the context the pipeline fills before each call.
     override val phase: MorphPhase get() = context.phase
     override val segment: MorphSegment get() = context.segment
     override val kind: String get() = context.kind
@@ -731,11 +690,6 @@ internal class TrackDeclaration(val context: MotionContext, val props: Array<Pro
     }
 }
 
-/**
- * Declares a glyph strip track that scrolls through [glyphs] in [direction] (`+1` or `-1`), as
- * `odometer()` does. Applies on primary `enter` and `persist` hooks only; ignored on `exit`,
- * decorations, and when [glyphs] is empty.
- */
 internal fun MotionTrackScope.strip(
     glyphs: List<String>,
     direction: Int,
@@ -750,12 +704,8 @@ internal fun MotionTrackScope.strip(
     )
 }
 
-/** Current active glyph strip on a persisting segment, or null if none is running. */
 internal fun MotionTrackScope.activeStrip(): StripSnapshot? = (this as TrackDeclaration).context.activeStrip
 
-/**
- * Merged track plan for one segment (winning motion hook plus any matching decorations).
- */
 internal class MotionTrackPlan {
     var lens: Lens? = null
     var painting: Painting? = null
@@ -769,7 +719,6 @@ internal class MotionTrackPlan {
     var composeAlpha: Boolean = false
 
     val props: Array<PropTrack> = Array(Prop.COUNT) { PropTrack(Duration.ZERO, Prop.rest(it)) }
-    /** Bit per property in [props] that holds a track. */
     var mask: Int = 0
 
     var originSet: Boolean = false
@@ -806,11 +755,9 @@ internal class MotionTrackPlan {
     val scaleEase: MorphEase? get() = props[Prop.SCALE].ease
     val scaleDuration: Duration get() = props[Prop.SCALE].duration
 
-    /** True when the plan touches a property only [LiveSegment.motion] holds. */
     val needsExtendedMotion: Boolean
         get() = originSet || (mask and Prop.EXTENDED_MASK) != 0
 
-    /** Marks [p] as holding a track and returns it, for the engine's own plans. */
     fun track(p: Int): PropTrack {
         mask = mask or (1 shl p)
         return props[p]
@@ -851,7 +798,6 @@ internal class MotionTrackPlan {
         hasSlide = other.hasSlide; slideDelay = other.slideDelay; slideEase = other.slideEase; slideDuration = other.slideDuration
     }
 
-    /** Primary hooks write into our tracks. Resolve hook-wide defaults only after the hook returns. */
     fun finishPrimary(decl: TrackDeclaration) {
         handled = true
         removeOnFade = decl.removeOnFade
@@ -941,18 +887,6 @@ internal class MotionTrackPlan {
         if (propDuration != UNSET_DURATION) propDuration else hookDuration
 }
 
-/**
- * Resolves motion hooks, run hooks, and decorations for a list of [MorphPlugin]s.
- *
- * Lookup order matches upstream torph:
- * 1. Contiguous replaced runs are offered to `runs.claim` in list order; the first claiming plugin
- *    either moves the run or hands it back to per-segment hooks when it has no hook for that side.
- * 2. For individual segments, the first plugin in list order that has an `animate[kind]` or owned
- *    `kinds[kind]` hook (last plugin listing `kind` in `kinds` owns it) handles the segment, unless
- *    it calls [MotionTrackScope.pass] to defer to the next plugin.
- * 3. Unless discarded or an unhandled exit, every plugin's `decorate[kind]` and `decorate["*"]`
- *    hooks run in list order and compose with the winning tracks.
- */
 internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotInk) -> SlotMask)? = null) {
     private val context = MotionContext().also { it.measureClear = ::lineClear }
     private val plan = MotionTrackPlan()
@@ -983,7 +917,6 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
     var slotBaseline: Float = 0f
     private var pluginStates: Array<Any?> = emptyArray()
 
-    /** True when at least one active plugin defines [MorphPlugin.runs]. */
     val hasRunHooks: Boolean
         get() {
             for (i in runTables.indices) if (runTables[i] != null) return true
@@ -1014,7 +947,6 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
         }
     }
 
-    /** Snapped and animated boxes both remember a kind only if it owns motion in some phase. */
     fun initialMotionKind(kind: String?): String? = kind?.takeIf { tables[it]?.any { phase -> phase.primary.isNotEmpty() } == true }
 
     fun endMorph() {
@@ -1028,13 +960,11 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
         pluginStates.fill(null)
     }
 
-    /** A plan no hook touched: a staying line break just slides. */
     fun emptyPlan(): MotionTrackPlan {
         plan.reset()
         return plan
     }
 
-    /** A line break never reaches a hook: it fades in or out over the morph, as the default look's do. */
     fun lineBreakPlan(): MotionTrackPlan {
         plan.reset()
         plan.handled = true
@@ -1044,10 +974,6 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
         return plan
     }
 
-    /**
-     * Offers [run] to plugins' [MorphPlugin.runs] in list order. Returns the index of the claiming
-     * plugin when it also provides a hook for [phase], or -1 when unclaimed or handed back.
-     */
     fun claimRun(run: List<MorphSegment>, phase: MorphPhase): Int {
         for (i in runTables.indices) {
             val hooks = runTables[i] ?: continue
@@ -1058,7 +984,6 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
         return -1
     }
 
-    /** Resolves one member of a run claimed by [pluginIndex], then runs all decorations for it. */
     fun resolveRunMember(
         pluginIndex: Int,
         phase: MorphPhase,
@@ -1109,7 +1034,6 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
         context.runRects = emptyList()
         context.runSegments = emptyList()
         plan.reset()
-        // A previous cutter's kind can outlive its owner when the plugin list changes.
         val kind = context.kind
         var table = dispatch()
         val orphan = pluginsChanged && phase != MorphPhase.ENTER && kind != MorphKinds.TEXT &&
@@ -1185,10 +1109,6 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
         context.lineClear = Float.NaN
     }
 
-    /**
-     * Decorations run alongside whichever hook moved the segment, unless it was discarded or is an
-     * unhandled exit (which the bare engine removes immediately).
-     */
     private fun runDecorations(table: Dispatch) {
         if (plan.discarded || (context.phase == MorphPhase.EXIT && !plan.handled)) return
         for (call in table.decorations) {
@@ -1254,7 +1174,6 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
                 decorationHooks[i].sameShape(decorateArr[i])
         }
         if (rebind) {
-            // Hooks may close over the fresh instance. Stage every binding before publishing any.
             val bindings = ArrayList<Pair<Call, MotionHook>>()
             for ((kind, phases) in tables) for (phase in MorphPhase.entries) {
                 val dispatch = phases[phase.ordinal]
@@ -1305,7 +1224,6 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
                         decorations.add(Call(i, it, wildcard = true))
                     }
                     if (kind == MorphKinds.ANY) continue
-                    // pass() skips the entire plugin, including any kind hook it overrides.
                     val animation = animateArr[i][kind]
                     val override = animation?.forPhase(phase)
                     val hook = override ?: if (ownerIndex == i) owner?.forPhase(phase) else null
@@ -1320,9 +1238,6 @@ internal class MotionPipeline(private val measureMask: ((TextLayoutResult, SlotI
     }
 }
 
-/**
- * Resolves a channel's [FloatAnimationSpec], reusing [defaultSpec] when no override is set.
- */
 internal fun resolveChannelSpec(
     easeOverride: MorphEase?,
     durationOverride: Duration,
@@ -1340,7 +1255,6 @@ internal fun resolveChannelSpec(
     return ease.toFloatSpec(duration, threshold)
 }
 
-/** Runs [hook] on this scope with [state] as its [MotionTrackScope.state], then restores it. */
 internal fun MotionTrackScope.withState(state: Any?, hook: MotionHook) {
     val context = (this as TrackDeclaration).context
     val previous = context.state
@@ -1352,7 +1266,6 @@ internal fun MotionTrackScope.withState(state: Any?, hook: MotionHook) {
     }
 }
 
-/** Runs [hook] on this run scope with [state] as its [MotionTrackScope.state], then restores it. */
 internal fun RunTrackScope.withRunState(state: Any?, hook: RunMotionHook) {
     val context = (this as TrackDeclaration).context
     val previous = context.state

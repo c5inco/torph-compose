@@ -30,7 +30,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
-/** Rotates through [values] every [periodMs] ms. */
 @Composable
 fun <T> cycling(values: List<T>, periodMs: Long, running: Boolean = true): State<T> {
     val state = remember(values) { mutableStateOf(values.first()) }
@@ -56,7 +55,6 @@ fun Caption(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-/** The Kotlin equivalent of what the screen shows; the demo doubles as docs. */
 @Composable
 fun CodeBlock(code: String) {
     Box(
@@ -72,7 +70,6 @@ fun CodeBlock(code: String) {
     }
 }
 
-/** A stage with a fixed height so size animation of the morph doesn't shove controls around. */
 @Composable
 fun Stage(height: Int = 96, numbers: Boolean = false, content: @Composable () -> Unit) {
     Box(

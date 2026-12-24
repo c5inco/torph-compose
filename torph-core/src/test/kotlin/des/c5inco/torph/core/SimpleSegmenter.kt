@@ -2,11 +2,6 @@ package des.c5inco.torph.core
 
 import java.util.Locale
 
-/**
- * Dependency-free [Segmenter]: graphemes are code points plus trailing combining marks / variation
- * selectors / ZWJ sequences; words are runs of letters+digits, runs of whitespace, or single other chars.
- * Adequate for tests and for Latin text; use the ICU segmenter in production.
- */
 internal object SimpleSegmenter : Segmenter {
     override fun graphemes(text: String, locale: Locale): List<IntRange> {
         val out = ArrayList<IntRange>(text.length)
@@ -15,7 +10,6 @@ internal object SimpleSegmenter : Segmenter {
             val start = i
             var cp = text.codePointAt(i)
             i += Character.charCount(cp)
-            // Absorb extenders: combining marks, variation selectors, ZWJ + next, emoji modifiers.
             while (i < text.length) {
                 cp = text.codePointAt(i)
                 val type = Character.getType(cp)

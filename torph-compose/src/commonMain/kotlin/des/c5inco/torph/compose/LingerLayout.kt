@@ -10,8 +10,6 @@ import androidx.compose.ui.unit.Constraints
 import des.c5inco.torph.core.MorphDiffResult
 import des.c5inco.torph.core.MorphSegment
 
-/** A temporary paragraph for track changes. Only positions and size change at collapse;
- * ink, strikes and exit animations continue on the same boxes. */
 internal class LingerLayout(
     private val delay: Long,
     private val spec: FloatAnimationSpec,

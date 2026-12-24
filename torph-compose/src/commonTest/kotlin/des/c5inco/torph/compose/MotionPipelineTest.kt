@@ -85,9 +85,7 @@ class MotionPipelineTest {
 
     private val defaultDuration = 400.milliseconds
     private val linearEase = MorphEase.Curve(MorphEasings.Linear)
-    private val sampleCell = Rect(10f, 20f, 30f, 60f) // height = 40f
-
-    // region Channel delay
+    private val sampleCell = Rect(10f, 20f, 30f, 60f)
 
     @Test
     fun channelDelayHoldsValueThenAnimatesCurve() {
@@ -104,7 +102,6 @@ class MotionPipelineTest {
         assertTrue(ch.tick(99.milliseconds.inWholeNanoseconds))
         assertEquals(0f, ch.value)
 
-        // Halfway through the 200 ms curve (at 100 + 100 = 200 ms); the delay has elapsed.
         assertTrue(ch.tick(200.milliseconds.inWholeNanoseconds))
         assertEquals(0.5f, ch.value, 0.01f)
         assertFalse(ch.isDelayed)
@@ -141,8 +138,6 @@ class MotionPipelineTest {
         ch.tick(50.milliseconds.inWholeNanoseconds)
         assertTrue(ch.velocityAt(50.milliseconds.inWholeNanoseconds) > 100f)
 
-        // Retargeting a moving channel with a delay holds its value and starts from rest (v0 = 0),
-        // matching an identical spring started from rest at the held value.
         val held = ch.value
         val retargetAt = 50.milliseconds.inWholeNanoseconds
         val delayNs = 100.milliseconds.inWholeNanoseconds
@@ -151,7 +146,6 @@ class MotionPipelineTest {
         assertEquals(held, ch.value)
         assertEquals(0f, ch.velocityAt(retargetAt + 80.milliseconds.inWholeNanoseconds))
 
-        // 30 ms after the delay ends: must match starting from rest (no lurch from old velocity).
         val afterDelay = retargetAt + delayNs + 30.milliseconds.inWholeNanoseconds
         ch.tick(afterDelay)
         val fromRest = Channel(held)
@@ -159,14 +153,12 @@ class MotionPipelineTest {
         fromRest.tick(30.milliseconds.inWholeNanoseconds)
         assertEquals(fromRest.value, ch.value, 0.001f)
 
-        // Retargeting mid-delay also starts cleanly from rest.
         val midDelay = Channel(0f)
         midDelay.animateTo(100f, springSpec, now = 0L, delayNanos = 200.milliseconds.inWholeNanoseconds)
         midDelay.tick(50.milliseconds.inWholeNanoseconds)
         midDelay.animateTo(50f, springSpec, now = 50.milliseconds.inWholeNanoseconds)
         assertEquals(0f, midDelay.velocityAt(50.milliseconds.inWholeNanoseconds), 0.0001f)
 
-        // Absurd / infinite delays are clamped so the frame loop always ends.
         val clamped = Channel(0f)
         val curveSpec = linearEase.toFloatSpec(200.milliseconds, 0.001f)
         clamped.animateTo(1f, curveSpec, now = 0L, delayNanos = Duration.INFINITE.inWholeNanoseconds)
@@ -176,14 +168,10 @@ class MotionPipelineTest {
         assertEquals(1f, clamped.value)
     }
 
-    // endregion
-
-    // region Hook lookup, pass(), clip-only handling, and decorations
-
     @Test
     fun emptyHookHandlesSegmentWhilePassDefersAndClipOnlyHandles() {
         val emptyHandler = morphPlugin("empty-handler") {
-            text { enter { /* handled, no extra motion */ } }
+            text { enter {} }
         }
         val passer = morphPlugin("passer") {
             text { enter { pass() } }
@@ -197,18 +185,15 @@ class MotionPipelineTest {
         val pipeline = MotionPipeline()
         val seg = MorphSegment("1", "hi", 0)
 
-        // Empty hook without pass() wins and blocks fallback.
         val emptyPlan = resolveSingle(pipeline, listOf(emptyHandler, fallback), MorphPhase.ENTER, seg)
         assertTrue(emptyPlan.handled)
         assertFalse(emptyPlan.hasAlpha)
 
-        // Explicit pass() defers to the next plugin.
         val passedPlan = resolveSingle(pipeline, listOf(passer, fallback), MorphPhase.ENTER, seg)
         assertTrue(passedPlan.handled)
         assertTrue(passedPlan.hasAlpha)
         assertEquals(0.25f, passedPlan.alpha)
 
-        // Setting only clip counts as handling and blocks fallback.
         val clipPlan = resolveSingle(pipeline, listOf(clipOnly, fallback), MorphPhase.ENTER, seg)
         assertTrue(clipPlan.handled)
         assertTrue(clipPlan.clip)
@@ -233,7 +218,6 @@ class MotionPipelineTest {
         assertTrue(enterPlan.hasAlpha)
         assertFalse(enterPlan.hasOffsetY)
 
-        // Exit was not overridden in animate, so kinds["digit"].exit still runs.
         val exitPlan = resolveSingle(pipeline, listOf(plugin), MorphPhase.EXIT, digit)
         assertTrue(exitPlan.hasOffsetY)
         assertEquals(-40f, exitPlan.offsetY)
@@ -328,18 +312,15 @@ class MotionPipelineTest {
         val seg = MorphSegment("1", "word", 0)
 
         val enterPlan = resolveSingle(pipeline, listOf(base, dec), MorphPhase.ENTER, seg)
-        // offsetY was animated by both: values add (30f), winning hook's timing survives.
         assertEquals(30f, enterPlan.offsetY)
         assertEquals(Duration.ZERO, enterPlan.offsetYDelay)
         assertEquals(baseEase, enterPlan.offsetYEase)
         assertEquals(200.milliseconds, enterPlan.offsetYDuration)
-        // scale was only animated by the decoration: decoration's timing applies.
         assertEquals(0.5f, enterPlan.scale)
         assertEquals(120.milliseconds, enterPlan.scaleDelay)
         assertEquals(decEase, enterPlan.scaleEase)
         assertEquals(500.milliseconds, enterPlan.scaleDuration)
 
-        // discard() in a decoration is ignored; exit still runs both fade and scale.
         val exitPlan = resolveSingle(pipeline, listOf(base, dec), MorphPhase.EXIT, seg)
         assertFalse(exitPlan.discarded)
         assertTrue(exitPlan.hasAlpha)
@@ -374,7 +355,6 @@ class MotionPipelineTest {
         val plugin = morphPlugin("timed") {
             text {
                 enter {
-                    // Wrong-phase calls are ignored on enter.
                     to(alpha = 0f)
                     slide(delay = 50.milliseconds)
                     discard()
@@ -383,7 +363,6 @@ class MotionPipelineTest {
                 exit {
                     observedMorphDuration = duration
                     observedMorphEase = ease
-                    // Wrong-phase calls are ignored on exit.
                     from(offsetX = 99f)
                     strip(listOf("a", "b"), direction = 1)
                     slide(delay = 50.milliseconds)
@@ -411,12 +390,10 @@ class MotionPipelineTest {
         assertNull(exitPlan.strip)
         assertFalse(exitPlan.hasSlide)
 
-        // index=2, leaving=4 -> min(0.1, 0.3/3) = 0.1 -> 2 * 0.1 * 400ms = 80ms
         assertEquals(80L, exitPlan.alphaDelay.inWholeMilliseconds)
         assertEquals(fadeEase, exitPlan.alphaEase)
         assertEquals(100.milliseconds, exitPlan.alphaDuration)
 
-        // offsetY overrode ease & duration, and inherited hook-level delay.
         assertEquals(80L, exitPlan.offsetYDelay.inWholeMilliseconds)
         assertEquals(dropEase, exitPlan.offsetYEase)
         assertEquals(160.milliseconds, exitPlan.offsetYDuration)
@@ -445,16 +422,11 @@ class MotionPipelineTest {
         assertEquals(12f, exitPlan.offsetY)
     }
 
-    // endregion
-
-    // region Built-in plugins parity
-
     @Test
     fun builtInStandardPluginsHandleTextSymbolsAndDigits() {
         val plugins = listOf(standard())
         val pipeline = MotionPipeline()
 
-        // Plain text: fade without scale.
         val textSeg = MorphSegment("1", "hello", 0)
         val textEnter = resolveSingle(pipeline, plugins, MorphPhase.ENTER, textSeg)
         assertEquals(0f, textEnter.alpha)
@@ -462,14 +434,12 @@ class MotionPipelineTest {
         assertFalse(textEnter.clip)
         assertNull(textEnter.strip)
 
-        // Number symbol: slotted slide from below with fade.
         val symSeg = MorphSegment("2", "$", 0, MorphKinds.SYMBOL)
         val symEnter = resolveSingle(pipeline, plugins, MorphPhase.ENTER, symSeg)
         assertTrue(symEnter.slot)
         assertEquals(0f, symEnter.alpha)
         assertEquals(sampleCell.height, symEnter.props[Prop.MOVER_Y].value)
 
-        // Digit: slotted slide from above with fade.
         val digitSeg = MorphSegment("3", "7", 0, MorphKinds.DIGIT)
         val digitEnter = resolveSingle(pipeline, plugins, MorphPhase.ENTER, digitSeg)
         assertTrue(digitEnter.slot)
@@ -516,7 +486,6 @@ class MotionPipelineTest {
         val diff = MorphDiffResult(listOf(PersistedSegment(oldDigit, newDigit)), emptyList(), emptyList(), listOf(newDigit), emptyMap(), emptyMap(), emptyMap())
         val pipeline = MotionPipeline()
 
-        // Same-direction interruption while displaying between '9' and '0'.
         pipeline.beginMorph(
             listOf(odometer(OdometerTrend.Up)),
             MorphPrepareContext("8", "2", diff, defaultDuration, linearEase),
@@ -532,7 +501,6 @@ class MotionPipelineTest {
         assertEquals(4.2f, strip.initialVelocity)
         pipeline.endMorph()
 
-        // Reverse the same visible pair across the zero boundary.
         val downOld = oldDigit.copy(kind = MorphKinds.WHEEL_DOWN)
         val downNew = newDigit.copy(kind = MorphKinds.WHEEL_DOWN)
         val downDiff = MorphDiffResult(listOf(PersistedSegment(downOld, downNew)), emptyList(), emptyList(), listOf(downNew), emptyMap(), emptyMap(), emptyMap())
@@ -566,7 +534,7 @@ class MotionPipelineTest {
 
         val exitPlan = resolveSingle(pipeline, listOf(odometer(OdometerTrend.Down)), MorphPhase.EXIT, exitTens)
         assertTrue(exitPlan.slot)
-        assertEquals(sampleCell.height, exitPlan.props[Prop.MOVER_Y].value) // -(-1) * height
+        assertEquals(sampleCell.height, exitPlan.props[Prop.MOVER_Y].value)
         assertEquals(0f, exitPlan.alpha)
     }
 
@@ -645,7 +613,6 @@ class MotionPipelineTest {
         assertEquals(slideEase, planFromSlide.offsetYEase)
         assertEquals(200.milliseconds, planFromSlide.offsetYDuration)
 
-        // Primary hook's own per-axis timing takes precedence over its slide timing.
         val planWithAxis = resolveSingle(pipeline, listOf(primarySlideAndAxis, dec), MorphPhase.PERSIST, seg)
         assertEquals(16f, planWithAxis.offsetX)
         assertEquals(20.milliseconds, planWithAxis.offsetXDelay)
@@ -762,8 +729,6 @@ class MotionPipelineTest {
         assertEquals(1, first.kindsGetterCalls)
         assertEquals(1, first.decorateGetterCalls)
 
-        // New list with a fresh instance that is structurally equal to `first`:
-        // prepare AND dispatch must both run on `second`.
         val second = CountingPlugin("same")
         pipeline.beginMorph(listOf(second), prep)
         pipeline.resolve(MorphPhase.ENTER, seg, sampleCell.topLeft, sampleCell, sampleCell.topLeft, 0, 1, 0)
@@ -812,7 +777,6 @@ class MotionPipelineTest {
         val flakyList = listOf(flaky)
         assertFailsWith<IllegalStateException> { resolveSingle(pipeline, flakyList, MorphPhase.ENTER, seg) }
         pipeline.endMorph()
-        // Same list again: its tables must be built now, not the previous list's reused.
         assertEquals(0.7f, resolveSingle(pipeline, flakyList, MorphPhase.ENTER, seg).alpha)
     }
 
@@ -835,8 +799,6 @@ class MotionPipelineTest {
         assertEquals(odometer(OdometerTrend.Up), odometer(OdometerTrend.Up))
         assertNotEquals(odometer(OdometerTrend.Up), odometer(OdometerTrend.Down))
     }
-
-    // endregion
 
     @Test fun rejectedOffsetFramesAreNotTransferred() {
         val plugin = morphPlugin("invalid") {
