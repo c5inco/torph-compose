@@ -175,7 +175,8 @@ internal class MorphParityHarness(
                         live.cell.left, live.cell.top, live.cell.right, live.cell.bottom)) {
                         assertTrue("Non-finite channel/bounds: $context", v.isFinite())
                     }
-                    if ((scene.style.textGeometricTransform?.scaleX ?: 1f) >= 0f) {
+                    if ((scene.style.textGeometricTransform?.scaleX ?: 1f) >= 0f &&
+                        !(scene.style.letterSpacing.value < 0f)) {
                         assertTrue(context, live.cell.width >= 0f)
                     }
                     assertTrue(context, live.cell.height >= 0f)

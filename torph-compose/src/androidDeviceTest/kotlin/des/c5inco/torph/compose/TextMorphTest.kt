@@ -4,6 +4,7 @@ import des.c5inco.torph.plugins.odometer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
@@ -45,8 +46,10 @@ class TextMorphTest {
         assertEquals("Hello world", before.joinToString("") { it.text })
         val idsHello = before.take(2).map { it.id }
 
-        text = "Hello there"
-        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle {
+            text = "Hello there"
+            Snapshot.sendApplyNotifications()
+        }
         rule.mainClock.advanceTimeByFrame()
         val after = state.segments
         assertEquals(idsHello, after.take(2).map { it.id })
@@ -82,14 +85,20 @@ class TextMorphTest {
         rule.mainClock.advanceTimeByFrame()
         assertEquals(11, state.segments.size)
 
-        rule.runOnIdle { segmentation = Segmentation.WORD }
+        rule.runOnIdle {
+            segmentation = Segmentation.WORD
+            Snapshot.sendApplyNotifications()
+        }
         rule.mainClock.advanceTimeByFrame()
         assertEquals(listOf("Hello", " ", "world"), state.segments.map { it.text })
         assertEquals(3, state.liveCount)
         assertEquals(emptyList<String>(), events)
 
         val helloId = state.segments.first().id
-        rule.runOnIdle { text = "Hello there" }
+        rule.runOnIdle {
+            text = "Hello there"
+            Snapshot.sendApplyNotifications()
+        }
         rule.mainClock.advanceTimeByFrame()
         assertEquals(helloId, state.segments.first().id)
         rule.mainClock.advanceTimeBy(1000)
@@ -113,9 +122,15 @@ class TextMorphTest {
             )
         }
         rule.mainClock.advanceTimeByFrame()
-        rule.runOnIdle { text = "two" }
+        rule.runOnIdle {
+            text = "two"
+            Snapshot.sendApplyNotifications()
+        }
         repeat(3) { rule.mainClock.advanceTimeByFrame() }
-        rule.runOnIdle { text = "three" }
+        rule.runOnIdle {
+            text = "three"
+            Snapshot.sendApplyNotifications()
+        }
         rule.mainClock.advanceTimeByFrame()
         rule.mainClock.advanceTimeBy(1000)
         rule.waitForIdle()
@@ -140,7 +155,10 @@ class TextMorphTest {
         }
         rule.mainClock.advanceTimeByFrame()
         repeat(30) {
-            hundredths += 8
+            rule.runOnIdle {
+                hundredths += 8
+                Snapshot.sendApplyNotifications()
+            }
             repeat(5) {
                 rule.mainClock.advanceTimeByFrame()
                 for (ls in state.ensurePreparedLive()) {

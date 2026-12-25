@@ -40,12 +40,12 @@ private fun TraceFirstLayoutSections() {
 }
 
 @Composable
-private fun rememberFirstLayoutMorphState(eager: Boolean): TextMorphState {
+private fun rememberFirstLayoutMorphState(eager: Boolean): TextMorphState = androidx.compose.runtime.key(eager) {
     val previous = TextMorphDiagnostics.forceEagerPreparation
     TextMorphDiagnostics.forceEagerPreparation = eager
     val state = rememberTextMorphState()
     TextMorphDiagnostics.forceEagerPreparation = previous
-    return state
+    state
 }
 
 @Composable

@@ -410,7 +410,8 @@ class GalleryTest {
         rule.mainClock.autoAdvance = true
         rule.onNodeWithText("Copy").performScrollTo()
         rule.onNodeWithTag("composer-preview").assertIsDisplayed()
-        rule.onNodeWithText("Copy").assertIsDisplayed()
+        rule.onNodeWithText("Copy").assertIsDisplayed().performClick()
+        rule.onNodeWithText("Copied").assertIsDisplayed()
     }
 
     @Test fun replayRestoresTheSameDestination() {

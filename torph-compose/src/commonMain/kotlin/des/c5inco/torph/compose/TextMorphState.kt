@@ -2142,11 +2142,20 @@ public class TextMorphState internal constructor(
         }
         if (useBidiSelectionBounds) {
             val ranges = bidiRangeBounds ?: BidiRangeBounds().also { bidiRangeBounds = it }
-            val selection = ranges.bounds(full, start, end)
+            val rawSelection = ranges.bounds(full, start, end)
+            val selection = if (rawSelection == Rect.Zero && start < end) {
+                val cursorX = full.getCursorRect(start).left
+                Rect(cursorX, lineTop, cursorX, lineBottom)
+            } else rawSelection
             val seg = segmentLayout(s)
             // Align actual line origins, not the rounded integer layout widths. A standalone
             // RTL line can have a fractional inset even when the paragraph's selection is exact.
-            val x = selection.left - seg.getLineLeft(0)
+            val segOrigin = if ((full.layoutInput.style.textGeometricTransform?.scaleX ?: 1f) < 0f && seg.layoutInput.text.isNotEmpty()) {
+                seg.getPathForRange(0, seg.layoutInput.text.length).getBounds().left
+            } else {
+                seg.getLineLeft(0)
+            }
+            val x = selection.left - segOrigin
             val y = baseline - seg.firstBaseline
             val cell = if (selection.top == lineTop && selection.bottom == lineBottom) selection
                 else Rect(selection.left, lineTop, selection.right, lineBottom)

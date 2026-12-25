@@ -751,4 +751,23 @@ import { TextMorph } from 'torph/svelte'
         assertTrue(s3.segments.none { it.id == wordId }, "fresh 'aa' must not reuse held whole-word ID 'a-1': ${s3.segments}")
         assertDiffInvariants(s2.segments, "aa", s3)
     }
+
+    @Test fun stagingDeclineAfterFreeSuffixGapStaysLinear() {
+        val alloc = IdAllocator()
+        val held = HashSet<String>()
+        held.add("p")
+        val blockedCount = 200
+        for (i in 2..blockedCount + 1) held.add("p~$i")
+
+        val attempts = 50
+        repeat(attempts) {
+            val staging = alloc.beginStaging(held)
+            assertEquals("p~1", staging.take("p"))
+            assertEquals("p~${blockedCount + 2}", staging.take("p"))
+        }
+        assertTrue(
+            alloc.suffixProbes <= blockedCount + attempts * 4L,
+            "expected O(K + M) suffix probes, got ${alloc.suffixProbes}",
+        )
+    }
 }

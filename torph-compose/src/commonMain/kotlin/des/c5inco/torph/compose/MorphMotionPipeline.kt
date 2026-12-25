@@ -97,7 +97,7 @@ internal class PropTrack(private val unsetDelay: Duration, private val restValue
     val keyframed: Boolean get() = frameCount > 0
 
     fun reset() {
-        has = false; value = restValue; delay = unsetDelay; ease = null; duration = UNSET_DURATION; frameCount = 0
+        has = false; value = restValue; delay = unsetDelay; ease = null; duration = UNSET_DURATION; frameCount = 0; stamp = 0
     }
 
     fun addFrame(offset: Float, v: Float) {
@@ -596,6 +596,7 @@ internal class TrackDeclaration(val context: MotionContext, val props: Array<Pro
 
     private fun set(p: Int, v: Float, delay: Duration, ease: MorphEase?, duration: Duration) {
         if (v.isNaN() || !accepts(p)) return
+        check(!collecting) { "from/to cannot be called inside keyframes" }
         val t = props[p]
         mask = mask or (1 shl p)
         t.has = true

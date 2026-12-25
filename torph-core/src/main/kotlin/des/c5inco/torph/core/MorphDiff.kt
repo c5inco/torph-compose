@@ -278,7 +278,7 @@ internal class CellBudget(var remaining: Long = MAX_LCS_CELLS) {
 internal class IdAllocator {
     private val used = HashSet<String>()
     private val nextSuffix = HashMap<String, Int>()
-    private val firstUnblockedSuffix = HashMap<String, Int>()
+    private var skipBlockedTo: HashMap<String, HashMap<Int, Int>>? = null
     var suffixProbes: Long = 0L
         private set
 
@@ -293,11 +293,25 @@ internal class IdAllocator {
             used.add(base)
             return base
         }
-        val i = advanceToUnblockedSuffix(base, held)
-        val candidate = "$base~$i"
-        used.add(candidate)
-        nextSuffix[base] = i + 1
-        return candidate
+        var i = nextSuffix[base] ?: 1
+        val skips = skipBlockedTo?.get(base)
+        while (true) {
+            if (skips != null) {
+                val jump = skips[i]
+                if (jump != null && jump > i) {
+                    i = jump
+                    continue
+                }
+            }
+            suffixProbes++
+            val candidate = "$base~$i"
+            if (isFree(candidate, held)) {
+                used.add(candidate)
+                nextSuffix[base] = i + 1
+                return candidate
+            }
+            i++
+        }
     }
 
     fun beginStaging(held: Set<String>? = null): Staging = Staging(held)
@@ -315,27 +329,33 @@ internal class IdAllocator {
                 stagedIds.add(base)
                 return base
             }
-            var i = stagedNextSuffix[base]?.let { staged ->
-                maxOf(staged, nextSuffix[base] ?: 1, firstUnblockedSuffix[base] ?: 1)
-            } ?: run {
-                val floor = advanceToUnblockedSuffix(base, held)
-                val floorCandidate = "$base~$floor"
-                if (floorCandidate !in stagedIds) {
-                    stagedIds.add(floorCandidate)
-                    stagedNextSuffix[base] = floor + 1
-                    return floorCandidate
-                }
-                floor + 1
-            }
+            val floor = nextSuffix[base] ?: 1
+            var i = maxOf(stagedNextSuffix[base] ?: 1, floor)
+            var blockedRunStart = -1
             while (true) {
+                val jump = skipBlockedTo?.get(base)?.get(i)
+                if (jump != null && jump > i) {
+                    if (blockedRunStart == -1) blockedRunStart = i
+                    i = jump
+                    continue
+                }
                 suffixProbes++
                 val candidate = "$base~$i"
-                if (candidate !in stagedIds && isFree(candidate, held)) {
-                    stagedIds.add(candidate)
-                    stagedNextSuffix[base] = i + 1
-                    return candidate
+                if (isFree(candidate, held)) {
+                    if (blockedRunStart != -1) {
+                        recordBlockedRun(base, blockedRunStart, i)
+                        blockedRunStart = -1
+                    }
+                    if (candidate !in stagedIds) {
+                        stagedIds.add(candidate)
+                        stagedNextSuffix[base] = i + 1
+                        return candidate
+                    }
+                    i++
+                } else {
+                    if (blockedRunStart == -1) blockedRunStart = i
+                    i++
                 }
-                i++
             }
         }
 
@@ -375,16 +395,16 @@ internal class IdAllocator {
         }
     }
 
-    private fun advanceToUnblockedSuffix(base: String, held: Set<String>?): Int {
-        var i = maxOf(nextSuffix[base] ?: 1, firstUnblockedSuffix[base] ?: 1)
-        while (true) {
-            suffixProbes++
-            if (isFree("$base~$i", held)) {
-                firstUnblockedSuffix[base] = i
-                return i
-            }
-            i++
+    private fun recordBlockedRun(base: String, start: Int, end: Int) {
+        val currentFloor = nextSuffix[base] ?: 1
+        if (start <= currentFloor) {
+            if (end > currentFloor) nextSuffix[base] = end
+            return
         }
+        val byBase = skipBlockedTo ?: HashMap<String, HashMap<Int, Int>>().also { skipBlockedTo = it }
+        val skips = byBase.getOrPut(base) { HashMap() }
+        val prev = skips[start]
+        if (prev == null || end > prev) skips[start] = end
     }
 
     private fun isFree(id: String, held: Set<String>?): Boolean =
