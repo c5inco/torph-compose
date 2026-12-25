@@ -97,7 +97,7 @@ internal class PropTrack(private val unsetDelay: Duration, private val restValue
     val keyframed: Boolean get() = frameCount > 0
 
     fun reset() {
-        has = false; value = restValue; delay = unsetDelay; ease = null; duration = UNSET_DURATION; frameCount = 0
+        has = false; value = restValue; delay = unsetDelay; ease = null; duration = UNSET_DURATION; frameCount = 0; stamp = 0
     }
 
     fun addFrame(offset: Float, v: Float) {
@@ -596,6 +596,7 @@ internal class TrackDeclaration(val context: MotionContext, val props: Array<Pro
 
     private fun set(p: Int, v: Float, delay: Duration, ease: MorphEase?, duration: Duration) {
         if (v.isNaN() || !accepts(p)) return
+        check(!collecting) { "from/to cannot be called inside keyframes" }
         val t = props[p]
         mask = mask or (1 shl p)
         t.has = true
@@ -617,27 +618,43 @@ internal class TrackDeclaration(val context: MotionContext, val props: Array<Pro
         val call = ++stamp
         lastFrameOffset = 0f
         collecting = true
+        var committed = false
         try {
             collector.frames()
+            collecting = false
+            forEachProp(mask) { p ->
+                val t = props[p]
+                if (t.stamp != call || t.frameCount == 0) return@forEachProp
+                val last = t.frameCount - 1
+                if (context.phase != MorphPhase.EXIT && t.offsets[last] >= 1f) {
+                    val rest = Prop.rest(p)
+                    require(abs(t.values[last] - rest) <= REST_TOLERANCE) {
+                        "On ${context.phase.name.lowercase()}, a keyframed ${Prop.name(p)} must end at rest " +
+                            "(${rest}), was ${t.values[last]}: leave the last frame out, or end it at rest"
+                    }
+                    t.values[last] = rest
+                }
+            }
+            forEachProp(mask) { p ->
+                val t = props[p]
+                if (t.stamp != call || t.frameCount == 0) return@forEachProp
+                t.has = true
+                t.delay = delay ?: UNSET_DURATION
+                t.ease = ease
+                t.duration = duration ?: UNSET_DURATION
+            }
+            committed = true
         } finally {
             collecting = false
-        }
-        forEachProp(mask) { p ->
-            val t = props[p]
-            if (t.stamp != call || t.frameCount == 0) return@forEachProp
-            val last = t.frameCount - 1
-            if (context.phase != MorphPhase.EXIT && t.offsets[last] >= 1f) {
-                val rest = Prop.rest(p)
-                require(abs(t.values[last] - rest) <= REST_TOLERANCE) {
-                    "On ${context.phase.name.lowercase()}, a keyframed ${Prop.name(p)} must end at rest " +
-                        "(${rest}), was ${t.values[last]}: leave the last frame out, or end it at rest"
+            if (!committed) {
+                forEachProp(mask) { p ->
+                    val t = props[p]
+                    if (t.stamp == call) {
+                        t.reset()
+                        mask = mask and (1 shl p).inv()
+                    }
                 }
-                t.values[last] = rest
             }
-            t.has = true
-            t.delay = delay ?: UNSET_DURATION
-            t.ease = ease
-            t.duration = duration ?: UNSET_DURATION
         }
     }
 
@@ -705,6 +722,10 @@ internal fun MotionTrackScope.strip(
 }
 
 internal fun MotionTrackScope.activeStrip(): StripSnapshot? = (this as TrackDeclaration).context.activeStrip
+
+internal fun MotionTrackScope.composeExitAlpha() {
+    (this as TrackDeclaration).composeAlpha = true
+}
 
 internal class MotionTrackPlan {
     var lens: Lens? = null
@@ -798,7 +819,10 @@ internal class MotionTrackPlan {
         hasSlide = other.hasSlide; slideDelay = other.slideDelay; slideEase = other.slideEase; slideDuration = other.slideDuration
     }
 
+    fun snapshot(): MotionTrackPlan = MotionTrackPlan().also { it.copyFrom(this) }
+
     fun finishPrimary(decl: TrackDeclaration) {
+        check(decl.props === props) { "finishPrimary requires a declaration backed by this plan's props" }
         handled = true
         removeOnFade = decl.removeOnFade
         composeAlpha = decl.composeAlpha && decl.context.phase == MorphPhase.EXIT
@@ -809,15 +833,9 @@ internal class MotionTrackPlan {
         }
         finishCommon(decl)
         mask = decl.mask
-        decl.mask = 0 // The plan now owns resetting these tracks.
+        decl.mask = 0
         forEachProp(mask) { p ->
             val t = props[p]
-            // A hook can catch a keyframe validation error after collecting some frames.
-            if (!t.has) {
-                t.reset()
-                mask = mask and (1 shl p).inv()
-                return@forEachProp
-            }
             t.delay = resolveDelay(t.delay, decl.delay)
             t.ease = t.ease ?: decl.trackEase
             t.duration = resolveDuration(t.duration, decl.rawTrackDuration)

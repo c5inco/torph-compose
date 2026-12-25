@@ -40,14 +40,14 @@ class BidiGeometryTest {
         }
         var case = TypographyCase("mixed-retarget-initial", "prefix abcאב", mode = Segmentation.AUTO)
         h.compare(case)
-        val before = h.state.live.single { it.segment.text == "abcאב" }
+        val before = h.state.ensurePreparedLive().single { it.segment.text == "abcאב" }
         val id = before.id
         val origin = before.x.value + before.layout.getLineLeft(0)
         val baseline = before.y.value + before.layout.firstBaseline
         case = case.copy(id = "mixed-retarget-final", text = "שלום abcאב")
         h.retargetForAnimation(case)
         rule.runOnIdle {
-            val retained = h.state.live.single { it.id == id }
+            val retained = h.state.ensurePreparedLive().single { it.id == id }
             assertEquals(origin, retained.x.value + retained.layout.getLineLeft(0), 0f)
             assertEquals(baseline, retained.y.value + retained.layout.firstBaseline, 0f)
         }
@@ -66,7 +66,7 @@ class BidiGeometryTest {
             h.captureAnimationFrame("$mode-rest")
             for ((step, text) in listOf("שלום 456 (abc)", "שלום (567) abc").withIndex()) {
                 val before = HashMap<String, List<Float>>()
-                rule.runOnIdle { h.state.live.filter { !it.exiting }.forEach {
+                rule.runOnIdle { h.state.ensurePreparedLive().filter { !it.exiting }.forEach {
                     before[it.id] = listOf(it.x.value + it.layout.getLineLeft(0), it.y.value + it.layout.firstBaseline, it.alpha.value, it.scale.value)
                 } }
                 case = case.copy(id = "final-$mode-$step", text = text)
@@ -74,7 +74,7 @@ class BidiGeometryTest {
                 rule.runOnIdle {
                     assertTrue(h.state.isAnimating)
                     var checked = 0
-                    h.state.live.filter { !it.exiting }.forEach { live -> before[live.id]?.let { old ->
+                    h.state.ensurePreparedLive().filter { !it.exiting }.forEach { live -> before[live.id]?.let { old ->
                         val values = listOf(live.x.value + live.layout.getLineLeft(0), live.y.value + live.layout.firstBaseline, live.alpha.value, live.scale.value)
                         for (i in old.indices) assertEquals("$mode step=$step id=${live.id} channel=$i", old[i], values[i], 0.0001f)
                         checked++
@@ -86,8 +86,8 @@ class BidiGeometryTest {
                 rule.waitForIdle()
                 rule.runOnIdle {
                     assertTrue(h.state.isAnimating)
-                    assertTrue(h.state.live.any { it.strip != null })
-                    for (live in h.state.live) {
+                    assertTrue(h.state.ensurePreparedLive().any { it.strip != null })
+                    for (live in h.state.ensurePreparedLive()) {
                         assertTrue(live.cell.toString(), live.cell.width >= 0f)
                         live.strip?.let { assertTrue(live.stripProgress.value > -1 && live.stripProgress.value < it.size) }
                     }
@@ -99,7 +99,7 @@ class BidiGeometryTest {
             h.compare(case)
             rule.runOnIdle {
                 assertFalse(h.state.isAnimating)
-                assertFalse(h.state.live.any { it.exiting || it.strip != null })
+                assertFalse(h.state.ensurePreparedLive().any { it.exiting || it.strip != null })
             }
         }
     }
@@ -117,7 +117,7 @@ class BidiGeometryTest {
             h.compare(case)
             rule.runOnIdle {
                 val full = h.plain
-                for (live in h.state.live) {
+                for (live in h.state.ensurePreparedLive()) {
                     assertTrue(live.cell.toString(), live.cell.width >= 0f)
                     val expected = full.getPathForRange(live.segment.index, live.segment.end).getBounds()
                     assertEquals(case.id, expected.left, live.cell.left, 0f)
@@ -136,6 +136,55 @@ class BidiGeometryTest {
                         .put("run", full.getBidiRunDirection(i).name))
                 }
                 File(h.output, "${case.id}-edges.json").writeText(records.toString(2))
+            }
+        }
+    }
+
+    @Test fun mirroredBidiMatchesBasicText() {
+        val h = TypographyReferenceHarness(rule, "bidi-mirrored")
+        h.mount()
+        val baseStyle = TypographyCase("", "").style
+        for (direction in LayoutDirection.entries) for (mode in listOf(Segmentation.WORD, Segmentation.AUTO)) {
+            for ((id, text) in listOf("hebrew" to "שלום 123 (abc)", "mixed" to "abc שלום")) {
+                val mirrored = TypographyCase(
+                    id = "mirror-$id-$direction-$mode",
+                    text = text,
+                    mode = mode,
+                    direction = direction,
+                    style = baseStyle.copy(textGeometricTransform = androidx.compose.ui.text.style.TextGeometricTransform(scaleX = -1f)),
+                    reason = "Mirrored bidi rendering must match BasicText",
+                )
+                h.compare(mirrored)
+                rule.runOnIdle {
+                    for (live in h.state.ensurePreparedLive()) {
+                        assertTrue(mirrored.id, live.cell.width >= 0f)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun zeroScaleBidiAlignsCellsToCursor() {
+        lateinit var state: TextMorphState
+        rule.mainClock.autoAdvance = false
+        rule.setContent { state = rememberTextMorphState() }
+        val baseStyle = TypographyCase("", "").style.copy(
+            textAlign = androidx.compose.ui.text.style.TextAlign.Right,
+            textGeometricTransform = androidx.compose.ui.text.style.TextGeometricTransform(scaleX = 0f),
+        )
+        rule.runOnIdle {
+            for (direction in LayoutDirection.entries) {
+                state.style = baseStyle
+                state.options = MorphOptions(segmentation = Segmentation.WORD, snap = true)
+                state.text = "שלום 123"
+                state.measure(androidx.compose.ui.unit.Constraints(minWidth = 300, maxWidth = 300), direction)
+                val full = state.layoutResult!!
+                val expectedX = full.getCursorRect(0).left
+                assertTrue("Right-aligned line should not collapse to 0", expectedX > 0f)
+                for (live in state.ensurePreparedLive()) {
+                    assertEquals("$direction ${live.segment.text}", expectedX, live.cell.left, 0.5f)
+                    assertEquals("$direction ${live.segment.text}", expectedX, live.cell.right, 0.5f)
+                }
             }
         }
     }

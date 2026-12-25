@@ -40,7 +40,7 @@ internal fun MotionTrackScope.fadeOut() {
     decl.setDirect(Prop.OFFSET_X, d.x, UNSET_DURATION, null, UNSET_DURATION)
     decl.setDirect(Prop.OFFSET_Y, d.y, UNSET_DURATION, null, UNSET_DURATION)
     decl.setDirect(Prop.ALPHA, 0f, UNSET_DURATION, LinearEase, duration * 0.25)
-    decl.composeAlpha = true
+    composeExitAlpha()
 }
 
 private val UpstreamFadeHooks = MotionHooks(enter = { fadeIn() }, exit = { fadeOut() })
@@ -88,22 +88,20 @@ internal fun String.digitValue(): Int = Character.digit(codePointAt(0), 10)
 
 private fun isWheelDigit(s: String): Boolean = s.codePointCount(0, s.length) == 1 && s.digitValue() >= 0
 
-private fun isOdometerFigure(word: String): Boolean {
-    if (!ODOMETER_FIGURE.matches(word)) return false
-    // Reject keycap emoji (e.g. 1️⃣ = '1' + U+FE0F + U+20E3) and combining/variation marks so a
-    // single grapheme cluster containing a digit is never split by the wheel claim.
-    var i = 0
-    while (i < word.length) {
-        val cp = word.codePointAt(i)
-        if (cp == 0x20E3 || cp in 0xFE00..0xFE0F || cp in 0xE0100..0xE01EF) return false
-        val type = Character.getType(cp)
-        if (type == Character.NON_SPACING_MARK.toInt() ||
-            type == Character.ENCLOSING_MARK.toInt() ||
-            type == Character.COMBINING_SPACING_MARK.toInt()
-        ) return false
-        i += Character.charCount(cp)
-    }
-    return true
+private fun isOdometerFigure(word: String): Boolean =
+    ODOMETER_FIGURE.matches(word) && !containsCombiningOrKeycapMark(word)
+
+private fun shouldContinueCurrentSpin(active: StripSnapshot, targetDigit: Int): Boolean {
+    val ahead = ((targetDigit - active.currentGlyph.digitValue()) * active.direction + 10) % 10
+    val visible = if (active.fraction > 0f) 1 else 0
+    return ahead in 1..maxOf(active.remainingRows, visible)
+}
+
+private fun adjacentWheelDigit(glyph: String, direction: Int): String {
+    val current = glyph.digitValue()
+    val zero = glyph.codePointAt(0) - current
+    val next = (current + direction + 10) % 10
+    return String(Character.toChars(zero + next))
 }
 
 private fun codePointStrings(text: String): List<String> {
@@ -294,18 +292,14 @@ internal data class OdometerPlugin(val trend: Int) : MorphPlugin {
                 var dir = wheelDirectionFromKind(kind) ?: if (trend < 0) -1 else 1
                 val active = activeStrip()
                 if (active != null) {
-                    // Auto compares targets, but the visible wheel can still be approaching this digit.
-                    if (trend == 0 && active.direction != dir) {
-                        val ahead = ((segment.text.digitValue() - active.currentGlyph.digitValue()) * active.direction + 10) % 10
-                        val visible = if (active.fraction > 0f) 1 else 0
-                        if (ahead in 1..maxOf(active.remainingRows, visible)) dir = active.direction
+                    if (trend == 0 && active.direction != dir &&
+                        shouldContinueCurrentSpin(active, segment.text.digitValue())
+                    ) {
+                        dir = active.direction
                     }
-                    // Reversing swaps the two visible rows, including across the 9/0 seam.
                     val reverse = active.direction != dir
                     val swap = reverse && active.fraction > 0f
-                    val first = if (swap) String(Character.toChars(active.currentGlyph.codePointAt(0) -
-                        active.currentGlyph.digitValue() + (active.currentGlyph.digitValue() + active.direction + 10) % 10))
-                        else active.currentGlyph
+                    val first = if (swap) adjacentWheelDigit(active.currentGlyph, active.direction) else active.currentGlyph
                     val fraction = if (swap) 1f - active.fraction else active.fraction
                     strip(
                         glyphs = digitSequence(first, segment.text, dir, fullTurn = !reverse && first == segment.text && fraction > 0f),
@@ -369,8 +363,7 @@ internal data object NumbersOwnerPlugin : MorphPlugin, MorphCutter by NumbersCut
             }
             to(alpha = 0f, duration = duration * 0.45, ease = LinearEase)
             removeOnFade = true
-            // Upstream's exit fade composes over a digit's unfinished arrival fade.
-            (this as TrackDeclaration).composeAlpha = true
+            composeExitAlpha()
         },
     )
 

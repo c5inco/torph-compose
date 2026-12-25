@@ -1,8 +1,10 @@
 package des.c5inco.torph.demo
 
+import android.content.ClipData
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -19,6 +21,9 @@ object DemoType {
     val typography = typographyFor(geist)
     val numberTypography = typographyFor(bitcountSingle)
 }
+
+internal fun plainTextClipEntry(text: String): ClipEntry =
+    ClipEntry(ClipData.newPlainText("text", text))
 
 @Composable
 fun NumberText(content: @Composable () -> Unit) {

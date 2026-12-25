@@ -61,14 +61,14 @@ class RetargetTest {
     @Test fun recutKeepsDownwardWheelAndItsChannels() {
         springRoll("9", "1")
         rule.runOnIdle {
-            val wheel = state.live.single()
+            val wheel = state.ensurePreparedLive().single()
             val progress = wheel.stripProgress
             val value = progress.value
             val velocity = progress.velocityAt(state.lastFrameNanos)
             assertTrue(velocity > 0f)
             val x = wheel.x.value
             change("1", listOf(odometer(OdometerTrend.Up)))
-            assertSame(wheel, state.live.single())
+            assertSame(wheel, state.ensurePreparedLive().single())
             assertEquals(MorphKinds.WHEEL_UP, wheel.segment.kind)
             assertEquals(x, wheel.x.value, 0f)
             assertEquals(value, progress.value, 0f)
@@ -79,16 +79,16 @@ class RetargetTest {
     @Test fun idleRecutKeepsLiveBox() = start(listOf(odometer(OdometerTrend.Down))) {
         state.deferInitialPreparation = false
         change("7")
-        val wheel = state.live.single()
+        val wheel = state.ensurePreparedLive().single()
         change("7", listOf(odometer(OdometerTrend.Up)))
-        assertSame(wheel, state.live.single())
+        assertSame(wheel, state.ensurePreparedLive().single())
         assertEquals(MorphKinds.WHEEL_UP, wheel.segment.kind)
         assertFalse(state.isAnimating)
     }
 
     @Test fun recutSuppliesPreviousToNewCutter() = start(listOf(odometer())) {
         change("8"); change("3")
-        val old = state.live.single().segment
+        val old = state.ensurePreparedLive().single().segment
         var previous: List<MorphSegment>? = null
         val cutter = morphPlugin("custom") {
             claim { _, _ -> true }
@@ -96,7 +96,7 @@ class RetargetTest {
         }
         change("3", listOf(cutter))
         assertEquals(listOf(old), previous)
-        assertEquals(old.id, state.live.single { !it.exiting }.segment.id)
+        assertEquals(old.id, state.ensurePreparedLive().single { !it.exiting }.segment.id)
     }
 
     @Test fun simultaneousEditRecutsUnchangedWords() = start(listOf(fade())) {
@@ -121,7 +121,7 @@ class RetargetTest {
         rule.mainClock.advanceTimeByFrame()
         rule.mainClock.advanceTimeBy(96)
         rule.runOnIdle {
-            fun kept() = state.live.filter { !it.exiting && it.segment.index < 4 }.sortedBy { it.segment.index }
+            fun kept() = state.ensurePreparedLive().filter { !it.exiting && it.segment.index < 4 }.sortedBy { it.segment.index }
             val old = kept()
             val x = old.first().x.value
             val velocity = old.first().x.velocityAt(state.lastFrameNanos)
@@ -131,7 +131,7 @@ class RetargetTest {
             val parts = kept()
             assertEquals(4, parts.size)
             if (coarser) assertEquals(old, parts)
-            assertFalse(state.live.any { it.exiting && it.segment.text == "keep" })
+            assertFalse(state.ensurePreparedLive().any { it.exiting && it.segment.text == "keep" })
             assertEquals(x, parts.first().x.value, 0.01f)
             for (part in parts) assertEquals(velocity, part.x.velocityAt(state.lastFrameNanos), 0.1f)
             assertFrame(before)
@@ -143,12 +143,12 @@ class RetargetTest {
         change("due $1,450")
         val before = pixels()
         change("due $1,450", listOf(numbers()))
-        val digits = state.live.filter { !it.exiting && it.segment.index >= 4 }
+        val digits = state.ensurePreparedLive().filter { !it.exiting && it.segment.index >= 4 }
         assertEquals(6, digits.size)
         assertTrue(digits.all { !it.entering && it.alpha.value == 1f })
         assertFrame(before)
         change("due $1,450", listOf(fade()))
-        assertEquals(digits, state.live.filter { !it.exiting && it.segment.index >= 4 })
+        assertEquals(digits, state.ensurePreparedLive().filter { !it.exiting && it.segment.index >= 4 })
         assertFrame(before)
     }
 
@@ -166,7 +166,7 @@ class RetargetTest {
         rule.mainClock.advanceTimeByFrame()
         rule.mainClock.advanceTimeBy(208)
         rule.runOnIdle {
-            val m = state.live.first { it.segment.text == "R" && !it.exiting }.motion!!
+            val m = state.ensurePreparedLive().first { it.segment.text == "R" && !it.exiting }.motion!!
             assertTrue(abs(m.rotation.value) > 1f && abs(m.scaleY.value - 1f) > 0.01f)
             val before = pixels()
             change("Green Blue Red")
@@ -181,7 +181,7 @@ class RetargetTest {
         change("Red Blue")
         repeat(4) { i ->
             change(if (i % 2 == 0) "Blue Red" else "Red Blue")
-            val red = state.live.filter { !it.exiting && it.segment.text in listOf("R", "e", "d") && it.segment.index in
+            val red = state.ensurePreparedLive().filter { !it.exiting && it.segment.text in listOf("R", "e", "d") && it.segment.index in
                 (if (i % 2 == 0) 5..7 else 0..2) }
             assertEquals(3, red.size)
             val center = (red.minOf { it.cell.left } + red.maxOf { it.cell.right }) / 2f
@@ -200,15 +200,15 @@ class RetargetTest {
         })) { change("A B"); change("B A") }
         rule.mainClock.advanceTimeBy(80)
         val m = rule.runOnIdle {
-            val motion = state.live.single { it.segment.text == "A" }.motion!!
+            val motion = state.ensurePreparedLive().single { it.segment.text == "A" }.motion!!
             val lens = motion.projection!!
             val before = pixels()
             change("A B")
             assertSame(lens, motion.projection)
             assertEquals(1f, motion.originX, 0f)
             assertFrame(before)
-            val a = state.live.single { it.segment.text == "A" }
-            state.live.filter { it !== a }.forEach { it.alpha.snapTo(0f) }
+            val a = state.ensurePreparedLive().single { it.segment.text == "A" }
+            state.ensurePreparedLive().filter { it !== a }.forEach { it.alpha.snapTo(0f) }
             val ink = pixels()
             val pivot = 80f + a.x.value + a.width
             assertTrue(ink.indices.any { ink[it] != 0 && it % 1200 < pivot })
@@ -226,7 +226,7 @@ class RetargetTest {
         } }
     })) {
         change("A B"); change("B A")
-        val box = state.live.single { !it.exiting && it.segment.text == "A" }
+        val box = state.ensurePreparedLive().single { !it.exiting && it.segment.text == "A" }
         box.motion!!.originX = 0f
         box.motion!!.originY = 1f
         box.motion!!.rotation.snapTo(30f)
@@ -243,7 +243,7 @@ class RetargetTest {
         springRoll("19", "20")
         rule.mainClock.advanceTimeBy(144)
         rule.runOnIdle {
-            val unit = state.live.single { it.segment.index == 1 && !it.exiting }
+            val unit = state.ensurePreparedLive().single { it.segment.index == 1 && !it.exiting }
             val progress = unit.stripProgress.value
             assertTrue(progress > 1f && progress < 2f)
             change("11")
@@ -255,7 +255,7 @@ class RetargetTest {
     @Test fun wordFallbackRetiresWheelKindBeforeNextExit() = start(listOf(odometer())) {
         state.options = state.options.copy(segmentation = Segmentation.WORD)
         change("7"); change("7", listOf(fade())); change("A")
-        val seven = state.live.single { it.exiting && it.segment.text == "7" }
+        val seven = state.ensurePreparedLive().single { it.exiting && it.segment.text == "7" }
         assertNull(seven.segment.kind)
         assertEquals(0f, seven.alpha.target, 0f)
     }
@@ -266,12 +266,12 @@ class RetargetTest {
         change(prefix + "12"); change(prefix + "13")
         assertEquals(306, state.segments.size)
         assertTrue(state.segments.any { it.text == huge })
-        assertNotNull(state.live.single { !it.exiting && it.segment.text == "3" }.strip)
+        assertNotNull(state.ensurePreparedLive().single { !it.exiting && it.segment.text == "3" }.strip)
     }
 
     @Test fun autoKeepsApproachingTarget() = start(listOf(odometer())) {
         change("10"); change("19")
-        val wheel = state.live.single { it.segment.index == 1 }
+        val wheel = state.ensurePreparedLive().single { it.segment.index == 1 }
         wheel.stripProgress.snapTo(4.4f)
         change("17")
         assertEquals(1, wheel.stripRoll)
@@ -281,7 +281,7 @@ class RetargetTest {
 
     @Test fun autoStopsOnNextVisibleGlyph() = start(listOf(odometer())) {
         change("1"); change("5")
-        val wheel = state.live.single()
+        val wheel = state.ensurePreparedLive().single()
         wheel.stripProgress.snapTo(2.4f)
         change("4")
         assertEquals("34", wheel.strip!!.joinToString("") { it.layoutInput.text.text })
@@ -289,7 +289,7 @@ class RetargetTest {
 
     @Test fun springReversesAgainBeforeRowZero() {
         springRoll("0", "9")
-        val wheel = rule.runOnIdle { state.live.single() }
+        val wheel = rule.runOnIdle { state.ensurePreparedLive().single() }
         val progress = wheel.stripProgress
         rule.runOnIdle {
             val velocity = progress.velocityAt(state.lastFrameNanos)
@@ -313,7 +313,7 @@ class RetargetTest {
 
     @Test fun changedGroupExtentPreservesFirstFrame() = start(listOf(standard())) {
         change("abcdefgh"); change("ijklmnop")
-        state.live.filterNot { it.exiting }.forEach { it.alpha.snapTo(0.8f); it.scale.snapTo(0.65f) }
+        state.ensurePreparedLive().filterNot { it.exiting }.forEach { it.alpha.snapTo(0.8f); it.scale.snapTo(0.65f) }
         val before = pixels()
         change("iQRSTUVW")
         val after = pixels()
@@ -331,18 +331,18 @@ class RetargetTest {
     @Test fun longParagraphKeepsWheelWhenAlreadyOverCap() = start(listOf(odometer())) {
         val prefix = "word ".repeat(151)
         change(prefix + "12"); change(prefix + "13")
-        assertNotNull(state.live.single { !it.exiting && it.segment.text == "3" }.strip)
+        assertNotNull(state.ensurePreparedLive().single { !it.exiting && it.segment.text == "3" }.strip)
     }
 
     @Test fun standardIntervalReplacesWheelHistory() = start(listOf(odometer())) {
         change("02"); change("12"); change("13")
-        val original = state.live.single { !it.exiting && it.segment.text == "1" }
+        val original = state.ensurePreparedLive().single { !it.exiting && it.segment.text == "1" }
         assertEquals(MorphKinds.WHEEL_UP, original.motionKind)
         change("14", listOf(standard()))
-        val one = state.live.single { !it.exiting && it.segment.text == "1" }
+        val one = state.ensurePreparedLive().single { !it.exiting && it.segment.text == "1" }
         assertSame(original, one)
         change("A", listOf(fade()))
-        assertTrue(one in state.live && one.exiting)
+        assertTrue(one in state.ensurePreparedLive() && one.exiting)
         assertEquals(0f, one.alpha.target, 0f)
     }
 
@@ -354,13 +354,13 @@ class RetargetTest {
         change("one"); change("two")
         assertThrows(IllegalStateException::class.java) { change("three", listOf(broken)) }
         change("four", listOf(fade()))
-        assertEquals("four", state.live.filterNot { it.exiting }.sortedBy { it.cell.left }.joinToString("") { it.segment.text })
+        assertEquals("four", state.ensurePreparedLive().filterNot { it.exiting }.sortedBy { it.cell.left }.joinToString("") { it.segment.text })
     }
 
     @Test fun rowCullingUsesEachDigitsBaseline() = start(listOf(odometer())) {
         state.options = state.options.copy(clip = MorphClip(overflow = 0.6f))
         change("1"); change("5")
-        val wheel = state.live.single()
+        val wheel = state.ensurePreparedLive().single()
         assertNotNull(wheel.paragraphSlice)
         wheel.stripProgress.snapTo(2f)
         val reference = pixels()
@@ -376,7 +376,7 @@ class RetargetTest {
     private fun checkDefaultPair(progress: Float) = start(listOf(odometer())) {
         state.style = state.style.copy(color = Color.Black)
         change("4"); change("5")
-        val wheel = state.live.single()
+        val wheel = state.ensurePreparedLive().single()
         wheel.stripProgress.snapTo(progress)
         val actual = pixels()
         wheel.strip = wheel.strip!!.toList()
@@ -387,7 +387,7 @@ class RetargetTest {
         state.style = state.style.copy(color = Color.Black, shadow = Shadow(Color.Red, Offset(0f, 80f), 1f))
         state.options = state.options.copy(clip = MorphClip(overflow = 0.8f))
         change("1"); change("5")
-        val wheel = state.live.single()
+        val wheel = state.ensurePreparedLive().single()
         wheel.stripProgress.snapTo(2f)
         val before = pixels()
         val strip = wheel.strip as WheelStrip
@@ -404,18 +404,18 @@ class RetargetTest {
         whole { value, _ -> if (value.isEmpty()) emptyList() else listOf(MorphSegment("same", value, kind = "silent")) }
     })) {
         change(""); change("x")
-        val box = state.live.single()
+        val box = state.ensurePreparedLive().single()
         if (persist) {
             change("y")
-            assertSame(box, state.live.single())
+            assertSame(box, state.ensurePreparedLive().single())
         }
         change("", listOf(fade()))
-        assertFalse(box in state.live)
+        assertFalse(box in state.ensurePreparedLive())
     }
 
     @Test fun groupedArabicDigitsRollTogether() = start(listOf(odometer())) {
         change("١\u00a0٩٩٩"); change("٢\u00a0٠٠٠")
-        val wheels = state.live.filter { it.strip != null }
+        val wheels = state.ensurePreparedLive().filter { it.strip != null }
         assertEquals(4, wheels.size)
         assertTrue(wheels.all { it.stripRoll == 1 && it.strip!!.last().layoutInput.text.text == it.segment.text })
     }
@@ -423,7 +423,7 @@ class RetargetTest {
     @Test fun wideWheelRetargetCrossesIntegerContinuously() = start(listOf(odometer())) {
         state.options = state.options.copy(clip = MorphClip(overflow = 0.8f))
         change("1"); change("5")
-        val wheel = state.live.single()
+        val wheel = state.ensurePreparedLive().single()
         wheel.stripProgress.snapTo(3.9f)
         change("6", listOf(morphPlugin("custom", extends = odometer()) {
             kind(MorphKinds.WHEEL_UP) { persist { slide() } }
@@ -442,7 +442,7 @@ class RetargetTest {
         state.style = state.style.copy(color = Color.Black, shadow = Shadow(Color.Red, Offset(0f, 72f), 3f))
         state.options = state.options.copy(clip = MorphClip(overflow = 0.8f))
         change("1"); change("5")
-        val wheel = state.live.single()
+        val wheel = state.ensurePreparedLive().single()
         wheel.tick(0L)
         wheel.tick(399_999_999L)
         assertNotNull(wheel.strip)
@@ -459,7 +459,7 @@ class RetargetTest {
         state.style = state.style.copy(color = Color.Black)
         state.options = state.options.copy(clip = MorphClip(overflow = 0.8f))
         change("1"); change("5")
-        val wheel = state.live.single()
+        val wheel = state.ensurePreparedLive().single()
         wheel.stripProgress.snapTo(4f)
         val rest = pixels()
         val ink = rest.sumOf { it ushr 24 }
@@ -478,7 +478,7 @@ class RetargetTest {
     private fun checkBands(from: String, to: String, wide: Boolean) = start(listOf(odometer())) {
         state.options = state.options.copy(clip = if (wide) MorphClip(overflow = 0.8f) else MorphClip.lineBox())
         change(from); change(to)
-        val wheel = state.live.single()
+        val wheel = state.ensurePreparedLive().single()
         assertEquals(if (from < to) 1 else -1, wheel.stripRoll)
         wheel.stripProgress.snapTo(2f)
         val image = pixels()
@@ -493,7 +493,7 @@ class RetargetTest {
     @Test fun wideWheelRetainsBothNeighboursAcrossAnInteger() = start(listOf(odometer())) {
         state.options = state.options.copy(clip = MorphClip(overflow = 0.8f))
         change("1"); change("5")
-        val wheel = state.live.single()
+        val wheel = state.ensurePreparedLive().single()
         for (row in listOf(-1f, 2f, 5f)) {
             wheel.stripProgress.snapTo(row - 0.0001f)
             val before = pixels()
@@ -507,18 +507,18 @@ class RetargetTest {
 
     @Test fun reverseRollKeepsBothVisibleDigits() = start(listOf(odometer())) {
         change("1"); change("5")
-        state.live.single().stripProgress.snapTo(2.4f)
+        state.ensurePreparedLive().single().stripProgress.snapTo(2.4f)
         change("2")
-        val wheel = state.live.single()
+        val wheel = state.ensurePreparedLive().single()
         assertEquals(listOf("4", "3", "2"), wheel.strip!!.map { it.layoutInput.text.text })
         assertEquals(0.6f, wheel.stripProgress.value, 0.001f)
     }
 
     @Test fun retargetCurrentGlyphKeepsItsNeighbour() = start(listOf(odometer(OdometerTrend.Up))) {
         change("1"); change("5")
-        state.live.single().stripProgress.snapTo(2.4f)
+        state.ensurePreparedLive().single().stripProgress.snapTo(2.4f)
         change("3")
-        val wheel = state.live.single()
+        val wheel = state.ensurePreparedLive().single()
         assertEquals("34567890123", wheel.strip!!.joinToString("") { it.layoutInput.text.text })
         assertEquals(0.4f, wheel.stripProgress.value, 0.001f)
     }
@@ -526,7 +526,7 @@ class RetargetTest {
     @Test fun scaledSplit() = splitFrame { it.scale.snapTo(0.65f) }
     @Test fun splitMidpointPreservesSharedInk() = start(listOf(fade())) {
         change(""); change("go MMMM")
-        state.live.forEach { it.alpha.snapTo(1f) }
+        state.ensurePreparedLive().forEach { it.alpha.snapTo(1f) }
         change("go MMMMs")
         val progress = state.splitInk.single().progress
         val original = pixels().sumOf { it ushr 24 }
@@ -546,7 +546,7 @@ class RetargetTest {
         text { enter { from { effect = 1f; blur = 4f }; draw { it.content(Color.Red) } } }
     })) {
         change(""); change("go world"); change("go worlds")
-        val children = state.live.filter { it.split != null }
+        val children = state.ensurePreparedLive().filter { it.split != null }
         assertEquals(5, children.size)
         for (child in children) {
             val motion = child.motion!!
@@ -596,7 +596,7 @@ class RetargetTest {
             rule.mainClock.advanceTimeByFrame()
             rule.runOnIdle {
                 val ink = state.splitInk.single()
-                val first = state.live.first { it.split === ink }
+                val first = state.ensurePreparedLive().first { it.split === ink }
                 assertEquals(first.x.value, ink.parent.x.value, 0.1f)
                 assertEquals(first.y.value, ink.parent.y.value, 0.1f)
             }
@@ -646,7 +646,7 @@ class RetargetTest {
         val word = state.splitInk.single().parent
         change("go")
         assertTrue(state.splitInk.isEmpty())
-        assertTrue(word in state.live && word.exiting && word.alpha.target == 0f)
+        assertTrue(word in state.ensurePreparedLive() && word.exiting && word.alpha.target == 0f)
         assertEquals(30f, word.motion!!.rotation.target, 0f)
     }
 
@@ -672,7 +672,7 @@ class RetargetTest {
         rule.mainClock.advanceTimeBy(1000)
         rule.runOnIdle {
             assertTrue("split handoff should finish and clear", state.splitInk.isEmpty())
-            assertTrue("all exiting children should settle and clear", state.live.none { it.exiting })
+            assertTrue("all exiting children should settle and clear", state.ensurePreparedLive().none { it.exiting })
         }
     }
 
@@ -696,7 +696,7 @@ class RetargetTest {
     }
     @Test fun splitKeepsMovingLigatureInk() = start(listOf(fade())) {
         change("the office"); change("our office")
-        state.live.single { it.segment.text == "office" }.x.offsetBy(18f)
+        state.ensurePreparedLive().single { it.segment.text == "office" }.x.offsetBy(18f)
         val before = pixels()
         change("our offices")
         assertFrame(before)
@@ -708,15 +708,15 @@ class RetargetTest {
     private fun splitFrame(prefix: String = "go", group: Boolean = false, adjust: (LiveSegment) -> Unit) = start(listOf(standard())) {
         change("")
         change("$prefix world")
-        state.live.forEach { it.alpha.snapTo(0.8f) }
-        val parent = state.live.single { it.segment.text == "world" }
+        state.ensurePreparedLive().forEach { it.alpha.snapTo(0.8f) }
+        val parent = state.ensurePreparedLive().single { it.segment.text == "world" }
         if (group) {
             assertTrue(parent.motion!!.originX < 0f)
         }
         adjust(parent)
         val before = pixels()
         change("$prefix worlds")
-        assertEquals(5, state.live.count { it.segment.index in prefix.length + 1..prefix.length + 5 })
+        assertEquals(5, state.ensurePreparedLive().count { it.segment.index in prefix.length + 1..prefix.length + 5 })
         val after = pixels()
         val ink = before.sumOf { it ushr 24 }
         val delta = before.indices.sumOf { abs((before[it] ushr 24) - (after[it] ushr 24)) }
@@ -741,7 +741,7 @@ class RetargetTest {
         })) { change("i keep"); change("WWWWWW keep") }
         rule.mainClock.advanceTimeBy(160)
         rule.runOnIdle {
-            val effect = state.live.single { it.segment.text == "keep" }.motion!!.effect
+            val effect = state.ensurePreparedLive().single { it.segment.text == "keep" }.motion!!.effect
             val amount = effect.value
             assertTrue(amount in 0.5f..0.8f)
             val before = pixels()
@@ -760,11 +760,11 @@ class RetargetTest {
         rule.mainClock.advanceTimeBy(time)
         rule.runOnIdle {
             val before = pixels()
-            val shown = state.live.single().motion!!.painted!!.displayed
+            val shown = state.ensurePreparedLive().single().motion!!.painted!!.displayed
             assertNotEquals("G", shown)
             change("H")
             assertFrame(before)
-            assertEquals(shown, state.live.single().motion!!.painted!!.displayed)
+            assertEquals(shown, state.ensurePreparedLive().single().motion!!.painted!!.displayed)
         }
     }
 
@@ -775,7 +775,7 @@ class RetargetTest {
         assertThrows(IllegalStateException::class.java) { pixels() }
         assertFalse(state.isAnimating)
         assertTrue(pixels().any { it != 0 })
-        assertEquals("b", state.live.single().segment.text)
+        assertEquals("b", state.ensurePreparedLive().single().segment.text)
         change("c", listOf(fade()))
         assertTrue(state.isAnimating)
     }
@@ -783,7 +783,7 @@ class RetargetTest {
     @Test fun attachedArabicFiguresKeepTheirWheels() = start(listOf(odometer())) {
         for (pattern in listOf("#ر.س", "س#", "دج#")) {
             change(pattern.replace("#", "١٢٣")); change(pattern.replace("#", "١٢٤"))
-            val boxes = state.live.filterNot { it.exiting }
+            val boxes = state.ensurePreparedLive().filterNot { it.exiting }
             val digit = boxes.single { it.segment.text == "٤" }
             assertEquals(listOf("٣", "٤"), digit.strip!!.map { it.layoutInput.text.text })
             if (pattern == "دج#") assertTrue(boxes.any { it.segment.text == "دج" })
@@ -792,7 +792,7 @@ class RetargetTest {
 
     @Test fun groupedExitFollowsSurvivingDigits() = start(listOf(odometer())) {
         change("1\u00a0234"); change("987")
-        val leading = state.live.single { it.exiting && it.segment.text == "1" }
+        val leading = state.ensurePreparedLive().single { it.exiting && it.segment.text == "1" }
         assertTrue(leading.motion!!.slot!!.moverY.target > 0f)
     }
 
@@ -801,7 +801,7 @@ class RetargetTest {
 
     private fun interruptScriptChange(target: String) = start(listOf(odometer())) {
         change("3"); change("7")
-        val wheel = state.live.single()
+        val wheel = state.ensurePreparedLive().single()
         wheel.stripProgress.snapTo(2.4f)
         change("٦")
         wheel.stripProgress.snapTo(0.7f)
@@ -812,7 +812,7 @@ class RetargetTest {
 
     @Test fun adjacentScriptChangeSwitchesFaceWithoutExtraTurn() = start(listOf(odometer())) {
         change("3"); change("7")
-        val ls = state.live.single()
+        val ls = state.ensurePreparedLive().single()
         ls.stripProgress.snapTo(2.4f)
         change("٦")
         assertEquals(1f, ls.stripProgress.target, 0f)
@@ -822,37 +822,37 @@ class RetargetTest {
 
     @Test fun reversedWheelPreservesArabicRows() = start(listOf(odometer())) {
         change("١"); change("٥")
-        state.live.single().stripProgress.snapTo(1.4f)
+        state.ensurePreparedLive().single().stripProgress.snapTo(1.4f)
         change("0")
-        val rows = state.live.single().strip!!.map { it.layoutInput.text.text }
+        val rows = state.ensurePreparedLive().single().strip!!.map { it.layoutInput.text.text }
         assertEquals(listOf("٣", "٢", "1", "0"), rows)
     }
 
     @Test fun recutContinuesWheel() = start(listOf(odometer())) {
         change("1"); change("5")
-        state.live.single().stripProgress.snapTo(1.4f)
+        state.ensurePreparedLive().single().stripProgress.snapTo(1.4f)
         val before = pixels()
         change("9", listOf(odometer(), fade()))
         assertFrame(before)
-        val digit = state.live.single()
+        val digit = state.ensurePreparedLive().single()
         assertEquals(0.4f, digit.stripProgress.value, 0.001f)
         assertEquals("23456789", digit.strip!!.joinToString("") { it.layoutInput.text.text })
     }
 
     @Test fun recutReverseKeepsWheel() = start(listOf(odometer())) {
         change("1"); change("5")
-        state.live.single().stripProgress.snapTo(1.4f)
+        state.ensurePreparedLive().single().stripProgress.snapTo(1.4f)
         val before = pixels()
         change("0", listOf(odometer(), fade()))
         assertFrame(before)
-        val digit = state.live.single()
+        val digit = state.ensurePreparedLive().single()
         assertEquals(0.6f, digit.stripProgress.value, 0.001f)
         assertEquals("3210", digit.strip!!.joinToString("") { it.layoutInput.text.text })
     }
 
     @Test fun recutExitKeepsWheel() = start(listOf(odometer())) {
         change("1"); change("5")
-        state.live.single().stripProgress.snapTo(1.4f)
+        state.ensurePreparedLive().single().stripProgress.snapTo(1.4f)
         val before = pixels()
         change("", listOf(odometer(), fade()))
         assertFrame(before)
@@ -860,15 +860,15 @@ class RetargetTest {
 
     @Test fun standardDigitLeavesThroughTextFade() = start(listOf(standard())) {
         change("7"); change("A", listOf(fade()))
-        assertEquals(0f, state.live.single { it.exiting }.alpha.target, 0f)
+        assertEquals(0f, state.ensurePreparedLive().single { it.exiting }.alpha.target, 0f)
     }
 
     @Test fun foreignWheelFadesWithItsStripFrozen() = start(listOf(odometer())) {
         change("1"); change("5")
-        val wheel = state.live.single()
+        val wheel = state.ensurePreparedLive().single()
         wheel.stripProgress.snapTo(2.4f)
         change("6", listOf(numbers(), fade()))
-        assertSame(wheel, state.live.single { it.exiting })
+        assertSame(wheel, state.ensurePreparedLive().single { it.exiting })
         assertNotNull(wheel.strip)
         assertEquals(2.4f, wheel.stripProgress.value, 0f)
         assertEquals(0f, wheel.alpha.target, 0f)
@@ -903,11 +903,11 @@ class RetargetTest {
 
     @Test fun pluginListChangesKeepLiveMotion() = start(listOf(fade())) {
         change("one d"); change("longer d")
-        val survivor = state.live.single { !it.exiting && it.segment.text == "d" }
+        val survivor = state.ensurePreparedLive().single { !it.exiting && it.segment.text == "d" }
         survivor.x.offsetBy(19f)
         val x = survivor.x.value
         fun checkPosition() {
-            assertSame(survivor, state.live.single { !it.exiting && it.segment.text == "d" })
+            assertSame(survivor, state.ensurePreparedLive().single { !it.exiting && it.segment.text == "d" })
             assertEquals(x, survivor.x.value, 0.01f)
         }
         val letters = morphPlugin("letters", extends = fade()) { letters = true }
@@ -922,7 +922,7 @@ class RetargetTest {
 
     @Test fun ordinaryExitKeepsActiveGroupPivot() = start(listOf(standard())) {
         change("abcdef"); change("ghijkl")
-        val last = state.live.single { it.segment.text == "l" }
+        val last = state.ensurePreparedLive().single { it.segment.text == "l" }
         last.alpha.snapTo(0.6f)
         val pivot = last.motion!!.originX
         assertTrue(pivot < 0f)
@@ -933,10 +933,10 @@ class RetargetTest {
 
     @Test fun exitRunKeepsVisibleWheels() = start(listOf(odometer(), groups())) {
         change("111111"); change("555555")
-        state.live.forEach { it.stripProgress.snapTo(2.4f) }
+        state.ensurePreparedLive().forEach { it.stripProgress.snapTo(2.4f) }
         change("")
-        assertEquals(6, state.live.size)
-        assertTrue(state.live.all { it.exiting && it.strip != null && it.stripProgress.value == 2.4f })
+        assertEquals(6, state.ensurePreparedLive().size)
+        assertTrue(state.ensurePreparedLive().all { it.exiting && it.strip != null && it.stripProgress.value == 2.4f })
     }
 
     @Test fun wordFallbackDoesNotConsumeCursor() = start(defaultPlugins) {

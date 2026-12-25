@@ -1,7 +1,9 @@
 package des.c5inco.torph.demo
 
 import androidx.compose.runtime.*
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.unit.dp
@@ -12,6 +14,7 @@ import des.c5inco.torph.demo.screens.Gallery
 import des.c5inco.torph.demo.screens.GalleryTheme
 import des.c5inco.torph.demo.screens.blurDemos
 import des.c5inco.torph.demo.screens.pluginDemos
+import java.awt.datatransfer.StringSelection
 
 fun main() = application {
     var selected by remember { mutableStateOf<String?>(null) }
@@ -34,3 +37,7 @@ internal object DemoType {
     val bitcountSingle = FontFamily(Font("bitcount_single.ttf"))
     val symbols = FontFamily(Font("material_symbols_rounded_300.ttf"))
 }
+
+@OptIn(ExperimentalComposeUiApi::class)
+internal fun plainTextClipEntry(text: String): ClipEntry =
+    ClipEntry(StringSelection(text))

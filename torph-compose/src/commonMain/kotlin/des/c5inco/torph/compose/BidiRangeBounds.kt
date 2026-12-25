@@ -53,7 +53,8 @@ internal class BidiRangeBounds {
         // Skiko's SkiaParagraph.getHorizontalPosition also ignores usePrimaryDirection when the
         // preceding run matches the paragraph direction (such as level-2 LTR digits before level-1
         // RTL spaces), so Desktop uses native getPathForRange directly.
-        if (!supportsSplitCaretHorizontalPosition || full.lineCount != 1 || full.layoutInput.style.letterSpacing.value < 0f || text.isEmpty() ||
+        if (!supportsSplitCaretHorizontalPosition || full.lineCount != 1 || full.layoutInput.style.letterSpacing.value < 0f ||
+            (full.layoutInput.style.textGeometricTransform?.scaleX ?: 1f) <= 0f || text.isEmpty() ||
             text.any { it.isSurrogate() || it == '\u200D' || it == '\uFE0E' || it == '\uFE0F' || it == '\u20E3' }) return
         baseLevel = if (full.getParagraphDirection(0) == ResolvedTextDirection.Rtl) 1 else 0
         val resolved = Bidi(text, if (baseLevel == 1) Bidi.DIRECTION_RIGHT_TO_LEFT else Bidi.DIRECTION_LEFT_TO_RIGHT)

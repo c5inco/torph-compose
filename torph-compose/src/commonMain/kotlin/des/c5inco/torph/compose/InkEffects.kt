@@ -59,12 +59,22 @@ internal class PaintedInk(
         val target = checkNotNull(scope)
         val drawColor = color.takeOrElse { overrideColor }
         val slice = ls.paragraphSlice
-        if (shadow == null || slice == null) return target.drawSegmentContent(ls, 0f, 0f, 1f, drawColor, shadow)
-        // A paragraph slice is clipped at its neighbours, which would cut the shadow into a box.
-        // Draw the segment's own text instead, so the shadow follows its glyphs.
+        if (shadow != null && slice != null) {
+            drawUnclippedForShadow(target, slice, drawColor, shadow)
+        } else {
+            target.drawSegmentContent(ls, 0f, 0f, 1f, drawColor, shadow)
+        }
+    }
+
+    private fun drawUnclippedForShadow(
+        target: DrawScope,
+        slice: ParagraphSlice,
+        color: Color,
+        shadow: androidx.compose.ui.graphics.Shadow,
+    ) {
         val text = ls.segment.text
         val layout = solo?.takeIf { it.layoutInput.text.text == text } ?: measure(ls, text).also { solo = it }
-        target.drawText(layout, drawColor, Offset((width - layout.size.width) / 2f, slice.baseline - layout.firstBaseline), shadow = shadow)
+        target.drawText(layout, color, Offset((width - layout.size.width) / 2f, slice.baseline - layout.firstBaseline), shadow = shadow)
     }
     override fun glyph(index: Int) {
         val layout = glyphs[index]

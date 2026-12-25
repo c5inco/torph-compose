@@ -53,7 +53,7 @@ class DrawAllocationTest {
         repeat(10) { rule.mainClock.advanceTimeByFrame() }
         rule.waitForIdle() // Android measure/layout is outside the virtual frame clock.
         assertTrue("morph must start before allocation sampling", state.isAnimating)
-        if (autoSize) assertTrue(state.live.any { it.fontScale > 1f })
+        if (autoSize) assertTrue(state.ensurePreparedLive().any { it.fontScale > 1f })
         Runtime.getRuntime().gc()
         // ART counts 16 KiB buffers, so one buffer contributes about 27 bytes/frame here.
         val frames = 600
@@ -82,7 +82,7 @@ class DrawAllocationTest {
             for (value in listOf("", words.joinToString(" "), words.joinToString(" ") { it + "s" })) {
                 state.text = value
                 state.measure(androidx.compose.ui.unit.Constraints(), androidx.compose.ui.unit.LayoutDirection.Ltr)
-                state.live.forEach { it.alpha.snapTo(1f) }
+                state.ensurePreparedLive().forEach { it.alpha.snapTo(1f) }
             }
             assertTrue("groups=${state.splitInk.size}", state.splitInk.size >= 6)
             state.splitInk.forEach { it.progress.snapTo(0.5f) }
@@ -93,7 +93,7 @@ class DrawAllocationTest {
                 val before = allocatedBytes()
                 repeat(1024) { state.drawLiveSegments(this) }
                 val bytes = (allocatedBytes() - before) / 1024
-                val boxes = state.live.size + state.splitInk.size
+                val boxes = state.ensurePreparedLive().size + state.splitInk.size
                 reportAllocation("split groups=${state.splitInk.size} boxes=$boxes bytes/frame=$bytes")
                 // Compose 1.12 paragraph paint plus eight buffers of process noise.
                 assertTrue("$bytes for $boxes boxes", bytes <= boxes * 40 + 128)

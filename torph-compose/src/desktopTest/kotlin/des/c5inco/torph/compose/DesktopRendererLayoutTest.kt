@@ -118,12 +118,12 @@ class DesktopRendererLayoutTest {
         rule.mainClock.advanceTimeBy(96)
         rule.onNodeWithTag("label").captureToImage()
         rule.runOnIdle {
-            assertTrue(state.live.first().motion!!.blurred!!.recordedLayerSize.width > 0f)
+            assertTrue(state.ensurePreparedLive().first().motion!!.blurred!!.recordedLayerSize.width > 0f)
             text = "Order Ready"
             color = Color.Blue
         }
         rule.mainClock.advanceTimeBy(32)
-        rule.runOnIdle { assertTrue(state.live.first().motion!!.blur.value > 0.25f) }
+        rule.runOnIdle { assertTrue(state.ensurePreparedLive().first().motion!!.blur.value > 0.25f) }
         assertBlueFirstLine()
     }
 }

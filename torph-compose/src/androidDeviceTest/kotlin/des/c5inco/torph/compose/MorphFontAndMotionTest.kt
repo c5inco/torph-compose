@@ -37,9 +37,9 @@ class MorphFontAndMotionTest {
             val oldExpected = h.expected.layoutResult!!
             rule.runOnIdle {
                 assertTrue(h.actual.isAnimating)
-                if (index == 0) assertTrue(h.actual.live.any { it.entering })
-                if (index == 1) assertTrue(h.actual.live.any { it.exiting })
-                if (index == 2) assertTrue(h.actual.live.any { it.strip != null })
+                if (index == 0) assertTrue(h.actual.ensurePreparedLive().any { it.entering })
+                if (index == 1) assertTrue(h.actual.ensurePreparedLive().any { it.exiting })
+                if (index == 2) assertTrue(h.actual.ensurePreparedLive().any { it.strip != null })
             }
             val cancels = h.actualEvents.count { it == "cancel" }
             loaded.complete(Typeface.MONOSPACE)
@@ -62,7 +62,7 @@ class MorphFontAndMotionTest {
             h.check("font-$index-settled", settled = true, hardware = true)
             rule.runOnIdle {
                 assertEquals(cancels + 1, h.actualEvents.count { it == "cancel" })
-                assertFalse(h.actual.live.any { it.layout.multiParagraph.intrinsics.hasStaleResolvedFonts })
+                assertFalse(h.actual.ensurePreparedLive().any { it.layout.multiParagraph.intrinsics.hasStaleResolvedFonts })
                 assertNotSame(oldActual.multiParagraph, h.actual.layoutResult!!.multiParagraph)
             }
         }

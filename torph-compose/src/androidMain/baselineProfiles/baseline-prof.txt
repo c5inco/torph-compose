@@ -1,6 +1,6 @@
 HLdes/c5inco/torph/core/MorphDiffKt;->**(**)**
 HLdes/c5inco/torph/core/MorphSegment;->**(**)**
-HLdes/c5inco/torph/core/IdAllocator;->**(**)**
+HLdes/c5inco/torph/core/IdAllocator**;->**(**)**
 HLdes/c5inco/torph/core/NumbersCutter**;->**(**)**
 HLdes/c5inco/torph/compose/IcuSegmenter**;->**(**)**
 HLdes/c5inco/torph/compose/MotionPipeline;->**(**)**

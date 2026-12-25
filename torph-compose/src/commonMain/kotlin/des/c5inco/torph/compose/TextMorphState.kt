@@ -89,6 +89,7 @@ public class TextMorphState internal constructor(
     internal var style: TextStyle by mutableStateOf(TextStyle.Default)
     internal var options: MorphOptions by mutableStateOf(MorphOptions())
     internal var colorProducer: ColorProducer? by mutableStateOf(null)
+    internal var explicitColor: Color = Color.Unspecified
     internal var onTextLayout: ((TextLayoutResult) -> Unit)? = null
     internal var onAnimationStart: (() -> Unit)? = null
     internal var onAnimationComplete: (() -> Unit)? = null
@@ -123,7 +124,7 @@ public class TextMorphState internal constructor(
     private var inkWidth = 0
     private var inkHeight = 0
 
-    internal fun updateInkBleed(size: IntSize, em: Float, @Suppress("UNUSED_PARAMETER") direction: LayoutDirection) {
+    internal fun updateInkBleed(size: IntSize, em: Float) {
         var extraLeft = 0
         var extraRight = 0
         var extraTop = 0
@@ -206,35 +207,32 @@ public class TextMorphState internal constructor(
         private set
 
     /** Number of logical displayed segments, including ones still exiting. */
-    public val liveCount: Int get() = if (deferredLayout != null || paragraphOnly) segments.size else live.size
+    public val liveCount: Int get() = if (deferredLayout != null || paragraphOnly) segments.size else preparedLive.size
 
     internal var paragraphOnly = false
         private set
 
-    private val preparedLive = ArrayList<LiveSegment>()
+    internal val preparedLive = ArrayList<LiveSegment>()
     internal val splitInk = ArrayList<SplitInk>()
     private var preparingDeferred = false
     internal val preparedSegmentCount: Int get() = preparedLive.size
 
-    // Geometry/debug consumers can request individual segments explicitly. The normal
-    // paragraph draw returns before this getter and never prepares segments during drawing.
-    internal val live: ArrayList<LiveSegment>
-        get() {
-            if (deferredLayout != null && !preparingDeferred && preparedLive.size != segments.size) {
-                val full = deferredLayout!!
-                preparingDeferred = true
-                preparationKey = lastKey
-                try {
-                    morphTrace("Morph:prepareInspected") {
-                        snapToLayout(full, full.contentSize(), false)
-                    }
-                } finally {
-                    preparationKey = null
-                    preparingDeferred = false
+    internal fun ensurePreparedLive(): ArrayList<LiveSegment> {
+        if (deferredLayout != null && !preparingDeferred && preparedLive.size != segments.size) {
+            val full = deferredLayout!!
+            preparingDeferred = true
+            preparationKey = lastKey
+            try {
+                morphTrace("Morph:prepareInspected") {
+                    snapToLayout(full, full.naturalContentSize(), false)
                 }
+            } finally {
+                preparationKey = null
+                preparingDeferred = false
             }
-            return preparedLive
         }
+        return preparedLive
+    }
 
     internal var deferInitialPreparation = !TextMorphDiagnostics.forceEagerPreparation
     internal var deferredLayout: TextLayoutResult? = null
@@ -254,6 +252,14 @@ public class TextMorphState internal constructor(
     internal val frameTick = mutableIntStateOf(0)
 
     private val sizeTick = mutableIntStateOf(0)
+
+    internal fun observeFrameTick() {
+        frameTick.intValue
+    }
+
+    private fun observeSizeAnimation() {
+        sizeTick.intValue
+    }
     private val width = Channel(0f)
     private val height = Channel(0f)
     private var lastSizeMoving = false
@@ -303,7 +309,7 @@ public class TextMorphState internal constructor(
     }
 
     internal fun semanticLayoutResult(result: TextLayoutResult): TextLayoutResult =
-        result.withSemanticColor(colorProducer?.takeUnless { it is FixedColorProducer }?.invoke() ?: Color.Unspecified)
+        result.withSemanticColor(colorProducer?.invoke() ?: Color.Unspecified)
     private val persistLive = ArrayList<LiveSegment?>()
     private val persistPlaces = ArrayList<Pair<Offset, Rect>?>()
     private val persistStrips = ArrayList<StripSnapshot?>()
@@ -342,11 +348,7 @@ public class TextMorphState internal constructor(
 
     private fun layoutKey(opts: MorphOptions, bounds: Constraints, direction: LayoutDirection) = LayoutKey(
         text, style,
-        if (opts.autoSize is MorphAutoSize.Styles) {
-            Snapshot.withoutReadObservation { (colorProducer as? FixedColorProducer)?.color ?: Color.Unspecified }
-        } else {
-            Color.Unspecified
-        },
+        if (opts.autoSize is MorphAutoSize.Styles) explicitColor else Color.Unspecified,
         bounds, direction, opts.segmentation, opts.locale, opts.maxSegments,
         opts.plugins, opts.softWrap, opts.maxLines, opts.minLines, opts.overflow, opts.autoSize,
     )
@@ -462,7 +464,12 @@ public class TextMorphState internal constructor(
             val dx = next.getLineLeft(line) - source.getLineLeft(line)
             segment.paragraph = next
             if (dx == 0f) return
-            hold?.shiftTarget(segment, dx) ?: segment.x.offsetBy(dx)
+            val activeHold = hold
+            if (activeHold != null && activeHold.owns(segment)) {
+                activeHold.shiftCollapseTarget(segment, dx)
+            } else {
+                segment.x.offsetBy(dx)
+            }
             segment.cell = segment.cell.translate(dx, 0f)
             segment.clip = segment.clip?.translate(dx, 0f)
         }
@@ -506,7 +513,7 @@ public class TextMorphState internal constructor(
                 val holdFits = hold?.layout?.let { merged ->
                     val next = resizeParagraph(merged, bounds)
                     translatedHold = next
-                    next.size.height <= bounds.maxHeight && next.contentSize() == merged.contentSize() &&
+                    next.size.height <= bounds.maxHeight && next.naturalContentSize() == merged.naturalContentSize() &&
                         merged.canTranslateTo(next)
                 } != false
                 if (!holdFits || !heightSame) false
@@ -514,7 +521,7 @@ public class TextMorphState internal constructor(
                 else if (prev.autoSize == null && !minWidthChanged) widthSame
                 else {
                     val fitted = measureParagraph(prev.copy(bounds = bounds), lastLaidOutText, trackRejected = minWidthChanged)
-                    val unchanged = fitted.contentSize() == it.contentSize() && it.canTranslateTo(fitted)
+                    val unchanged = fitted.naturalContentSize() == it.naturalContentSize() && it.canTranslateTo(fitted)
                     if (unchanged && minWidthChanged) translatedLayout = fitted
                     unchanged
                 }
@@ -587,11 +594,17 @@ public class TextMorphState internal constructor(
                 Snapshot.withoutReadObservation { callback(currentLayout) }
             }
         }
-        sizeTick.intValue // subscribe: re-measure while the size animates
+        observeSizeAnimation()
         return constraints.constrain(IntSize(ceil(width.value).toInt(), ceil(height.value).toInt()))
     }
 
-    private fun apply(key: LayoutKey, opts: MorphOptions, prev: LayoutKey?, pendingGoal: String? = null) {
+    private fun apply(
+        key: LayoutKey,
+        opts: MorphOptions,
+        prev: LayoutKey?,
+        pendingGoal: String? = null,
+        recoverOnDiffFailure: Boolean = false,
+    ): Boolean {
         val diag = TextMorphDiagnostics.logTimings
         if (diag) timings.reset()
         val applyStart = if (diag) System.nanoTime() else 0L
@@ -639,6 +652,11 @@ public class TextMorphState internal constructor(
                 lastKey = prev
                 deferredLayout = deferred
                 if (deferred != null) preparedLive.clear()
+                if (recoverOnDiffFailure && failure is Exception) {
+                    lastKey = key
+                    logMorphError("TextMorph", "Tween target failed", failure)
+                    return false
+                }
                 throw failure
             }
             if (diag) { val n = System.nanoTime(); timings.diff = n - mark; mark = n }
@@ -653,7 +671,7 @@ public class TextMorphState internal constructor(
                     ls.motionKind = motionPipeline.initialMotionKind(ls.segment.kind)
                 }
                 deferredLayout = deferred
-                return
+                return true
             }
         }
 
@@ -671,7 +689,7 @@ public class TextMorphState internal constructor(
             cacheStyle = full.layoutInput.style
             cacheDirection = key.direction
         }
-        val newSize = full.contentSize()
+        val newSize = full.naturalContentSize()
 
         val truncated = isTruncated(full)
         val eligible = !truncated && canDeferPreparation(full)
@@ -698,7 +716,7 @@ public class TextMorphState internal constructor(
                 }
                 if ((prev == null || deferred != null) && deferInitialPreparation && eligible && !opts.debug) {
                     if (sequence == null) finishGeneration(cancelled = true)
-                    live.clear()
+                    preparedLive.clear()
                     deferredLayout = full
                     width.snapTo(newSize.width)
                     height.snapTo(newSize.height)
@@ -714,7 +732,7 @@ public class TextMorphState internal constructor(
                 persist = morphDiff?.persist?.size ?: 0, enter = morphDiff?.enter?.size ?: 0,
                 exit = morphDiff?.exit?.size ?: 0, phase = if (prev == null) "initial" else "snap",
             )
-            return
+            return true
         }
 
         startMorph(
@@ -733,6 +751,7 @@ public class TextMorphState internal constructor(
                 exit = morphDiff.exit.size,
             )
         }
+        return true
     }
 
     private fun runMorphDiff(
@@ -967,10 +986,10 @@ public class TextMorphState internal constructor(
         if (sequence == null) finishGeneration(cancelled = true)
         handoffSource = null
         handoffProgress.snapTo(1f)
-        live.clear()
+        preparedLive.clear()
         if (!paragraphOnly) for (s in segments) {
             val (target, cell) = place(s, full)
-            live.add(makeLiveSegment(s, segmentLayout(s), cell, target))
+            preparedLive.add(makeLiveSegment(s, segmentLayout(s), cell, target))
         }
         width.snapTo(newSize.width)
         height.snapTo(newSize.height)
@@ -1002,17 +1021,17 @@ public class TextMorphState internal constructor(
         val fadeSpec = ease.toFloatSpec(opts.duration, 0.001f)
         val map = byMorphId
         map.clear()
-        for (i in live.indices) {
-            val ls = live[i]
+        for (i in preparedLive.indices) {
+            val ls = preparedLive[i]
             if (!ls.exiting) map[ls.id] = ls
         }
-        if (map.size < live.size || splitInk.isNotEmpty()) {
+        if (map.size < preparedLive.size || splitInk.isNotEmpty()) {
             val reserved = diff.segments.mapTo(HashSet()) { it.id }
             diff.exit.mapTo(reserved) { it.id }
             reserved.addAll(diff.splits.keys)
             // Reserve every surviving ID before assigning replacements, regardless of draw order.
             val conflicts = ArrayList<LiveSegment>()
-            for (ls in live) if (ls.exiting && !reserved.add(ls.id)) conflicts.add(ls)
+            for (ls in preparedLive) if (ls.exiting && !reserved.add(ls.id)) conflicts.add(ls)
             for (ink in splitInk) if (!reserved.add(ink.parent.id)) conflicts.add(ink.parent)
             var suffix = 0
             for (ls in conflicts) {
@@ -1048,14 +1067,14 @@ public class TextMorphState internal constructor(
                 val linger = plugins.maxOfOrNull { it.lingerFraction } ?: 0f
                 val mixedStyles = if (linger > 0 && linger.isFinite()) {
                     val currentExits = diff.exit.mapTo(HashSet(diff.exit.size)) { it.id }
-                    live.any { ls ->
+                    preparedLive.any { ls ->
                         (!ls.exiting || ls.id in currentExits) &&
                             (ls.fontPixels != null || !sameLayoutGeometry(ls.layout.layoutInput.style, full.layoutInput.style))
                     }
                 } else false
                 if (linger > 0 && linger.isFinite() && !mixedStyles) {
                     val candidate = LingerLayout((morphDuration * linger.toDouble()).inWholeNanoseconds, moveSpec, newSize, opts.sizeMode)
-                    if (candidate.open(diff, previousMorphSegments, live, textMeasurer, full, now)) {
+                    if (candidate.open(diff, previousMorphSegments, preparedLive, textMeasurer, full, now)) {
                         hold = candidate
                     }
                 }
@@ -1088,7 +1107,7 @@ public class TextMorphState internal constructor(
             val word = ink.parent
             word.split?.nested?.remove(ink)
             val exit = ink.children.firstOrNull() ?: continue
-            live.removeAll(ink.children)
+            preparedLive.removeAll(ink.children)
             word.exiting = true
             word.entering = false
             word.x.copyFrom(exit.x, word.x.value - exit.x.value)
@@ -1097,7 +1116,7 @@ public class TextMorphState internal constructor(
             word.scale.copyFrom(exit.scale)
             exit.motion?.let { motion -> word.motion = SegmentMotion().apply { copyFrom(motion, word) } }
             word.split?.children?.add(word)
-            live.add(word)
+            preparedLive.add(word)
         }
         if (opts.sizeMode == MorphSizeMode.Snap) {
             width.snapTo(newSize.width, 0f); height.snapTo(newSize.height, 0f)
@@ -1106,7 +1125,7 @@ public class TextMorphState internal constructor(
             height.animateTo(newSize.height, moveSpec, now, 0L)
         }
 
-        if ((fullHandoff != null || handoffSource != null) && live.any { it.motion?.slot != null }) {
+        if ((fullHandoff != null || handoffSource != null) && preparedLive.any { it.motion?.slot != null }) {
             handoffSource = null
             handoffProgress.snapTo(1f)
         } else if (fullHandoff != null) {
@@ -1139,7 +1158,7 @@ public class TextMorphState internal constructor(
         val bidiRanges = BidiRangeBounds()
         for ((oldId, parts) in splits) {
             val parent = map.remove(oldId) ?: continue
-            live.remove(parent)
+            preparedLive.remove(parent)
             val slice = parent.paragraphSlice
             val parentLayout = parent.layout
             val parentLen = parentLayout.layoutInput.text.length
@@ -1204,7 +1223,7 @@ public class TextMorphState internal constructor(
                         if (child.height > 0f) originY = (pivotY - partY) / child.height
                     }
                 }
-                live.add(child)
+                preparedLive.add(child)
                 map[part.id] = child
             }
         }
@@ -1243,7 +1262,7 @@ public class TextMorphState internal constructor(
             val (target, cell) = placed
             if (ls == null) {
                 val created = makeLiveSegment(new, segmentLayout(new), cell, target)
-                live.add(created)
+                preparedLive.add(created)
                 persistLive.add(null)
                 persistPlaces.add(null)
                 persistStrips.add(null)
@@ -1456,7 +1475,7 @@ public class TextMorphState internal constructor(
                 }
             }
             applyEnterPlan(ls, plan, target, moveSpec, fadeSpec, opts, now)
-            live.add(ls)
+            preparedLive.add(ls)
         }
 
         for (i in exits.indices) {
@@ -1486,7 +1505,7 @@ public class TextMorphState internal constructor(
             }
             if (plan.discarded || !plan.handled) {
                 ls.split?.children?.remove(ls)
-                live.remove(ls)
+                preparedLive.remove(ls)
                 continue
             }
             ls.exiting = true
@@ -1749,8 +1768,7 @@ public class TextMorphState internal constructor(
             }
             return
         }
-        ls.channel(Prop.CARET) // creates ls.motion
-        val m = ls.motion!!
+        val m = ls.ensureMotion()
         m.removeOnFade = plan.removeOnFade
         if (!keepProjection && (plan.props[Prop.ROTATION_X].has || plan.props[Prop.ROTATION_Y].has || plan.props[Prop.SKEW_X].has)) {
             m.projection = Projection(plan.lens ?: Lens(morphEm * 20f, 0f))
@@ -1961,6 +1979,7 @@ public class TextMorphState internal constructor(
             finishGeneration(cancelled = true, immediate = true)
         } finally {
             colorProducer = null
+            explicitColor = Color.Unspecified
             onTextLayout = null
             onAnimationStart = null
             onAnimationComplete = null
@@ -1977,23 +1996,16 @@ public class TextMorphState internal constructor(
         splitInk.clear()
         handoffSource = null
         handoffProgress.snapTo(1f)
-        val appliedGoal = if (lastKey == goal) false else {
+        val appliedGoal = if (lastKey == goal) {
+            false
+        } else {
             lastKey = goal
-            try {
-                apply(goal, options.copy(snap = true), null)
-                true
-            } catch (failure: Exception) {
-                // A broken goal cutter leaves the previous display intact. Don't retry every measure.
-                if (lastKey != null) throw failure
-                lastKey = goal
-                logMorphError("TextMorph", "Tween target failed", failure)
-                false
-            }
+            apply(goal, options.copy(snap = true), prev = null, recoverOnDiffFailure = true)
         }
         if (!appliedGoal) {
             deferredLayout = null
             val full = checkNotNull(layoutResult)
-            snapToLayout(full, full.contentSize(), false)
+            snapToLayout(full, full.naturalContentSize(), false)
         }
         updateAccessibleText(lastLaidOutText)
         sizeTick.intValue++
@@ -2056,13 +2068,13 @@ public class TextMorphState internal constructor(
         }
         if (!handoffProgress.active) handoffSource = null
         var i = 0
-        while (i < live.size) {
-            val ls = live[i]
+        while (i < preparedLive.size) {
+            val ls = preparedLive[i]
             val moving = ls.tick(now)
             if (ls.split?.progress?.active == false) ls.split = null
             if (!moving && ls.exiting) {
                 ls.split?.children?.remove(ls)
-                live.removeAt(i)
+                preparedLive.removeAt(i)
                 continue
             }
             active = active || moving
@@ -2111,10 +2123,9 @@ public class TextMorphState internal constructor(
             val content = full.layoutInput.text.text
             // A bidi caret has two possible horizontal edges. Character boxes can select the
             // wrong one at a run boundary (even yielding positive but oversized boxes).
-            // Selection paths use the paragraph's visual runs instead. Keep mirrored transforms
-            // on the legacy signed-box path until their drawing semantics are independently tested.
-            useBidiSelectionBounds = (full.layoutInput.style.textGeometricTransform?.scaleX ?: 1f) > 0f &&
-                content.any { it >= '\u0590' } && Bidi.requiresBidi(content.toCharArray(), 0, content.length)
+            // Selection paths use the paragraph's visual runs instead.
+            useBidiSelectionBounds = content.any { it >= '\u0590' } &&
+                Bidi.requiresBidi(content.toCharArray(), 0, content.length)
             useSegmentBoundaries = textLen > segments.size * 2 &&
                 full.layoutInput.text.text.all { it in ' '..'~' || it == '\n' } &&
                 !(full.layoutInput.style.letterSpacing.value < 0f) &&
@@ -2131,11 +2142,20 @@ public class TextMorphState internal constructor(
         }
         if (useBidiSelectionBounds) {
             val ranges = bidiRangeBounds ?: BidiRangeBounds().also { bidiRangeBounds = it }
-            val selection = ranges.bounds(full, start, end)
+            val rawSelection = ranges.bounds(full, start, end)
+            val selection = if (rawSelection == Rect.Zero && start < end) {
+                val cursorX = full.getCursorRect(start).left
+                Rect(cursorX, lineTop, cursorX, lineBottom)
+            } else rawSelection
             val seg = segmentLayout(s)
             // Align actual line origins, not the rounded integer layout widths. A standalone
             // RTL line can have a fractional inset even when the paragraph's selection is exact.
-            val x = selection.left - seg.getLineLeft(0)
+            val segOrigin = if ((full.layoutInput.style.textGeometricTransform?.scaleX ?: 1f) < 0f && seg.layoutInput.text.isNotEmpty()) {
+                seg.getPathForRange(0, seg.layoutInput.text.length).getBounds().left
+            } else {
+                seg.getLineLeft(0)
+            }
+            val x = selection.left - segOrigin
             val y = baseline - seg.firstBaseline
             val cell = if (selection.top == lineTop && selection.bottom == lineBottom) selection
                 else Rect(selection.left, lineTop, selection.right, lineBottom)
@@ -2238,7 +2258,7 @@ public class TextMorphState internal constructor(
                 layoutDirection = direction,
             )
         }
-        if (diag) { timings.segmentLayout += System.nanoTime() - t0; timings.layoutMisses++ }
+        if (diag) { timings.segmentLayout += System.nanoTime() - t0; timings.localLayoutMisses++ }
         cache[text] = measured
         return measured
     }

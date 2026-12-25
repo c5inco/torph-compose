@@ -209,7 +209,7 @@ class InkBleedTest {
         }
         show("OPEN", plugin)
         changeAndWait("CLOSED", 160)
-        val cell = rule.runOnIdle { state.live.first { it.segment.text == "C" && !it.exiting }.cell }
+        val cell = rule.runOnIdle { state.ensurePreparedLive().first { it.segment.text == "C" && !it.exiting }.cell }
         val image = rule.onNodeWithTag("text").captureToImage().asAndroidBitmap()
         fun red(x: Int) = (0 until image.height).any { y ->
             val c = image.getPixel(x, y)
@@ -270,8 +270,8 @@ class InkBleedTest {
         assertEquals(layerH, packed.maxHeight)
 
         rule.runOnIdle {
-            state.updateInkBleed(IntSize(200, 100_000), 16f, LayoutDirection.Ltr)
-            state.updateInkBleed(IntSize(100_000, 200), 16f, LayoutDirection.Ltr)
+            state.updateInkBleed(IntSize(200, 100_000), 16f)
+            state.updateInkBleed(IntSize(100_000, 200), 16f)
             val w = 100_000 + state.inkLeft + state.inkRight
             val h = 200 + state.inkTop + state.inkBottom
             val c = Constraints.fixed(w, h)

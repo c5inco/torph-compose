@@ -3,12 +3,9 @@ package des.c5inco.torph.compose
 import des.c5inco.torph.plugins.odometer
 import des.c5inco.torph.plugins.fade
 import des.c5inco.torph.plugins.scale
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Constraints
@@ -66,7 +63,7 @@ class MotionBehaviorParityTest {
         repeat(6) { rule.mainClock.advanceTimeByFrame() }
 
         rule.runOnIdle {
-            val exitingDigit = state.live.single { it.exiting && it.segment.text == "4" }
+            val exitingDigit = state.ensurePreparedLive().single { it.exiting && it.segment.text == "4" }
             assertTrue("exiting digit must fade: alpha=${exitingDigit.alpha.value}", exitingDigit.alpha.value < 1f)
             assertTrue("exiting digit must scale when the odometer is removed: scale=${exitingDigit.scale.value}", exitingDigit.scale.value < 1f)
             assertEquals(0.5f, exitingDigit.scale.target)
@@ -108,7 +105,7 @@ class MotionBehaviorParityTest {
         rule.runOnIdle {
             assertTrue("newline-only remove must still be animating", state.isAnimating)
             assertTrue("exiting newline must remain in liveCount while animating", state.liveCount > state.segments.size)
-            assertTrue(state.live.any { it.exiting && it.segment.isNewline })
+            assertTrue(state.ensurePreparedLive().any { it.exiting && it.segment.isNewline })
             assertEquals(listOf("start", "cancel", "start"), events)
         }
 
@@ -123,43 +120,33 @@ class MotionBehaviorParityTest {
 
     @Test
     fun zeroDurationHandledExitRemainsUntilNextTick() {
-        var text by mutableStateOf("Hello")
         lateinit var state: TextMorphState
-        val fixedMaxWidthPx = 500
+        val constraints = Constraints(maxWidth = 500)
         rule.mainClock.autoAdvance = false
         rule.setContent {
-            val density = LocalDensity.current
             state = rememberTextMorphState()
-            TextMorph(
-                text = text,
-                state = state,
-                modifier = Modifier.widthIn(max = with(density) { fixedMaxWidthPx.toDp() }),
-                style = TextStyle(fontSize = 24.sp),
-                segmentation = Segmentation.WORD,
-                duration = 0.milliseconds,
-                respectReducedMotion = false,
-            )
         }
         rule.mainClock.advanceTimeByFrame()
-        rule.waitForIdle()
 
-        // Drive measure directly with the exact same maxWidth constraint before the next frame tick
-        // so the subsequent frame does not re-apply or snapToLayout; only tick() can remove the exit.
         var layoutBeforeTick: androidx.compose.ui.text.TextLayoutResult? = null
         rule.runOnIdle {
-            text = "World"
+            state.style = TextStyle(fontSize = 24.sp)
+            state.options = MorphOptions(segmentation = Segmentation.WORD, duration = 0.milliseconds)
+            state.text = "Hello"
+            state.measure(constraints, LayoutDirection.Ltr)
+
             state.text = "World"
-            state.measure(Constraints(maxWidth = fixedMaxWidthPx), LayoutDirection.Ltr)
+            state.measure(constraints, LayoutDirection.Ltr)
             layoutBeforeTick = state.layoutResult
-            assertTrue("handled exit should remain in live until tick", state.live.any { it.exiting && it.segment.text == "Hello" })
+            assertTrue("handled exit should remain in live until tick", state.ensurePreparedLive().any { it.exiting && it.segment.text == "Hello" })
             assertTrue("liveCount should include exiting segment before tick", state.liveCount > state.segments.size)
         }
 
-        repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        rule.mainClock.advanceTimeByFrame()
         rule.waitForIdle()
         rule.runOnIdle {
             assertSame("layout must not have been re-applied or snapped", layoutBeforeTick, state.layoutResult)
-            assertFalse("exiting segment should be removed on tick", state.live.any { it.exiting })
+            assertFalse("exiting segment should be removed on tick", state.ensurePreparedLive().any { it.exiting })
             assertEquals(state.segments.size, state.liveCount)
         }
     }
@@ -191,7 +178,7 @@ class MotionBehaviorParityTest {
         var expectedY = 0f
         rule.runOnIdle {
             val now = rule.mainClock.currentTime * 1_000_000L
-            val rolling = state.live.single { it.strip != null }
+            val rolling = state.ensurePreparedLive().single { it.strip != null }
             val expectedVelocity = rolling.stripProgress.velocityAt(now)
             assertTrue("strip must be moving: $expectedVelocity", expectedVelocity > 1f)
             val strip = rolling.strip!!
@@ -209,7 +196,7 @@ class MotionBehaviorParityTest {
             state.text = nextText
             state.measure(Constraints(maxWidth = 4000), LayoutDirection.Ltr)
 
-            val retargeted = state.live.single { it.segment.text == "9" && it.strip != null }
+            val retargeted = state.ensurePreparedLive().single { it.segment.text == "9" && it.strip != null }
             val nextStrip = retargeted.strip!!
             assertEquals(expectedGlyph, nextStrip.first().layoutInput.text.text)
             assertEquals("9", nextStrip.last().layoutInput.text.text)
@@ -249,20 +236,20 @@ class MotionBehaviorParityTest {
         var startFraction = 0f
         var nextLastIndex = 0
         rule.runOnIdle {
-            val rolling = state.live.single { it.strip != null }
+            val rolling = state.ensurePreparedLive().single { it.strip != null }
             assertTrue("rolling strip must be active", rolling.stripProgress.active)
         }
         text = "19"
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
-            val retargeted = state.live.single { it.segment.text == "9" && it.strip != null }
+            val retargeted = state.ensurePreparedLive().single { it.segment.text == "9" && it.strip != null }
             startFraction = retargeted.stripProgress.value
             nextLastIndex = retargeted.strip!!.lastIndex
         }
 
         rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle {
-            val retargeted = state.live.single { it.segment.text == "9" && it.strip != null }
+            val retargeted = state.ensurePreparedLive().single { it.segment.text == "9" && it.strip != null }
             val spec = spring.toFloatSpec(400.milliseconds, 0.001f)
             val fromRest = Channel(startFraction)
             fromRest.animateTo(nextLastIndex.toFloat(), spec, now = 0L)
@@ -298,13 +285,13 @@ class MotionBehaviorParityTest {
 
         text = "8"
         repeat(6) { rule.mainClock.advanceTimeByFrame() }
-        rule.runOnIdle { assertTrue("must retarget mid-roll", state.live.single { it.strip != null }.stripProgress.active) }
+        rule.runOnIdle { assertTrue("must retarget mid-roll", state.ensurePreparedLive().single { it.strip != null }.stripProgress.active) }
         text = "19"
         var lastStripProgress = 0f
         var lastStripMax = 0f
         repeat(180) {
             rule.mainClock.advanceTimeByFrame()
-            val rolling = state.live.firstOrNull { it.strip != null && it.segment.text == "9" }
+            val rolling = state.ensurePreparedLive().firstOrNull { it.strip != null && it.segment.text == "9" }
             if (rolling != null) {
                 lastStripProgress = rolling.stripProgress.value
                 lastStripMax = rolling.strip!!.lastIndex.toFloat()
@@ -318,8 +305,8 @@ class MotionBehaviorParityTest {
                 abs(lastStripMax - lastStripProgress) < 0.05f,
             )
             assertFalse(state.isAnimating)
-            assertNull(state.live.firstOrNull { it.strip != null })
-            assertEquals("19", state.live.sortedBy { it.segment.index }.joinToString("") { it.segment.text })
+            assertNull(state.ensurePreparedLive().firstOrNull { it.strip != null })
+            assertEquals("19", state.ensurePreparedLive().sortedBy { it.segment.index }.joinToString("") { it.segment.text })
             assertEquals(listOf("start", "cancel", "start", "complete"), events)
         }
     }
@@ -346,14 +333,14 @@ class MotionBehaviorParityTest {
         text = "prefix 15"
         repeat(6) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
-            val tens = state.live.single { it.segment.text == "1" }
+            val tens = state.ensurePreparedLive().single { it.segment.text == "1" }
             assertTrue("tens digit should be sliding horizontally", tens.x.active)
         }
 
         text = "prefix 5"
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
-            val exitingTens = state.live.single { it.exiting && it.segment.text == "1" }
+            val exitingTens = state.ensurePreparedLive().single { it.exiting && it.segment.text == "1" }
             assertTrue("leaving digit must keep its running x slide", exitingTens.x.active)
             val slot = checkNotNull(exitingTens.motion?.slot)
             assertTrue("leaving digit must also roll inside its slot", slot.moverY.active)
@@ -425,19 +412,19 @@ class MotionBehaviorParityTest {
         text = "new 4"
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
-            val entering = state.live.single { !it.exiting && it.segment.text == "new" }
+            val entering = state.ensurePreparedLive().single { !it.exiting && it.segment.text == "new" }
             assertTrue("text fades in", entering.alpha.active && entering.alpha.value < 1f)
             assertEquals(1f, entering.scale.value)
             assertFalse(entering.scale.active)
-            val leaving = state.live.single { it.exiting && it.segment.text == "old" }
+            val leaving = state.ensurePreparedLive().single { it.exiting && it.segment.text == "old" }
             assertEquals(0f, leaving.alpha.target)
             assertEquals(1f, leaving.scale.value)
             assertFalse(leaving.scale.active)
-            val digit = state.live.single { !it.exiting && it.segment.text == "4" }
+            val digit = state.ensurePreparedLive().single { !it.exiting && it.segment.text == "4" }
             assertNotNull("digits still roll", digit.strip)
             assertEquals(1f, digit.alpha.value)
             assertEquals(1f, digit.scale.value)
-            assertFalse("the claimed digit leaves at once", state.live.any { it.exiting && it.segment.text == "1" })
+            assertFalse("the claimed digit leaves at once", state.ensurePreparedLive().any { it.exiting && it.segment.text == "1" })
         }
     }
 
@@ -464,7 +451,7 @@ class MotionBehaviorParityTest {
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
             for (word in listOf("new", "4")) {
-                val entering = state.live.single { !it.exiting && it.segment.text == word }
+                val entering = state.ensurePreparedLive().single { !it.exiting && it.segment.text == word }
                 assertTrue("$word fades in", entering.alpha.active && entering.alpha.value < 1f)
                 assertEquals(1f, entering.scale.value)
                 assertFalse(entering.scale.active)
@@ -473,7 +460,7 @@ class MotionBehaviorParityTest {
                 assertFalse(entering.y.active)
             }
             for (word in listOf("old", "1")) {
-                val leaving = state.live.single { it.exiting && it.segment.text == word }
+                val leaving = state.ensurePreparedLive().single { it.exiting && it.segment.text == word }
                 assertEquals(0f, leaving.alpha.target)
                 assertEquals(1f, leaving.scale.value)
                 assertFalse(leaving.scale.active)
@@ -506,14 +493,14 @@ class MotionBehaviorParityTest {
         repeat(10) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
             assertFalse("multi-line must take non-fragment path", state.useParagraphFragments)
-            val keep = state.live.single { !it.exiting && it.segment.text == "keep" }
+            val keep = state.ensurePreparedLive().single { !it.exiting && it.segment.text == "keep" }
             assertTrue("keep must be mid-slide", keep.x.active)
         }
 
         text = "prefix keep\nB"
         rule.mainClock.advanceTimeBy(280)
         rule.runOnIdle {
-            val keep = state.live.single { !it.exiting && it.segment.text == "keep" }
+            val keep = state.ensurePreparedLive().single { !it.exiting && it.segment.text == "keep" }
             assertTrue("restarted slide must still be active past original duration", keep.x.active)
         }
 
@@ -521,7 +508,7 @@ class MotionBehaviorParityTest {
         text = "prefix keep\nC"
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
-            val keep = state.live.single { !it.exiting && it.segment.text == "keep" }
+            val keep = state.ensurePreparedLive().single { !it.exiting && it.segment.text == "keep" }
             assertFalse("zero-duration retarget must snap same-destination slide", keep.x.active)
             assertEquals(keep.x.target, keep.x.value, 0.001f)
         }
@@ -551,14 +538,14 @@ class MotionBehaviorParityTest {
         repeat(10) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
             assertTrue("short single-line must use paragraph fragments", state.useParagraphFragments)
-            val keep = state.live.single { !it.exiting && it.segment.text == "keep" }
+            val keep = state.ensurePreparedLive().single { !it.exiting && it.segment.text == "keep" }
             assertTrue("keep must be mid-slide", keep.x.active)
         }
 
         text = "prefix keep B"
         rule.mainClock.advanceTimeBy(280)
         rule.runOnIdle {
-            val keep = state.live.single { !it.exiting && it.segment.text == "keep" }
+            val keep = state.ensurePreparedLive().single { !it.exiting && it.segment.text == "keep" }
             assertTrue("restarted fragment slide must still be active past original duration", keep.x.active)
         }
 
@@ -566,7 +553,7 @@ class MotionBehaviorParityTest {
         text = "prefix keep C"
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
-            val keep = state.live.single { !it.exiting && it.segment.text == "keep" }
+            val keep = state.ensurePreparedLive().single { !it.exiting && it.segment.text == "keep" }
             assertFalse("zero-duration retarget must snap same-destination fragment slide", keep.x.active)
             assertEquals(keep.x.target, keep.x.value, 0.001f)
         }
@@ -597,9 +584,9 @@ class MotionBehaviorParityTest {
         text = "wide prefix 19"
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
-            val stripIdx = state.live.indexOfFirst { it.strip != null && it.segment.text == "9" }
-            val wideIdx = state.live.indexOfFirst { !it.exiting && it.segment.text == "wide" }
-            val prefixIdx = state.live.indexOfFirst { !it.exiting && it.segment.text == "prefix" }
+            val stripIdx = state.ensurePreparedLive().indexOfFirst { it.strip != null && it.segment.text == "9" }
+            val wideIdx = state.ensurePreparedLive().indexOfFirst { !it.exiting && it.segment.text == "wide" }
+            val prefixIdx = state.ensurePreparedLive().indexOfFirst { !it.exiting && it.segment.text == "prefix" }
             assertTrue("strip must be present: $stripIdx", stripIdx >= 0)
             assertTrue("wide must be present: $wideIdx", wideIdx >= 0)
             assertTrue("prefix must be present: $prefixIdx", prefixIdx >= 0)

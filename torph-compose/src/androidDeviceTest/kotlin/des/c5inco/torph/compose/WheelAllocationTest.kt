@@ -45,11 +45,11 @@ class WheelAllocationTest {
                 state.text = value
                 state.measure(Constraints(), LayoutDirection.Ltr)
             }
-            val ls = state.live.single { !it.exiting }
+            val ls = state.ensurePreparedLive().single { !it.exiting }
             val motion = ls.motion!!
             assertTrue(motion.painted != null)
             ls.alpha.snapTo(1f)
-            state.live.filter { it.exiting }.forEach { it.alpha.snapTo(0f) }
+            state.ensurePreparedLive().filter { it.exiting }.forEach { it.alpha.snapTo(0f) }
             val canvas = Canvas(ImageBitmap(200, 240))
             CanvasDrawScope().draw(state.layoutResult!!.layoutInput.density, LayoutDirection.Ltr, canvas, Size(200f, 240f)) {
                 fun frames(count: Int) {
@@ -85,7 +85,7 @@ class WheelAllocationTest {
                 state.text = digit
                 state.measure(Constraints(), LayoutDirection.Ltr)
             }
-            val wheel = state.live.single()
+            val wheel = state.ensurePreparedLive().single()
             val strip = wheel.strip as WheelStrip
             val canvas = Canvas(ImageBitmap(200, 240))
             CanvasDrawScope().draw(state.layoutResult!!.layoutInput.density, LayoutDirection.Ltr, canvas, Size(200f, 240f)) {

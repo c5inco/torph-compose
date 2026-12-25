@@ -38,7 +38,7 @@ class MorphRegressionTest {
             h.update(h.scene.copy(text = "${13 + i},${456 + i}", options = h.scene.options.copy(clip = clip)))
             h.check("hardware-$i-applied", hardware = true)
             h.advance(96)
-            rule.runOnIdle { assertTrue(h.actual.isAnimating); assertTrue(h.actual.live.any { it.strip != null }) }
+            rule.runOnIdle { assertTrue(h.actual.isAnimating); assertTrue(h.actual.ensurePreparedLive().any { it.strip != null }) }
             h.check("hardware-$i-mid", hardware = true)
             h.update(h.scene.copy(text = "${14 + i},${567 + i}"))
             h.check("hardware-$i-interrupted", hardware = true)
@@ -48,8 +48,8 @@ class MorphRegressionTest {
         h.update(h.scene.copy(text = "New label", options = h.scene.options.copy(plugins = listOf(fade(), scale(0.5f)))))
         h.advance(160)
         rule.runOnIdle {
-            assertTrue(h.actual.live.any { it.entering && it.alpha.value > 0f && it.alpha.value < 1f })
-            assertTrue(h.actual.live.any { it.entering && it.scale.value < 1f })
+            assertTrue(h.actual.ensurePreparedLive().any { it.entering && it.alpha.value > 0f && it.alpha.value < 1f })
+            assertTrue(h.actual.ensurePreparedLive().any { it.entering && it.scale.value < 1f })
         }
         h.check("hardware-fade-scale", hardware = true)
         h.advance(1000)
@@ -193,7 +193,7 @@ class MorphRegressionTest {
         h.update(h.scene.copy(text = "Hello there"))
         rule.runOnIdle {
             assertEquals(hello, h.actual.segments.first().id)
-            assertTrue(h.actual.live.any { it.exiting })
+            assertTrue(h.actual.ensurePreparedLive().any { it.exiting })
             assertEquals(listOf("start"), h.actualEvents)
         }
         h.advance(96)
@@ -216,13 +216,13 @@ class MorphRegressionTest {
         val next = h.scene.copy(text = "longer prefix Hello world")
         rule.runOnIdle {
             for (state in listOf(h.actual, h.expected)) {
-                val hello = state.live.single { it.segment.text == "Hello" }
+                val hello = state.ensurePreparedLive().single { it.segment.text == "Hello" }
                 val values = listOf(hello.x.value, hello.y.value, hello.alpha.value, hello.scale.value)
                 val id = hello.id
                 assertTrue(hello.x.active)
                 state.text = next.text
                 state.measure(Constraints(maxWidth = next.maxWidth), LayoutDirection.Ltr)
-                val retargeted = state.live.single { it.id == id }
+                val retargeted = state.ensurePreparedLive().single { it.id == id }
                 assertSame(hello, retargeted)
                 assertEquals(values, listOf(retargeted.x.value, retargeted.y.value, retargeted.alpha.value, retargeted.scale.value))
             }

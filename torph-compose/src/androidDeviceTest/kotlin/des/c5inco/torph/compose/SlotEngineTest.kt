@@ -50,7 +50,7 @@ class SlotEngineTest {
         state.measure(Constraints(), LayoutDirection.Ltr)
     }
 
-    private fun digit(value: String) = state.live.single { it.segment.text == value }
+    private fun digit(value: String) = state.ensurePreparedLive().single { it.segment.text == value }
     private fun glyphs(value: String) = digit(value).strip?.map { it.layoutInput.text.text }
 
     @Test fun losingWheelKeepsPreparedTextAndDecorations() {
@@ -145,7 +145,7 @@ class SlotEngineTest {
             assertTrue(digit("b").motion!!.slot!!.moverY.isDelayed)
             state.options = state.options.copy(plugins = listOf(slot()))
             change("c")
-            assertFalse(state.live.any { it.segment.text == "b" })
+            assertFalse(state.ensurePreparedLive().any { it.segment.text == "b" })
         }
     }
 
@@ -268,7 +268,7 @@ class SlotEngineTest {
             } }
         })
         rule.mainClock.advanceTimeBy(160)
-        rule.runOnIdle { assertFalse(state.live.any { it.exiting }) }
+        rule.runOnIdle { assertFalse(state.ensurePreparedLive().any { it.exiting }) }
     }
 
     @Test fun wheelFirstRollsAndFadesAffixes() {
@@ -318,7 +318,7 @@ class SlotEngineTest {
             assertEquals(-0.5f, movement("5"), 0.001f)
         }
         rule.mainClock.advanceTimeBy(160)
-        rule.runOnIdle { assertTrue(state.live.isEmpty()) }
+        rule.runOnIdle { assertTrue(state.ensurePreparedLive().isEmpty()) }
     }
 
     @Test fun reusedWheelExitsWithOnlyTheVisibleStripInsideTheCell() {
@@ -497,7 +497,7 @@ class SlotEngineTest {
             assertEquals(1f, digit("%").alpha.value, 0.001f)
         }
         rule.mainClock.advanceTimeBy(208)
-        rule.runOnIdle { assertFalse(state.live.any { it.exiting }) }
+        rule.runOnIdle { assertFalse(state.ensurePreparedLive().any { it.exiting }) }
     }
 
     @Test fun maskHoldsForAQuarterThenReversesFromItsCurrentPosition() {
@@ -561,7 +561,7 @@ class SlotEngineTest {
             change("c")
         }
         rule.mainClock.advanceTimeBy(128)
-        rule.runOnIdle { assertFalse(state.live.any { it.segment.text == "b" }) }
+        rule.runOnIdle { assertFalse(state.ensurePreparedLive().any { it.segment.text == "b" }) }
     }
 
     @Test fun aFinishedWheelReleasesItsMaskOnTheLastFrame() {

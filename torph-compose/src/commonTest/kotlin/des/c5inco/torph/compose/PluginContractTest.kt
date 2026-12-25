@@ -391,8 +391,7 @@ class PluginContractTest {
         )
         pipeline.beginMorph(plugins, MorphPrepareContext("", segment.text, diff, duration, linear), em = 20f)
         try {
-            val plan = pipeline.resolve(phase, segment, cell.topLeft, cell, cell.topLeft, 0, 1, 1)
-            return MotionTrackPlan().apply { copyFrom(plan) }
+            return pipeline.resolve(phase, segment, cell.topLeft, cell, cell.topLeft, 0, 1, 1).snapshot()
         } finally {
             pipeline.endMorph()
         }

@@ -162,7 +162,7 @@ internal class TypographyReferenceHarness(private val rule: androidx.compose.ui.
             assertEquals(case.id, plain.firstBaseline, morph.firstBaseline, 0f)
             assertEquals(case.id, plain.lastBaseline, morph.lastBaseline, 0f)
             assertTrue("${case.id}: reference exceeds capture height", plain.size.height + 256 < PaneHeight - 1)
-            val diagnosticLive = if (freshInitial) emptyList() else state.live
+            val diagnosticLive = if (freshInitial) emptyList() else state.ensurePreparedLive()
             for (live in diagnosticLive.filter { it.segment.text.isNotBlank() }) {
                 assertTrue("${case.id}: segment exceeds capture area; enlarge the fixture",
                     live.x.value + 256 > 0 && live.x.value + live.layout.size.width + 256 < PaneWidth - 1 &&
@@ -235,7 +235,7 @@ internal class TypographyReferenceHarness(private val rule: androidx.compose.ui.
             save(directory, "software-morph", raster { state.draw(this) })
             File(directory, "channels.json").writeText(JSONObject().put("target", state.text)
                 .put("clockMillis", rule.mainClock.currentTime).put("animating", state.isAnimating)
-                .put("live", JSONArray().also { a -> state.live.forEach {
+                .put("live", JSONArray().also { a -> state.ensurePreparedLive().forEach {
                     a.put(JSONObject().put("id", it.id).put("text", it.segment.text)
                         .put("x", it.x.value).put("y", it.y.value).put("alpha", it.alpha.value)
                         .put("stripProgress", it.stripProgress.value).put("cell", it.cell.toString()))
@@ -263,12 +263,12 @@ internal class TypographyReferenceHarness(private val rule: androidx.compose.ui.
             assertTrue("Must test fragments, not the resting full-string shortcut", state.isAnimating)
             assertTrue(state.useParagraphFragments)
             assertNull(state.handoffSource)
-            state.live.removeAll { it.exiting }
-            assertTrue(state.live.isNotEmpty())
+            state.ensurePreparedLive().removeAll { it.exiting }
+            assertTrue(state.ensurePreparedLive().isNotEmpty())
             if (label.startsWith("disjoint-bidi")) {
-                assertTrue("The fixture must exercise two disjoint visual-region interval sets", state.live.count { (it.paragraphSlice?.clipIntervals?.size ?: 0) > 2 } >= 2)
+                assertTrue("The fixture must exercise two disjoint visual-region interval sets", state.ensurePreparedLive().count { (it.paragraphSlice?.clipIntervals?.size ?: 0) > 2 } >= 2)
             }
-            for (live in state.live) {
+            for (live in state.ensurePreparedLive()) {
                 assertNotNull(live.paragraphSlice)
                 assertTrue(live.paragraphSlice!!.clipRect != null || live.paragraphSlice!!.clipIntervals != null)
                 val expected = plain.getPathForRange(live.segment.index, live.segment.end).getBounds()
@@ -295,7 +295,7 @@ internal class TypographyReferenceHarness(private val rule: androidx.compose.ui.
         rule.runOnIdle {
             val fullDifference = difference(softwareReference, raster { drawText(state.layoutResult!!) }).first
             android.util.Log.i("FragmentTarget", "$label fullDifference=$fullDifference reference=${plain.size}/${plain.getLineLeft(0)}/${plain.getLineRight(0)} source=${state.layoutResult!!.size}/${state.layoutResult!!.getLineLeft(0)}/${state.layoutResult!!.getLineRight(0)}")
-            File(directory, "regions.json").writeText(JSONArray().also { a -> state.live.forEach { live ->
+            File(directory, "regions.json").writeText(JSONArray().also { a -> state.ensurePreparedLive().forEach { live ->
                 a.put(JSONObject().put("text", live.segment.text).put("cell", live.cell.toString())
                     .put("sourceText", live.layout.layoutInput.text.text).put("sourceCell", live.paragraphSlice?.bounds.toString())
                     .put("clipRect", live.paragraphSlice?.clipRect.toString()).put("clipIntervals", live.paragraphSlice?.clipIntervals?.contentToString())
@@ -414,7 +414,7 @@ class TypographyReferenceTest {
         val control = TypographyCase("control", "H", policy = TypographyPolicy.Exact)
         h.compare(control)
         rule.runOnIdle {
-            val glyph = h.state.live.single()
+            val glyph = h.state.ensurePreparedLive().single()
             glyph.x.snapTo(glyph.x.value + 2f)
             h.state.frameTick.intValue++
         }

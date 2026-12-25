@@ -48,13 +48,13 @@ class MotionPipelineEngineTest {
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
 
         rule.runOnIdle {
-            assertFalse("exiting segments must disappear immediately", state.live.any { it.exiting })
-            assertEquals(state.segments.size, state.live.size)
+            assertFalse("exiting segments must disappear immediately", state.ensurePreparedLive().any { it.exiting })
+            assertEquals(state.segments.size, state.ensurePreparedLive().size)
 
-            val staying = state.live.single { it.segment.text == "two" }
+            val staying = state.ensurePreparedLive().single { it.segment.text == "two" }
             assertTrue("persisting segment must slide", staying.x.active)
 
-            val arriving = state.live.single { it.segment.text == "three" }
+            val arriving = state.ensurePreparedLive().single { it.segment.text == "three" }
             assertEquals(1f, arriving.alpha.value)
             assertEquals(1f, arriving.scale.value)
             assertFalse(arriving.alpha.active)
@@ -101,14 +101,14 @@ class MotionPipelineEngineTest {
         repeat(4) { rule.mainClock.advanceTimeByFrame() }
 
         rule.runOnIdle {
-            val entering = state.live.single { it.segment.text == "there" }
+            val entering = state.ensurePreparedLive().single { it.segment.text == "there" }
             assertEquals("alpha stays at 0 during delay", 0f, entering.alpha.value)
             assertTrue("scale advances without delay", entering.scale.value > 0.5f && entering.scale.value < 1f)
         }
 
         rule.mainClock.advanceTimeBy(160)
         rule.runOnIdle {
-            val entering = state.live.single { it.segment.text == "there" }
+            val entering = state.ensurePreparedLive().single { it.segment.text == "there" }
             assertTrue("alpha rises after delay: ${entering.alpha.value}", entering.alpha.value > 0f && entering.alpha.value < 1f)
         }
 
@@ -116,7 +116,7 @@ class MotionPipelineEngineTest {
         rule.waitForIdle()
         rule.runOnIdle {
             assertFalse(state.isAnimating)
-            val entering = state.live.single { it.segment.text == "there" }
+            val entering = state.ensurePreparedLive().single { it.segment.text == "there" }
             assertEquals(1f, entering.alpha.value)
             assertEquals(1f, entering.scale.value)
         }
@@ -165,7 +165,7 @@ class MotionPipelineEngineTest {
         var midFadeAlpha = 0f
         var midX = 0f
         rule.runOnIdle {
-            val two = state.live.single { it.segment.text == "two" }
+            val two = state.ensurePreparedLive().single { it.segment.text == "two" }
             assertTrue("two should still be mid-fade", two.alpha.active && two.alpha.value > 0f && two.alpha.value < 1f)
             assertTrue("two's x should be sliding", two.x.active)
             midFadeAlpha = two.alpha.value
@@ -178,7 +178,7 @@ class MotionPipelineEngineTest {
             state.text = "wider prefix Hello two"
             state.measure(Constraints(maxWidth = 1000), LayoutDirection.Ltr)
             assertTrue("moved segment must invoke persist hook", "two" in persistedTexts)
-            val two = state.live.single { it.segment.text == "two" }
+            val two = state.ensurePreparedLive().single { it.segment.text == "two" }
             assertEquals("active x must not teleport to target", midX, two.x.value, 0.01f)
             assertEquals("active alpha must not snap back to from(0.2f)", midFadeAlpha, two.alpha.value, 0.01f)
             assertTrue(two.x.active)
@@ -214,7 +214,7 @@ class MotionPipelineEngineTest {
         text = "4"
         repeat(3) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
-            val persisting = state.live.single { !it.exiting && it.segment.text == "4" }
+            val persisting = state.ensurePreparedLive().single { !it.exiting && it.segment.text == "4" }
             assertNull("overridden persist must not install a strip", persisting.strip)
         }
         rule.mainClock.advanceTimeBy(1000)
@@ -229,7 +229,7 @@ class MotionPipelineEngineTest {
         text = "8"
         repeat(3) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
-            val persisting = state.live.single { !it.exiting && it.segment.text == "8" }
+            val persisting = state.ensurePreparedLive().single { !it.exiting && it.segment.text == "8" }
             assertNotNull("odometer still wins persist and installs strip", persisting.strip)
             assertEquals(listOf("4", "5", "6", "7", "8"), persisting.strip!!.map { it.layoutInput.text.text })
         }
@@ -341,7 +341,7 @@ class MotionPipelineEngineTest {
         text = "Goodbye 4 earth"
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
-            assertTrue("odometer must install strip after pass()", state.live.any { it.strip != null && it.segment.text == "4" })
+            assertTrue("odometer must install strip after pass()", state.ensurePreparedLive().any { it.strip != null && it.segment.text == "4" })
             assertEquals(List(3) { Counts(3, 3) }, enterCounts)
             assertEquals(List(3) { Counts(3, 3) }, exitCounts)
         }
@@ -378,7 +378,7 @@ class MotionPipelineEngineTest {
         text = "World"
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
-            val entering = state.live.single { !it.exiting && it.segment.text == "World" }
+            val entering = state.ensurePreparedLive().single { !it.exiting && it.segment.text == "World" }
             assertNull("empty strip must not be installed", entering.strip)
             assertTrue(entering.alpha.active)
             assertEquals(1f, entering.alpha.target, 0f)
@@ -419,8 +419,8 @@ class MotionPipelineEngineTest {
         text = "World"
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
-            assertNotNull("an unadvertised strip still animates", state.live.single { it.segment.text == "World" }.strip)
-            assertTrue("an unadvertised strip must not claim the exit", state.live.any { it.exiting && it.segment.text == "Hello" })
+            assertNotNull("an unadvertised strip still animates", state.ensurePreparedLive().single { it.segment.text == "World" }.strip)
+            assertTrue("an unadvertised strip must not claim the exit", state.ensurePreparedLive().any { it.exiting && it.segment.text == "Hello" })
             assertEquals(listOf(1), leavingSeen)
         }
     }
@@ -462,7 +462,7 @@ class MotionPipelineEngineTest {
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
             assertEquals(listOf(Seen(0, 3), Seen(1, 3), Seen(2, 3)), seen)
-            assertEquals(3, state.live.count { !it.exiting && it.strip != null })
+            assertEquals(3, state.ensurePreparedLive().count { !it.exiting && it.strip != null })
         }
     }
 
@@ -499,7 +499,7 @@ class MotionPipelineEngineTest {
         text = "Hello world again"
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
-            val world = state.live.single { !it.exiting && it.segment.text == "world" }
+            val world = state.ensurePreparedLive().single { !it.exiting && it.segment.text == "world" }
             assertTrue("alpha keeps its pending delay", world.alpha.isDelayed)
             assertTrue("y keeps its pending delay like alpha", world.y.isDelayed)
             assertEquals("y still holds its 20 px start offset", 20f, world.y.value - world.y.target, 0.5f)
@@ -528,8 +528,8 @@ class MotionPipelineEngineTest {
         text = "Hello there"
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
-            assertFalse("unhandled exit must be removed immediately even when decorated", state.live.any { it.exiting })
-            assertEquals(state.segments.size, state.live.size)
+            assertFalse("unhandled exit must be removed immediately even when decorated", state.ensurePreparedLive().any { it.exiting })
+            assertEquals(state.segments.size, state.ensurePreparedLive().size)
         }
     }
 
@@ -566,14 +566,14 @@ class MotionPipelineEngineTest {
 
         var initialKeepX = 0f
         rule.runOnIdle {
-            initialKeepX = state.live.single { it.segment.text == "keep" }.x.value
+            initialKeepX = state.ensurePreparedLive().single { it.segment.text == "keep" }.x.value
         }
         text = "prefix keep A"
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
         rule.runOnIdle {
             assertTrue("short single-line must use paragraph fragments", state.useParagraphFragments)
             assertTrue("idle moved segment must invoke persist", "keep" in persistedTexts)
-            val keep = state.live.single { !it.exiting && it.segment.text == "keep" }
+            val keep = state.ensurePreparedLive().single { !it.exiting && it.segment.text == "keep" }
             assertTrue("idle axis from(offsetX = -50f) must start left of initialX", keep.x.value < initialKeepX)
             assertTrue("keep must be actively sliding", keep.x.active)
         }
@@ -591,7 +591,7 @@ class MotionPipelineEngineTest {
 
         rule.runOnIdle {
             val now = rule.mainClock.currentTime * 1_000_000L
-            val keep = state.live.single { !it.exiting && it.segment.text == "keep" }
+            val keep = state.ensurePreparedLive().single { !it.exiting && it.segment.text == "keep" }
             assertTrue("keep must still be active before second move", keep.x.active)
             val xBefore = keep.x.value
             val velocityBefore = keep.x.velocityAt(now)
@@ -644,7 +644,7 @@ class MotionPipelineEngineTest {
             assertEquals(
                 "live texts must match committed segments after prepare exception",
                 state.segments.map { it.text },
-                state.live.map { it.segment.text },
+                state.ensurePreparedLive().map { it.segment.text },
             )
             assertTrue("no start/complete callbacks should fire on failed morph", events.isEmpty())
 
@@ -700,7 +700,7 @@ class MotionPipelineEngineTest {
         rule.waitForIdle()
         rule.runOnIdle {
             assertEquals(listOf("start", "cancel"), events)
-            assertEquals(state.segments.map { it.text }, state.live.map { it.segment.text })
+            assertEquals(state.segments.map { it.text }, state.ensurePreparedLive().map { it.segment.text })
         }
     }
 
@@ -744,9 +744,9 @@ class MotionPipelineEngineTest {
             assertEquals(
                 "live texts must equal committed segments after hook exception",
                 state.segments.map { it.text },
-                state.live.map { it.segment.text },
+                state.ensurePreparedLive().map { it.segment.text },
             )
-            assertFalse("no exiting segments may remain after snap recovery", state.live.any { it.exiting })
+            assertFalse("no exiting segments may remain after snap recovery", state.ensurePreparedLive().any { it.exiting })
             assertTrue("failed morph must not fire start/complete callbacks", events.isEmpty())
 
             state.options = state.options.copy(plugins = defaultPlugins)

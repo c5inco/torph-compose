@@ -910,10 +910,8 @@ class MotionPipelineTest {
             index = index,
             arriving = arriving,
             leaving = leaving,
-        )
-        // endMorph() clears the pipeline's reused plan, so keep a copy.
-        val copy = MotionTrackPlan().apply { copyFrom(plan) }
+        ).snapshot()
         pipeline.endMorph()
-        return copy
+        return plan
     }
 }

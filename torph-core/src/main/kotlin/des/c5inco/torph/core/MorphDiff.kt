@@ -278,6 +278,7 @@ internal class CellBudget(var remaining: Long = MAX_LCS_CELLS) {
 internal class IdAllocator {
     private val used = HashSet<String>()
     private val nextSuffix = HashMap<String, Int>()
+    private var skipBlockedTo: HashMap<String, HashMap<Int, Int>>? = null
     var suffixProbes: Long = 0L
         private set
 
@@ -293,7 +294,15 @@ internal class IdAllocator {
             return base
         }
         var i = nextSuffix[base] ?: 1
+        val skips = skipBlockedTo?.get(base)
         while (true) {
+            if (skips != null) {
+                val jump = skips[i]
+                if (jump != null && jump > i) {
+                    i = jump
+                    continue
+                }
+            }
             suffixProbes++
             val candidate = "$base~$i"
             if (isFree(candidate, held)) {
@@ -305,28 +314,75 @@ internal class IdAllocator {
         }
     }
 
-    /**
-     * Allocates into [staged] without mutating [used] until commit. Prefers any unused id in
-     * [allowedOldIds] matching [base] or `$base~N` before consulting the fresh suffix cursor, and
-     * caches skips over permanently blocked (`used` / `held`) ids so declined cuts stay O(n).
-     */
-    fun takeStaged(
-        base: String,
-        staged: MutableSet<String>,
-        stagedNextSuffix: MutableMap<String, Int>,
-        held: Set<String>?,
-        allowedOldIds: Set<String>?,
-    ): String {
-        if (!allowedOldIds.isNullOrEmpty()) {
-            if (base in allowedOldIds && base !in used && base !in staged) {
-                staged.add(base)
+    fun beginStaging(held: Set<String>? = null): Staging = Staging(held)
+
+    inner class Staging(private val held: Set<String>?) {
+        private val stagedIds = HashSet<String>()
+        private val stagedNextSuffix = HashMap<String, Int>()
+
+        fun take(base: String, allowedOldIds: Set<String>? = null): String {
+            if (!allowedOldIds.isNullOrEmpty()) {
+                takeAllowedOldId(base, allowedOldIds)?.let { return it }
+            }
+
+            if (base !in stagedIds && isFree(base, held)) {
+                stagedIds.add(base)
+                return base
+            }
+            val floor = nextSuffix[base] ?: 1
+            var i = maxOf(stagedNextSuffix[base] ?: 1, floor)
+            var blockedRunStart = -1
+            while (true) {
+                val jump = skipBlockedTo?.get(base)?.get(i)
+                if (jump != null && jump > i) {
+                    if (blockedRunStart == -1) blockedRunStart = i
+                    i = jump
+                    continue
+                }
+                suffixProbes++
+                val candidate = "$base~$i"
+                if (isFree(candidate, held)) {
+                    if (blockedRunStart != -1) {
+                        recordBlockedRun(base, blockedRunStart, i)
+                        blockedRunStart = -1
+                    }
+                    if (candidate !in stagedIds) {
+                        stagedIds.add(candidate)
+                        stagedNextSuffix[base] = i + 1
+                        return candidate
+                    }
+                    i++
+                } else {
+                    if (blockedRunStart == -1) blockedRunStart = i
+                    i++
+                }
+            }
+        }
+
+        fun commit(
+            accepted: List<MorphSegment>,
+            extraReserved: Collection<List<MorphSegment>> = emptyList(),
+        ) {
+            for ((base, next) in stagedNextSuffix) {
+                val prev = nextSuffix[base] ?: 1
+                if (next > prev) nextSuffix[base] = next
+            }
+            for (parts in extraReserved) {
+                for (part in parts) reserve(part.id)
+            }
+            for (seg in accepted) reserve(seg.id)
+        }
+
+        private fun takeAllowedOldId(base: String, allowedOldIds: Set<String>): String? {
+            if (base in allowedOldIds && base !in used && base !in stagedIds) {
+                stagedIds.add(base)
                 return base
             }
             val prefix = "$base~"
             var bestSuffix = Int.MAX_VALUE
             var bestId: String? = null
             for (oldId in allowedOldIds) {
-                if (oldId in used || oldId in staged || !oldId.startsWith(prefix)) continue
+                if (oldId in used || oldId in stagedIds || !oldId.startsWith(prefix)) continue
                 val suffixStr = oldId.substring(prefix.length)
                 val suffix = suffixStr.toIntOrNull() ?: continue
                 if (suffix >= 1 && suffix < bestSuffix && suffixStr == suffix.toString()) {
@@ -334,36 +390,21 @@ internal class IdAllocator {
                     bestId = oldId
                 }
             }
-            if (bestId != null) {
-                staged.add(bestId)
-                return bestId
-            }
-        }
-
-        if (base !in used && base !in staged && (held == null || base !in held)) {
-            staged.add(base)
-            return base
-        }
-        var i = maxOf(stagedNextSuffix[base] ?: 1, nextSuffix[base] ?: 1)
-        while (true) {
-            suffixProbes++
-            val candidate = "$base~$i"
-            if (candidate in used || (held != null && candidate in held)) {
-                nextSuffix[base] = i + 1
-            } else if (candidate !in staged) {
-                staged.add(candidate)
-                stagedNextSuffix[base] = i + 1
-                return candidate
-            }
-            i++
+            if (bestId != null) stagedIds.add(bestId)
+            return bestId
         }
     }
 
-    fun commitStagedSuffixes(stagedNextSuffix: Map<String, Int>) {
-        for ((base, next) in stagedNextSuffix) {
-            val prev = nextSuffix[base] ?: 1
-            if (next > prev) nextSuffix[base] = next
+    private fun recordBlockedRun(base: String, start: Int, end: Int) {
+        val currentFloor = nextSuffix[base] ?: 1
+        if (start <= currentFloor) {
+            if (end > currentFloor) nextSuffix[base] = end
+            return
         }
+        val byBase = skipBlockedTo ?: HashMap<String, HashMap<Int, Int>>().also { skipBlockedTo = it }
+        val skips = byBase.getOrPut(base) { HashMap() }
+        val prev = skips[start]
+        if (prev == null || end > prev) skips[start] = end
     }
 
     private fun isFree(id: String, held: Set<String>?): Boolean =
@@ -373,9 +414,7 @@ internal class IdAllocator {
 internal fun pluginIds(
     plugin: MorphCutter,
     alloc: IdAllocator,
-    staged: MutableSet<String>? = null,
-    stagedNextSuffix: MutableMap<String, Int>? = null,
-    held: Set<String>? = null,
+    staging: IdAllocator.Staging? = null,
     allowedOldIds: Set<String>? = null,
 ): (String?) -> String {
     val mintPrefix = "$PLUGIN_MINT_PREFIX${plugin.name}\u0000"
@@ -384,18 +423,10 @@ internal fun pluginIds(
         if (base == null) {
             val counter = pluginCounters.computeIfAbsent(plugin.name) { AtomicLong(0L) }
             val raw = "$mintPrefix${counter.getAndIncrement()}"
-            if (staged != null && stagedNextSuffix != null) {
-                alloc.takeStaged(raw, staged, stagedNextSuffix, held, allowedOldIds = null)
-            } else {
-                alloc.take(raw, held)
-            }
+            staging?.take(raw) ?: alloc.take(raw)
         } else {
             val raw = "$derivedPrefix${base.replace("\u0000", "")}"
-            if (staged != null && stagedNextSuffix != null) {
-                alloc.takeStaged(raw, staged, stagedNextSuffix, held, allowedOldIds)
-            } else {
-                alloc.take(raw, held)
-            }
+            staging?.take(raw, allowedOldIds) ?: alloc.take(raw)
         }
     }
 }
@@ -662,6 +693,11 @@ private fun allocSegmentId(part: String, index: Int, alloc: IdAllocator, held: S
         alloc.take(part, held)
     }
 
+private fun isDefaultGraphemeId(seg: MorphSegment, locale: Locale, segmenter: Segmenter): Boolean {
+    val isSingleRun = seg.text.length == 1 || graphemeAwareRuns(seg.text, locale, segmenter).size <= 1
+    return isSingleRun && (seg.id == seg.text || seg.id == "${seg.text}-${seg.index}")
+}
+
 /** Safe cut ranges for catalogue plugins using the default segmenter. */
 public fun pluginCutRanges(text: String, locale: Locale): List<IntRange> =
     graphemeAwareRuns(text, locale, MorphSegmenter)
@@ -854,8 +890,7 @@ private fun segmentMorphWithoutWhole(
         val word = split.words[wi]
         val plugin = claimOf(word)
         val claimed = if (plugin != null) {
-            val stagedIds = HashSet<String>()
-            val stagedNextSuffix = HashMap<String, Int>()
+            val staging = alloc.beginStaging(held)
             val localCursor = effectiveCursor?.let { it - offset }?.takeIf { it in 0..word.length }
             val previous = previousWords?.get(offset)?.takeIf { it.word == word }
             val allowed = previous?.segments?.mapTo(HashSet()) { it.id }
@@ -868,16 +903,15 @@ private fun segmentMorphWithoutWhole(
                     cursor = localCursor,
                     splitter = {
                         if (previous == null) emptyList() else parts ?: splitIntoGraphemes(
-                            previous, mutableMapOf(), segmenter, locale, alloc, checkNotNull(held), stagedIds, stagedNextSuffix,
+                            previous, mutableMapOf(), segmenter, locale, alloc, checkNotNull(held), staging,
                         ).also { parts = it }
                     },
-                    idAllocator = pluginIds(plugin, alloc, stagedIds, stagedNextSuffix, held, allowed),
+                    idAllocator = pluginIds(plugin, alloc, staging, allowed),
                     cellBudget = cellBudget,
                 ),
             )
             if (candidate != null && validateSegmentCut(word, candidate, alloc, held, allowed, locale, segmenter)) {
-                alloc.commitStagedSuffixes(stagedNextSuffix)
-                for (s in candidate) alloc.reserve(s.id)
+                staging.commit(candidate)
                 candidate
             } else {
                 null
@@ -937,8 +971,7 @@ private fun splitIntoGraphemes(
     locale: Locale,
     alloc: IdAllocator,
     held: Set<String>,
-    stagedIds: MutableSet<String>? = null,
-    stagedNextSuffix: MutableMap<String, Int>? = null,
+    staging: IdAllocator.Staging? = null,
 ): List<MorphSegment> {
     val out = ArrayList<MorphSegment>(oldGroup.word.length)
     for (seg in oldGroup.segments) {
@@ -953,18 +986,12 @@ private fun splitIntoGraphemes(
         }
         val baseKey = if (seg.id.length <= INLINE_KEY_MAX_LEN) {
             seg.id
-        } else if (stagedIds != null && stagedNextSuffix != null) {
-            alloc.takeStaged("\u0000s", stagedIds, stagedNextSuffix, held, allowedOldIds = null)
         } else {
-            alloc.take("\u0000s", held)
+            staging?.take("\u0000s") ?: alloc.take("\u0000s", held)
         }
         val charSegs = List(ranges.size) { i ->
             val r = ranges[i]
-            val id = if (stagedIds != null && stagedNextSuffix != null) {
-                alloc.takeStaged("$baseKey:$i", stagedIds, stagedNextSuffix, held, allowedOldIds = null)
-            } else {
-                alloc.take("$baseKey:$i", held)
-            }
+            val id = staging?.take("$baseKey:$i") ?: alloc.take("$baseKey:$i", held)
             MorphSegment(
                 id = id,
                 text = seg.text.substring(r.first, r.last + 1),
@@ -1012,12 +1039,12 @@ private fun charSimilarityKeys(
     return matched.size.toDouble() / maxLen
 }
 
-private fun gapIndices(count: Int, matched: BooleanArray): IntArray {
+private fun lcsGapIndices(count: Int, lcsMatched: BooleanArray): IntArray {
     val gaps = IntArray(count)
     var anchors = 0
     for (i in 0 until count) {
         gaps[i] = anchors
-        if (matched[i]) anchors++
+        if (lcsMatched[i]) anchors++
     }
     return gaps
 }
@@ -1113,59 +1140,9 @@ internal fun diffMorphWithMetrics(
     val wholeResult = if (sharedBudget == null) tryWhole(newText, locale, segmenter, old, plugins) else null
 
     if (recut && old.isNotEmpty()) {
-        val byOffset = old.indices.associateBy { old[it].index }
-        val reserved = old.mapTo(HashSet()) { it.id }
-        val cuts = wholeResult ?: segmentMorphWithoutWhole(
-            old.joinToString("") { it.text }, locale, segmenter, plugins, reserved,
-            cursorIndex, cellBudget, previousWords = groupIntoWords(old).associateBy { it.segments.first().index },
+        return finish(
+            recutBeforeDiff(old, newText, wholeResult, locale, segmenter, plugins, cursorIndex, cellBudget, alloc),
         )
-        // Explicit whole-hook moves win even when an earlier fresh part occupies their old range.
-        val explicit = wholeResult?.mapNotNullTo(HashSet()) { it.id.takeIf(reserved::contains) }.orEmpty()
-        val merges = HashMap<String, List<MorphSegment>>()
-        val recutOld = cuts.map { part ->
-            if (part.id in explicit) return@map part
-            val start = byOffset[part.index]
-            if (start != null && old[start].text == part.text && old[start].id !in explicit) {
-                return@map part.copy(id = old[start].id)
-            }
-            val id = alloc.take(part.id, reserved)
-            if (start != null && old[start].end < part.end) {
-                val end = byOffset[part.end] ?: old.size
-                val children = old.subList(start, end)
-                if (children.last().end == part.end && children.none { it.id in explicit } && joinedTextEquals(children, part.text)) {
-                    merges[id] = children
-                }
-            }
-            part.copy(id = id)
-        }
-        // A finer cut inherits the original box's channels. Cuts have already been validated
-        // at grapheme boundaries. Only complete, unchanged tiles can stand in for the parent.
-        val splits = LinkedHashMap<String, List<MorphSegment>>()
-        val cutStarts = recutOld.indices.associateBy { recutOld[it].index }
-        for (parent in old) {
-            val start = cutStarts[parent.index] ?: continue
-            if (parent.id in explicit || recutOld[start].end >= parent.end) continue
-            val end = cutStarts[parent.end] ?: recutOld.size
-            val tiles = recutOld.subList(start, end)
-            if (tiles.last().end == parent.end && tiles.none { it.id in explicit } && joinedTextEquals(tiles, parent.text)) {
-                splits[parent.id] = tiles
-            }
-        }
-        val matched = if (wholeResult != null || joinedTextEquals(recutOld, newText)) recutOld else {
-            val inner = diffMorphWithMetrics(
-                recutOld, newText, locale, segmenter, plugins, cursorIndex, sharedBudget = cellBudget, realIds = reserved,
-            ).result
-            for ((id, parts) in splits) splits[id] = parts.flatMap { inner.splits[it.id] ?: listOf(it) }
-            for ((id, parts) in inner.splits) if (id in reserved) splits[id] = parts
-            inner.segments
-        }
-        // Coarser virtual boxes are useful for matching, but intact ink stays on its live children.
-        val segments = if (merges.isEmpty()) matched else matched.flatMap { part ->
-            val children = merges[part.id]
-            if (children == null || !joinedTextEquals(children, part.text)) listOf(part)
-            else children.map { it.copy(index = part.index + it.index - children.first().index, kind = part.kind) }
-        }
-        return finish(buildDiffResult(old, segments, splits))
     }
 
     if (wholeResult != null) return finish(buildDiffResult(old, wholeResult, emptyMap()))
@@ -1232,13 +1209,8 @@ internal fun diffMorphWithMetrics(
             }
         }
         if (!involved) {
-            // A default grapheme ID spells its own text, so a fresh cut that derives it again is the
-            // same letter and persists, as upstream's does. Every other old ID (minted, split, a
-            // separator's, or a multi-grapheme whole word's) is held: a fresh segment never takes an
-            // ID it did not derive.
             val heldIds = old.mapNotNullTo(HashSet()) { seg ->
-                val isSingleRun = seg.text.length == 1 || graphemeAwareRuns(seg.text, locale, segmenter).size <= 1
-                seg.id.takeUnless { isSingleRun && (it == seg.text || it == "${seg.text}-${seg.index}") }
+                seg.id.takeUnless { isDefaultGraphemeId(seg, locale, segmenter) }
             }
             val segments = segmentMorphWithoutWhole(
                 text = newText,
@@ -1347,22 +1319,22 @@ internal fun diffMorphWithMetrics(
     val newTokens = newWordStrings.map(::token)
     val (oldLcsIdx, newLcsIdx) = lcsIndices(oldTokens, newTokens, budget = cellBudget)
 
-    val oldMatched = BooleanArray(oldWordStrings.size)
-    val newMatched = BooleanArray(newWordStrings.size)
+    val oldLcsMatched = BooleanArray(oldWordStrings.size)
+    val newLcsMatched = BooleanArray(newWordStrings.size)
     val newToOldWord = IntArray(newWordStrings.size) { -1 }
     for (k in newLcsIdx.indices) {
-        oldMatched[oldLcsIdx[k]] = true
-        newMatched[newLcsIdx[k]] = true
+        oldLcsMatched[oldLcsIdx[k]] = true
+        newLcsMatched[newLcsIdx[k]] = true
         newToOldWord[newLcsIdx[k]] = oldLcsIdx[k]
     }
 
     var oldUnmatched = IntArray(oldWordStrings.size - oldLcsIdx.size)
     var p = 0
-    for (i in oldWordStrings.indices) if (!oldMatched[i]) oldUnmatched[p++] = i
+    for (i in oldWordStrings.indices) if (!oldLcsMatched[i]) oldUnmatched[p++] = i
 
     var newUnmatched = IntArray(newWordStrings.size - newLcsIdx.size)
     p = 0
-    for (i in newWordStrings.indices) if (!newMatched[i]) newUnmatched[p++] = i
+    for (i in newWordStrings.indices) if (!newLcsMatched[i]) newUnmatched[p++] = i
 
     val oldUnmatchedByToken = HashMap<WordToken, ArrayDeque<Int>>(oldUnmatched.size * 2)
     for (oi in oldUnmatched) {
@@ -1409,9 +1381,8 @@ internal fun diffMorphWithMetrics(
     val morphPairs = IntArray(newWordStrings.size) { -1 }
     val usedOld = BooleanArray(oldWordStrings.size)
 
-    // Gaps are from LCS alone: reordered exact matches do not anchor gaps.
-    val oldGaps = gapIndices(oldWordStrings.size, oldMatched)
-    val newGaps = gapIndices(newWordStrings.size, newMatched)
+    val oldGaps = lcsGapIndices(oldWordStrings.size, oldLcsMatched)
+    val newGaps = lcsGapIndices(newWordStrings.size, newLcsMatched)
 
     if (oldUnmatched.size.toLong() * newUnmatched.size.toLong() <= MAX_MORPH_PAIRINGS) {
         var gapStart = 0
@@ -1591,8 +1562,7 @@ internal fun diffMorphWithMetrics(
             is WordPlan.Plugin -> {
                 val oldGroup = oldWords[plan.oi]
                 val stagedSplits = LinkedHashMap<String, List<MorphSegment>>()
-                val stagedIds = HashSet<String>()
-                val stagedNextSuffix = HashMap<String, Int>()
+                val staging = alloc.beginStaging(held)
                 var stagedCut: List<MorphSegment>? = null
                 val allowedOldIds = HashSet<String>(oldGroup.segments.size * 2)
                 for (s in oldGroup.segments) allowedOldIds.add(s.id)
@@ -1611,29 +1581,22 @@ internal fun diffMorphWithMetrics(
                                 locale,
                                 alloc,
                                 held,
-                                stagedIds,
-                                stagedNextSuffix,
+                                staging,
                             ).also { cutList ->
                                 stagedCut = cutList
                                 for (splitId in stagedSplits.keys) allowedOldIds.remove(splitId)
                                 for (s in cutList) allowedOldIds.add(s.id)
                             }
                         },
-                        idAllocator = pluginIds(plan.plugin, alloc, stagedIds, stagedNextSuffix, held, allowedOldIds),
+                        idAllocator = pluginIds(plan.plugin, alloc, staging, allowedOldIds),
                         cellBudget = cellBudget,
                     ),
                 )
 
                 if (cutResult != null && validateSegmentCut(newWord, cutResult, alloc, held, allowedOldIds, locale, segmenter)) {
-                    alloc.commitStagedSuffixes(stagedNextSuffix)
-                    if (stagedSplits.isNotEmpty()) {
-                        splits.putAll(stagedSplits)
-                        for (parts in stagedSplits.values) {
-                            for (part in parts) alloc.reserve(part.id)
-                        }
-                    }
+                    staging.commit(cutResult, stagedSplits.values)
+                    if (stagedSplits.isNotEmpty()) splits.putAll(stagedSplits)
                     stagedCut?.let { cuts[plan.oi] = it }
-                    for (s in cutResult) alloc.reserve(s.id)
                     segments.addAll(stampOffsets(cutResult, charOffset))
                 } else {
                     if (declinedWords == null) {
@@ -1661,8 +1624,7 @@ internal fun diffMorphWithMetrics(
             is WordPlan.Fresh -> {
                 val plugin = claimOf(newWord)
                 val accepted = if (plugin != null) {
-                    val stagedIds = HashSet<String>()
-                    val stagedNextSuffix = HashMap<String, Int>()
+                    val staging = alloc.beginStaging(held)
                     val cutResult = plugin.segment(
                         word = newWord,
                         context = SegmentContext(
@@ -1670,13 +1632,12 @@ internal fun diffMorphWithMetrics(
                             previous = null,
                             cursor = localCursor,
                             splitter = { emptyList() },
-                            idAllocator = pluginIds(plugin, alloc, stagedIds, stagedNextSuffix, held, allowedOldIds = null),
+                            idAllocator = pluginIds(plugin, alloc, staging),
                             cellBudget = cellBudget,
                         ),
                     )
                     if (cutResult != null && validateSegmentCut(newWord, cutResult, alloc, held, allowedOldIds = null, locale, segmenter)) {
-                        alloc.commitStagedSuffixes(stagedNextSuffix)
-                        for (s in cutResult) alloc.reserve(s.id)
+                        staging.commit(cutResult)
                         cutResult
                     } else {
                         if (declinedWords == null) {
@@ -1716,6 +1677,111 @@ internal fun diffMorphWithMetrics(
     pushSeparators(trailingSeparators)
 
     return finish(buildDiffResult(old, segments, splits))
+}
+
+private fun recutBeforeDiff(
+    old: List<MorphSegment>,
+    newText: String,
+    wholeResult: List<MorphSegment>?,
+    locale: Locale,
+    segmenter: Segmenter,
+    plugins: List<MorphCutter>,
+    cursorIndex: Int?,
+    cellBudget: CellBudget,
+    alloc: IdAllocator,
+): MorphDiffResult {
+    val byOffset = old.indices.associateBy { old[it].index }
+    val reserved = old.mapTo(HashSet()) { it.id }
+    val cuts = wholeResult ?: segmentMorphWithoutWhole(
+        old.joinToString("") { it.text },
+        locale,
+        segmenter,
+        plugins,
+        reserved,
+        cursorIndex,
+        cellBudget,
+        previousWords = groupIntoWords(old).associateBy { it.segments.first().index },
+    )
+    val explicitlyMovedOldIds = wholeResult?.mapNotNullTo(HashSet()) { it.id.takeIf(reserved::contains) }.orEmpty()
+    val merges = HashMap<String, List<MorphSegment>>()
+    val recutOld = cuts.map { part ->
+        if (part.id in explicitlyMovedOldIds) return@map part
+        val start = byOffset[part.index]
+        if (start != null && old[start].text == part.text && old[start].id !in explicitlyMovedOldIds) {
+            return@map part.copy(id = old[start].id)
+        }
+        val id = alloc.take(part.id, reserved)
+        if (start != null && old[start].end < part.end) {
+            val end = byOffset[part.end] ?: old.size
+            val children = old.subList(start, end)
+            if (
+                children.last().end == part.end &&
+                children.none { it.id in explicitlyMovedOldIds } &&
+                joinedTextEquals(children, part.text)
+            ) {
+                merges[id] = children
+            }
+        }
+        part.copy(id = id)
+    }
+    val splits = collectCompleteRecutSplits(old, recutOld, explicitlyMovedOldIds)
+    val matched = if (wholeResult != null || joinedTextEquals(recutOld, newText)) {
+        recutOld
+    } else {
+        val inner = diffMorphWithMetrics(
+            recutOld,
+            newText,
+            locale,
+            segmenter,
+            plugins,
+            cursorIndex,
+            sharedBudget = cellBudget,
+            realIds = reserved,
+        ).result
+        for ((id, parts) in splits) splits[id] = parts.flatMap { inner.splits[it.id] ?: listOf(it) }
+        for ((id, parts) in inner.splits) if (id in reserved) splits[id] = parts
+        inner.segments
+    }
+    val segments = expandUnchangedRecutMerges(matched, merges)
+    return buildDiffResult(old, segments, splits)
+}
+
+private fun collectCompleteRecutSplits(
+    old: List<MorphSegment>,
+    recutOld: List<MorphSegment>,
+    explicitlyMovedOldIds: Set<String>,
+): LinkedHashMap<String, List<MorphSegment>> {
+    val splits = LinkedHashMap<String, List<MorphSegment>>()
+    val cutStarts = recutOld.indices.associateBy { recutOld[it].index }
+    for (parent in old) {
+        val start = cutStarts[parent.index] ?: continue
+        if (parent.id in explicitlyMovedOldIds || recutOld[start].end >= parent.end) continue
+        val end = cutStarts[parent.end] ?: recutOld.size
+        val tiles = recutOld.subList(start, end)
+        if (
+            tiles.last().end == parent.end &&
+            tiles.none { it.id in explicitlyMovedOldIds } &&
+            joinedTextEquals(tiles, parent.text)
+        ) {
+            splits[parent.id] = tiles
+        }
+    }
+    return splits
+}
+
+private fun expandUnchangedRecutMerges(
+    matched: List<MorphSegment>,
+    merges: Map<String, List<MorphSegment>>,
+): List<MorphSegment> {
+    if (merges.isEmpty()) return matched
+    return matched.flatMap { part ->
+        val children = merges[part.id]
+        if (children == null || !joinedTextEquals(children, part.text)) {
+            listOf(part)
+        } else {
+            children.map { it.copy(index = part.index + it.index - children.first().index, kind = part.kind) }
+        }
+    }
 }
 
 private fun buildDiffResult(

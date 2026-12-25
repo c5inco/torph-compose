@@ -4,8 +4,7 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 
-// Affinity has no locale. Recognize grouping and decimal marks here; the locale selects the pivot.
-private const val CORE_SEPARATORS = ".,'\u2019\u00A0\u202F\u2009\u2007\u060C\u066B\u066C"
+private const val DECIMAL_AND_GROUPING_SEPARATORS = ".,'\u2019\u00A0\u202F\u2009\u2007\u060C\u066B\u066C"
 private const val PREFIX_CHARS = "+-\u2212(#\u061C\u200E\u200F"
 private const val SUFFIX_CHARS = "%\u066A.,!?:;)\"'\u201D\u2019\u061C\u200E\u200F"
 private const val MAGNITUDE_JUMP = 3
@@ -18,7 +17,7 @@ private fun mintNumberId(): String = "$MINTED_NUMBER_PREFIX${nextNumberId.getAnd
 private fun isDigit(str: String): Boolean =
     str.codePointCount(0, str.length) == 1 && Character.isDigit(str.codePointAt(0))
 
-private fun isSeparator(cp: Int): Boolean = cp <= 0xFFFF && cp.toChar() in CORE_SEPARATORS
+private fun isSeparator(cp: Int): Boolean = cp <= 0xFFFF && cp.toChar() in DECIMAL_AND_GROUPING_SEPARATORS
 
 private fun isAffix(cp: Int, set: String): Boolean =
     (cp <= 0xFFFF && cp.toChar() in set) || Character.getType(cp) == Character.CURRENCY_SYMBOL.toInt()
@@ -134,7 +133,7 @@ private fun classifyNumberKind(char: String): String =
     if (isDigit(char)) NumbersCutter.DIGIT else NumbersCutter.SYMBOL
 
 private fun isGrouping(char: String, decimalChar: String): Boolean =
-    char != decimalChar && char.length == 1 && char[0] in CORE_SEPARATORS
+    char != decimalChar && char.length == 1 && char[0] in DECIMAL_AND_GROUPING_SEPARATORS
 
 private fun cursorMatch(
     oldChars: List<String>,
@@ -296,10 +295,9 @@ private fun placeMatch(
             return false
         }
 
-        // Reversed so the subsequence walk resolves ties from the units end.
-        val oldRun = List(oldIndices.size) { k -> oldChars[oldIndices[oldIndices.size - 1 - k]] }
-        val newRun = List(newIndices.size) { k -> newChars[newIndices[newIndices.size - 1 - k]] }
-        val (ai, bi) = lcsIndices(oldRun, newRun, budget = budget)
+        val oldDigitsFromUnits = List(oldIndices.size) { k -> oldChars[oldIndices[oldIndices.size - 1 - k]] }
+        val newDigitsFromUnits = List(newIndices.size) { k -> newChars[newIndices[newIndices.size - 1 - k]] }
+        val (ai, bi) = lcsIndices(oldDigitsFromUnits, newDigitsFromUnits, budget = budget)
 
         for (k in ai.indices) {
             val oi = oldIndices[oldIndices.size - 1 - ai[k]]

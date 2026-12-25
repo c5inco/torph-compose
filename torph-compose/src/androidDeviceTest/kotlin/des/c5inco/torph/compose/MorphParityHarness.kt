@@ -169,21 +169,23 @@ internal class MorphParityHarness(
             for (state in listOf(actual, expected)) {
                 assertEquals(context, scene.text, state.segments.joinToString("") { it.text })
                 assertEquals(context, state.segments.size, state.segments.map { it.id }.distinct().size)
-                assertEquals(context, state.live.size, state.live.map { it.id }.distinct().size)
-                for (live in state.live) {
+                assertEquals(context, state.ensurePreparedLive().size, state.ensurePreparedLive().map { it.id }.distinct().size)
+                for (live in state.ensurePreparedLive()) {
                     for (v in listOf(live.x.value, live.y.value, live.alpha.value, live.scale.value,
                         live.cell.left, live.cell.top, live.cell.right, live.cell.bottom)) {
                         assertTrue("Non-finite channel/bounds: $context", v.isFinite())
                     }
-                    // Compose itself can return signed horizontal extents at BiDi run boundaries.
-                    // Do not assume their sign; typography correctness needs a separate oracle.
+                    if ((scene.style.textGeometricTransform?.scaleX ?: 1f) >= 0f &&
+                        !(scene.style.letterSpacing.value < 0f)) {
+                        assertTrue(context, live.cell.width >= 0f)
+                    }
                     assertTrue(context, live.cell.height >= 0f)
                     live.strip?.let { assertTrue("Blank digit strip: $context", live.stripProgress.value > -1f && live.stripProgress.value < it.size) }
                 }
                 if (settled) {
                     assertFalse(context, state.isAnimating)
                     assertEquals(context, state.segments.size, state.liveCount)
-                    assertFalse(context, state.live.any { it.exiting || it.strip != null })
+                    assertFalse(context, state.ensurePreparedLive().any { it.exiting || it.strip != null })
                 }
             }
             assertEquals(context, expected.layoutResult!!.size, actual.layoutResult!!.size)

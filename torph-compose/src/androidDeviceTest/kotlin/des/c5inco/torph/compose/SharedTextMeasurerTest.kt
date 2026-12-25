@@ -71,8 +71,39 @@ class SharedTextMeasurerTest {
                 state.measure(Constraints(maxWidth = 300), LayoutDirection.Ltr)
             }
             assertNotSame(states[0], states[1])
-            assertNotSame(states[0].live.first(), states[1].live.first())
-            assertSame(states[0].live.first().layout.multiParagraph, states[1].live.first().layout.multiParagraph)
+            assertNotSame(states[0].ensurePreparedLive().first(), states[1].ensurePreparedLive().first())
+            assertSame(states[0].ensurePreparedLive().first().layout.multiParagraph, states[1].ensurePreparedLive().first().layout.multiParagraph)
+        }
+    }
+
+    @Test fun sharedMeasurerPreservesSegmentsAndSeparatesLayoutInputs() {
+        lateinit var measurer: TextMeasurer
+        lateinit var scope: CoroutineScope
+        rule.setContent {
+            measurer = rememberTextMeasurer(cacheSize = 128)
+            scope = rememberCoroutineScope()
+        }
+        rule.runOnIdle {
+            fun state(text: String, style: TextStyle = TextStyle(fontSize = 24.sp)) =
+                TextMorphState(measurer, scope, IcuSegmenter()).also {
+                    it.deferInitialPreparation = false
+                    it.text = text; it.style = style
+                    it.options = MorphOptions(segmentation = Segmentation.GRAPHEME)
+                    it.measure(Constraints(maxWidth = 300), LayoutDirection.Ltr)
+                }
+            val a = state("12,345")
+            val b = state("12,345")
+            // TextMeasurer can return copies on a hit; paragraph identity reveals reuse.
+            for ((left, right) in a.ensurePreparedLive().zip(b.ensurePreparedLive())) {
+                assertTrue(left.layout.multiParagraph === right.layout.multiParagraph)
+                assertEquals(left.x.value, right.x.value)
+                assertEquals(left.y.value, right.y.value)
+            }
+            val changedStyle = state("12,345", TextStyle(fontSize = 30.sp))
+            assertNotSame(a.ensurePreparedLive().first().layout.multiParagraph, changedStyle.ensurePreparedLive().first().layout.multiParagraph)
+            val wrapped = state("words wrapping across lines words wrapping")
+            wrapped.measure(Constraints(maxWidth = 80), LayoutDirection.Ltr)
+            assertTrue(wrapped.layoutResult!!.lineCount > 1)
         }
     }
 
@@ -178,7 +209,7 @@ class SharedTextMeasurerTest {
             state.style = TextStyle(fontSize = 24.sp, fontFamily = FontFamily(font))
             state.measure(Constraints(maxWidth = 500), LayoutDirection.Ltr)
             oldFull = state.layoutResult!!
-            oldSegment = state.live.first().layout
+            oldSegment = state.ensurePreparedLive().first().layout
         }
         loaded.complete(Typeface.MONOSPACE)
         rule.waitUntil(5_000) { oldFull.multiParagraph.intrinsics.hasStaleResolvedFonts }
@@ -189,7 +220,7 @@ class SharedTextMeasurerTest {
             state.measure(Constraints(maxWidth = 500), LayoutDirection.Ltr)
             assertNotSame(oldFull.multiParagraph, state.layoutResult!!.multiParagraph)
             assertEquals(0, reusableBoxPrefix(oldFull, state.layoutResult!!))
-            assertNotSame(oldSegment.multiParagraph, state.live.first().layout.multiParagraph)
+            assertNotSame(oldSegment.multiParagraph, state.ensurePreparedLive().first().layout.multiParagraph)
             assertEquals(changeText, state.isAnimating)
             assertFalse(state.layoutResult!!.multiParagraph.intrinsics.hasStaleResolvedFonts)
             val second = TextMorphState(measurer, scope, IcuSegmenter())
